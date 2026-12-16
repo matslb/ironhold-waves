@@ -1,7 +1,9 @@
 // Combat rules shared by local and replicated attacks. Timers are simulation seconds.
 export const OPEN_TIME = 1.35;
 export const SPARK_TIME = 3.5;
-export const DRAW_TIME = 1.05;
+export const DRAW_TIME = 1.2;
+export const STEADY_TIME = .4;
+export const QUICK_RANGE = 12;
 export const RIPOSTE_TIME = 1.6;
 export const TIP_DISTANCE = 2.65;
 export const burstRadius = 3.35;
@@ -9,12 +11,24 @@ export const burstRadius = 3.35;
 export function resetTechnique(actor) {
   actor.riposteTime = actor.drawTime = actor.secondaryBuffer = 0;
   actor.technique = "";
+  actor.drawBlocked = false;
 }
 
-export function advanceTechnique(actor, dt) {
+export function advanceTechnique(actor, dt, moving = false) {
   actor.riposteTime = Math.max(0, (actor.riposteTime || 0) - dt);
-  actor.drawTime = Math.max(0, (actor.drawTime || 0) - dt);
+  // A ranger can nock on the move, but must finish the draw on steady feet.
+  // Looking around never interrupts a draw.
+  if (actor.character === "ranger") {
+    actor.drawBlocked = moving || actor.rollTimer > 0 || (actor.attacking && actor.attackKind !== "arrow");
+    actor.drawTime = Math.max(actor.drawBlocked ? STEADY_TIME : 0, (actor.drawTime || 0) - dt);
+  }
   actor.secondaryBuffer = Math.max(0, (actor.secondaryBuffer || 0) - dt);
+}
+
+// Breathing room matters even at high levels. Hit refunds still apply immediately.
+export function recoverResource(actor, dt) {
+  if (actor.character !== "sentinel" && (actor.attacking || actor.rollTimer > 0)) return;
+  actor.mana = Math.min(actor.maxMana, actor.mana + actor.manaRegen * dt);
 }
 
 // Pay at commit, then carry the result all the way to contact. An arrow
@@ -90,7 +104,8 @@ export function resolveStrike(enemy, attack, distance, damage) {
   const surge = (action === "burst" || action === "stormcrown") && enemy.sparkTime > 0;
   let label = "", mana = 0, guard = 0, stun = 0;
   if (technique === "spent") {
-    damage *= .55;
+    damage *= .4;
+    label = action === "arrow" ? "Weak shot" : "Weak bolt";
   } else if (technique === "riposte") {
     damage *= 2.25;
     stun = .65;
@@ -103,15 +118,27 @@ export function resolveStrike(enemy, attack, distance, damage) {
     label = "Long reach";
     mana = 6;
   } else if (action === "arrow") {
-    mana = 5;
+    mana = 3;
   } else if (action === "lightning") {
-    enemy.sparkTime = SPARK_TIME;
-    mana = 8;
+    if (enemy.sparkTime > 0) {
+      // Extra bolts cannot extend the window to detonate the mark.
+      damage *= .5;
+      label = "Already marked";
+    } else {
+      enemy.sparkTime = SPARK_TIME;
+      mana = 8;
+    }
   } else if (surge) {
     enemy.sparkTime = 0;
     damage += 30;
     label = "Overload";
     mana = 12;
+  }
+  // Gradual falloff from 12 to 20 metres. Steady shots and special
+  // abilities keep their reach. Distance is measured from the launch spot.
+  if ((action === "arrow" || action === "lightning") && technique !== "draw" && distance > QUICK_RANGE) {
+    damage *= 1 - Math.min(.5, (distance - QUICK_RANGE) / 16);
+    if (!label) label = "Distant";
   }
   if (opening) {
     enemy.openTime = 0;

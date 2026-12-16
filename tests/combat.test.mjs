@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  advanceTechnique, commitPrimary, resetTechnique, techniqueFor, rollDamage,
+  advanceTechnique, commitPrimary, resetTechnique, techniqueFor, rollDamage, recoverResource, STEADY_TIME,
   sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt,
   crestRaised, resolveCrest, TIP_DISTANCE, OPEN_TIME, SPARK_TIME, RIPOSTE_TIME, DRAW_TIME
 } from "../src/systems/combat.js";
@@ -34,14 +34,14 @@ test("Ranger chooses rapid follow-ups or a free paced shot, even on an empty bar
   const full = attack("arrow", commitPrimary(ranger, tuning));
   assert.equal(strike({}, full).damage, 37);
   assert.equal(ranger.mana, tuning.arrowFocusCost);
-  advanceTechnique(ranger, .53);
+  advanceTechnique(ranger, .6);
   const quick = attack("arrow", commitPrimary(ranger, tuning));
-  assert.equal(strike({}, quick).mana, 5);
+  assert.equal(strike({}, quick).mana, 3);
   assert.equal(ranger.mana, 0);
   const weak = attack("arrow", commitPrimary(ranger, tuning));
   advanceTechnique(ranger, DRAW_TIME);
   assert.equal(commitPrimary(ranger, tuning), "draw");
-  assert.equal(strike({}, weak).damage, 11, "a later full draw cannot upgrade airborne arrows");
+  assert.equal(strike({}, weak).damage, 8, "a later full draw cannot upgrade airborne arrows");
   assert.equal(strike({}, weak).mana, 0);
 });
 
@@ -54,7 +54,7 @@ test("a full bolt marks the target for either area spell, with no repeat refund"
     assert.equal(first.sparkTime, SPARK_TIME);
     assert.equal(wizard.mana, 0);
     const weak = attack("lightning", commitPrimary(wizard, tuning));
-    assert.equal(strike(second, weak).damage, 11);
+    assert.equal(strike(second, weak).damage, 8);
     assert.ok(!second.sparkTime);
     strike(second, attack("lightning"));
     const blast = attack(action);
@@ -131,5 +131,65 @@ test("every kit resolves damage for every offensive action and rejects unrelated
     }
     assert.equal(techniqueFor("burst", "riposte"), "");
     assert.equal(techniqueFor("pierce", "draw"), "");
+  }
+});
+
+test("rangers can prepare on the move but must steady before each free shot", () => {
+  const archer = { character: "ranger", mana: 0 };
+  resetTechnique(archer);
+  assert.equal(commitPrimary(archer, tuning), "draw");
+  advanceTechnique(archer, DRAW_TIME + 1, true);
+  assert.equal(archer.drawTime, STEADY_TIME);
+  advanceTechnique(archer, STEADY_TIME - .01);
+  assert.equal(commitPrimary(archer, tuning), "spent");
+  archer.rollTimer = .1;
+  archer.drawTime = STEADY_TIME;
+  advanceTechnique(archer, .1);
+  assert.equal(archer.drawTime, STEADY_TIME);
+  archer.rollTimer = 0;
+  advanceTechnique(archer, STEADY_TIME);
+  assert.equal(archer.drawTime, 0);
+  advanceTechnique(archer, .01, true);
+  assert.equal(archer.drawTime, STEADY_TIME, "movement breaks a held draw");
+  advanceTechnique(archer, STEADY_TIME);
+  assert.equal(commitPrimary(archer, tuning), "draw");
+});
+
+test("repeated guided hits neither refresh the mark nor repay Magica", () => {
+  const foe = {};
+  assert.equal(strike(foe, attack("lightning")).mana, 8);
+  tickEnemyCombat(foe, 1);
+  const repeat = strike(foe, attack("lightning"));
+  assert.equal(repeat.damage, 10);
+  assert.equal(repeat.mana, 0);
+  assert.equal(foe.sparkTime, SPARK_TIME - 1);
+  assert.equal(strike({}, attack("lightning")).damage, 20);
+  assert.equal(strike(foe, attack("burst")).damage, 50);
+  assert.equal(strike(foe, attack("lightning")).mana, 8);
+});
+
+test("basic ranged damage falls off smoothly while full draw and specials keep their range", () => {
+  for (const kind of ["lightning", "arrow"]) {
+    assert.deepEqual([12, 16, 20, 28].map(d => strike({}, attack(kind), d).damage), [20, 15, 10, 10]);
+  }
+  assert.equal(strike({}, attack("arrow","draw"), 25).damage, 37);
+  for (const kind of ["pierce", "frostbind", "heartseeker"]) {
+    assert.equal(strike({}, attack(kind), 26).damage, 20);
+  }
+});
+
+test("Focus and Magica pause during attacks and rolls while Vigor keeps recovering", () => {
+  for (const character of ["wizard", "ranger", "sentinel"]) {
+    const actor = { character, attacking: true, manaRegen: 12, mana: 0, maxMana: 30 };
+    recoverResource(actor, .5);
+    actor.attacking = false;
+    actor.rollTimer = .2;
+    recoverResource(actor, .25);
+    assert.equal(actor.mana, character === "sentinel" ? 9 : 0);
+    actor.rollTimer = 0;
+    recoverResource(actor, .5);
+    assert.equal(actor.mana, character === "sentinel" ? 15 : 6);
+    recoverResource(actor, 4);
+    assert.equal(actor.mana, 30);
   }
 });

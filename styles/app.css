@@ -581,6 +581,14 @@ canvas {
   border-radius: 999px;
 }
 
+.reticle.full-draw { --shot-ready: #ffce54; }
+.reticle.overload { --shot-ready: #63f7ff; }
+.reticle:is(.full-draw,.overload)::before,
+.reticle:is(.full-draw,.overload)::after {
+  background: var(--shot-ready);
+  box-shadow: 0 0 5px var(--shot-ready);
+}
+
 .reticle::before {
   left: 9px;
   top: 2px;
@@ -2402,6 +2410,7 @@ body.quiet-motion .character-card.selected { transform: none; }
 }
 #combatCue[data-tone="base"] { color: #ede4cb; }
 #combatCue[data-tone="spark"] { color: #86f4ff; }
+#combatCue[data-tone="caution"] { color: #ffb083; }
 #combatCue::before {
   content: "";
   position: absolute;

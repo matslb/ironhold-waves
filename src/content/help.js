@@ -14,7 +14,7 @@ export const helpClassGuide = [
   },
   {
     character: "wizard",
-    tagline: "Mark with lightning. Burst up close for +30 damage.",
+    tagline: "Mark once. Switch targets or Burst up close for +30.",
     abilities: [
       { id: "potion", keys: "MMB / L" },
       { id: "lightning", keys: "LMB / Space / J" },
@@ -25,9 +25,9 @@ export const helpClassGuide = [
   },
   {
     character: "ranger",
-    tagline: "Pause between shots or roll for a free full draw.",
+    tagline: "Stand still to finish a full draw. Fire when the crosshair turns gold.",
     abilities: [
-      { id: "arrow", keys: "LMB / Space", note: "cheap single-target arrow." },
+      { id: "arrow", keys: "LMB / Space" },
       { id: "roll", keys: "RMB / K", note: "spend Focus to dodge in your movement direction and evade hits briefly." },
       { id: "pierce", keys: "MMB / J", note: "fires an ember-tipped arrow that punches through a narrow line of enemies." },
       { id: "parting", keys: "F" },

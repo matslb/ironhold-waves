@@ -5,7 +5,7 @@ import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
 import { renderJournalGear } from "./systems/journalGear.js";
 import {
   OPEN_TIME, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
-  commitPrimary, techniqueFor, advanceTechnique, resetTechnique,
+  commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, STEADY_TIME, QUICK_RANGE,
   rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, resolveCrest
 } from "./systems/combat.js";
 import { woodland, leaves } from "./systems/woodland.js";
@@ -300,11 +300,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // top is set from it at startup (top% = (1 - ndcY) * 50) and the ranged aim
   // ray passes through the same screen point, so visuals and aim cannot drift.
   const RETICLE_NDC_Y = 0.24;
-  {
-    const reticleEl = document.querySelector(".reticle");
-    if (reticleEl) {
-      reticleEl.style.top = `${(1 - RETICLE_NDC_Y) * 50}%`;
-    }
+  const reticleEl = document.querySelector(".reticle");
+  if (reticleEl) {
+    reticleEl.style.top = `${(1 - RETICLE_NDC_Y) * 50}%`;
   }
   // Sanity clamps for ranged aim elevation (radians). Wider than the camera
   // pitch range because reticle convergence from the character's muzzle can be
@@ -12775,7 +12773,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     helpParagraph(classes, "Red ground marks fill to impact. Step outside before the rim flashes, or interrupt a windup with a stun. A missed melee attack or an interrupt leaves a gold diamond for 1.35 seconds. The next direct hit deals 50% extra damage.");
     helpParagraph(classes, "Two red points close on the reticle when you are inside an incoming strike. They turn ivory in the last quarter second. Face the attacker to parry, or move clear.");
     helpParagraph(classes, "A Crest guard’s blue shield cuts frontal damage by 70%. Flank, hit during its swing or break the guard with a stun to reveal a gold opening.");
-    helpParagraph(classes, "You can defend as soon as your basic attack connects. Low on Focus or Magica? Primary shots still fire for 55% damage, with no refund or lightning mark.");
+    helpParagraph(classes, "You can defend after releasing a basic attack. Focus and Magica recover between attacks and rolls. Without enough energy, shots deal 40% damage and cannot mark, refund energy or charge Thunder.");
+    helpParagraph(classes, "Quick arrows and lightning lose damage past 12 m, down to half at 20 m. Full draws and special attacks keep their power.");
     for (const entry of helpClassGuide) {
       helpParagraph(classes, characterDisplayName(entry.character) + " - " + entry.tagline);
       helpList(classes, entry.abilities.map(ability => {
@@ -12797,8 +12796,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     helpList(leveling, [
       { label: "XP thresholds", text: "level 2 at " + xpForLevel(2) + " XP, level 3 at " + xpForLevel(3) + " XP, level 5 at " + xpForLevel(5) + " XP, level 9 at " + xpForLevel(9) + " XP." },
       { label: "Knight growth", text: "+6 max health and +7 max guard per level after level 1." },
-      { label: "Wizard growth", text: "+4 max health, +8 max magica, and +0.65 magica regen per level after level 1." },
-      { label: "Ranger growth", text: "+4 max health, +6 focus, and +0.5 focus regen per level after level 1." },
+      { label: "Wizard growth", text: "+4 max health, +8 max magica, and +0.55 magica regen per level after level 1." },
+      { label: "Ranger growth", text: "+4 max health, +6 focus, and +0.45 focus regen per level after level 1." },
       { label: "Sentinel growth", text: "+5 max health, +5 vigor, and +0.4 vigor regen per level after level 1." },
       { label: "Potion pouch", text: "storage slots unlock at levels " + POTION_SLOT_UNLOCK_LEVELS.join(", ") + "." },
       { label: "Death penalty", text: "dying wipes XP earned within your current level only. Your level, stats, and unlocked abilities stay stable." }
@@ -17099,7 +17098,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (t < minT || t > maxRange || t >= bestT) {
         continue;
       }
-      const slack = enemy.radius + 0.9;
+      const slack = enemy.radius + (handheldMode ? .8 : .55);
       if (aimRayTmp.lengthSq() - t * t <= slack * slack) {
         bestT = t;
         candidate = enemy;
@@ -17364,7 +17363,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updatePlayer(dt) {
     const mounted = isPlayerMounted();
-    advanceTechnique(player, dt);
+    const inputX = movementInputX();
+    const inputZ = movementInputZ();
+    advanceTechnique(player, dt, Math.hypot(inputX, inputZ) > .15);
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
     const gale = hasSigil("wind");
     player.secondaryCooldown = Math.max(0, player.secondaryCooldown - dt * (gale ? 2 : 1));
@@ -17379,8 +17380,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.rollTimer = Math.max(0, player.rollTimer - dt);
     player.invulnTimer = Math.max(0, (player.invulnTimer || 0) - dt);
     if (player.character === "wizard" || player.character === "ranger" || player.character === "sentinel") {
-      const tempo = localPlayerInArenaActivity() && player.character !== "sentinel" ? 1.1 : 1;
-      player.mana = Math.min(player.maxMana, player.mana + dt * player.manaRegen * tempo);
+      recoverResource(player, dt);
       player.potionCooldown = Math.max(0, player.potionCooldown - dt);
       player.blocking = false;
     } else {
@@ -17401,8 +17401,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     updatePlayerHealthRegen(dt);
 
-    const inputX = movementInputX();
-    const inputZ = movementInputZ();
     tmpVec.set(0, 0, 0);
     if (inputX || inputZ) {
       const f = forwardFromYaw(game.cameraYaw, tmpVec2);
@@ -17413,9 +17411,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const baseSpeed = mounted
         ? mountedMoveSpeed()
         : player.character === "wizard"
-        ? (player.attacking ? 4.45 : 6.65)
+        ? (player.attacking ? 3.1 : 6.65)
         : player.character === "ranger"
-        ? (player.attacking ? 4.9 : 6.9)
+        ? (player.attacking ? 3.6 : 6.9)
         : player.character === "sentinel"
         ? (player.attacking ? 4.3 : 6.25)
         : (player.blocking ? 3.1 : player.attacking ? 3.8 : 5.8);
@@ -17569,7 +17567,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       player.attackKind = "lightning";
       player.attackDuration = 0.46;
-      player.attackCooldown = 0.60;
+      player.attackCooldown = 0.7;
       playSfx("lightning", 0.95);
     } else if (player.character === "ranger") {
       if (!hasAbility("arrow")) {
@@ -17578,7 +17576,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       player.attackKind = "arrow";
       player.attackDuration = 0.34;
-      player.attackCooldown = 0.53;
+      player.attackCooldown = 0.6;
       playSfx("arrow", 0.95);
     } else if (player.character === "sentinel") {
       if (!hasAbility("thrust")) {
@@ -17617,7 +17615,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         player.secondaryBuffer = .22;
         return;
       }
-      player.attacking = false;
+      // Failed dodges and casts must not cancel the movement and recovery cost.
+      if (player.character === "knight" || player.character === "sentinel") player.attacking = false;
     }
     if (player.character === "knight") {
       if (!player.blockHeld && !player.blocking && !player.attacking && player.guard > 2) {
@@ -17632,16 +17631,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     if (player.character === "ranger") {
-      startRangerRoll();
+      if (!player.attacking || player.attackKind === "arrow") startRangerRoll();
       return;
     }
     if (player.character === "sentinel") {
       startSentinelShove();
       return;
     }
-    if (game.state !== "playing" || player.attacking || player.secondaryCooldown > 0) {
-      return;
-    }
+    if (player.secondaryCooldown > 0 || (player.attacking && player.attackKind !== "lightning")) return;
     if (!hasAbility("burst")) {
       showAbilityLocked("burst");
       return;
@@ -17714,8 +17711,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return false;
     }
     player.mana -= cost;
+    player.attacking = false;
     player.rollTimer = 0.38;
-    player.drawTime = 0;
+    player.drawTime = STEADY_TIME;
     player.invulnTimer = DODGE_IFRAME_SECONDS;
     player.secondaryCooldown = 0.95;
     // Roll toward current input direction, falling back to facing.
@@ -18029,7 +18027,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.rollTimer = Math.max(player.rollTimer, 0.3);
     player.invulnTimer = Math.max(player.invulnTimer || 0, DODGE_IFRAME_SECONDS);
     player.partingPoseTimer = 0.3;
-    player.drawTime = 0;
+    player.drawTime = STEADY_TIME;
     playSfx("arrow", 1.05);
     sendOnlineAction("parting");
   }
@@ -18197,7 +18195,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     let shot;
     if (spell) {
       shot = createLightningProjectile(source, velocity, {
-        ...options, life: frost ? 1.6 : tuning.lightningLife, turnRate: frost ? 0 : tuning.lightningTurnRate
+        ...options, life: frost ? 1.6 : tuning.lightningLife, turnRate: frost || technique === "spent" ? 0 : tuning.lightningTurnRate
       });
       if (frost) {
         shot.pierce = true;
@@ -18215,7 +18213,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     if (technique === "spent") shot.group.scale.setScalar(.72);
-    shot.attack = attack;
+    shot.attack = { ...attack, launch: { x: origin.x, z: origin.z } };
     game.playerProjectiles.push(tagActiveCombatActor(shot));
   }
 
@@ -18324,11 +18322,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const targetPosition = getEnemyAimPosition(enemy, new THREE.Vector3());
       const toTarget = targetPosition.clone().sub(projectile.group.position);
       const distance = toTarget.length();
-      if (distance > 11.5 || distance < 0.001) {
+      if (distance > 8.5 || distance < 0.001) {
         continue;
       }
       const aim = currentDirection.dot(toTarget.clone().normalize());
-      if (aim < 0.24) {
+      if (aim < 0.78) {
         continue;
       }
       const score = distance - aim * 3.0;
@@ -18403,7 +18401,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
             hitDirection.copy(forwardFromYaw(player.yaw, hitDirection));
           }
           const attack = projectile.attack;
-          damageEnemy(enemy, projectile.damage, hitDirection, projectile.stun, attack.sourceId, attack, 0, projectile.stun ? 3 : .6);
+          const distance = Math.sqrt(horizontalDistanceSq(attack.launch, enemy.position));
+          damageEnemy(enemy, projectile.damage, hitDirection, projectile.stun, attack.sourceId, attack, distance, projectile.stun ? 3 : .6);
           if (projectile.flaming && !enemy.dead) {
             igniteEnemyBurn(enemy, attack.tuning, attack.sourceId);
           }
@@ -18498,9 +18497,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const reward = attack && resolveStrike(enemy, attack, distance, damage);
     if (reward) stun = Math.max(stun, reward.stun);
     if (ring) {
-      const hits = (ring.strikes.get(sourceId) || 0) + 1;
-      ring.strikes.set(sourceId, hits);
-      const strike = sigilStrike(ring.sigils, reward.damage, horizontalDistanceSq(origin, enemy.position), hits, !enemy.struck);
+      // A free fallback shot cannot farm Thunder while the resource bar is empty.
+      const hits = attack.technique === "spent" ? 0 : (ring.strikes.get(sourceId) || 0) + 1;
+      if (hits) ring.strikes.set(sourceId, hits);
+      const rangeSq = attack.launch ? distance * distance : horizontalDistanceSq(origin, enemy.position);
+      const strike = sigilStrike(ring.sigils, reward.damage, rangeSq, hits, !enemy.struck);
       enemy.struck = true;
       reward.damage = strike.damage;
       stun = Math.max(stun, strike.stun);
@@ -18525,7 +18526,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (reward?.label === "Guarded") {
       brush.burst(impactPosition, 0x7fcaff, 8, "block");
       playPositionalSfx("block", impactPosition, .64, 24);
-    } else if (reward?.label) {
+    } else if (reward?.label && !["Distant", "Already marked", "Weak shot", "Weak bolt"].includes(reward.label)) {
       brush.burst(impactPosition, reward.label === "Overload" ? 0x67ffff : 0xffdc77, 14, "parry");
     }
     spawnImpact(impactPosition, impactColor, enemy.type === "dragon" ? 14 : 10, enemy.health <= 0 ? "kill" : "hit");
@@ -19812,13 +19813,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (thrust && d >= TIP_DISTANCE && inSweep(thrust, d, dot, enemy.radius)) tip = true;
       if (dot > 0 && enemy.openTime > 0) opening = Math.max(opening, enemy.openTime);
     }
-    const fighting = !atBell() && !isPlayerMounted() && (localPlayerInSharedActivity() || nearest < 15 || player.riposteTime > 0);
+    const ranged = key === "wizard" || key === "ranger";
+    const onFoot = !atBell() && !isPlayerMounted();
+    const fighting = onFoot && (localPlayerInSharedActivity() || nearest < (ranged ? 22 : 15) || player.riposteTime > 0);
     combatCue.hidden = !fighting;
     const charged = key === "knight" ? player.riposteTime > 0
       : key === "ranger" ? !player.drawTime : key === "sentinel" && tip;
     const overload = key === "wizard" && inBurst && player.mana >= tuning.burstManaCost && !player.secondaryCooldown;
     attackIcon.classList.toggle("empowered", fighting && charged);
     blockIcon.classList.toggle("empowered", player.parryWindow > 0 || overload);
+    // Keep long-range draws readable even beyond the combat HUD's radius.
+    reticleEl.classList.toggle("full-draw", onFoot && key === "ranger" && charged);
+    reticleEl.classList.toggle("overload", fighting && overload);
     if (!fighting) return;
 
     let label, fill = 1, tone = "ready";
@@ -19840,16 +19846,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       label = tip ? "Long reach · +65%" : nearest < TIP_DISTANCE ? "Shove for reach" : "Line up a thrust";
       if (!tip) tone = "base";
     } else if (key === "ranger") {
-      label = charged ? "Full draw · Free" : player.mana < tuning.arrowFocusCost ? "Weak shot" : "Drawing";
+      const blocked = player.drawBlocked && player.drawTime <= STEADY_TIME;
+      label = charged ? "Full draw · Free" : blocked ? "Stop to finish draw"
+        : player.mana < tuning.arrowFocusCost ? "Wait for full draw" : "Drawing";
       fill = 1 - player.drawTime / DRAW_TIME;
-      if (!charged) tone = "base";
+      if (!charged) tone = blocked ? "caution" : "base";
     } else if (mark) {
-      label = !inBurst ? "Close in to burst" : player.mana < tuning.burstManaCost ? "Need Magica" : "Burst recovering";
+      label = player.mana < tuning.burstManaCost ? "Rest for Burst" : !inBurst ? "Close in or switch" : "Burst recovering";
       fill = mark / SPARK_TIME;
       tone = "spark";
     } else {
-      label = player.mana < tuning.lightningManaCost ? "Weak bolt" : "Bolt to mark";
-      tone = "base";
+      const low = player.mana < tuning.lightningManaCost;
+      label = low ? "Rest for Magica" : nearest > QUICK_RANGE && Number.isFinite(nearest) ? "Close to " + QUICK_RANGE + " m" : "Bolt to mark";
+      tone = low ? "caution" : "base";
     }
     if (cueLabel.textContent !== label) cueLabel.textContent = label;
     combatCue.dataset.tone = tone;
@@ -19872,7 +19881,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     healthFill.parentElement.style.setProperty("--remaining", hpPct.toFixed(3));
     guardFill.style.transform = "scaleX(" + guardPct.toFixed(3) + ")";
     healthText.textContent = Math.ceil(player.health);
-    guardText.textContent = Math.ceil(resourceValue);
+    // Never show a ready shot's cost if the next release would be weak.
+    guardText.textContent = wizard || ranger ? Math.floor(resourceValue) : Math.ceil(resourceValue);
     trialReadout.hidden = !localPlayerInArenaActivity();
     if (!trialReadout.hidden) {
       const ring = game.exploration.arenaActivity;

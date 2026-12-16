@@ -3,7 +3,7 @@ export const sigils = {
   fang: { name: "Wolf Fang", text: "+50% damage within 4 m.", icon: "M5 6l11 6 11-6-4 13-7 9-7-9z M10 10l6 11 6-11" },
   star: { name: "Far Star", text: "+65% damage beyond 6 m.", icon: "M16 2l3 11 11 3-11 3-3 11-3-11-11-3 11-3z" },
   ward: { name: "Stone Ward", text: "Ignore the first hit you take each wave.", icon: "M16 3L5 8v7q0 8 11 14 11-6 11-14V8z M16 9v13 M11 14h10" },
-  echo: { name: "Thunder", text: "Every third direct hit adds 32 damage and stuns for 1 s.", icon: "M19 2 6 18h9l-2 12 13-17h-9z" },
+  echo: { name: "Thunder", text: "Every third hit adds 32 damage and stuns for 1 s. Weak shots don’t count.", icon: "M19 2 6 18h9l-2 12 13-17h-9z" },
   wind: { name: "Gale", text: "Move 25% faster. Secondary skills recover twice as fast.", icon: "M3 12h19a4 4 0 1 0-4-4M6 17h20 M3 22h14a4 4 0 1 1-4 4" },
   bloom: { name: "Heartroot", text: "Restore 22 extra HP at the start of each wave.", icon: "M16 29V14 M16 23Q4 22 4 10q11 0 12 13z M16 17Q15 4 28 4q0 12-12 13z" },
   glass: { name: "Sun Glass", text: "Deal 40% more damage. Take 50% more.", icon: "M3 12l7-8h12l7 8-13 17zM3 12h26M10 4l6 25 6-25" },
@@ -79,7 +79,7 @@ export function sigilStrike(equipped, damage, distanceSq, hit, fresh) {
   let multiplier = equipped.includes("glass") ? 1.4 : 1;
   if (equipped.includes("fang") && distanceSq <= 16) multiplier *= 1.5;
   if (equipped.includes("star") && distanceSq > 36) multiplier *= 1.65;
-  const echo = equipped.includes("echo") && hit % 3 === 0;
+  const echo = equipped.includes("echo") && hit > 0 && hit % 3 === 0;
   const frost = equipped.includes("frost") && fresh;
   return {
     damage: Math.round(damage * multiplier) + (echo ? 32 : 0) + (frost ? 25 : 0),

@@ -267,3 +267,34 @@ test("old hit confirmations do not grant vigor to a new wave", () => {
   assert.equal(guest.player.mana, 40);
   assert.equal(guest.confirmations.length, 0);
 });
+
+test("the host measures a guest arrow from release, even if the archer moves before impact", () => {
+  const { host, guest, windup, contact, fly, enemy } = room("ranger", true);
+  const foe = enemy(.32,-21);
+  guest.player.drawTime = .6;
+  host.ring.sigils = ["star"];
+  windup();
+  contact();
+  const shot = host.game.playerProjectiles[0];
+  host.online.remotePlayers.get("guest").targetPosition.z = -20;
+  fly(.8);
+  assert.equal(500 - foe.health, Math.round(Math.round(shot.damage * .5) * 1.65));
+  assert.equal(guest.player.mana, 40 - guest.combatTuningFor().arrowFocusCost + 3);
+});
+
+test("a weak guest bolt cannot charge or spend the next Thunder proc", () => {
+  const { host, guest, windup, contact, fly, enemy } = room("wizard", true);
+  const foe = enemy(.55,-4);
+  guest.player.mana = 0;
+  host.ring.sigils = ["echo"];
+  host.ring.strikes.set("guest", 2);
+  windup();
+  contact();
+  const shot = host.game.playerProjectiles[0];
+  assert.equal(shot.turnRate, 0);
+  fly(.4);
+  assert.equal(500 - foe.health, Math.round(shot.damage * .4));
+  assert.equal(host.ring.strikes.get("guest"), 2);
+  assert.ok(!foe.sparkTime);
+  assert.equal(guest.player.mana, 0);
+});
