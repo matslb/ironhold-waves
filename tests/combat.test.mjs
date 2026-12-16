@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   advanceTechnique, commitPrimary, resetTechnique, techniqueFor, rollDamage, recoverResource, STEADY_TIME,
   sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt,
-  crestRaised, resolveCrest, TIP_DISTANCE, OPEN_TIME, SPARK_TIME, RIPOSTE_TIME, DRAW_TIME
+  crestRaised, crestCovers, resolveCrest, TIP_DISTANCE, OPEN_TIME, SPARK_TIME, RIPOSTE_TIME, DRAW_TIME
 } from "../src/systems/combat.js";
 import { defaultCombatTuning as tuning, equipmentDefs } from "../src/content/rpg.js";
 import { encounter } from "../src/systems/crownring.js";
@@ -102,7 +102,7 @@ test("a Crest guard protects only the approach and breaks to a stun", () => {
   const foe = { state: "chase", yaw: Math.PI / 2, vanguard: true };
   const hit = (x, stun = 0) => {
     const reward = { damage: 30 };
-    resolveCrest(foe, { x, z: 0 }, stun, reward);
+    if (crestCovers(foe, x, 0)) resolveCrest(foe, stun, reward);
     return reward.damage;
   };
   assert.equal(hit(-1), 30);

@@ -224,6 +224,102 @@ test("a guest wizard earns lightning and overload returns while the host only tr
   assert.match(guest.notices.at(-1), /Overload/);
 });
 
+test("a raised crest denies a guest bolt and Burst until the guard commits", () => {
+  const { guest, enemy, windup, contact, fly } = room("wizard");
+  const foe = enemy(.55, -2.9);
+  foe.vanguard = true;
+  windup();
+  contact();
+  fly(.3);
+  const paid = 40 - guest.combatTuningFor().lightningManaCost;
+  assert.match(guest.notices.at(-1), /Guarded/);
+  assert.equal(foe.sparkTime || 0, 0);
+  assert.equal(guest.player.mana, paid);
+  windup("burst");
+  contact();
+  assert.match(guest.notices.at(-1), /Guarded/);
+  assert.equal(guest.player.mana, paid);
+  assert.ok(500 - foe.health <= 13);
+  assert.equal(foe.velocity.length(), 0);
+  assert.ok(!foe.stunned && !foe.openTime && !foe.followUp);
+  assert.equal(combat.crestRaised(foe), true);
+
+  foe.state = "attack";
+  windup("lightning");
+  contact();
+  fly(.3);
+  assert.equal(foe.sparkTime, combat.SPARK_TIME);
+  windup("burst");
+  contact();
+  assert.match(guest.notices.at(-1), /Overload/);
+  assert.equal(foe.sparkTime, 0);
+  assert.equal(guest.player.mana, paid + 8 + 12);
+  assert.equal(foe.stunned, .4);
+  assert.equal(foe.openTime, foe.stunned);
+  // The next bolt cannot land until Burst finishes and the bolt is released.
+  const earliest = .58 * (1 - contactBeat.burst) + .46 * contactBeat.lightning;
+  combat.tickEnemyCombat(foe, earliest);
+  foe.stunned = Math.max(0, foe.stunned - earliest);
+  assert.equal(combat.crestRaised(foe), true);
+  windup("lightning");
+  contact();
+  fly(.3);
+  assert.match(guest.notices.at(-1), /Guarded/);
+  assert.equal(foe.sparkTime, 0);
+});
+
+test("flanking still earns a mark and advanced spells can break the returning shield", () => {
+  for (const skill of ["frostbind", "stormcrown"]) {
+    const { guest, enemy, windup, contact, fly } = room("wizard");
+    const foe = enemy(.55, -2.9);
+    foe.vanguard = true;
+    foe.yaw = Math.PI / 2;
+    windup();
+    contact();
+    fly(.3);
+    assert.equal(foe.sparkTime, combat.SPARK_TIME);
+    const mana = guest.player.mana;
+    foe.yaw = Math.PI;
+    windup(skill);
+    contact();
+    fly(.3);
+    assert.match(guest.notices.at(-1), /Guard break/);
+    assert.equal(foe.openTime, combat.OPEN_TIME);
+    assert.equal(foe.sparkTime, skill === "stormcrown" ? 0 : combat.SPARK_TIME);
+    assert.equal(guest.player.mana, mana + (skill === "stormcrown" ? 12 : 0));
+  }
+});
+
+test("a covered mark survives Burst and leaves its one refund for an exposed target", () => {
+  const { guest, enemy, windup, contact } = room("wizard");
+  const shield = enemy(0, -2), exposed = enemy(1, -2);
+  shield.vanguard = true;
+  shield.sparkTime = exposed.sparkTime = 1.8;
+  windup("burst");
+  contact();
+  assert.equal(shield.sparkTime, 1.8);
+  assert.ok(!shield.stunned && !shield.openTime && !shield.followUp);
+  assert.equal(exposed.sparkTime, 0);
+  assert.equal(exposed.stunned, .64);
+  assert.equal(guest.player.mana, 52);
+  assert.match(guest.notices[0], /Guarded/);
+  assert.match(guest.notices[1], /Overload/);
+});
+
+test("Thunder still breaks a crest on the third strike without marking through it", () => {
+  const { host, guest, enemy, windup, contact, fly } = room("wizard", true);
+  host.ring.sigils = ["echo"];
+  host.ring.strikes.set("guest", 2);
+  const foe = enemy(.55, -2.9);
+  foe.vanguard = true;
+  windup();
+  contact();
+  fly(.3);
+  assert.match(guest.notices.at(-1), /Guard break/);
+  assert.ok(foe.stunned && foe.openTime && !foe.sparkTime);
+  assert.equal(guest.player.mana, 40 - guest.combatTuningFor().lightningManaCost);
+});
+
 test("front guard, break and punish replicate in order to a guest", () => {
   const { guest, enemy, windup, contact } = room("knight");
   const foe = enemy(0,-1.8);

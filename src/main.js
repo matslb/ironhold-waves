@@ -9,9 +9,9 @@ import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPag
 import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
 import { renderJournalGear } from "./systems/journalGear.js";
 import {
-  FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
+  FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, CREST_BURST_STUN, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
   commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, STEADY_TIME, QUICK_RANGE,
-  rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, resolveCrest
+  rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, crestCovers, resolveCrest
 } from "./systems/combat.js";
 import { wildQuestDefs, createWildQuests } from "./systems/wildQuests.js";
 import { passageView } from "./systems/passageView.js";
@@ -18719,7 +18719,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const ring = attack && arenaActivityActive() ? game.exploration.arenaActivity : null;
     const origin = sourceId === online.localId ? player.position : online.remotePlayers.get(sourceId)?.targetPosition;
     if (ring && (!origin || ring.phase !== "wave")) return;
-    const reward = attack && resolveStrike(enemy, attack, distance, damage);
+    const covered = attack && crestCovers(enemy, direction.x, direction.z);
+    const reward = attack && resolveStrike(enemy, attack, distance, damage, covered);
     if (reward) stun = Math.max(stun, reward.stun);
     if (ring) {
       // A free fallback shot cannot farm Thunder while the resource bar is empty.
@@ -18735,7 +18736,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (!reward.label) reward.label = strike.effect;
       }
     }
-    if (reward) resolveCrest(enemy, direction, stun, reward);
+    if (covered) resolveCrest(enemy, stun, reward);
     const appliedDamage = reward ? reward.damage : damage;
     enemy.health -= appliedDamage;
     if (appliedDamage > 0 && sourceId && sourceId !== online.localId) enemy.allyHitUntil = clock.elapsedTime + 3;
@@ -18746,7 +18747,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     enemy.hitGrace = 5;
     if (enemy.state === "patrol") enemy.state = "chase";
-    const interrupted = !!reward && enemy.health > 0 && interrupt(enemy, stun);
+    const interrupted = !!reward && enemy.health > 0 && interrupt(enemy, stun, attack.action);
     if (reward) {
       if (interrupted && !reward.label) reward.label = "Interrupt";
       resolveFollowUp(enemy, attack, reward, sourceId, interrupted);
@@ -20156,6 +20157,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function updateCombatCue(tuning) {
     let nearest = Infinity, tip = false, mark = 0, inBurst = false, opening = 0;
     let followTime = 0, followDot = .8;
+    let boltDistance = Infinity, boltBlocked = false, guardRecovering = false;
     const key = player.character;
     const thrust = key === "sentinel" && sweepProfile("thrust", tuning);
     const f = forwardFromYaw(game.cameraYaw, tmpVec);
@@ -20166,16 +20168,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (d2 > 22 * 22) continue;
       const d = Math.sqrt(d2);
       nearest = Math.min(nearest, d);
-      if (key === "wizard" && enemy.sparkTime > 0) {
+      const dot = (dx * f.x + dz * f.z) / Math.max(.001, d);
+      const covered = key === "wizard" && crestCovers(enemy, dx, dz, d);
+      if (key === "wizard" && dot > .8 && d < boltDistance) {
+        boltDistance = d;
+        boltBlocked = covered;
+        // Only a partner can land a fresh hit during this brief opening.
+        guardRecovering = enemy.vanguard && player.attackKind === "burst"
+          && enemy.stunned > 0 && enemy.stunned <= CREST_BURST_STUN;
+      }
+      if (key === "wizard" && enemy.sparkTime > 0 && !covered) {
         const close = d <= burstRadius + enemy.radius;
         if (close && !inBurst) mark = 0;
         inBurst ||= close;
         if (close === inBurst) mark = Math.max(mark, enemy.sparkTime);
       }
-      const dot = (dx * f.x + dz * f.z) / Math.max(.001, d);
       if (thrust && d >= TIP_DISTANCE && inSweep(thrust, d, dot, enemy.radius)) tip = true;
       if (dot > 0 && enemy.openTime > 0) opening = Math.max(opening, enemy.openTime);
-      if (dot > followDot && enemy.followUp && enemy.followUp.id !== online.localId) {
+      if (!covered && dot > followDot && enemy.followUp && enemy.followUp.id !== online.localId) {
         followDot = dot;
         followTime = enemy.followUp.time;
       }
@@ -20206,6 +20216,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       label = "Follow up · +" + FOLLOW_GAIN + " each";
       fill = followTime / FOLLOW_TIME;
       tone = "team";
+    } else if (guardRecovering && opening <= CREST_BURST_STUN) {
+      label = "Guard recovering";
+      tone = "caution";
     } else if (opening) {
       label = "Opening · +50%";
       fill = opening / OPEN_TIME;
@@ -20222,6 +20235,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         : player.mana < tuning.arrowFocusCost ? "Wait for full draw" : "Drawing";
       fill = 1 - player.drawTime / DRAW_TIME;
       if (!charged) tone = blocked ? "caution" : "base";
+    } else if (boltBlocked && !inBurst) {
+      label = "Shield up · Flank or wait";
+      tone = "caution";
     } else if (mark) {
       label = player.mana < tuning.burstManaCost ? "Rest for Burst" : !inBurst ? "Close in or switch" : "Burst recovering";
       fill = mark / SPARK_TIME;

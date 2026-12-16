@@ -2,6 +2,7 @@
 export const FOLLOW_TIME = 2.5;
 export const FOLLOW_GAIN = 6;
 export const OPEN_TIME = 1.35;
+export const CREST_BURST_STUN = .4;
 export const SPARK_TIME = 3.5;
 export const DRAW_TIME = 1.2;
 export const STEADY_TIME = .4;
@@ -76,7 +77,7 @@ export function sweepProfile(action, t, technique) {
     case "moulinet": return { reach: t.moulinetRadius, dot: -1, stun: .3, push: 7 };
     case "hook": return { reach: t.hookRange, dot: .86, stun: t.hookStun, push: -t.hookPull, nearest: true };
     case "skewer": return { reach: t.skewerRange, dot: .6, stun: .5, push: 9 };
-    case "burst": return { reach: burstRadius, dot: -1, stun: .64, push: 7 };
+    case "burst": return { reach: burstRadius, dot: -1, push: 7 };
     case "stormcrown": return { reach: t.stormcrownRadius, dot: -1, stun: .8, push: 8 };
     case "parting": return { reach: 2.5, dot: .5, stun: .4, push: 11 };
     default: return null;
@@ -87,8 +88,8 @@ export function inSweep(profile, distance, dot, radius) {
   return dot >= profile.dot && distance <= profile.reach + (profile.centre ? 0 : radius);
 }
 
-export function openEnemy(enemy) {
-  enemy.openTime = OPEN_TIME;
+export function openEnemy(enemy, duration = OPEN_TIME) {
+  enemy.openTime = duration;
 }
 
 export function tickEnemyCombat(enemy, dt) {
@@ -100,12 +101,17 @@ export function tickEnemyCombat(enemy, dt) {
 
 // A single direct hit takes the opening. A skill can create the next
 // opening by interrupting a real windup. Damage over time bypasses this.
-export function resolveStrike(enemy, attack, distance, damage) {
+export function resolveStrike(enemy, attack, distance, damage, covered = false) {
   const { action, technique } = attack;
   const opening = enemy.openTime > 0;
   const tip = action === "thrust" && distance >= TIP_DISTANCE;
-  const surge = (action === "burst" || action === "stormcrown") && enemy.sparkTime > 0;
+  // Check the incoming angle before spending a mark or the cast's one refund.
+  // Crown of Storms is a guard breaker and can still detonate a mark.
+  const surge = enemy.sparkTime > 0 && (action === "stormcrown" || (action === "burst" && !covered));
   let label = "", mana = 0, guard = 0, stun = 0;
+  // Burst hits each target differently. A guard can brace again before
+  // the caster finishes recovering and releases another bolt.
+  if (action === "burst" && !covered) stun = enemy.vanguard ? CREST_BURST_STUN : .64;
   if (technique === "spent") {
     damage *= .4;
     label = action === "arrow" ? "Weak shot" : "Weak bolt";
@@ -127,7 +133,7 @@ export function resolveStrike(enemy, attack, distance, damage) {
       // Extra bolts cannot extend the window to detonate the mark.
       damage *= .5;
       label = "Already marked";
-    } else {
+    } else if (!covered) {
       enemy.sparkTime = SPARK_TIME;
       mana = 8;
     }
@@ -157,13 +163,17 @@ export function resolveStrike(enemy, attack, distance, damage) {
   return reward;
 }
 
-export function interrupt(enemy, duration) {
+export function interrupt(enemy, duration, action) {
   if (!(duration > 0)) return false;
   enemy.stunned = Math.max(enemy.stunned || 0, duration);
   const attacking = ["attack", "lunge", "pulse", "draw", "spit", "hex", "fire"].includes(enemy.state);
   if (!attacking) return false;
   const broken = !enemy.attackHitDone;
-  if (broken) openEnemy(enemy);
+  if (broken) {
+    // Allies can punish during the stagger. A stronger sigil stun still counts.
+    const quickRecovery = enemy.vanguard && action === "burst";
+    openEnemy(enemy, quickRecovery ? Math.min(duration, OPEN_TIME) : OPEN_TIME);
+  }
   enemy.state = "chase";
   enemy.attackType = null;
   enemy.attackTimer = 0;
@@ -179,10 +189,14 @@ export function crestRaised(enemy) {
     && (enemy.state === "entering" || enemy.state === "chase" || enemy.state === "patrol");
 }
 
-export function resolveCrest(enemy, direction, stun, reward) {
-  if (!crestRaised(enemy)) return;
-  const front = Math.sin(enemy.yaw) * direction.x + Math.cos(enemy.yaw) * direction.z;
-  if (front < .35) return;
+// Incoming vector points from attacker to guard. Combat passes a unit
+// vector, the HUD already has the displacement and its horizontal length.
+export function crestCovers(enemy, dx, dz, length = 1) {
+  return crestRaised(enemy) && length > 0
+    && Math.sin(enemy.yaw) * dx + Math.cos(enemy.yaw) * dz >= .35 * length;
+}
+
+export function resolveCrest(enemy, stun, reward) {
   if (stun > 0) {
     openEnemy(enemy);
     reward.label = "Guard break";
