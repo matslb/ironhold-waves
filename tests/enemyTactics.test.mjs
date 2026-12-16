@@ -1,0 +1,166 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
+import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
+import * as tactics from "../src/systems/enemyTactics.js";
+import { openEnemy, tickEnemyCombat, interrupt } from "../src/systems/combat.js";
+
+const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
+const functions = ["forwardFromYaw", "yawFromDirection", "approachEnemyTarget", "prepareEnemyShot",
+  "updateEnemyIntent", "beginEnemyAttack", "launchEnemyOrb", "updateEnemyAttack", "tryHitPlayer"];
+const host = functions.map(name => {
+  const start = source.indexOf("  function " + name + "(");
+  assert.ok(start >= 0, name + " found");
+  return source.slice(start, source.indexOf("\n  }", start) + 4);
+}).join("\n");
+
+function encounter(type, distance, lastSwing, dt = 1 / 60) {
+  const target = { id: "local", position: new THREE.Vector3(0, 0, -distance) };
+  const targets = [target], hits = [], fireballs = [];
+  const enemy = {
+    type, state: "chase", targetId: target.id, yaw: 0, speed: 3, radius: .8,
+    position: new THREE.Vector3(0, 10, 0), velocity: new THREE.Vector3(1,0,1),
+    exploration: true, awareness: 19, group: new THREE.Group(), health: 100,
+    stunned: 0, cooldown: 0, openTime: 0, lastSwing, activityId: "test"
+  };
+  enemy.group.position.y = type === "dragon" ? 2.85 : 0;
+  enemy.group.scale.setScalar(1.1);
+  let openings = 0;
+  const context = {
+    THREE, ...tactics, tmpVec: new THREE.Vector3(), tmpVec2: new THREE.Vector3(), up: new THREE.Vector3(0,1,0),
+    clamp: THREE.MathUtils.clamp, lerp: THREE.MathUtils.lerp,
+    game: { wave: 1, fireballs }, playPositionalSfx() {}, spawnImpact() {},
+    combatTargetGroundY: actor => actor.position.y,
+    combatTargets: () => targets, activeCombatActivity: () => null,
+    applyCombatTargetDamage: (actor, damage) => hits.push([actor.id,damage]),
+    createFireballVisual: data => data, openEnemy(actor) { openEnemy(actor); openings++; }
+  };
+  runInNewContext(host,context);
+  function step() {
+    tickEnemyCombat(enemy, dt);
+    context.updateEnemyIntent(enemy, target, dt);
+    enemy.group.rotation.y = enemy.yaw;
+  }
+  step();
+  const move = tactics.enemyMove(enemy);
+  assert.ok(move, type + " entered an attack on high terrain");
+  const until = seconds => {
+    for (let i=0; i<Math.ceil(seconds / dt); i++) {
+      if (enemy.attackTimer >= seconds || !tactics.enemyMove(enemy)) break;
+      step();
+    }
+  };
+  return { enemy, target, targets, move, hits, fireballs, until, step, openings: () => openings };
+}
+
+const physical = [
+  ["barbarian","slash"], ["barbarian","heavy","slash"],
+  ["bonewarden","slash"], ["bonewarden","heavy","slash"],
+  ["bogLurker","heavy"], ["bogLurker","slash","heavy"],
+  ["briarBeast","slash"], ["briarBeast","heavy","slash"],
+  ["spider","lunge"], ["wisp","pulse"]
+];
+test("all close attacks commit through contact and leave time to counter a miss", () => {
+  for (const [type,kind,previous] of physical) {
+    for (const evasion of ["stand","sidestep","retreat"]) {
+      const { enemy, target, move, until, hits, openings } = encounter(type, 1.6, previous);
+      assert.equal(move.kind, kind);
+      const contact = move.duration * tactics.STRIKE_AT[kind];
+      assert.ok(contact >= .5);
+      assert.equal(enemy.velocity.length(), 0);
+      until(contact - .05);
+      assert.equal(hits.length,0);
+      if (evasion === "sidestep") target.position.set(1.6,0,0);
+      if (evasion === "retreat") target.position.z = -tactics.attackReach(move,enemy.radius) - .01;
+      until(contact + .03);
+      assert.ok(Math.abs(enemy.yaw) < .0001, type + " held its facing");
+      const miss = evasion === "retreat" || (evasion === "sidestep" && move.arc !== Math.PI);
+      assert.equal(hits.length, miss ? 0 : 1, type + " " + kind + " " + evasion);
+      assert.equal(openings(), miss ? 1 : 0);
+      until(move.duration + .1);
+      assert.equal(enemy.state,"chase");
+      assert.ok(enemy.cooldown > .4);
+      if (miss) assert.ok(enemy.openTime > .4);
+      assert.equal(hits.length, miss ? 0 : 1);
+      assert.equal(openings(), miss ? 1 : 0);
+    }
+  }
+});
+
+test("melee patterns distinguish a thrust, sweep, long headbutt, and circular slam", () => {
+  const thrust = encounter("bonewarden",2).move;
+  const sweep = encounter("bonewarden",2,"slash").move;
+  assert.ok(thrust.arc < sweep.arc / 2 && thrust.duration < sweep.duration);
+  assert.equal(encounter("briarBeast",2.9).move.kind,"heavy");
+  assert.equal(encounter("bogLurker",2).move.arc, Math.PI);
+  assert.equal(encounter("wisp",2.66).move.kind,"hex");
+});
+
+test("pulse and slam hit only allies standing inside the marking, once each", () => {
+  for (const type of ["bogLurker","wisp"]) {
+    const { move, targets, hits, until, openings } = encounter(type,2);
+    targets.push({id:"north",position:new THREE.Vector3(0, -30, 2)},
+      {id:"outside",position:new THREE.Vector3(4, 0, 0)});
+    until(move.duration);
+    assert.deepEqual(hits.map(([id]) => id), ["local","north"]);
+    assert.equal(openings(),0);
+  }
+});
+
+test("all volleys lock yaw and elevation before release and stay straight", () => {
+  for (const type of ["banditArcher","sandViper","wisp","dragon"]) {
+    for (const rate of [30,60,120]) {
+      const { enemy, target, move, until, fireballs } = encounter(type, 10, undefined, 1 / rate);
+      const contact = move.duration * tactics.STRIKE_AT[move.kind];
+      until(contact - .44);
+      target.position.set(9,8,4);
+      until(contact - .05);
+      assert.equal(fireballs.length, 0);
+      until(move.duration);
+      assert.equal(fireballs.length, type === "dragon" ? 3 : 1);
+      for (const [i,shot] of fireballs.entries()) {
+        assert.equal(shot.variant, move.variant);
+        assert.equal(shot.turnRate, 0);
+        assert.equal(shot.activityId, enemy.activityId);
+        const v = new THREE.Vector3(shot.vx,shot.vy,shot.vz).normalize();
+        const expected = new THREE.Vector3(-shot.x, move.aimHeight-shot.y, -10-shot.z)
+          .normalize().applyAxisAngle(new THREE.Vector3(0,1,0), tactics.DRAGON_VOLLEY_SPREAD[i]);
+        assert.ok(v.distanceTo(expected)<1e-6, type + " stayed committed");
+      }
+    }
+  }
+});
+
+test("a hard interrupt cancels the attack and cannot leak a shot or hit", () => {
+  for (const [type,range] of [["spider",1.6],["dragon",8],["banditArcher",9],["bogLurker",2]]) {
+    const { enemy, fireballs, hits, until, step } = encounter(type, range);
+    until(.35);
+    assert.ok(interrupt(enemy,.6));
+    for (let i=0;i<60;i++) step();
+    assert.equal(tactics.enemyMove(enemy),undefined);
+    assert.equal(hits.length + fireballs.length,0);
+  }
+});
+
+test("the dragon's centre hits hardest and its recovery exposes a punish", () => {
+  const { move, enemy, until, fireballs, openings } = encounter("dragon", 9);
+  until(move.duration);
+  assert.equal(fireballs.length, 3);
+  assert.ok(fireballs[0].damage > fireballs[1].damage);
+  assert.equal(fireballs[2].damage, fireballs[1].damage);
+  assert.equal(openings(), 1);
+  assert.ok(enemy.openTime > 1);
+});
+
+test("vault arrivals leave solo counter windows and speed up for parties", () => {
+  const delays = n => Array.from({length:6}, (_, i) => tactics.vaultDelay(i,n));
+  for (const size of [1,2,3,8]) {
+    const start = delays(size);
+    assert.equal(start[0], 0);
+    assert.equal(start.filter(t => t < 2).length, size === 1 ? 2 : 3);
+    assert.ok(start.every((t,i) => !i || t > start[i-1]));
+  }
+  assert.ok(delays(1)[2] > 5);
+  assert.ok(delays(2).at(-1) > delays(3).at(-1));
+});

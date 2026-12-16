@@ -1,81 +1,27 @@
+import { rangerShot, rangerParting } from "../src/systems/heroMotion.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRangerBowPoseSystem } from "../src/systems/rangerBowPose.js";
 import { createArmGripSolver } from "../src/systems/characterGrip.js";
 
-class Vector3 {
-  constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
-  set(x, y, z) { Object.assign(this, { x, y, z }); return this; }
-  copy(v) { return this.set(v.x, v.y, v.z); }
-  clone() { return new Vector3(this.x, this.y, this.z); }
-  add(v) { return this.set(this.x + v.x, this.y + v.y, this.z + v.z); }
-  sub(v) { return this.set(this.x - v.x, this.y - v.y, this.z - v.z); }
-  multiplyScalar(s) { return this.set(this.x * s, this.y * s, this.z * s); }
-  addScaledVector(v, s) { return this.set(this.x + v.x * s, this.y + v.y * s, this.z + v.z * s); }
-  lerp(v, s) { return this.set(this.x + (v.x - this.x) * s, this.y + (v.y - this.y) * s, this.z + (v.z - this.z) * s); }
-  dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
-  lengthSq() { return this.dot(this); }
-  length() { return Math.sqrt(this.lengthSq()); }
-  distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
-  normalize() { return this.multiplyScalar(1 / (this.length() || 1)); }
-  applyQuaternion(q) {
-    const { x, y, z } = this;
-    const ix = q.w * x + q.y * z - q.z * y, iy = q.w * y + q.z * x - q.x * z, iz = q.w * z + q.x * y - q.y * x;
-    const iw = -q.x * x - q.y * y - q.z * z;
-    return this.set(ix * q.w - iw * q.x - iy * q.z + iz * q.y, iy * q.w - iw * q.y - iz * q.x + ix * q.z, iz * q.w - iw * q.z - ix * q.y + iy * q.x);
-  }
-}
-class Quaternion {
-  constructor(x = 0, y = 0, z = 0, w = 1) { this.set(x, y, z, w); }
-  set(x, y, z, w) { Object.assign(this, { x, y, z, w }); return this; }
-  copy(q) { return this.set(q.x, q.y, q.z, q.w); }
-  clone() { return new Quaternion(this.x, this.y, this.z, this.w); }
-  normalize() { const d = Math.hypot(this.x, this.y, this.z, this.w) || 1; return this.set(this.x / d, this.y / d, this.z / d, this.w / d); }
-  setFromAxisAngle(v, a) { const s = Math.sin(a / 2); return this.set(v.x * s, v.y * s, v.z * s, Math.cos(a / 2)); }
-  setFromUnitVectors(a, b) {
-    const w = a.dot(b) + 1;
-    if (w < 1e-7) this.set(0, -a.z, a.y, 0);
-    else this.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, w);
-    return this.normalize();
-  }
-}
-class Group {
-  constructor() { this.position = new Vector3(); this.scale = new Vector3(1, 1, 1); this.quaternion = new Quaternion(); this.rotation = new Vector3(); this.children = []; this.userData = {}; }
-  add(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
-  localToWorld(v) { v.set(v.x * this.scale.x, v.y * this.scale.y, v.z * this.scale.z).applyQuaternion(this.quaternion).add(this.position); return this.parent ? this.parent.localToWorld(v) : v; }
-  worldToLocal(v) {
-    this.parent?.worldToLocal(v);
-    v.sub(this.position).applyQuaternion(new Quaternion(-this.quaternion.x, -this.quaternion.y, -this.quaternion.z, this.quaternion.w));
-    return v.set(v.x / this.scale.x, v.y / this.scale.y, v.z / this.scale.z);
-  }
-}
-class Mesh extends Group { constructor(geometry, material) { super(); Object.assign(this, { geometry, material }); } }
-class BoxGeometry { constructor(width, height, depth) { this.parameters = { width, height, depth }; } }
-class CylinderGeometry { constructor(a, b, height) { this.parameters = { height }; } }
-class Geometry { constructor() { this.parameters = {}; } }
-class Material { clone() { return new Material(); } }
-const THREE = process.env.RANGER_BOW_THREE_MODULE
-  ? await import(process.env.RANGER_BOW_THREE_MODULE)
-  : { Vector3, Quaternion, Group, Mesh, BoxGeometry, CylinderGeometry, TorusGeometry: Geometry };
+const THREE = await import(process.env.RANGER_BOW_THREE_MODULE
+  || "../src/vendor/three-0.160.0.module.min.js");
 const runtime = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 function source(name) { const start = runtime.indexOf(`  function ${name}(`); return runtime.slice(start, runtime.indexOf("\n  function ", start + 1)); }
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const smoothstep = (a, b, t) => { const x = clamp((t - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 function builders() {
-  const materials = new Proxy({}, { get() { return THREE.MeshStandardMaterial ? new THREE.MeshStandardMaterial() : new Material(); } });
+  const materials = new Proxy({}, { get() { return new THREE.MeshStandardMaterial(); } });
   const cached = new Map();
   const makeBox = (w, h, d, material, x, y, z) => {
     const key = [w, h, d].join(); if (!cached.has(key)) cached.set(key, new THREE.BoxGeometry(w, h, d));
     const mesh = new THREE.Mesh(cached.get(key), material); mesh.position.set(x, y, z); return mesh;
   };
   const makeCylinder = (a, b, h, segments, material, x, y, z) => { const mesh = new THREE.Mesh(new THREE.CylinderGeometry(a, b, h, segments), material); mesh.position.set(x, y, z); return mesh; };
-  const makeSphere = (r, material, x, y, z) => { const mesh = new THREE.Mesh(THREE.SphereGeometry ? new THREE.SphereGeometry(r) : new Geometry(), material); mesh.position.set(x, y, z); return mesh; };
+  const makeSphere = (r, material, x, y, z) => { const mesh = new THREE.Mesh(new THREE.SphereGeometry(r), material); mesh.position.set(x, y, z); return mesh; };
   return new Function("THREE", "materials", "makeBox", "makeCylinder", "makeSphere", "addShadow", `${source("buildRangerWeapon")}\nreturn buildRangerWeapon;`)(THREE, materials, makeBox, makeCylinder, makeSphere, object => object);
 }
 function actor(weapon) {
-  const root = new THREE.Group(); const pivot = new THREE.Group(); pivot.position.set(-0.56, 1, -0.08); pivot.add(weapon); root.add(pivot);
+  const root = new THREE.Group(); const pivot = new THREE.Group(); pivot.position.set(-0.7, 1, -0.08); pivot.add(weapon); root.add(pivot);
   function arm(side) {
     const arm = new THREE.Group(); arm.position.set(side * 0.55, 1.74, 0);
     const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.38)); upper.position.y = -0.19;
@@ -104,14 +50,13 @@ test("all three Ranger kits have two shared string boxes that join tips and the 
 });
 
 test("local and remote shot/parting poses lift the bow and keep both hands within two-link reach", () => {
-  const update = createRangerBowPoseSystem({ THREE }); const align = createArmGripSolver({ THREE }); const build = builders();
-  const shared = new Function("clamp", "lerp", "smoothstep", "updateRangerBowPose", `${source("updateRangerShotPose")}\n${source("updateRangerPartingPose")}\nreturn { shot:updateRangerShotPose, parting:updateRangerPartingPose };`)(clamp, lerp, smoothstep, update);
+  const align = createArmGripSolver({ THREE }); const build = builders();
   for (const kind of ["arrow", "pierce", "heartseeker", "parting"]) {
     const a = actor(build("ranger_crownring_recurve"));
     a.root.position.set(13, 4, -7); a.root.scale.set(1.2, 0.9, 1.1); a.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.8);
     for (let frame = 0; frame <= 100; frame++) {
       const t = frame / 100;
-      if (kind === "parting") shared.parting(a, Math.pow(1 - t, 0.6)); else shared.shot(a, t, Math.sin(t * Math.PI), kind);
+      if (kind === "parting") rangerParting(a, Math.pow(1 - t, 0.6)); else rangerShot(a, t, kind);
       const string = a.weaponPivot.children[0].userData.bowString;
       const leftTarget = a.leftArm.worldToLocal(point(a.weaponPivot, 0, 0, -0.1));
       assert.ok(leftTarget.length() <= 0.78 + 1e-6, `${kind} bow hand reach`);

@@ -1,42 +1,59 @@
+import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
+import { settlement, villagePlot, footprint, wallDistance } from "../src/systems/settlementScale.js";
+import { createArchitecture } from "../src/systems/architecture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 // Exercise the real procedural builders without loading the browser runtime.
-// Geometry doubles retain dimensions/transforms for contact and clearance checks.
+// Keep dimensions on the real meshes for the geometric roof and trim checks.
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
-class Vector {
-  constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
-  set(x, y, z) { Object.assign(this, { x, y, z }); return this; }
-  setScalar(value) { return this.set(value, value, value); }
-}
-class Group {
-  constructor() { this.children = []; this.position = new Vector(); this.rotation = new Vector(); this.scale = new Vector(1, 1, 1); }
-  add(...parts) { this.children.push(...parts); return this; }
-}
+const { Group } = THREE;
 const materials = new Proxy({}, { get(target, key) {
-  return target[key] ||= { id: key, clone() { return { ...this, color: { setHex() {} } }; } };
+  return target[key] ||= new THREE.MeshStandardMaterial();
 } });
-const primitive = (kind, dimensions, material, x, y, z) => Object.assign(new Group(), {
-  kind, dimensions, material, position: new Vector(x, y, z)
-});
+function primitive(kind, dimensions, material, x, y, z) {
+  const [a, b, c, n] = dimensions;
+  let geometry;
+  switch (kind) {
+    case "box": geometry = new THREE.BoxGeometry(a, b, c); break;
+    case "cylinder": geometry = new THREE.CylinderGeometry(a, b, c, n); break;
+    case "cone": geometry = new THREE.ConeGeometry(a, b, c); break;
+    case "sphere": geometry = new THREE.SphereGeometry(a); break;
+    case "gable": {
+      const outline = new THREE.Shape();
+      outline.moveTo(-a / 2, 0); outline.lineTo(a / 2, 0); outline.lineTo(0, b); outline.closePath();
+      geometry = new THREE.ExtrudeGeometry(outline, { depth: c, bevelEnabled: false }).translate(0, 0, -c / 2);
+      break;
+    }
+    default: throw new Error(kind);
+  }
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  return Object.assign(mesh, { kind, dimensions });
+}
 const colliders = [];
 const context = vm.createContext({
-  THREE: { Group }, Math, materials,
-  meadowHouse: { timber: materials.wood, foundation: materials.stone, planter: materials.wood, leaf: materials.leaf },
+  THREE, Math, materials, settlement, footprint, TAU: 2 * Math.PI, cachedPrimitiveGeometry: (_, __, build) => build(),
+  meadowHouse: { tileRed: materials.roof, timber: materials.wood, foundation: materials.stone, planter: materials.wood, leaf: materials.leaf },
   meadowHouseStyles: [{ wall: materials.adobe, roof: materials.roof, bloom: materials.bloom, porch: true },
     { wall: materials.adobe, roof: materials.roof, bloom: materials.bloom, porch: false }],
-  setExplorationLocalGroundPosition(object, x, z) { object.position.set(x, 0, z); },
+  explorationGroundLocalY() { return 0; },
+  setExplorationLocalGroundPosition(object, x, z) { object.position.set(x, context.explorationGroundLocalY(x, z), z); },
   addExplorationCollider(...args) { colliders.push(args); },
   makeBox(w, h, d, material, x, y, z) { return primitive("box", [w, h, d], material, x, y, z); },
   makeGable(w, h, d, material, x, y, z) { return primitive("gable", [w, h, d], material, x, y, z); },
-  makeCylinder(rt, rb, h, segments, material, x, y, z) { return primitive("cylinder", [rt, rb, h], material, x, y, z); },
+  makeCylinder(rt, rb, h, segments, material, x, y, z) { return primitive("cylinder", [rt, rb, h, segments], material, x, y, z); },
   makeCone(r, h, segments, material, x, y, z) { return primitive("cone", [r, h, segments], material, x, y, z); },
   makeSphere(r, material, x, y, z) { return primitive("sphere", [r], material, x, y, z); }
 });
-for (const name of ["makeHouseShell", "makePitchedHouseRoof", "addStable", "addDesertHouse", "addMountainHouse",
-  "addSwampHouse", "addBriarHouse", "addMeadowHouse", "addCityHouse"]) {
+context.architecture = createArchitecture(context);
+for (const name of ["offsetFromFacing", "addExplorationHouse", "makeHouseShell", "makePitchedHouseRoof", "addStable", "addDesertHouse", "addMountainHouse",
+  "addCityWalls", "addCurtainWall", "addWallTower", "addGatehouse",
+  "addSwampHouse", "addBriarHouse", "addMeadowHouse", "addCityHouse", "addCityChurch", "addCityCastle", "addMerlonRow", "addCrenelRing",
+  "makeDecorGroup", "addCart", "addLanternPost", "addBucket", "addBarrel", "addCrateStack", "addTrough",
+  "addBench", "addBannerPole", "addTrainingDummy", "addSignpost", "addWoodPile", "addBroom"]) {
   const start = source.indexOf(`  function ${name}(`);
   assert.ok(start >= 0, `builder ${name} exists`);
   const next = source.indexOf("\n  function ", start + 1);
@@ -76,15 +93,17 @@ for (const dimensions of [
 
 test("house doors clear the adult hero and match their closed wall openings", () => {
   const builders = ["addDesertHouse", "addMountainHouse", "addSwampHouse", "addBriarHouse", "addMeadowHouse", "addCityHouse"];
-  const expectedRadii = [3.35, 3.35, 3.45, 3.45, 3.4, 3.05];
-  for (let i = 0; i < builders.length; i++) {
+  const biomes = ["desert", "mountain", "swamp", "briar", "meadow", "city"];
+  for (const [i, biome] of biomes.entries()) {
+    colliders.length = 0;
     const root = new Group();
-    const scale = builders[i] === "addCityHouse" ? 0.98 : 1.02;
-    const house = context[builders[i]](root, 5, 8, scale, 0);
+    const house = biome === "city" ? context.addCityHouse(root, 5, 8, .98, 0)
+      : context.addExplorationHouse(root, 5, 8, villagePlot(0, 0, () => 0, biome).scale, 0, biome);
     const door = house.children.find(mesh => mesh.kind === "box" && mesh.dimensions[2] <= 0.1
       && mesh.dimensions[0] >= 0.9 && mesh.dimensions[0] <= 1.1 && mesh.dimensions[1] >= 2.4);
     assert.ok(door, `${builders[i]} has an adult-sized door`);
-    assert.ok(door.dimensions[1] * scale > 2.3, `${builders[i]} door clears hero`);
+    assert.ok(door.dimensions[1] * house.scale.y > 3.25, biome + " door clears tallest hero's hat");
+    assert.ok(door.dimensions[0] * house.scale.x > 1.3, biome + " opening is wider than the hero");
     const shell = house.children.find(child => !child.kind && child.children.length === 6
       && child.children.every(mesh => mesh.kind === "box"));
     assert.ok(shell, `${builders[i]} has a closed shell`);
@@ -93,7 +112,9 @@ test("house doors clear the adult hero and match their closed wall openings", ()
     const header = shell.children[5];
     assert.ok(header.position.y - header.dimensions[1] / 2 <= door.position.y + door.dimensions[1] / 2 + 1e-9,
       `${builders[i]} header meets door top`);
-    close(colliders.at(-1)[2], expectedRadii[i] * scale, "collision footprint preserved");
+    assert.ok(colliders[0][4].halfX >= 3.3 && colliders[0][4].halfZ >= 2.9, "full-sized lot");
+    assert.ok(blockedAt(5, 8, 0), "wall protects interior");
+    assert.ok(!blockedAt(5, 8 - 5.4, .62), "front approach is open");
   }
 });
 
@@ -182,4 +203,157 @@ test("meadow corner braces join posts/top plates and clear front and side window
       }
     }
   }
+});
+
+
+// Catch disconnected details such as floating gate fittings, suspended roof
+// ridges and unsupported furniture. Use transformed per-mesh bounds here;
+// the exact slope/brace contact tests above cover angled junctions.
+test("architectural trim and settlement props connect to a grounded assembly", () => {
+  const samples = ["addMeadowHouse", "addDesertHouse", "addMountainHouse", "addSwampHouse", "addBriarHouse",
+    "addCityHouse", "addCityCastle", "addCityChurch", "addStable", "addCart", "addLanternPost", "addBucket",
+    "addBarrel", "addCrateStack", "addTrough", "addBench", "addBannerPole", "addTrainingDummy",
+    "addSignpost", "addWoodPile", "addBroom"];
+  const assemblies = samples.map(name => [name, context[name](new Group(), 0, 0, name.endsWith("House") ? 1 : 0, name.endsWith("House") ? 0 : 1)]);
+  assemblies.push(["woodshed", context.addMeadowHouse(new Group(), 0, 0, 1, 1)]);
+  const well = new Group();
+  context.architecture.well(well, "meadow");
+  assemblies.push(["well", well]);
+  for (const [name, model] of assemblies) {
+    model.rotation.y = 0;
+    model.updateMatrixWorld(true);
+    const bounds = [];
+    model.traverse(mesh => {
+      if (mesh.isMesh) bounds.push(new THREE.Box3().setFromObject(mesh, true).expandByScalar(0.0001));
+    });
+    assert.ok(bounds.length, name);
+    const supported = bounds.filter(b => b.min.y <= 0);
+    for (const box of supported) {
+      for (const other of bounds) {
+        if (!supported.includes(other) && box.intersectsBox(other)) supported.push(other);
+      }
+    }
+    const loose = bounds.filter(b => !supported.includes(b));
+    assert.equal(loose.length, 0, name + " has disconnected parts at " + JSON.stringify(loose.map(b => b.min)));
+  }
+});
+
+function blockedAt(px, pz, padding) {
+  return colliders.some(([x,z,r,,box]) => (box
+    ? wallDistance({ x,z,box }, px, pz) : Math.hypot(px-x,pz-z) - r) < padding);
+}
+
+test("sanctuary keeps actors clear of the back apse and nave corners while leaving its approach free", () => {
+  colliders.length = 0;
+  context.addCityChurch(new Group(), 0, 0);
+  const blocked = (x, z) => blockedAt(x, z, .62);
+  for (const [x, z] of [[0, 8.09], [3.59, 5.59], [-3.59, -5.59], [3.85, 1.47], [1.485, -7.04]]) {
+    assert.ok(blocked(x * settlement.church.width, z * settlement.church.width), "unprotected structure at " + [x, z]);
+  }
+  assert.ok(!blocked(0, -10.5), "Sister Edda's approach stays clear");
+  assert.ok(!blocked(5.84, 0), "path alongside the nave stays clear");
+});
+
+
+test("rotated village footprints protect downhill deck corners and projecting woodshed posts", () => {
+  const yaw = 0.801, scale = 1.49;
+  for (const [biome, px, pz] of [["swamp", 2.85, 2.4], ["meadow", 3.32, 1.05], ["briar", 2.69, 2.31]]) {
+    colliders.length = 0;
+    const model = context.addExplorationHouse(new Group(), 18, -6, scale, 1, biome, yaw);
+    const corner = model.localToWorld(new THREE.Vector3(px, 0, pz));
+    assert.ok(blockedAt(corner.x, corner.z, .02), biome);
+    const approach = model.localToWorld(new THREE.Vector3(0, 0, -4.7));
+    assert.ok(!blockedAt(approach.x, approach.z, .62), biome);
+  }
+});
+
+for (const [name, entrance] of [["crownford", "north"], ["crownring", "west"]]) {
+  test(name + " walls join at every corner and pier, with one passable gate", t => {
+    const city = settlement[name], cx = 14, cz = -23;
+    // Exercise the stepped wall foundations on a grade, away from the origin.
+    // A hollow under a pier and a downhill corner must stay sealed too.
+    const pier = city.offset + city.span/2 + settlement.gateTowerWidth*.48;
+    const px = cx + (entrance==="west" ? -city.halfX : pier);
+    const pz = cz + (entrance==="west" ? pier : -city.halfZ);
+    const ground = (x, z) => (x - cx) * .041 + (z - cz) * .027
+      - 2.4 * Math.max(0,1-Math.hypot(x-px,z-pz)/2.1)
+      + 3.7 * Math.max(0, 1 - Math.hypot(x - cx - city.halfX, z - cz + 9.3) / 4);
+    t.mock.method(context, "setExplorationLocalGroundPosition", (object, x, z) => object.position.set(x, ground(x, z), z));
+    t.mock.method(context, "explorationGroundLocalY", ground);
+    colliders.length = 0;
+    const walls = new Group(), stone = [];
+    context.addCityWalls(walls, cx, cz, city);
+    walls.updateMatrixWorld(true);
+    walls.traverseVisible(mesh => {
+      if (mesh.isMesh && mesh.material.visible && [materials.cityWall, materials.darkStone].includes(mesh.material)) stone.push(mesh);
+    });
+
+    for (const [side, nx, nz] of [["north", 0, -1], ["south", 0, 1], ["west", -1, 0], ["east", 1, 0]]) {
+      const end = nz ? city.halfX : city.halfZ;
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(-nx, 0, -nz), 0, 8);
+      const samples = [];
+      for (let u = -end; u <= end; u += .25) samples.push(u);
+      if (side === entrance) {
+        // Probe immediately beyond each gate tower, even between regular samples.
+        const joint = city.span / 2 + settlement.gateTowerWidth + .02;
+        samples.push(city.offset - joint, city.offset + joint);
+      }
+      for (const u of samples) {
+        const x = cx + (nz ? u : nx * city.halfX), z = cz + (nx ? u : nz * city.halfZ);
+        const gap = side === entrance ? city.span / 2 - Math.abs(u - city.offset) : -Infinity;
+        const label = side + " at " + u;
+        // The plinth projects slightly into the arch. Sample the rider with
+        // its full radius, but check for hairline collision gaps elsewhere.
+        if (gap > 1.55) {
+          for (let d = -3; d <= 3; d += .5) assert.ok(!blockedAt(x + nx * d, z + nz * d, 1.38), label);
+        } else if (gap <= 0) assert.ok(blockedAt(x, z, .01), "missing collider " + label);
+        if (gap > 0 && gap < .16) continue;
+        for (const height of [.02, 1.55, city.wall * .7]) {
+          ray.ray.origin.set(x + nx * 4, ground(x, z) + height, z + nz * 4);
+          const hit = ray.intersectObjects(stone, false)[0];
+          assert.equal(!!hit, gap <= 0, label + " at height " + height);
+          if (Math.abs(u) === end) {
+            assert.ok(hit.distance < 4 - city.radius * .8, "missing corner tower " + label);
+            assert.ok(blockedAt(x + nx * city.radius, z + nz * city.radius, .01), "missing corner collider " + label);
+          }
+        }
+      }
+    }
+  });
+}
+
+test("both gateways admit a drake and rider without passing through masonry or grille", () => {
+  for (const city of [settlement.crownford, settlement.crownring]) {
+    colliders.length = 0;
+    const gate = context.addGatehouse(new Group(), 0, 0, { span: city.span, height: city.gate, banner: materials.blue });
+    const passage = new THREE.Box3(new THREE.Vector3(-1.55, 0, -3), new THREE.Vector3(1.55, 5.57, 3));
+    gate.updateMatrixWorld(true);
+    gate.traverse(mesh => {
+      if (mesh.isMesh) assert.ok(!passage.intersectsBox(new THREE.Box3().setFromObject(mesh, true)), "clear above a drake");
+    });
+    for (let z = -3; z <= 3; z += .25) assert.ok(!blockedAt(0, z, 1.38));
+    assert.ok(blockedAt(city.span/2 + .15, 0, .1));
+  }
+});
+
+test("townhouses have a full upper storey and civic roofs rise above them", () => {
+  const root = new Group();
+  const top = model => new THREE.Box3().setFromObject(model, true).max.y;
+  const houses = [0,1,2].map(variant => top(context.addCityHouse(root, 0, 0, 1, variant)));
+  for (const height of houses) assert.ok(height > 10 && height < 12);
+  for (const builder of ["addCityCastle", "addCityChurch"]) {
+    assert.ok(top(context[builder](root, 0, 0)) > Math.max(...houses) * 1.65, builder);
+  }
+});
+
+test("riders fit between the stable uprights and below the crossbeam", () => {
+  colliders.length = 0;
+  const stable = context.addStable(new Group(), 0, 0);
+  const entrance = new THREE.Box3(new THREE.Vector3(-1.33, 0, -3.5), new THREE.Vector3(1.33, 5.49, -1.2));
+  stable.updateMatrixWorld(true);
+  stable.traverse(mesh => {
+    if (mesh.isMesh) assert.ok(!entrance.intersectsBox(new THREE.Box3().setFromObject(mesh, true)));
+  });
+  assert.ok(!blockedAt(0,-1.4,1.38));
+  assert.ok(blockedAt(0, 2, .62));
 });

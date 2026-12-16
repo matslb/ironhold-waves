@@ -2,65 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createArmGripSolver } from "../src/systems/characterGrip.js";
 
-// Offline transform double; CHARACTER_GRIP_THREE_MODULE also runs these tests
-// against the exact Three module used by the browser without a repo dependency.
-class Vector3 {
-  constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
-  set(x, y, z) { Object.assign(this, { x, y, z }); return this; }
-  copy(v) { return this.set(v.x, v.y, v.z); }
-  add(v) { return this.set(this.x + v.x, this.y + v.y, this.z + v.z); }
-  sub(v) { return this.set(this.x - v.x, this.y - v.y, this.z - v.z); }
-  multiplyScalar(s) { return this.set(this.x * s, this.y * s, this.z * s); }
-  addScaledVector(v, s) { return this.set(this.x + v.x * s, this.y + v.y * s, this.z + v.z * s); }
-  dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
-  lengthSq() { return this.dot(this); }
-  length() { return Math.sqrt(this.lengthSq()); }
-  distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
-  normalize() { return this.multiplyScalar(1 / (this.length() || 1)); }
-  applyQuaternion(q) {
-    const { x, y, z } = this;
-    const ix = q.w * x + q.y * z - q.z * y;
-    const iy = q.w * y + q.z * x - q.x * z;
-    const iz = q.w * z + q.x * y - q.y * x;
-    const iw = -q.x * x - q.y * y - q.z * z;
-    return this.set(ix * q.w + iw * -q.x + iy * -q.z - iz * -q.y,
-      iy * q.w + iw * -q.y + iz * -q.x - ix * -q.z,
-      iz * q.w + iw * -q.z + ix * -q.y - iy * -q.x);
-  }
-}
-class Quaternion {
-  constructor(x = 0, y = 0, z = 0, w = 1) { this.set(x, y, z, w); }
-  set(x, y, z, w) { Object.assign(this, { x, y, z, w }); return this; }
-  copy(q) { return this.set(q.x, q.y, q.z, q.w); }
-  normalize() { const d = Math.hypot(this.x, this.y, this.z, this.w) || 1; return this.set(this.x / d, this.y / d, this.z / d, this.w / d); }
-  setFromAxisAngle(v, angle) { const s = Math.sin(angle / 2); return this.set(v.x * s, v.y * s, v.z * s, Math.cos(angle / 2)); }
-  setFromUnitVectors(a, b) {
-    const w = a.dot(b) + 1;
-    if (w < 1e-7) {
-      if (Math.abs(a.x) > Math.abs(a.z)) this.set(-a.y, a.x, 0, 0);
-      else this.set(0, -a.z, a.y, 0);
-    } else this.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, w);
-    return this.normalize();
-  }
-}
-class Group {
-  constructor() { this.position = new Vector3(); this.scale = new Vector3(1, 1, 1); this.quaternion = new Quaternion(); this.children = []; this.parent = null; this.userData = {}; }
-  add(...children) { for (const child of children) { child.parent = this; this.children.push(child); } return this; }
-  localToWorld(v) {
-    v.set(v.x * this.scale.x, v.y * this.scale.y, v.z * this.scale.z).applyQuaternion(this.quaternion).add(this.position);
-    return this.parent ? this.parent.localToWorld(v) : v;
-  }
-  worldToLocal(v) {
-    this.parent?.worldToLocal(v);
-    v.sub(this.position).applyQuaternion(new Quaternion(-this.quaternion.x, -this.quaternion.y, -this.quaternion.z, this.quaternion.w));
-    return v.set(v.x / this.scale.x, v.y / this.scale.y, v.z / this.scale.z);
-  }
-}
-class Mesh extends Group { constructor(geometry) { super(); this.geometry = geometry; } }
-class CylinderGeometry { constructor(a, b, height) { this.parameters = { height }; } }
-const THREE = process.env.CHARACTER_GRIP_THREE_MODULE
-  ? await import(process.env.CHARACTER_GRIP_THREE_MODULE)
-  : { Vector3, Quaternion, Group, Mesh, CylinderGeometry };
+const THREE = await import(process.env.CHARACTER_GRIP_THREE_MODULE
+  || "../src/vendor/three-0.160.0.module.min.js");
 
 function fixture(side = 1) {
   const actor = new THREE.Group();

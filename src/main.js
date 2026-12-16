@@ -1,5 +1,48 @@
-import mqtt from "https://cdn.jsdelivr.net/npm/mqtt@5.15.1/dist/mqtt.esm.js";
-import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
+import {
+  OPEN_TIME, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
+  commitPrimary, techniqueFor, advanceTechnique, resetTechnique,
+  rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, resolveCrest
+} from "./systems/combat.js";
+import { woodland, leaves } from "./systems/woodland.js";
+import { townSite, formerTown, fordApproach, ringApproach } from "./systems/townSites.js";
+import { dressTrails } from "./systems/windArt.js";
+import { trails as windTrails, valleyRadius, terrainHalf, beginRun, advanceRun, finishRun, readRecords, roadBonus } from "./systems/windTrails.js";
+import { gradeRoads, roundBends } from "./systems/roadGrade.js";
+import { signReader, signLocations } from "./systems/signReader.js";
+import { trailAhead, roadGuide } from "./systems/roadGuide.js";
+import { sculptValley, bankDistance, bridges, bridgeAt, crossingSpeed, walkingHeight, drawRivers } from "./systems/watershed.js";
+import { buildWaterways } from "./systems/riverArt.js";
+import { survey } from "./systems/atlas.js";
+import { createVisit } from "./systems/houseVisit.js";
+import { atDoor, crafts, entrances, readLedger, sealReach } from "./systems/lodgings.js";
+import { valleyWind, swifts } from "./systems/valleyWind.js?v=20261216-groves";
+import { createBrushwork, sunSeal } from "./systems/brushwork.js";
+import { contactShadows } from "./systems/contactShadows.js";
+import { MUSIC_THEMES } from "./content/songbook.js";
+import { soundscape, score } from "./systems/soundscape.js";
+import { createArchitecture } from "./systems/architecture.js?v=20261216-scale";
+import { settlement, villagePlot, footprint, wallDistance, gateWaypoint, inSettlement } from "./systems/settlementScale.js";
+import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, createGathering } from "./systems/fieldGoods.js";
+import { createVaults } from "./systems/vaults.js";
+import { indexScenery, shoulderRig, blocksLens } from "./systems/sightlines.js?v=20261216-groves";
+import { cutHorizon } from "./systems/skyline.js?v=20261216-air";
+import { cutFir, meadowTuft, plantVerge } from "./systems/hedgerows.js";
+import { makeInkPass, makeMiniaturist } from "./systems/woodcut.js?v=20261216-air";
+import { makePrintShop } from "./systems/printShop.js";
+import { poseVillager, createCrowd, advanceMount, startVault, advanceVault, ridePosture } from "./systems/valleyMotion.js";
+import { createValleyFolk } from "./systems/valleyFolk.js";
+import { sculptHero, crestRelief, poseRiderLegs } from "./systems/suncrestHeroes.js";
+import { createBestiary } from "./systems/bestiary.js?v=20261216-duel";
+import {
+  DRAGON_VOLLEY_TIMES, DRAGON_VOLLEY_SPREAD, STRIKE_AT, canTrackShot,
+  enemyMove, inStrikeZone, nextEnemyMove, vaultDelay
+} from "./systems/enemyTactics.js";
+import { groundHeight, paintValley, paveRoad, tintRoad } from "./systems/terrain.js?v=20261216-air";
+import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
+import { beacons, ridgeRoads, beaconAt, buildBeacon } from "./systems/beacons.js?v=20261216-river";
+import { draft, encounter, payout, sigils, sigilStrike } from "./systems/crownring.js?v=20261216-duel";
+import { bearingTo, mapPin, waypointFor, travelRestriction } from "./systems/wayfinding.js?v=20261216-talk";
+import * as THREE from "./vendor/three-0.160.0.module.min.js";
 import {
   abilityDescriptions,
   abilityDisplayNames,
@@ -8,9 +51,10 @@ import {
   defaultWeaponByCharacter,
   equipmentDefs,
   perkDefs,
+  fableStorageKey,
   progressStorageKey,
   xpForLevel
-} from "./content/rpg.js";
+} from "./content/rpg.js?v=20261216-duel";
 import {
   AUDIO_AMBIENCE_VOLUME,
   AUDIO_MASTER_VOLUME,
@@ -32,6 +76,9 @@ import {
   HERB_POUCH_CAP,
   MINIMAP_DPR,
   MINIMAP_LOGICAL_SIZE,
+  PARRY_WINDOW,
+  PARRY_RECOVERY,
+  PARRY_GUARD_GAIN,
   PLAYER_REGEN_DELAY,
   PLAYER_REGEN_RATE,
   PLAYER_REGEN_THREAT_RADIUS,
@@ -66,14 +113,17 @@ import {
   WILDS_TIER_DELAY_MUL,
   WIZARD_DRAUGHT_POCKET_DELAY,
   arenaRadius
-} from "./config/gameplay.js?v=20261001-handheld";
+} from "./config/gameplay.js?v=20261216-crown";
 import {
   formatTuningSummary,
   helpClassGuide,
   helpPermanentRewardItems,
   helpSourceLabels
-} from "./content/help.js";
-import { ambientLineFor, mergeQuestDialogueOptions, respondToPlayerInput, suggestedTopicsFor } from "./content/dialogue.js";
+} from "./content/help.js?v=20261216-duel";
+import { mergeQuestDialogueOptions, respondToPlayerInput, suggestedTopicsFor } from "./content/dialogue.js?v=20261216-talk";
+import { villagerLeads } from "./content/villagerLeads.js";
+import { briefQuest, requests, offerFor, specialty, nearestPlace, namedDestination, nextEmployer, travelHint, knownContacts } from "./content/localHelp.js";
+import { createConversation } from "./systems/conversation.js";
 import { clamp, hashString, lerp, lerpAngle, quantizeStep, seededRandom, smoothstep } from "./core/math.js";
 import {
   currentExplorationRespawnPosition as currentTownRespawnPosition,
@@ -82,12 +132,12 @@ import {
   setExplorationRespawnTown as setTownRespawnPoint,
   villageDisplayName
 } from "./systems/townRespawn.js";
-import { createDayNightClock, createDayNightSystem, describeDayPhase } from "./systems/dayNight.js?v=20261001-handheld";
+import { VALLEY_FOG_DENSITY, createDayNightClock, createDayNightSystem, describeDayPhase } from "./systems/dayNight.js?v=20261216-air";
 import { EnemySeparationGrid } from "./systems/enemySeparation.js";
 import { disposeProjectileResources } from "./systems/projectileResources.js";
 import { buildStaticWorldBatches } from "./systems/staticWorldBatch.js";
 import { createArmGripSolver } from "./systems/characterGrip.js";
-import { createRangerBowPoseSystem } from "./systems/rangerBowPose.js";
+import { contactBeat, poseHero, settleRoll } from "./systems/heroMotion.js";
 import { createHandheldInput, detectHandheldInput } from "./systems/handheldInput.js";
 
 (() => {
@@ -175,16 +225,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const talkAction = document.getElementById("talkAction");
   const talkTarget = document.getElementById("talkTarget");
   const questDialog = document.getElementById("questDialog");
-  const questDialogTitle = document.getElementById("questDialogTitle");
-  const questDialogPlayerLine = document.getElementById("questDialogPlayerLine");
-  const questDialogBody = document.getElementById("questDialogBody");
-  const questDialogStatus = document.getElementById("questDialogStatus");
+  const questTrackButton = document.getElementById("questTrackButton");
   const questAcceptButton = document.getElementById("questAcceptButton");
   const questClaimButton = document.getElementById("questClaimButton");
   const questServiceButton = document.getElementById("questServiceButton");
-  const questCloseButton = document.getElementById("questCloseButton");
-  const dialogueTopics = document.getElementById("dialogueTopics");
-  const dialogueHint = document.getElementById("dialogueHint");
   const benchDialog = document.getElementById("benchDialog");
   const benchDialogStatus = document.getElementById("benchDialogStatus");
   const benchOptions = document.getElementById("benchOptions");
@@ -205,12 +249,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const handheldToolbar = document.getElementById("handheldToolbar");
   const handheldChatButton = document.getElementById("handheldChatButton");
   const handheldJournal = document.getElementById("handheldJournal");
-  const handheldJournalBody = document.getElementById("handheldJournalBody");
+  const journalDetails = document.getElementById("journalDetails");
   const handheldLevel = document.getElementById("handheldLevel");
   const orientationNotice = document.getElementById("orientationNotice");
   const fullscreenButtons = [...document.querySelectorAll("[data-fullscreen-toggle]")];
   const fullscreenHint = document.getElementById("fullscreenHint");
-  const handheldMenuButtons = ["Journal", "Kit", "Mount", "Yield", "Mute"].map(name => document.getElementById("handheld" + name + "Button"));
+  const handheldMenuButtons = ["Journal", "Kit", "Mount", "Yield"].map(name => document.getElementById("handheld" + name + "Button"));
   const journalNodes = [minimapPanel, questLog, kitReadout, potionInventory, buffsPanel, roomRoster];
   const journalHomes = journalNodes.map(node => ({ node, parent: node.parentNode, next: node.nextSibling }));
   let handheldMode = detectHandheldInput(window, navigator);
@@ -231,6 +275,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // reproduces the legacy fixed framing: shoulder (0.95, 4.1, 7.7) looking at
   // head height 1.35 is an orbit elevation of ~-0.34 rad.
   const CAMERA_PITCH_DEFAULT = -0.34;
+  const HOME_PITCH = -.045, VALLEY_PITCH = -.13;
   const CAMERA_PITCH_MIN = -1.05;
   const CAMERA_PITCH_MAX = 0.61;
   // Mounts are taller and the camera orbit is longer, so keep the tilt range
@@ -265,6 +310,33 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const aimRayTmp = new THREE.Vector3();
   const aimTargetVec = new THREE.Vector3();
   const clock = new THREE.Clock();
+  const hitMarker = document.getElementById("hitMarker");
+  const incomingHit = document.getElementById("incomingHit");
+  const defenseNotice = document.getElementById("defenseNotice");
+  const combatCue = document.getElementById("combatCue");
+  const dangerCue = document.getElementById("dangerCue");
+  const cueFill = combatCue.querySelector("i");
+  const cueLabel = combatCue.querySelector("span");
+
+  function flashFeedback(node, duration) {
+    for (const animation of node.getAnimations()) animation.cancel();
+    const frames = quietMotion.checked
+      ? [{ opacity: 1 }, { opacity: 1, offset: .5 }, { opacity: 0 }]
+      : [{ opacity: 1, scale: node === hitMarker ? "1.55" : "1.1" },
+         { opacity: 1, scale: ".94", offset: .2 },
+         { opacity: 1, scale: "1", offset: .45 }, { opacity: 0, scale: "1" }];
+    node.animate(frames, duration);
+  }
+
+  function confirmHit(kill) {
+    hitMarker.style.color = kill ? "#ffb54b" : "#fff8db";
+    flashFeedback(hitMarker, kill ? 380 : 180);
+  }
+
+  function showDefense(text) {
+    defenseNotice.textContent = text;
+    flashFeedback(defenseNotice, 760);
+  }
   const keys = new Set();
   let progression = null;
 
@@ -277,7 +349,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       || hostname === "0.0.0.0";
   }
 
-  const LOCAL_GOD_MODE = isLocalTestingHost();
+  const LOCAL_GOD_MODE = isLocalTestingHost() && new URLSearchParams(location.search).get("sandbox") === "1";
+  const saveKey = LOCAL_GOD_MODE ? fableStorageKey + "-sandbox" : progressStorageKey;
+  const roomStorageKey = "ironholdLastRoomCodeV3";
+  function readSetting(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+
+  function writeSetting(key, value) {
+    try { localStorage.setItem(key, String(value)); } catch { /* Private browsing may block storage. */ }
+  }
+
+  const lookSpeed = document.getElementById("lookSpeed");
+  const economyMode = document.getElementById("economyMode");
+  const confirmReplace = document.getElementById("confirmReplace");
+  lookSpeed.value = readSetting("ironhold-look") || "100";
+  economyMode.checked = readSetting("ironhold-economy") === "true";
+  function updateLookSpeed() {
+    document.getElementById("lookValue").value = lookSpeed.value + "%";
+  }
+  updateLookSpeed();
 
   function localGodModeEnabled() {
     return LOCAL_GOD_MODE;
@@ -286,12 +377,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   function renderPixelRatio() {
     const pixels = Math.max(1, window.innerWidth * window.innerHeight);
+    if (economyMode.checked) return Math.min(1, Math.sqrt(800000 / pixels));
     return Math.min(window.devicePixelRatio || 1, handheldMode ? 1.25 : 1.5,
       Math.sqrt((handheldMode ? 1200000 : 3000000) / pixels));
   }
   renderer.setPixelRatio(renderPixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !economyMode.checked;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -306,307 +398,48 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     music: null,
     compressor: null,
     noise: null,
-    ambientState: null,
-    musicState: null,
-    muted: localStorage.getItem("ironhold-audio-muted") === "true",
+    ensemble: null,
+    nextBird: 0,
+    nextSceneCheck: 0,
+    paused: false,
+    muted: readSetting("ironhold-audio-muted") === "true",
     lastPlayed: new Map(),
-    playerStepDistance: 0,
-    playerLastSurface: "grass",
-    remoteStepDistance: new Map(),
-    musicTargetVolume: AUDIO_MUSIC_VOLUME
+    levels: { master: AUDIO_MASTER_VOLUME, music: AUDIO_MUSIC_VOLUME, ambience: AUDIO_AMBIENCE_VOLUME, sfx: AUDIO_SFX_VOLUME }
   };
 
   const MUSIC_THEME_DEFAULT_ID = "meadow-wild";
-  // Composition pass 2 (medieval voicing). Each theme is a cycle of short
-  // question/answer phrase pairs: the antecedent ends off-tonic, the
-  // consequent (cadence: true) resolves to the tonic over an open-fifth
-  // pluck. Notes are [scaleDegree, beats] with an optional ornament flag
-  // ("g" grace note from above, "t" quick turn); null degree is a rest.
-  // Voices: "lute" (plucked string), "flute" (soft recorder), "shawm"
-  // (reedy lead, martial themes only); pulse: "tabor" adds a muffled
-  // hand-drum on strong beats. Every voice is a bounded one-shot envelope.
-  const MUSIC_THEMES = {
-    "homestead": {
-      // Warm hearth tune, D mixolydian: lute asks, recorder answers.
-      root: 146.83,
-      scale: [0, 2, 4, 5, 7, 9, 10, 12],
-      lead: "lute",
-      answer: "flute",
-      phrases: [
-        { notes: [[0, 1], [1, 1], [2, 1.5], [3, 0.5], [2, 1], [1, 2]] },
-        { notes: [[4, 1], [3, 1], [2, 1.5], [1, 0.5], [0, 2.5]], cadence: true },
-        { notes: [[2, 1], [4, 1], [5, 1.5, "g"], [4, 0.5], [2, 1], [4, 2]] },
-        { notes: [[5, 1], [4, 1], [2, 1], [1, 1], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, 4, 3, 0],
-      pace: 0.27,
-      restMin: 4.2,
-      restMax: 7.4,
-      leadGain: 0.010,
-      bassGain: 0.005
-    },
-    "meadow-wild": {
-      // Rambling D dorian air, lute alone.
-      root: 146.83,
-      scale: [0, 2, 3, 5, 7, 9, 10, 12],
-      lead: "lute",
-      phrases: [
-        { notes: [[0, 1], [2, 1], [4, 1.5], [3, 1.5]] },
-        { notes: [[4, 1], [2, 1], [1, 1], [0, 2.5]], cadence: true },
-        { notes: [[2, 1], [4, 1], [5, 1.5, "g"], [4, 1.5]] },
-        { notes: [[3, 1], [2, 1], [1, 1], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, 0, 4, 0],
-      pace: 0.28,
-      restMin: 5.0,
-      restMax: 8.6,
-      leadGain: 0.010,
-      bassGain: 0.0048
-    },
-    "meadow-village-east": {
-      // Lilting E ionian dance, long-short steps; flute answers the lute.
-      root: 164.81,
-      scale: [0, 2, 4, 5, 7, 9, 11, 12],
-      lead: "lute",
-      answer: "flute",
-      phrases: [
-        { notes: [[0, 1], [1, 0.5], [2, 1], [3, 0.5], [4, 1.5], [2, 1.5]] },
-        { notes: [[4, 1], [3, 0.5], [2, 1], [1, 0.5], [0, 2]], cadence: true },
-        { notes: [[2, 1], [3, 0.5], [4, 1], [5, 0.5], [7, 1.5, "g"], [4, 1.5]] },
-        { notes: [[5, 1], [4, 0.5], [3, 1], [2, 0.5], [1, 1], [0, 2]], cadence: true }
-      ],
-      bass: [0, 4, 5, 0],
-      pace: 0.24,
-      restMin: 3.4,
-      restMax: 5.6,
-      leadGain: 0.012,
-      bassGain: 0.006
-    },
-    "meadow-village-west": {
-      // Gentler D aeolian round with a subtonic lean into the cadence.
-      root: 146.83,
-      scale: [0, 2, 3, 5, 7, 8, 10, 12],
-      lead: "lute",
-      answer: "flute",
-      phrases: [
-        { notes: [[4, 1], [3, 0.5], [2, 1], [0, 1], [2, 1.5], [1, 1.5]] },
-        { notes: [[3, 1], [2, 1], [1, 0.5], [-2, 1], [0, 2.5]], cadence: true },
-        { notes: [[0, 1], [2, 0.5], [3, 1], [5, 1.5, "t"], [4, 1], [3, 1.5]] },
-        { notes: [[5, 1], [4, 0.5], [3, 1], [2, 1], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, 3, 5, 0],
-      pace: 0.26,
-      restMin: 3.8,
-      restMax: 6.1,
-      leadGain: 0.011,
-      bassGain: 0.0055
-    },
-    "mountain-village": {
-      // Open, austere minor pentatonic; flute calls across the valley,
-      // lute answers low.
-      root: 130.81,
-      scale: [0, 3, 5, 7, 10, 12, 15, 17],
-      lead: "flute",
-      answer: "lute",
-      phrases: [
-        { notes: [[0, 1.5], [2, 1], [4, 2], [3, 1.5]] },
-        { notes: [[4, 1], [3, 1], [1, 1.5], [0, 2.5]], cadence: true },
-        { notes: [[2, 1.5], [4, 1], [5, 2, "g"], [4, 1.5]] },
-        { notes: [[5, 1], [4, 1], [2, 1.5], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, 0, -2, 0],
-      pace: 0.31,
-      restMin: 4.0,
-      restMax: 6.8,
-      leadGain: 0.011,
-      bassGain: 0.0065
-    },
-    "desert-village": {
-      // Double-harmonic mode, low lute, slow and sparing with ornament.
-      root: 146.83,
-      scale: [0, 1, 4, 5, 7, 8, 11, 12],
-      lead: "lute",
-      phrases: [
-        { notes: [[0, 1.5], [2, 1], [1, 1.5], [0, 1], [4, 2.5]] },
-        { notes: [[5, 1], [4, 1], [2, 1.5], [1, 1], [0, 2.5]], cadence: true },
-        { notes: [[4, 1.5], [5, 1], [4, 1], [2, 1.5], [1, 2]] },
-        { notes: [[2, 1], [1, 1], [0, 1.5, "g"], [1, 1], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, 4, 1, 0],
-      pace: 0.3,
-      restMin: 4.2,
-      restMax: 6.8,
-      leadGain: 0.0105,
-      bassGain: 0.0052
-    },
-    "swamp-village": {
-      // Low and hesitant: rests inside the phrase, tritone color on degree 3.
-      root: 123.47,
-      scale: [0, 2, 3, 6, 7, 10, 12, 14],
-      lead: "lute",
-      phrases: [
-        { notes: [[0, 1], [null, 0.5], [2, 1], [3, 1.5], [null, 0.5], [2, 1.5]] },
-        { notes: [[3, 1], [2, 1], [null, 0.5], [1, 1], [0, 2.5]], cadence: true },
-        { notes: [[5, 1], [null, 0.5], [3, 1], [2, 1.5], [3, 2]] },
-        { notes: [[2, 1], [1, 1], [null, 0.5], [0, 3]], cadence: true }
-      ],
-      bass: [0, -1, 0, 0],
-      pace: 0.33,
-      restMin: 4.8,
-      restMax: 8.8,
-      leadGain: 0.0095,
-      bassGain: 0.0055
-    },
-    "briar-village": {
-      // Dorian with grace notes and a turn; brighter root, flute answers.
-      root: 174.61,
-      scale: [0, 2, 3, 5, 7, 10, 12, 14],
-      lead: "lute",
-      answer: "flute",
-      phrases: [
-        { notes: [[0, 1], [2, 0.5], [3, 1], [5, 1.5, "g"], [4, 1], [2, 1.5]] },
-        { notes: [[4, 1], [3, 1], [2, 0.5], [1, 1], [0, 2]], cadence: true },
-        { notes: [[3, 1], [5, 1], [7, 1.5], [5, 1], [4, 1.5, "t"]] },
-        { notes: [[5, 1], [4, 0.5], [3, 1], [2, 1], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, -2, 3, 0],
-      pace: 0.25,
-      restMin: 3.6,
-      restMax: 6.2,
-      leadGain: 0.0105,
-      bassGain: 0.0054
-    },
-    "crownford": {
-      // Civic and stately: slow G major processional, tabor pulse,
-      // octave reach, flute answers over the fifth cadence.
-      root: 196.00,
-      scale: [0, 2, 4, 5, 7, 9, 11, 12],
-      lead: "lute",
-      answer: "flute",
-      pulse: "tabor",
-      phrases: [
-        { notes: [[0, 2], [2, 1], [4, 2], [5, 1], [4, 2]] },
-        { notes: [[7, 1.5], [5, 1], [4, 1.5], [2, 1], [0, 2.5]], cadence: true },
-        { notes: [[4, 2], [5, 1], [7, 2, "g"], [5, 1], [4, 2]] },
-        { notes: [[5, 1.5], [4, 1], [2, 1.5], [1, 1], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, 4, 5, 0],
-      pace: 0.3,
-      restMin: 4.6,
-      restMax: 6.8,
-      leadGain: 0.0125,
-      bassGain: 0.006
-    },
-    "crownring": {
-      // Martial A aeolian: shawm over tabor, dotted upbeats; danger
-      // variant tightens to a faster two-phrase call.
-      root: 110.00,
-      scale: [0, 2, 3, 5, 7, 8, 10, 12],
-      lead: "shawm",
-      pulse: "tabor",
-      phrases: [
-        { notes: [[0, 0.75], [0, 0.25], [2, 1], [3, 1.5], [2, 0.5], [4, 2]] },
-        { notes: [[4, 1], [3, 0.5], [2, 0.5], [1, 1], [0, 2]], cadence: true },
-        { notes: [[3, 0.75], [3, 0.25], [5, 1], [7, 1.5], [5, 0.5], [3, 2]] },
-        { notes: [[5, 1], [3, 0.5], [2, 0.5], [-2, 1], [0, 2]], cadence: true }
-      ],
-      dangerPhrases: [
-        { notes: [[0, 0.5], [0, 0.5], [3, 1], [2, 0.5], [3, 0.5], [5, 1.5]] },
-        { notes: [[7, 0.5], [5, 0.5], [3, 1], [2, 1], [0, 1.5]], cadence: true }
-      ],
-      bass: [0, 0, -2, 0],
-      pace: 0.23,
-      dangerPace: 0.18,
-      restMin: 2.6,
-      restMax: 4.6,
-      leadGain: 0.012,
-      bassGain: 0.007
-    },
-    "skirmish": {
-      // Tense wilderness fight: short shawm jabs over tabor.
-      root: 110.00,
-      scale: [0, 2, 3, 5, 7, 8, 10, 12],
-      lead: "shawm",
-      pulse: "tabor",
-      phrases: [
-        { notes: [[0, 0.5], [3, 0.5], [2, 1], [0, 0.5], [2, 0.5], [3, 1.5]] },
-        { notes: [[5, 0.5], [3, 0.5], [2, 1], [1, 1], [0, 1.5]], cadence: true },
-        { notes: [[0, 0.5], [2, 0.5], [5, 1], [3, 0.5], [2, 0.5], [-2, 1.5]] },
-        { notes: [[3, 0.5], [2, 0.5], [1, 1], [-2, 1], [0, 1.5]], cadence: true }
-      ],
-      bass: [0, -2, 0, 3],
-      pace: 0.21,
-      dangerPace: 0.17,
-      restMin: 2.4,
-      restMax: 4.2,
-      leadGain: 0.011,
-      bassGain: 0.0065
-    },
-    "mountain-wild": {
-      // Lone flute call, very sparse.
-      root: 130.81,
-      scale: [0, 3, 5, 7, 10, 12, 15, 17],
-      lead: "flute",
-      phrases: [
-        { notes: [[0, 2], [3, 1.5], [4, 2.5]] },
-        { notes: [[4, 1.5], [2, 1.5], [0, 3]], cadence: true }
-      ],
-      bass: [0, -2],
-      pace: 0.34,
-      restMin: 5.2,
-      restMax: 9.4,
-      leadGain: 0.0095,
-      bassGain: 0.0052
-    },
-    "desert-wild": {
-      // Bare double-harmonic fragment, no ornament at all.
-      root: 146.83,
-      scale: [0, 1, 4, 5, 7, 8, 11, 12],
-      lead: "lute",
-      phrases: [
-        { notes: [[0, 1.5], [1, 1], [2, 2.5]] },
-        { notes: [[2, 1], [1, 1.5], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, 1],
-      pace: 0.32,
-      restMin: 5.0,
-      restMax: 9.0,
-      leadGain: 0.009,
-      bassGain: 0.0048
-    },
-    "swamp-wild": {
-      // Lowest and slowest; a hesitating two-phrase murmur.
-      root: 123.47,
-      scale: [0, 2, 3, 6, 7, 10, 12, 14],
-      lead: "lute",
-      phrases: [
-        { notes: [[0, 1.5], [null, 0.5], [2, 1], [3, 2]] },
-        { notes: [[2, 1], [1, 1], [0, 3]], cadence: true }
-      ],
-      bass: [0, -1],
-      pace: 0.36,
-      restMin: 6.0,
-      restMax: 10.0,
-      leadGain: 0.0085,
-      bassGain: 0.0048
-    },
-    "briar-wild": {
-      // Dorian fragment of the briar village tune.
-      root: 174.61,
-      scale: [0, 2, 3, 5, 7, 10, 12, 14],
-      lead: "lute",
-      phrases: [
-        { notes: [[0, 1], [2, 1], [5, 1.5], [4, 1.5]] },
-        { notes: [[3, 1], [2, 1], [0, 2.5]], cadence: true }
-      ],
-      bass: [0, -2],
-      pace: 0.3,
-      restMin: 5.4,
-      restMax: 9.6,
-      leadGain: 0.0088,
-      bassGain: 0.0048
+  const titleSound = document.getElementById("titleSound");
+  const mixMute = document.getElementById("mixMute");
+  function syncMuteButtons() {
+    titleSound.setAttribute("aria-pressed", String(audio.muted));
+    titleSound.setAttribute("aria-label", audio.muted ? "Unmute sound" : "Mute sound");
+    mixMute.setAttribute("aria-pressed", String(audio.muted));
+    mixMute.textContent = audio.muted ? "Unmute" : "Mute";
+  }
+  syncMuteButtons();
+  for (const button of [titleSound,mixMute]) {
+    button.addEventListener("click", () => setAudioMuted(!audio.muted));
+  }
+  for (const [bus, level] of Object.entries(audio.levels)) {
+    const control = document.getElementById(bus + "Volume");
+    const reference = Number(control.defaultValue);
+    control.value = readSetting("ironhold-gain-" + bus) ?? control.defaultValue;
+    function mix() {
+      audio.levels[bus] = level * control.valueAsNumber / reference;
+      const playing = bus === "master" ? !audio.muted : bus === "sfx" || !audio.paused;
+      if (audio.context && playing) {
+        audio[bus].gain.setTargetAtTime(audio.levels[bus], audio.context.currentTime, .04);
+      }
     }
-  };
+    mix();
+    control.addEventListener("input", () => {
+      writeSetting("ironhold-gain-" + bus, control.value);
+      mix();
+    });
+    control.addEventListener("change", () => {
+      if (bus === "sfx") playSfx("ui");
+    });
+  }
 
   function ensureAudio() {
     if (audio.muted) {
@@ -617,7 +450,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return null;
     }
     if (!audio.context) {
-      audio.context = new AudioContextClass();
+      try { audio.context = new AudioContextClass(); } catch { return null; }
       audio.master = audio.context.createGain();
       audio.sfx = audio.context.createGain();
       audio.ambience = audio.context.createGain();
@@ -628,21 +461,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       audio.compressor.ratio.value = 5;
       audio.compressor.attack.value = 0.004;
       audio.compressor.release.value = 0.18;
-      audio.master.gain.value = AUDIO_MASTER_VOLUME;
-      audio.sfx.gain.value = AUDIO_SFX_VOLUME;
-      audio.ambience.gain.value = AUDIO_AMBIENCE_VOLUME;
-      audio.music.gain.value = AUDIO_MUSIC_VOLUME;
+      audio.master.gain.value = audio.levels.master;
+      audio.sfx.gain.value = audio.levels.sfx;
+      audio.ambience.gain.value = audio.levels.ambience;
+      audio.music.gain.value = audio.levels.music;
       audio.sfx.connect(audio.master);
       audio.ambience.connect(audio.master);
       audio.music.connect(audio.master);
       audio.master.connect(audio.compressor);
       audio.compressor.connect(audio.context.destination);
+      audio.ensemble = soundscape(audio.context, audio);
+      audio.nextBird = audio.context.currentTime + 3.4;
     }
     if (audio.context.state === "suspended") {
       audio.context.resume().catch(() => {});
     }
-    startAmbientAudio();
-    startMusicAudio();
     return audio.context;
   }
 
@@ -652,14 +485,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function setAudioMuted(muted) {
     audio.muted = muted;
-    localStorage.setItem("ironhold-audio-muted", muted ? "true" : "false");
+    syncMuteButtons();
+    if (muted) audio.ensemble?.hush();
+    writeSetting("ironhold-audio-muted", muted);
     if (!muted) {
       ensureAudio();
     }
     if (audio.master) {
-      audio.master.gain.setTargetAtTime(muted ? 0 : AUDIO_MASTER_VOLUME, audio.context.currentTime, 0.02);
+      audio.master.gain.setTargetAtTime(muted ? 0 : audio.levels.master, audio.context.currentTime, 0.02);
     }
-    showBanner(muted ? "Sound muted" : "Sound on", 1.5);
+    if (game.state === "playing") showBanner(muted ? "Sound muted" : "Sound on", 1.5);
   }
 
   function soundRecentlyPlayed(name, interval = 0.04) {
@@ -686,16 +521,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function setMusicPaused(paused) {
-    if (!audio.context || !audio.music) {
-      return;
+    if (!audio.context || audio.paused === paused) return;
+    audio.paused = paused;
+    if (paused) audio.ensemble.hush();
+    for (const bus of ["music", "ambience"]) {
+      audio[bus].gain.setTargetAtTime(paused ? 0 : audio.levels[bus], audio.context.currentTime,
+        paused ? .02 : .13);
     }
-    const target = paused ? 0 : AUDIO_MUSIC_VOLUME;
-    if (Math.abs(audio.musicTargetVolume - target) < 0.001) {
-      return;
-    }
-    audio.musicTargetVolume = target;
-    audio.music.gain.cancelScheduledValues(audio.context.currentTime);
-    audio.music.gain.setTargetAtTime(target, audio.context.currentTime, paused ? 0.035 : 0.16);
   }
 
   function playTone(frequency, duration, options = {}) {
@@ -757,29 +589,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     source.stop(start + duration + 0.03);
   }
 
-  function startAmbientAudio() {
-    const ctx = audio.context;
-    if (!ctx || audio.ambientState) {
-      return;
-    }
-    audio.ambientState = {
-      nextBirdAt: ctx.currentTime + 2 + Math.random() * 5
-    };
-  }
-
-  function startMusicAudio() {
-    const ctx = audio.context;
-    if (!ctx || audio.musicState) {
-      return;
-    }
-    audio.musicState = {
-      nextNoteAt: ctx.currentTime + 1.8,
-      noteIndex: 0,
-      phraseIndex: 0,
-      themeId: MUSIC_THEME_DEFAULT_ID
-    };
-  }
-
   function audioPositionIntensity(position, maxDistance = 42, floor = 0) {
     if (!position) {
       return 1;
@@ -812,6 +621,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return "sand";
     }
     const local = explorationLocalPosition(player.position, tmpVec);
+    if (bridgeAt(local.x,local.z)) return "stone";
+    if (bankDistance(local.x,local.z)<7) return "mud";
     const biome = biomeAt(local.x, local.z);
     if (biome === "desert") {
       return "sand";
@@ -927,14 +738,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function degreeFrequency(theme, degree, octaveShift = 0) {
-    const scale = theme.scale || MUSIC_THEMES[MUSIC_THEME_DEFAULT_ID].scale;
-    const wrapped = ((degree % scale.length) + scale.length) % scale.length;
-    const octave = Math.floor(degree / scale.length) + octaveShift;
-    const semitone = scale[wrapped] + octave * 12;
-    return theme.root * Math.pow(2, semitone / 12);
-  }
-
   function musicThemeForVillage(village) {
     if (!village) {
       return MUSIC_THEME_DEFAULT_ID;
@@ -976,16 +779,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return MUSIC_THEME_DEFAULT_ID;
   }
 
-  function currentMusicThemeId(biome, inSharedActivity, danger) {
-    if (inSharedActivity) {
-      return "crownring";
-    }
-    if (danger) {
-      return "skirmish";
-    }
-    if (game.mode !== "exploration") {
-      return "crownring";
-    }
+  function fieldTheme(biome, danger) {
+    if (danger) return "skirmish";
     const local = explorationLocalPosition(player.position, tmpVec);
     if (Math.hypot(local.x, local.z) < 32) {
       return "homestead";
@@ -1005,274 +800,62 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return nearestVillage ? musicThemeForVillage(nearestVillage) : wildernessThemeForBiome(biome);
   }
 
-  // Medieval music voices. Every note is a bounded one-shot: all nodes are
-  // created per note, every oscillator/source has a stop scheduled at
-  // creation time, and nothing sustains past MUSIC_NOTE_MAX_DURATION.
-  const MUSIC_NOTE_MAX_DURATION = 1.4;
-  const MUSIC_PHRASE_SOURCE_BUDGET = 30;
-
-  function playMusicLute(frequency, options = {}) {
-    // Plucked string (lute/harp): near-instant attack, exponential decay,
-    // and a lowpass sweep so the note darkens like a string losing
-    // brightness. A quiet detuned square layer gives the fret-buzz front.
-    const ctx = ensureAudio();
-    if (!ctx || !audio.master) {
-      return;
-    }
-    const start = ctx.currentTime + (options.delay || 0);
-    const duration = Math.min(options.duration || 0.34, MUSIC_NOTE_MAX_DURATION);
-    const gain = options.gain || 0.01;
-    const brightDuration = Math.min(duration, 0.16);
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.Q.value = 0.8;
-    filter.frequency.setValueAtTime(Math.min(7600, frequency * 7), start);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(160, frequency * 1.3), start + duration * 0.9);
-    const body = ctx.createOscillator();
-    body.type = "triangle";
-    body.frequency.setValueAtTime(frequency, start);
-    body.detune.setValueAtTime(3, start);
-    const bright = ctx.createOscillator();
-    bright.type = "square";
-    bright.frequency.setValueAtTime(frequency, start);
-    bright.detune.setValueAtTime(-4, start);
-    const bodyGain = ctx.createGain();
-    bodyGain.gain.setValueAtTime(0.0001, start);
-    bodyGain.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + 0.006);
-    bodyGain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    const brightGain = ctx.createGain();
-    brightGain.gain.setValueAtTime(0.0001, start);
-    brightGain.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * 0.22), start + 0.004);
-    brightGain.gain.exponentialRampToValueAtTime(0.0001, start + brightDuration);
-    body.connect(bodyGain);
-    bright.connect(brightGain);
-    bodyGain.connect(filter);
-    brightGain.connect(filter);
-    filter.connect(audioBus("music"));
-    body.start(start);
-    bright.start(start);
-    body.stop(start + duration + 0.05);
-    bright.stop(start + brightDuration + 0.05);
-  }
-
-  function playMusicFlute(frequency, options = {}) {
-    // Soft recorder: sine with a gentle breath attack and delayed vibrato.
-    // The vibrato LFO is a per-note oscillator stopped with the note.
-    const ctx = ensureAudio();
-    if (!ctx || !audio.master) {
-      return;
-    }
-    const start = ctx.currentTime + (options.delay || 0);
-    const duration = Math.min(options.duration || 0.5, MUSIC_NOTE_MAX_DURATION);
-    const gain = (options.gain || 0.01) * 1.3;
-    const attack = Math.min(0.06, duration * 0.3);
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(frequency, start);
-    const vibrato = ctx.createOscillator();
-    vibrato.type = "sine";
-    vibrato.frequency.setValueAtTime(5.2, start);
-    const vibratoGain = ctx.createGain();
-    vibratoGain.gain.setValueAtTime(0, start);
-    vibratoGain.gain.linearRampToValueAtTime(frequency * 0.0045, start + Math.min(0.3, duration * 0.6));
-    vibrato.connect(vibratoGain);
-    vibratoGain.connect(osc.frequency);
-    const noteGain = ctx.createGain();
-    noteGain.gain.setValueAtTime(0.0001, start);
-    noteGain.gain.linearRampToValueAtTime(Math.max(0.0002, gain), start + attack);
-    noteGain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    osc.connect(noteGain);
-    noteGain.connect(audioBus("music"));
-    osc.start(start);
-    vibrato.start(start);
-    osc.stop(start + duration + 0.05);
-    vibrato.stop(start + duration + 0.05);
-  }
-
-  function playMusicShawm(frequency, options = {}) {
-    // Reedy shawm: bandpassed sawtooth with a slight pitch droop. Used
-    // sparingly (martial themes) so the buzz stays special.
-    const ctx = ensureAudio();
-    if (!ctx || !audio.master) {
-      return;
-    }
-    const start = ctx.currentTime + (options.delay || 0);
-    const duration = Math.min(options.duration || 0.3, MUSIC_NOTE_MAX_DURATION);
-    const gain = (options.gain || 0.01) * 0.85;
-    const osc = ctx.createOscillator();
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(frequency, start);
-    osc.frequency.exponentialRampToValueAtTime(frequency * 0.985, start + duration);
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(Math.min(5200, frequency * 2.4), start);
-    filter.Q.value = 2.2;
-    const noteGain = ctx.createGain();
-    noteGain.gain.setValueAtTime(0.0001, start);
-    noteGain.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + 0.02);
-    noteGain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    osc.connect(filter);
-    filter.connect(noteGain);
-    noteGain.connect(audioBus("music"));
-    osc.start(start);
-    osc.stop(start + duration + 0.05);
-  }
-
-  function playMusicTabor(delay, gain) {
-    // Muffled hand drum: a lowpassed noise tap plus a short low thump.
-    playNoise(0.06, { filterType: "lowpass", frequency: 230, gain: gain * 0.9, q: 0.7, delay, bus: "music" });
-    playTone(84, 0.09, { type: "triangle", endFrequency: 56, gain, attack: 0.004, delay: delay + 0.004, bus: "music" });
-  }
-
-  function musicVoiceSourceCount(voice) {
-    return voice === "shawm" ? 1 : 2;
-  }
-
-  function playMusicVoice(voice, frequency, options) {
-    if (voice === "flute") {
-      playMusicFlute(frequency, options);
-    } else if (voice === "shawm") {
-      playMusicShawm(frequency, options);
-    } else {
-      playMusicLute(frequency, options);
+  function updateAmbienceAndMusic() {
+    const ctx = audio.context;
+    if (!ctx || audio.muted) return;
+    const menu = game.state === "menu";
+    setMusicPaused(document.hidden || (!menu && game.state !== "playing"));
+    if (audio.paused || ctx.currentTime < audio.nextSceneCheck) return;
+    audio.nextSceneCheck = ctx.currentTime + .095;
+    const vault = !menu && localPlayerInDungeonActivity();
+    const arena = !menu && !vault && (game.mode !== "exploration" || localPlayerInArenaActivity());
+    const outdoors = !menu && !vault && !arena;
+    const night = outdoors && describeDayPhase(dayClock.phase).key === "night";
+    const world = game.exploration;
+    const x = player.position.x - world.origin.x, z = player.position.z - world.origin.z;
+    const biome = outdoors ? biomeAt(x,z) : "meadow";
+    const danger = arena ? !atBell() : outdoors && game.enemies.some(enemy =>
+      !enemy.dead && !enemy.activityId && horizontalDistanceSq(enemy.position,player.position) < 18*18);
+    let id;
+    if (menu) id = "overture";
+    else if (vault) id = world.dungeonActivity.dungeonId === SILTWELL_DUNGEON_ID ? "cistern" : "underworks";
+    else if (arena) id = atBell() ? "vigil" : world.arenaActivity.oath ? "oath" : "crownring";
+    else id = night && !danger ? "blueHour" : fieldTheme(biome, danger);
+    const town = id === "homestead" || id === "crownford" || id.includes("village");
+    const wet = outdoors ? world.lakes.reduce((value,lake) => {
+      const distance = Math.hypot(player.position.x-lake.x,player.position.z-lake.z);
+      return Math.max(value, 1-smoothstep(0,22,distance-Math.max(lake.rx,lake.rz)));
+    }, biome==="swamp" ? .45 : 0) : id==="underworks" ? .64 : 0;
+    const mill = outdoors ? 1-smoothstep(3,20,Math.hypot(x-beacons[0].x,z-beacons[0].z)) : 0;
+    audio.ensemble.update(id, score[id] || MUSIC_THEMES[id], {
+      town, night, biome, arena, vault, danger, wet, mill, dialog: !questDialog.hidden
+    });
+    if (outdoors && !night && ctx.currentTime >= audio.nextBird) {
+      if (!danger && biome !== "desert") playBirdChirp(biome);
+      audio.nextBird = ctx.currentTime + (biome === "swamp" ? 9 : 6) + Math.random() * 10;
     }
   }
 
-  function playMusicPhrase(themeId, danger, music) {
-    const theme = MUSIC_THEMES[themeId] || MUSIC_THEMES[MUSIC_THEME_DEFAULT_ID];
-    const phrases = danger && theme.dangerPhrases ? theme.dangerPhrases : theme.phrases;
-    const phrase = phrases[music.phraseIndex % phrases.length];
-    const pace = danger ? (theme.dangerPace || Math.max(0.15, theme.pace * 0.78)) : theme.pace;
-    const leadGain = theme.leadGain * (danger ? 1.15 : 1);
-    const voice = phrase.cadence && theme.answer ? theme.answer : theme.lead || "lute";
-    const bassPattern = theme.bass || [0];
-    let sources = 0;
-    const spend = (count) => {
-      if (sources + count > MUSIC_PHRASE_SOURCE_BUDGET) {
-        return false;
-      }
-      sources += count;
-      return true;
-    };
-    let totalBeats = 0;
-    for (const note of phrase.notes) {
-      totalBeats += note[1];
+  // Consume one landing from the final displayed pose, even when the
+  // simulation has taken multiple substeps. Dust also works with sound off.
+  function movementFeedback(actor, mount, speed, id) {
+    const motion = mount ? mount.motion : actor.motion;
+    if (!motion || motion.contactIndex === motion.lastContact) return;
+    const first = motion.lastContact === undefined;
+    motion.lastContact = motion.contactIndex;
+    const local = actor === player;
+    if (first || speed < .5 || actor.rollTimer > 0 || mount?.vault ||
+        game.state !== "playing" || (local ? !questDialog.hidden : !actor.playing || !actor.group.visible)) return;
+    const gain = local ? 1 : audioPositionIntensity(actor.group.position, 34);
+    if (gain <= 0) return;
+    const surface = local ? currentPlayerSurface() : remotePlayerSurface(actor);
+    if (motion.planted && !quietMotion.checked && (!local || !nearView)) {
+      const tint = surface === "mud" ? 0x966c51 : surface === "stone" ? 0xcfc3a6 : 0xeac286;
+      brush.burst(motion.planted.getWorldPosition(tmpVec), tint, mount ? 4 : 3, "step");
     }
-    // Counter-line: one low plucked bass note under the phrase start.
-    const bassDegree = bassPattern[music.phraseIndex % bassPattern.length];
-    if (bassDegree !== null && bassDegree !== undefined && spend(2)) {
-      playMusicLute(degreeFrequency(theme, bassDegree, -1), {
-        delay: 0,
-        duration: Math.min(pace * 2.4, MUSIC_NOTE_MAX_DURATION),
-        gain: theme.bassGain * (danger ? 1.2 : 1)
-      });
-    }
-    if (theme.pulse === "tabor") {
-      for (let pulseBeat = 0; pulseBeat < totalBeats; pulseBeat += 2) {
-        if (!spend(2)) {
-          break;
-        }
-        playMusicTabor(pulseBeat * pace, theme.bassGain * (danger ? 1.25 : 1));
-      }
-    }
-    let beat = 0;
-    for (let i = 0; i < phrase.notes.length; i += 1) {
-      const [degree, beats, ornament] = phrase.notes[i];
-      let delay = beat * pace;
-      beat += beats;
-      if (degree === null || degree === undefined) {
-        continue;
-      }
-      let duration = Math.min(beats * pace * 1.05, MUSIC_NOTE_MAX_DURATION);
-      const isLast = i === phrase.notes.length - 1;
-      const noteGain = leadGain * (i === 0 || isLast ? 1.1 : 1);
-      if (ornament === "g" && spend(musicVoiceSourceCount(voice))) {
-        // Grace note from one scale step above, stealing the beat front.
-        playMusicVoice(voice, degreeFrequency(theme, degree + 1), { delay, duration: 0.07, gain: noteGain * 0.45 });
-        delay += 0.07;
-        duration = Math.max(0.08, duration - 0.07);
-      } else if (ornament === "t" && spend(musicVoiceSourceCount(voice) * 2)) {
-        // Quick turn: upper then lower neighbor before the main tone.
-        playMusicVoice(voice, degreeFrequency(theme, degree + 1), { delay, duration: 0.06, gain: noteGain * 0.4 });
-        playMusicVoice(voice, degreeFrequency(theme, degree - 1), { delay: delay + 0.06, duration: 0.06, gain: noteGain * 0.4 });
-        delay += 0.12;
-        duration = Math.max(0.08, duration - 0.12);
-      }
-      if (spend(musicVoiceSourceCount(voice))) {
-        playMusicVoice(voice, degreeFrequency(theme, degree), { delay, duration, gain: noteGain });
-      }
-      if (phrase.cadence && isLast && spend(4)) {
-        // Resolve on a soft open-fifth pluck under the final tone.
-        const cadenceRoot = degreeFrequency(theme, degree, -1);
-        const cadenceDuration = Math.min(duration + 0.1, MUSIC_NOTE_MAX_DURATION);
-        playMusicLute(cadenceRoot, { delay: delay + 0.01, duration: cadenceDuration, gain: theme.bassGain * 1.15 });
-        playMusicLute(cadenceRoot * 1.4983, { delay: delay + 0.022, duration: cadenceDuration, gain: theme.bassGain * 0.9 });
-      }
-    }
-    music.noteIndex += 1;
-    music.phraseIndex += 1;
-  }
-
-  function updateAmbienceAndMusic(dt) {
-    const ctx = ensureAudio();
-    if (!ctx || !audio.ambientState || !audio.musicState) {
-      return;
-    }
-    const active = game.state === "playing";
-    setMusicPaused(!active);
-    if (!active) {
-      audio.musicState.nextNoteAt = ctx.currentTime + 0.45;
-      return;
-    }
-    const inSharedActivity = localPlayerInSharedActivity() || (game.mode !== "exploration" && active);
-    let biome = "meadow";
-    if (game.mode === "exploration") {
-      const local = explorationLocalPosition(player.position, tmpVec);
-      biome = biomeAt(local.x, local.z);
-    }
-    if (active && game.mode === "exploration" && !inSharedActivity && ctx.currentTime >= audio.ambientState.nextBirdAt) {
-      if (biome !== "desert" && Math.random() < (biome === "swamp" ? 0.38 : 0.72)) {
-        playBirdChirp(biome);
-      }
-      audio.ambientState.nextBirdAt = ctx.currentTime + (biome === "swamp" ? 9 : 6) + Math.random() * 10;
-    }
-
-    const music = audio.musicState;
-    const danger = inSharedActivity || game.enemies.some(enemy => !enemy.dead && enemy.position.distanceTo(player.position) < 18);
-    const themeId = currentMusicThemeId(biome, inSharedActivity, danger);
-    if (music.themeId !== themeId) {
-      music.themeId = themeId;
-      music.noteIndex = 0;
-      music.phraseIndex = 0;
-      music.nextNoteAt = ctx.currentTime + 0.18;
-    }
-    if (ctx.currentTime >= music.nextNoteAt) {
-      const theme = MUSIC_THEMES[themeId] || MUSIC_THEMES[MUSIC_THEME_DEFAULT_ID];
-      playMusicPhrase(themeId, danger, music);
-      const restMin = theme.restMin || 4.5;
-      const restMax = Math.max(restMin, theme.restMax || restMin + 2);
-      music.nextNoteAt = ctx.currentTime + restMin + Math.random() * (restMax - restMin);
-    }
-  }
-
-  function updatePlayerMovementAudio(dt) {
-    if (game.state !== "playing" || !questDialog.hidden) {
-      audio.playerStepDistance = 0;
-      return;
-    }
-    const speed = Math.hypot(player.velocity.x, player.velocity.z);
-    if (speed < 0.55) {
-      audio.playerStepDistance = Math.min(audio.playerStepDistance, 0.45);
-      return;
-    }
-    const surface = currentPlayerSurface();
-    audio.playerLastSurface = surface;
-    const stride = surface === "hover" ? 2.4 : surface === "horse" ? 1.7 : surface === "mud" ? 0.95 : 1.08;
-    audio.playerStepDistance += speed * dt;
-    if (audio.playerStepDistance >= stride) {
-      audio.playerStepDistance %= stride;
-      playFootstep(surface, clamp(speed / (surface === "horse" || surface === "hover" ? 9.4 : 5.8), 0.45, 1.2), "player");
-    }
+    if (!audio.context || audio.muted) return;
+    const amount = clamp(speed / (mount ? 9.4 : 5.8), local ? .45 : .32, local ? 1.2 : .78);
+    playFootstep(surface, amount * gain, local ? "player" : "remote-" + id);
   }
 
   function enemySurface(enemy) {
@@ -1334,7 +917,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function remotePlayerSurface(remote) {
     if (remote.mounted) {
-      return "horse";
+      return remote.horse?.locomotion === "hover" ? "hover" : "horse";
     }
     if (localPlayerInSharedActivity() || game.mode !== "exploration") {
       return "sand";
@@ -1351,23 +934,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return "mud";
     }
     return "grass";
-  }
-
-  function updateRemoteMovementAudio(remote, id, speed, dt) {
-    const distanceGain = remote ? audioPositionIntensity(remote.group.position, 34) : 0;
-    if (!remote || !remote.playing || speed < 0.45 || distanceGain <= 0) {
-      audio.remoteStepDistance.set(id, 0);
-      return;
-    }
-    const surface = remotePlayerSurface(remote);
-    const stride = surface === "hover" ? 2.45 : surface === "horse" ? 1.75 : surface === "mud" ? 1.0 : 1.13;
-    const current = (audio.remoteStepDistance.get(id) || 0) + speed * dt;
-    if (current >= stride) {
-      audio.remoteStepDistance.set(id, current % stride);
-      playFootstep(surface, clamp(speed / (surface === "horse" || surface === "hover" ? 9.4 : 5.8), 0.32, 0.78) * distanceGain, "remote-" + id);
-      return;
-    }
-    audio.remoteStepDistance.set(id, current);
   }
 
   function playEnemyStateSound(enemy, previousState, previousAttackType) {
@@ -1392,12 +958,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function updateAudio(dt) {
+  function updateAudio() {
     if (!audio.context || audio.muted) {
       return;
     }
-    updateAmbienceAndMusic(dt);
-    updatePlayerMovementAudio(dt);
+    updateAmbienceAndMusic();
   }
 
   function playSfx(name, intensity = 1) {
@@ -1405,12 +970,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (soundRecentlyPlayed(name, name === "enemyHit" ? 0.055 : name === "hit" ? 0.08 : 0.035)) {
       return;
     }
+    if (audio.ensemble.cue(name, amount)) return;
     if (name === "slash") {
       playNoise(0.14, { frequency: 1450, gain: 0.035 * amount, q: 0.7 });
       playTone(220, 0.08, { type: "triangle", endFrequency: 95, gain: 0.035 * amount, delay: 0.035 });
-    } else if (name === "lightning") {
-      playTone(760, 0.16, { type: "sawtooth", endFrequency: 1260, gain: 0.045 * amount });
-      playTone(1880, 0.08, { type: "square", endFrequency: 520, gain: 0.02 * amount, delay: 0.035 });
     } else if (name === "burst") {
       playTone(170, 0.22, { type: "sine", endFrequency: 92, gain: 0.07 * amount });
       playNoise(0.18, { frequency: 620, gain: 0.035 * amount, q: 0.9 });
@@ -1423,21 +986,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else if (name === "hit") {
       playNoise(0.12, { frequency: 650, gain: 0.052 * amount });
       playTone(122, 0.13, { type: "sawtooth", endFrequency: 72, gain: 0.035 * amount });
-    } else if (name === "block") {
-      playTone(520, 0.12, { type: "square", endFrequency: 330, gain: 0.045 * amount });
-      playTone(910, 0.09, { type: "triangle", endFrequency: 420, gain: 0.025 * amount, delay: 0.02 });
     } else if (name === "potion") {
       playTone(420, 0.1, { type: "sine", endFrequency: 640, gain: 0.04 * amount });
       playTone(700, 0.14, { type: "sine", endFrequency: 980, gain: 0.035 * amount, delay: 0.07 });
-    } else if (name === "quest") {
-      playTone(520, 0.1, { type: "triangle", gain: 0.04 * amount });
-      playTone(780, 0.12, { type: "triangle", gain: 0.035 * amount, delay: 0.08 });
-    } else if (name === "level") {
-      playTone(392, 0.12, { type: "triangle", gain: 0.045 * amount });
-      playTone(523, 0.14, { type: "triangle", gain: 0.04 * amount, delay: 0.1 });
-      playTone(784, 0.2, { type: "triangle", gain: 0.04 * amount, delay: 0.22 });
-    } else if (name === "ui") {
-      playTone(360, 0.055, { type: "triangle", endFrequency: 460, gain: 0.025 * amount });
     } else if (name === "arrow") {
       playNoise(0.08, { frequency: 2400, gain: 0.03 * amount, q: 0.5 });
       playTone(320, 0.1, { type: "triangle", endFrequency: 130, gain: 0.03 * amount, delay: 0.015 });
@@ -1483,28 +1034,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       playTone(330, 0.04, { type: "triangle", endFrequency: 385, gain: 0.018 * amount });
     } else if (name === "uiBack") {
       playTone(420, 0.07, { type: "triangle", endFrequency: 250, gain: 0.024 * amount });
-    } else if (name === "arenaStart") {
-      playTone(262, 0.16, { type: "sawtooth", gain: 0.028 * amount });
-      playTone(392, 0.18, { type: "sawtooth", gain: 0.03 * amount, delay: 0.12 });
-      playTone(523, 0.3, { type: "triangle", gain: 0.045 * amount, delay: 0.26 });
-      playNoise(0.5, { frequency: 320, gain: 0.018 * amount, q: 0.6 });
-    } else if (name === "waveStart") {
-      playTone(98, 0.18, { type: "triangle", endFrequency: 62, gain: 0.06 * amount });
-      playNoise(0.16, { filterType: "lowpass", frequency: 420, gain: 0.04 * amount });
-    } else if (name === "waveClear") {
-      playTone(587, 0.1, { type: "triangle", gain: 0.04 * amount });
-      playTone(880, 0.16, { type: "triangle", gain: 0.038 * amount, delay: 0.09 });
-    } else if (name === "arenaMilestone") {
-      playTone(523, 0.12, { type: "triangle", gain: 0.045 * amount });
-      playTone(659, 0.12, { type: "triangle", gain: 0.042 * amount, delay: 0.11 });
-      playTone(784, 0.14, { type: "triangle", gain: 0.04 * amount, delay: 0.22 });
-      playTone(1047, 0.24, { type: "triangle", gain: 0.045 * amount, delay: 0.34 });
-    } else if (name === "arenaYield") {
-      playTone(392, 0.14, { type: "triangle", endFrequency: 294, gain: 0.035 * amount });
-      playTone(262, 0.2, { type: "triangle", endFrequency: 196, gain: 0.03 * amount, delay: 0.12 });
-    } else if (name === "arenaDefeat") {
-      playTone(220, 0.32, { type: "sawtooth", endFrequency: 88, gain: 0.042 * amount });
-      playNoise(0.3, { filterType: "lowpass", frequency: 300, gain: 0.048 * amount, delay: 0.05 });
     } else if (name === "enemyFoot") {
       playNoise(0.075, { filterType: "lowpass", frequency: 560, gain: 0.0055 * amount, q: 0.7 });
       playTone(110, 0.045, { type: "triangle", endFrequency: 82, gain: 0.0025 * amount });
@@ -1544,279 +1073,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function createMaterialDetailTexture(seed, style, repeatX = 1, repeatY = 1) {
-    const random = seededRandom("material-" + seed + "-" + style);
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#f4efe2";
-    ctx.fillRect(0, 0, 256, 256);
-
-    if (style === "stone") {
-      ctx.fillStyle = "#e9e4d6";
-      ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = "rgba(62, 66, 62, 0.24)";
-      ctx.lineWidth = 3;
-      for (let y = 0; y <= 256; y += 42) {
-        ctx.beginPath();
-        ctx.moveTo(0, y + (random() - 0.5) * 5);
-        ctx.lineTo(256, y + (random() - 0.5) * 5);
-        ctx.stroke();
-      }
-      for (let row = 0; row < 7; row += 1) {
-        const offset = row % 2 ? 32 : 0;
-        for (let x = offset; x <= 256; x += 64) {
-          ctx.beginPath();
-          ctx.moveTo(x + (random() - 0.5) * 6, row * 42);
-          ctx.lineTo(x + (random() - 0.5) * 6, row * 42 + 42);
-          ctx.stroke();
-        }
-      }
-      for (let i = 0; i < 90; i += 1) {
-        ctx.fillStyle = random() > 0.5 ? "rgba(255,255,255,0.16)" : "rgba(45,48,45,0.12)";
-        ctx.fillRect(random() * 256, random() * 256, 2 + random() * 8, 1 + random() * 4);
-      }
-    } else if (style === "roof") {
-      ctx.fillStyle = "#efe7d4";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let y = 4; y < 256; y += 22) {
-        ctx.fillStyle = y % 44 ? "rgba(70, 32, 30, 0.22)" : "rgba(255, 218, 176, 0.12)";
-        ctx.fillRect(0, y, 256, 4);
-        for (let x = y % 44 ? 0 : 18; x < 256; x += 36) {
-          ctx.fillRect(x, y, 3, 20);
-        }
-      }
-      for (let i = 0; i < 120; i += 1) {
-        ctx.fillStyle = random() > 0.55 ? "rgba(255,255,255,0.1)" : "rgba(55,16,20,0.14)";
-        ctx.fillRect(random() * 256, random() * 256, 5 + random() * 15, 1 + random() * 3);
-      }
-    } else if (style === "wood") {
-      ctx.fillStyle = "#f2e4c8";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 42; i += 1) {
-        const x = random() * 256;
-        ctx.strokeStyle = random() > 0.45 ? "rgba(83, 52, 30, 0.22)" : "rgba(255, 232, 181, 0.15)";
-        ctx.lineWidth = 1 + random() * 3;
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.bezierCurveTo(x + random() * 24 - 12, 72, x + random() * 30 - 15, 160, x + random() * 20 - 10, 256);
-        ctx.stroke();
-      }
-      for (let i = 0; i < 18; i += 1) {
-        ctx.strokeStyle = "rgba(70, 43, 24, 0.24)";
-        ctx.lineWidth = 1;
-        const y = random() * 256;
-        ctx.beginPath();
-        ctx.ellipse(random() * 256, y, 8 + random() * 18, 2 + random() * 5, random() * Math.PI, 0, TAU);
-        ctx.stroke();
-      }
-    } else if (style === "cloth") {
-      ctx.fillStyle = "#f3ece4";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let line = 0; line < 256; line += 8) {
-        ctx.fillStyle = line % 16 ? "rgba(255,255,255,0.13)" : "rgba(42,30,34,0.16)";
-        ctx.fillRect(0, line, 256, 1);
-        ctx.fillRect(line, 0, 1, 256);
-      }
-      for (let i = 0; i < 55; i += 1) {
-        ctx.fillStyle = "rgba(35,24,28,0.08)";
-        ctx.fillRect(random() * 256, random() * 256, 2 + random() * 8, 1 + random() * 4);
-      }
-    } else if (style === "sand") {
-      ctx.fillStyle = "#f2dfb5";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 24; i += 1) {
-        ctx.strokeStyle = random() > 0.45 ? "rgba(156, 112, 55, 0.18)" : "rgba(255, 239, 184, 0.18)";
-        ctx.lineWidth = 2 + random() * 3;
-        const y = random() * 256;
-        ctx.beginPath();
-        ctx.moveTo(-10, y);
-        ctx.bezierCurveTo(70, y - 16 + random() * 32, 170, y - 18 + random() * 36, 266, y + random() * 22 - 11);
-        ctx.stroke();
-      }
-      for (let i = 0; i < 500; i += 1) {
-        ctx.fillStyle = random() > 0.5 ? "rgba(133,91,46,0.12)" : "rgba(255,255,255,0.12)";
-        ctx.fillRect(random() * 256, random() * 256, 1.2, 1.2);
-      }
-    } else if (style === "path") {
-      ctx.fillStyle = "#ead6aa";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 28; i += 1) {
-        ctx.strokeStyle = random() > 0.5 ? "rgba(98, 70, 42, 0.2)" : "rgba(255, 229, 169, 0.16)";
-        ctx.lineWidth = 3 + random() * 5;
-        ctx.beginPath();
-        const y = random() * 256;
-        ctx.moveTo(0, y);
-        ctx.bezierCurveTo(64, y - 18 + random() * 36, 168, y - 20 + random() * 40, 256, y + random() * 24 - 12);
-        ctx.stroke();
-      }
-      for (let i = 0; i < 320; i += 1) {
-        ctx.fillStyle = "rgba(71, 51, 30, 0.14)";
-        ctx.beginPath();
-        ctx.arc(random() * 256, random() * 256, 0.7 + random() * 1.8, 0, TAU);
-        ctx.fill();
-      }
-    } else if (style === "plaster") {
-      ctx.fillStyle = "#f6efd8";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 700; i += 1) {
-        ctx.fillStyle = random() > 0.6 ? "rgba(255,255,255,0.14)" : "rgba(122,101,71,0.1)";
-        ctx.beginPath();
-        ctx.arc(random() * 256, random() * 256, 0.7 + random() * 3.2, 0, TAU);
-        ctx.fill();
-      }
-      for (let i = 0; i < 12; i += 1) {
-        ctx.strokeStyle = "rgba(84, 69, 50, 0.16)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        const x = random() * 256;
-        const y = random() * 256;
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + random() * 34 - 17, y + 9 + random() * 22);
-        ctx.lineTo(x + random() * 42 - 21, y + 24 + random() * 28);
-        ctx.stroke();
-      }
-    } else if (style === "thatch") {
-      ctx.fillStyle = "#efe2b5";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 150; i += 1) {
-        ctx.strokeStyle = random() > 0.48 ? "rgba(94, 74, 37, 0.22)" : "rgba(255, 241, 175, 0.18)";
-        ctx.lineWidth = 1 + random() * 2;
-        const x = random() * 256;
-        const y = random() * 256;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + 12 + random() * 24, y + 8 + random() * 20);
-        ctx.stroke();
-      }
-    } else if (style === "leather") {
-      ctx.fillStyle = "#efe6d8";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 900; i += 1) {
-        ctx.fillStyle = random() > 0.5 ? "rgba(82, 56, 32, 0.1)" : "rgba(255, 244, 222, 0.1)";
-        ctx.beginPath();
-        ctx.arc(random() * 256, random() * 256, 0.6 + random() * 2.2, 0, TAU);
-        ctx.fill();
-      }
-      for (let i = 0; i < 9; i += 1) {
-        ctx.strokeStyle = "rgba(64, 42, 24, 0.2)";
-        ctx.lineWidth = 1.4;
-        const y = 14 + random() * 228;
-        ctx.setLineDash([5, 6]);
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(256, y + random() * 14 - 7);
-        ctx.stroke();
-      }
-      ctx.setLineDash([]);
-      for (let i = 0; i < 16; i += 1) {
-        ctx.strokeStyle = "rgba(70, 47, 26, 0.14)";
-        ctx.lineWidth = 1;
-        const x = random() * 256;
-        const y = random() * 256;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + random() * 40 - 20, y + random() * 40 - 20);
-        ctx.stroke();
-      }
-    } else if (style === "metal") {
-      ctx.fillStyle = "#f1f3f2";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 120; i += 1) {
-        ctx.strokeStyle = random() > 0.5 ? "rgba(255,255,255,0.16)" : "rgba(96, 108, 108, 0.12)";
-        ctx.lineWidth = 0.8 + random() * 1.6;
-        const y = random() * 256;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(256, y + random() * 6 - 3);
-        ctx.stroke();
-      }
-      for (let i = 0; i < 26; i += 1) {
-        ctx.fillStyle = "rgba(74, 84, 84, 0.16)";
-        ctx.beginPath();
-        ctx.arc(random() * 256, random() * 256, 1 + random() * 1.6, 0, TAU);
-        ctx.fill();
-      }
-    } else if (style === "hide") {
-      ctx.fillStyle = "#ecdcc2";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 30; i += 1) {
-        ctx.fillStyle = random() > 0.5 ? "rgba(118, 78, 44, 0.08)" : "rgba(64, 40, 24, 0.07)";
-        ctx.beginPath();
-        ctx.ellipse(random() * 256, random() * 256, 12 + random() * 24, 8 + random() * 15, random() * Math.PI, 0, TAU);
-        ctx.fill();
-      }
-      for (let i = 0; i < 760; i += 1) {
-        ctx.strokeStyle = random() > 0.5 ? "rgba(92, 58, 32, 0.1)" : "rgba(255, 240, 212, 0.1)";
-        ctx.lineWidth = 0.9;
-        const x = random() * 256;
-        const y = random() * 256;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + 4 + random() * 7, y + (random() - 0.5) * 3.4);
-        ctx.stroke();
-      }
-    } else if (style === "scales") {
-      ctx.fillStyle = "#e7ebe2";
-      ctx.fillRect(0, 0, 256, 256);
-      const scaleSize = 22;
-      for (let row = 0; row < 14; row += 1) {
-        const offset = row % 2 ? scaleSize / 2 : 0;
-        for (let x = -scaleSize; x <= 256 + scaleSize; x += scaleSize) {
-          ctx.strokeStyle = "rgba(36, 58, 52, 0.26)";
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.arc(x + offset, row * (scaleSize * 0.78), scaleSize * 0.55, 0.15, Math.PI - 0.15);
-          ctx.stroke();
-          if (random() > 0.62) {
-            ctx.fillStyle = random() > 0.5 ? "rgba(255, 255, 255, 0.08)" : "rgba(30, 52, 48, 0.08)";
-            ctx.beginPath();
-            ctx.arc(x + offset, row * (scaleSize * 0.78) - scaleSize * 0.2, scaleSize * 0.34, 0, TAU);
-            ctx.fill();
-          }
-        }
-      }
-    } else if (style === "skin") {
-      ctx.fillStyle = "#f0ddc8";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 16; i += 1) {
-        ctx.fillStyle = random() > 0.5 ? "rgba(150, 92, 58, 0.05)" : "rgba(255, 242, 224, 0.07)";
-        ctx.beginPath();
-        ctx.arc(random() * 256, random() * 256, 7 + random() * 16, 0, TAU);
-        ctx.fill();
-      }
-      for (let i = 0; i < 520; i += 1) {
-        ctx.fillStyle = random() > 0.5 ? "rgba(148, 94, 60, 0.07)" : "rgba(255, 240, 222, 0.08)";
-        ctx.beginPath();
-        ctx.arc(random() * 256, random() * 256, 0.5 + random() * 1.8, 0, TAU);
-        ctx.fill();
-      }
-    } else if (style === "linen") {
-      ctx.fillStyle = "#efe6d2";
-      ctx.fillRect(0, 0, 256, 256);
-      for (let y = 0; y < 256; y += 5) {
-        ctx.fillStyle = y % 10 ? "rgba(255,255,255,0.1)" : "rgba(70,58,44,0.13)";
-        ctx.fillRect(0, y, 256, 2);
-      }
-      for (let x = 0; x < 256; x += 5) {
-        ctx.fillStyle = x % 10 ? "rgba(255,255,255,0.06)" : "rgba(70,58,44,0.09)";
-        ctx.fillRect(x, 0, 2, 256);
-      }
-      for (let i = 0; i < 70; i += 1) {
-        ctx.fillStyle = "rgba(58,47,35,0.07)";
-        ctx.fillRect(random() * 256, random() * 256, 2 + random() * 6, 1 + random() * 3);
-      }
-    }
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(repeatX, repeatY);
-    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
-    return texture;
-  }
+  const createMaterialDetailTexture = makePrintShop(renderer);
+  const printScene = makeInkPass(renderer);
+  const paintSpeaker = makeMiniaturist(renderer, document.getElementById("speakerPortrait"));
 
   const OUTDOOR_SKY_COLOR = 0x82bee8;
   const OUTDOOR_FOG_COLOR = 0x9ac7e8;
@@ -1826,8 +1085,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const ENEMY_COMBAT_RESET_MIN_RADIUS = 12;
 
   const scene = new THREE.Scene();
+  const brush = createBrushwork(scene);
+  const weather = valleyWind();
+  const flock = swifts();
+  let sceneryTime = 0;
+  const quietMotion = document.getElementById("quietMotion");
+  quietMotion.checked = (readSetting("ironhold-quiet-motion") ?? String(matchMedia("(prefers-reduced-motion: reduce)").matches)) === "true";
+  function applyMotionPreference() {
+    document.body.classList.toggle("quiet-motion", quietMotion.checked);
+    brush.reduce(quietMotion.checked);
+  }
+  applyMotionPreference();
+  quietMotion.addEventListener("change", () => {
+    writeSetting("ironhold-quiet-motion", quietMotion.checked);
+    applyMotionPreference();
+  });
+  const stampShadows = contactShadows(scene);
   scene.background = new THREE.Color(OUTDOOR_SKY_COLOR);
-  scene.fog = new THREE.FogExp2(OUTDOOR_FOG_COLOR, 0.018);
+  scene.fog = new THREE.FogExp2(OUTDOOR_FOG_COLOR, VALLEY_FOG_DENSITY);
 
   const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 520);
   camera.position.set(0, 6, 10);
@@ -1835,11 +1110,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const materials = {
     grass: new THREE.MeshStandardMaterial({ color: 0x394736, roughness: 0.92 }),
     dirt: new THREE.MeshStandardMaterial({ color: 0x6a5740, map: createMaterialDetailTexture("dirt", "path", 2, 2), roughness: 0.98 }),
-    stone: new THREE.MeshStandardMaterial({ color: 0x646865, map: createMaterialDetailTexture("field-stone", "stone", 1.4, 1.4), roughness: 0.88, metalness: 0.02 }),
-    darkStone: new THREE.MeshStandardMaterial({ color: 0x3e4544, map: createMaterialDetailTexture("dark-stone", "stone", 1.25, 1.25), roughness: 0.94 }),
+    stone: new THREE.MeshStandardMaterial({ color: 0x737481, map: createMaterialDetailTexture("field-stone", "stone", 1.4, 1.4), roughness: 0.88, metalness: 0.02 }),
+    darkStone: new THREE.MeshStandardMaterial({ color: 0x39485e, map: createMaterialDetailTexture("dark-stone", "stone", 1.25, 1.25), roughness: 0.94 }),
     steel: new THREE.MeshStandardMaterial({ color: 0xbfc8c5, map: createMaterialDetailTexture("brushed-steel", "metal", 1.2, 1.2), metalness: 0.82, roughness: 0.34 }),
     iron: new THREE.MeshStandardMaterial({ color: 0x727d7d, map: createMaterialDetailTexture("worn-iron", "metal", 1.1, 1.1), metalness: 0.7, roughness: 0.44 }),
-    gold: new THREE.MeshStandardMaterial({ color: 0xd5aa50, metalness: 0.55, roughness: 0.42 }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xecb451, metalness: 0.55, roughness: 0.42 }),
     bone: new THREE.MeshStandardMaterial({ color: 0xd9cfb1, roughness: 0.7 }),
     blue: new THREE.MeshStandardMaterial({ color: 0x2d5f78, map: createMaterialDetailTexture("blue-cloth", "cloth", 1.2, 1.2), roughness: 0.68 }),
     royalBlue: new THREE.MeshStandardMaterial({ color: 0x173f5c, roughness: 0.72 }),
@@ -1862,86 +1137,84 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     emberEye: new THREE.MeshBasicMaterial({ color: 0xffce73 }),
     dragonScale: new THREE.MeshStandardMaterial({ color: 0x2f6154, roughness: 0.74, metalness: 0.08 }),
     dragonBelly: new THREE.MeshStandardMaterial({ color: 0x9a7d4d, roughness: 0.82 }),
-    dragonWing: new THREE.MeshStandardMaterial({ color: 0x28443e, roughness: 0.86, side: THREE.DoubleSide }),
     dragonEye: new THREE.MeshBasicMaterial({ color: 0xffd15f }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x6b4326, map: createMaterialDetailTexture("dark-wood", "wood", 1, 1.8), roughness: 0.9 }),
-    paleWood: new THREE.MeshStandardMaterial({ color: 0x9b7650, map: createMaterialDetailTexture("pale-wood", "wood", 1, 1.6), roughness: 0.84 }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x563139, map: createMaterialDetailTexture("dark-wood", "wood", 1, 1.8), roughness: 0.9 }),
+    paleWood: new THREE.MeshStandardMaterial({ color: 0xba7753, map: createMaterialDetailTexture("pale-wood", "wood", 1, 1.6), roughness: 0.84 }),
     clay: new THREE.MeshStandardMaterial({ color: 0xa66f48, roughness: 0.94 }),
-    rope: new THREE.MeshStandardMaterial({ color: 0xb8965c, roughness: 0.96 }),
+    rope: new THREE.MeshStandardMaterial({ color: 0xcc9245, roughness: 0.96 }),
     basket: new THREE.MeshStandardMaterial({ color: 0x8a6339, roughness: 0.95 }),
-    lampGlow: new THREE.MeshBasicMaterial({ color: 0xffd889, transparent: true, opacity: 0.86 }),
-    cityBannerRed: new THREE.MeshStandardMaterial({ color: 0x7f2d2d, map: createMaterialDetailTexture("crownford-banner", "cloth", 1.4, 1.4), roughness: 0.86 }),
-    crowdRed: new THREE.MeshStandardMaterial({ color: 0x8d3430, roughness: 0.8 }),
-    crowdBlue: new THREE.MeshStandardMaterial({ color: 0x2d5f78, roughness: 0.8 }),
-    crowdGreen: new THREE.MeshStandardMaterial({ color: 0x4f6f4a, roughness: 0.8 }),
-    crowdGold: new THREE.MeshStandardMaterial({ color: 0xb28a3d, roughness: 0.78 }),
+    lampGlow: new THREE.MeshBasicMaterial({ color: 0xffb844, transparent: true, opacity: 0.86 }),
+    cityBannerRed: new THREE.MeshStandardMaterial({ color: 0xdc3927, map: createMaterialDetailTexture("crownford-banner", "cloth", 1.4, 1.4), roughness: 0.86 }),
+    crowdRed: new THREE.MeshStandardMaterial({ color: 0xb33e29, roughness: 0.8 }),
+    crowdBlue: new THREE.MeshStandardMaterial({ color: 0x384577, roughness: 0.8 }),
+    crowdGreen: new THREE.MeshStandardMaterial({ color: 0x176d63, roughness: 0.8 }),
+    crowdGold: new THREE.MeshStandardMaterial({ color: 0xe09e30, roughness: 0.78 }),
     remoteAlly: new THREE.MeshStandardMaterial({ color: 0x43b7d8, roughness: 0.7 }),
     remoteEnemy: new THREE.MeshStandardMaterial({ color: 0xc65444, roughness: 0.72 }),
     meadow: new THREE.MeshStandardMaterial({ color: 0x466b3c, roughness: 0.96 }),
     desert: new THREE.MeshStandardMaterial({ color: 0xb99158, map: createMaterialDetailTexture("dry-sand", "sand", 2.2, 2.2), roughness: 0.98 }),
     mountainGround: new THREE.MeshStandardMaterial({ color: 0x5a625e, map: createMaterialDetailTexture("mountain-ground", "stone", 2, 2), roughness: 0.96 }),
     briarGround: new THREE.MeshStandardMaterial({ color: 0x2f5637, map: createMaterialDetailTexture("briar-moss", "grass", 2, 2), roughness: 0.98 }),
-    mossRoof: new THREE.MeshStandardMaterial({ color: 0x3f5f35, map: createMaterialDetailTexture("moss-thatch", "thatch", 1.5, 1.5), roughness: 0.96 }),
-    rootwood: new THREE.MeshStandardMaterial({ color: 0x4f3322, map: createMaterialDetailTexture("rootwood", "wood", 1.0, 1.7), roughness: 0.93 }),
-    briarLeaf: new THREE.MeshStandardMaterial({ color: 0x294f2f, roughness: 0.92 }),
+    mossRoof: new THREE.MeshStandardMaterial({ color: 0x367463, map: createMaterialDetailTexture("moss-thatch", "thatch", 1.5, 1.5), roughness: 0.96 }),
+    rootwood: new THREE.MeshStandardMaterial({ color: 0x483044, map: createMaterialDetailTexture("rootwood", "wood", 1.0, 1.7), roughness: 0.93 }),
+    briarLeaf: new THREE.MeshStandardMaterial({ color: 0x1f534f, roughness: 0.92 }),
     briarThorn: new THREE.MeshStandardMaterial({ color: 0x6f5f3c, roughness: 0.86 }),
-    charcoal: new THREE.MeshStandardMaterial({ color: 0x1f211f, roughness: 0.96 }),
+    charcoal: new THREE.MeshStandardMaterial({ color: 0x16233b, roughness: 0.96 }),
     cactus: new THREE.MeshStandardMaterial({ color: 0x356c48, roughness: 0.92 }),
     dryBrush: new THREE.MeshStandardMaterial({ color: 0x8d7140, roughness: 0.96 }),
-    adobe: new THREE.MeshStandardMaterial({ color: 0xc69b67, map: createMaterialDetailTexture("sun-adobe", "plaster", 1.2, 1.2), roughness: 0.92 }),
-    mountainPlaster: new THREE.MeshStandardMaterial({ color: 0x91948a, map: createMaterialDetailTexture("mountain-plaster", "plaster", 1.15, 1.15), roughness: 0.9 }),
+    adobe: new THREE.MeshStandardMaterial({ color: 0xdf9354, map: createMaterialDetailTexture("sun-adobe", "plaster", 1.2, 1.2), roughness: 0.92 }),
+    mountainPlaster: new THREE.MeshStandardMaterial({ color: 0xb5c4c9, map: createMaterialDetailTexture("mountain-plaster", "plaster", 1.15, 1.15), roughness: 0.9 }),
     swampGround: new THREE.MeshStandardMaterial({ color: 0x314f3a, roughness: 0.98 }),
-    bogWater: new THREE.MeshStandardMaterial({ color: 0x254f49, roughness: 0.34, metalness: 0.02, transparent: true, opacity: 0.68, depthWrite: false }),
-    reed: new THREE.MeshStandardMaterial({ color: 0x607747, roughness: 0.94 }),
-    willowLeaf: new THREE.MeshStandardMaterial({ color: 0x2d5d3f, roughness: 0.9 }),
-    swampPlank: new THREE.MeshStandardMaterial({ color: 0x5b4932, map: createMaterialDetailTexture("swamp-plank", "wood", 1, 1.4), roughness: 0.95 }),
-    thatch: new THREE.MeshStandardMaterial({ color: 0x77623f, map: createMaterialDetailTexture("thatch", "thatch", 1.6, 1.6), roughness: 0.96 }),
+    bogWater: new THREE.MeshStandardMaterial({ color: 0x246067, roughness: 0.34, metalness: 0.02, transparent: true, opacity: 0.68, depthWrite: false }),
+    reed: new THREE.MeshStandardMaterial({ color: 0x98a344, roughness: 0.94 }),
+    willowLeaf: new THREE.MeshStandardMaterial({ color: 0x217164, roughness: 0.9 }),
+    swampPlank: new THREE.MeshStandardMaterial({ color: 0x644747, map: createMaterialDetailTexture("swamp-plank", "wood", 1, 1.4), roughness: 0.95 }),
+    thatch: new THREE.MeshStandardMaterial({ color: 0xce852e, map: createMaterialDetailTexture("thatch", "thatch", 1.6, 1.6), roughness: 0.96 }),
     spiderCarapace: new THREE.MeshStandardMaterial({ color: 0x2d221c, roughness: 0.78, metalness: 0.03 }),
     spiderMarking: new THREE.MeshBasicMaterial({ color: 0xd9a648 }),
     wisp: new THREE.MeshBasicMaterial({ color: 0x5effbd, transparent: true, opacity: 0.48, depthWrite: false }),
     wispCore: new THREE.MeshBasicMaterial({ color: 0xd8fff1, transparent: true, opacity: 0.94 }),
-    cityWall: new THREE.MeshStandardMaterial({ color: 0xb8b7aa, map: createMaterialDetailTexture("crownford-stone", "stone", 1.5, 1.5), roughness: 0.88 }),
-    cityRoof: new THREE.MeshStandardMaterial({ color: 0x435260, map: createMaterialDetailTexture("crownford-slate", "roof", 1.4, 1.4), roughness: 0.86 }),
-    stainedGlass: new THREE.MeshBasicMaterial({ color: 0x7ae8ff, transparent: true, opacity: 0.72 }),
-    horseCoat: new THREE.MeshStandardMaterial({ color: 0x7b4a2a, map: createMaterialDetailTexture("horse-hide", "hide", 1.35, 1.35), roughness: 0.86 }),
-    horseMane: new THREE.MeshStandardMaterial({ color: 0x2f1b12, map: createMaterialDetailTexture("horse-mane", "hide", 1, 1.6), roughness: 0.92 }),
-    horseSock: new THREE.MeshStandardMaterial({ color: 0x4a2d1a, map: createMaterialDetailTexture("horse-sock", "hide", 1, 1), roughness: 0.88 }),
+    cityWall: new THREE.MeshStandardMaterial({ color: 0xe9d6a9, map: createMaterialDetailTexture("crownford-stone", "stone", 1.5, 1.5), roughness: 0.88 }),
+    cityRoof: new THREE.MeshStandardMaterial({ color: 0x1c405f, map: createMaterialDetailTexture("crownford-slate", "roof", 1.4, 1.4), roughness: 0.86 }),
+    stainedGlass: new THREE.MeshBasicMaterial({ color: 0x5bd9cc, transparent: true, opacity: 0.72 }),
+    horseCoat: new THREE.MeshStandardMaterial({ color: 0xa1522d, map: createMaterialDetailTexture("horse-hide", "hide", 1.35, 1.35), roughness: 0.86 }),
+    horseMane: new THREE.MeshStandardMaterial({ color: 0x201d29, map: createMaterialDetailTexture("horse-mane", "hide", 1, 1.6), roughness: 0.92 }),
+    horseSock: new THREE.MeshStandardMaterial({ color: 0x393242, map: createMaterialDetailTexture("horse-sock", "hide", 1, 1), roughness: 0.88 }),
     saddle: new THREE.MeshStandardMaterial({ color: 0x49301f, map: createMaterialDetailTexture("saddle-leather", "leather", 1.1, 1.1), roughness: 0.88 }),
-    drakeScale: new THREE.MeshStandardMaterial({ color: 0x4d8b86, map: createMaterialDetailTexture("drake-scale", "scales", 1.2, 1.2), roughness: 0.7, metalness: 0.06 }),
-    drakeBelly: new THREE.MeshStandardMaterial({ color: 0xc9b083, map: createMaterialDetailTexture("drake-belly", "leather", 1.1, 1.1), roughness: 0.82 }),
-    courserFeather: new THREE.MeshStandardMaterial({ color: 0xc8a162, map: createMaterialDetailTexture("courser-feather", "hide", 1.25, 1.25), roughness: 0.92 }),
-    courserPlume: new THREE.MeshStandardMaterial({ color: 0x6b4a2a, map: createMaterialDetailTexture("courser-plume", "hide", 1, 1.5), roughness: 0.94 }),
-    courserSkin: new THREE.MeshStandardMaterial({ color: 0x8c6a43, map: createMaterialDetailTexture("courser-skin", "leather", 1, 1), roughness: 0.86 }),
-    path: new THREE.MeshStandardMaterial({ color: 0x8f774f, map: createMaterialDetailTexture("travel-road", "path", 2.4, 1.2), roughness: 0.98 }),
-    sand: new THREE.MeshStandardMaterial({ color: 0xb99158, map: createMaterialDetailTexture("arena-sand", "sand", 1.6, 1.6), roughness: 0.99 }),
-    water: new THREE.MeshStandardMaterial({ color: 0x3f9ec5, roughness: 0.26, metalness: 0.02, transparent: true, opacity: 0.72, depthWrite: false }),
-    pine: new THREE.MeshStandardMaterial({ color: 0x214f35, roughness: 0.9 }),
-    pineDeep: new THREE.MeshStandardMaterial({ color: 0x17402a, roughness: 0.92 }),
+    drakeScale: new THREE.MeshStandardMaterial({ color: 0x1a827c, map: createMaterialDetailTexture("drake-scale", "scales", 1.2, 1.2), roughness: 0.7, metalness: 0.06 }),
+    drakeBelly: new THREE.MeshStandardMaterial({ color: 0xe6ad58, map: createMaterialDetailTexture("drake-belly", "leather", 1.1, 1.1), roughness: 0.82 }),
+    courserFeather: new THREE.MeshStandardMaterial({ color: 0xe0a239, map: createMaterialDetailTexture("courser-feather", "hide", 1.25, 1.25), roughness: 0.92 }),
+    courserPlume: new THREE.MeshStandardMaterial({ color: 0x2e3f52, map: createMaterialDetailTexture("courser-plume", "hide", 1, 1.5), roughness: 0.94 }),
+    courserSkin: new THREE.MeshStandardMaterial({ color: 0xb26836, map: createMaterialDetailTexture("courser-skin", "leather", 1, 1), roughness: 0.86 }),
+    path: new THREE.MeshStandardMaterial({ color: 0xc48e55, map: createMaterialDetailTexture("travel-road", "path", 2.4, 1.2), roughness: 0.98 }),
+    sand: new THREE.MeshStandardMaterial({ color: 0xc28c50, map: createMaterialDetailTexture("arena-sand", "sand", 1.6, 1.6), roughness: 0.99 }),
+    water: new THREE.MeshStandardMaterial({ color: 0x23879c, roughness: 0.26, metalness: 0.02, transparent: true, opacity: 0.72, depthWrite: false }),
+    pine: new THREE.MeshStandardMaterial({ color: 0x14615e, roughness: 0.9 }),
+    pineDeep: new THREE.MeshStandardMaterial({ color: 0x134455, roughness: 0.92 }),
     pineSnow: new THREE.MeshStandardMaterial({ color: 0xdfe7ec, roughness: 0.82 }),
-    broadleaf: new THREE.MeshStandardMaterial({ color: 0x4d7d3d, roughness: 0.86 }),
-    broadleafLight: new THREE.MeshStandardMaterial({ color: 0x6a9a4a, roughness: 0.84 }),
-    broadleafDeep: new THREE.MeshStandardMaterial({ color: 0x355e2c, roughness: 0.88 }),
-    rubble: new THREE.MeshStandardMaterial({ color: 0x52564f, map: createMaterialDetailTexture("rubble-stone", "stone", 1.1, 1.1), roughness: 0.95 }),
-    sandstone: new THREE.MeshStandardMaterial({ color: 0xa6824c, map: createMaterialDetailTexture("sandstone", "stone", 1.2, 1.2), roughness: 0.96 }),
-    roof: new THREE.MeshStandardMaterial({ color: 0x6f2f2b, map: createMaterialDetailTexture("village-roof", "roof", 1.4, 1.4), roughness: 0.88 }),
-    plaster: new THREE.MeshStandardMaterial({ color: 0xd0bc91, map: createMaterialDetailTexture("village-plaster", "plaster", 1.2, 1.2), roughness: 0.9 }),
+    broadleaf: new THREE.MeshStandardMaterial({ color: 0x398469, roughness: 0.86 }),
+    broadleafLight: new THREE.MeshStandardMaterial({ color: 0x85ad63, roughness: 0.84 }),
+    broadleafDeep: new THREE.MeshStandardMaterial({ color: 0x205c54, roughness: 0.88 }),
+    rubble: new THREE.MeshStandardMaterial({ color: 0x5d596a, map: createMaterialDetailTexture("rubble-stone", "stone", 1.1, 1.1), roughness: 0.95 }),
+    sandstone: new THREE.MeshStandardMaterial({ color: 0xc67743, map: createMaterialDetailTexture("sandstone", "stone", 1.2, 1.2), roughness: 0.96 }),
+    roof: new THREE.MeshStandardMaterial({ color: 0xa0392a, map: createMaterialDetailTexture("village-roof", "roof", 1.4, 1.4), roughness: 0.88 }),
+    plaster: new THREE.MeshStandardMaterial({ color: 0xf3cd94, map: createMaterialDetailTexture("village-plaster", "plaster", 1.2, 1.2), roughness: 0.9 }),
     npcCloth: new THREE.MeshStandardMaterial({ color: 0x7d6cb0, roughness: 0.82 }),
     flower: new THREE.MeshBasicMaterial({ color: 0xffe28a }),
     questGlow: new THREE.MeshBasicMaterial({ color: 0x9fffd1, transparent: true, opacity: 0.86 }),
     cloud: new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: 0.94, fog: false }),
     sunDisc: new THREE.MeshBasicMaterial({ color: 0xffdf7f, fog: false }),
-    danger: new THREE.MeshBasicMaterial({ color: 0xff542e, transparent: true, opacity: 0.36, depthWrite: false }),
-    heavyDanger: new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.42, depthWrite: false }),
+    danger: new THREE.MeshBasicMaterial({ color: 0xff3f23, transparent: true, opacity: 0.36, depthWrite: false }),
+    heavyDanger: new THREE.MeshBasicMaterial({ color: 0xffaf26, transparent: true, opacity: 0.42, depthWrite: false }),
     fire: new THREE.MeshBasicMaterial({ color: 0xff6a1e }),
-    fireCore: new THREE.MeshBasicMaterial({ color: 0xfff1a6 }),
-    lightning: new THREE.MeshBasicMaterial({ color: 0x49d8ff, transparent: true, opacity: 0.88 }),
+    fireCore: new THREE.MeshBasicMaterial({ color: 0xffdf7e }),
+    lightning: new THREE.MeshBasicMaterial({ color: 0x61efe4, transparent: true, opacity: 0.88 }),
     lightningCore: new THREE.MeshBasicMaterial({ color: 0xf4fdff, transparent: true, opacity: 0.96 }),
-    arcane: new THREE.MeshBasicMaterial({ color: 0x83f1ff, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }),
+    arcane: new THREE.MeshBasicMaterial({ color: 0x66e6d9, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }),
     potionGlass: new THREE.MeshStandardMaterial({ color: 0xbfefff, roughness: 0.12, metalness: 0.02, transparent: true, opacity: 0.36 }),
     potionLiquid: new THREE.MeshBasicMaterial({ color: 0xff4f6d, transparent: true, opacity: 0.9 }),
     wizardPotionLiquid: new THREE.MeshBasicMaterial({ color: 0x7ae8ff, transparent: true, opacity: 0.9 }),
     fullPotionLiquid: new THREE.MeshBasicMaterial({ color: 0xffcf5a, transparent: true, opacity: 0.94 }),
-    slash: new THREE.MeshBasicMaterial({ color: 0xbfefff, transparent: true, opacity: 0.0, depthWrite: false }),
     hit: new THREE.MeshBasicMaterial({ color: 0xffe1a6, transparent: true, opacity: 0.0, depthWrite: false }),
     // Meadow Bandit Archer: drab road-raider greens/browns with leather and a bow.
     banditTunic: new THREE.MeshStandardMaterial({ color: 0x55613a, map: createMaterialDetailTexture("bandit-tunic", "cloth", 1.2, 1.3), roughness: 0.84 }),
@@ -1967,6 +1240,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     hexOrbCore: new THREE.MeshBasicMaterial({ color: 0xd8fff1 })
   };
 
+  for (const key of ["pine", "pineDeep", "broadleaf", "broadleafLight", "broadleafDeep", "briarLeaf", "willowLeaf"]) {
+    materials[key].map = createMaterialDetailTexture("boughs", "leaf");
+    materials[key].flatShading = true;
+  }
+  for (const key of ["water", "bogWater"]) {
+    materials[key].map = createMaterialDetailTexture("pool", "water", 3, 4);
+  }
+  for (const key of ["gold", "iron", "steel"]) materials[key].metalness = 0.27;
+  const firTier = cutFir();
+  const autumn = materials.broadleaf.clone();
+  autumn.color.setHex(0xcc5128);
+  const autumnTip = materials.broadleaf.clone();
+  autumnTip.color.setHex(0xfa9932);
+
   const modelScale = {
     npc: 1.3,
     barbarianBase: 1.08,
@@ -1983,20 +1270,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // style only (mountain/desert/swamp/briar keep their own palettes), and
   // reused across every meadow house so material/texture count stays bounded.
   const meadowHouse = {
-    wallCream: new THREE.MeshStandardMaterial({ color: 0xe7d9b4, map: createMaterialDetailTexture("cottage-cream", "plaster", 1.3, 1.3), roughness: 0.9 }),
+    wallCream: new THREE.MeshStandardMaterial({ color: 0xf2d59f, map: createMaterialDetailTexture("cottage-cream", "plaster", 1.3, 1.3), roughness: 0.9 }),
     wallOchre: new THREE.MeshStandardMaterial({ color: 0xd6ad74, map: createMaterialDetailTexture("cottage-ochre", "plaster", 1.3, 1.3), roughness: 0.9 }),
     wallSage: new THREE.MeshStandardMaterial({ color: 0xbfc09c, map: createMaterialDetailTexture("cottage-sage", "plaster", 1.3, 1.3), roughness: 0.9 }),
     wallRose: new THREE.MeshStandardMaterial({ color: 0xd7b3a2, map: createMaterialDetailTexture("cottage-rose", "plaster", 1.3, 1.3), roughness: 0.9 }),
-    timber: new THREE.MeshStandardMaterial({ color: 0x49321f, map: createMaterialDetailTexture("cottage-timber", "wood", 1, 1.6), roughness: 0.9 }),
-    thatch: new THREE.MeshStandardMaterial({ color: 0xb8924f, map: createMaterialDetailTexture("cottage-thatch", "thatch", 1.5, 1.5), roughness: 0.95 }),
-    tileRed: new THREE.MeshStandardMaterial({ color: 0x8a3b2f, map: createMaterialDetailTexture("cottage-tile-red", "roof", 1.4, 1.4), roughness: 0.86 }),
-    tileSlate: new THREE.MeshStandardMaterial({ color: 0x55615f, map: createMaterialDetailTexture("cottage-tile-slate", "roof", 1.4, 1.4), roughness: 0.86 }),
-    foundation: new THREE.MeshStandardMaterial({ color: 0x7c746a, map: createMaterialDetailTexture("cottage-foundation", "stone", 1.6, 0.8), roughness: 0.92 }),
+    timber: new THREE.MeshStandardMaterial({ color: 0x402838, map: createMaterialDetailTexture("cottage-timber", "wood", 1, 1.6), roughness: 0.9 }),
+    thatch: new THREE.MeshStandardMaterial({ color: 0xce852e, map: createMaterialDetailTexture("cottage-thatch", "thatch", 1.5, 1.5), roughness: 0.95 }),
+    tileRed: new THREE.MeshStandardMaterial({ color: 0xad392d, map: createMaterialDetailTexture("cottage-tile-red", "roof", 1.4, 1.4), roughness: 0.86 }),
+    tileSlate: new THREE.MeshStandardMaterial({ color: 0x325573, map: createMaterialDetailTexture("cottage-tile-slate", "roof", 1.4, 1.4), roughness: 0.86 }),
+    foundation: new THREE.MeshStandardMaterial({ color: 0x766272, map: createMaterialDetailTexture("cottage-foundation", "stone", 1.6, 0.8), roughness: 0.92 }),
     planter: new THREE.MeshStandardMaterial({ color: 0x6a4a2c, map: createMaterialDetailTexture("cottage-planter", "wood", 1, 1.2), roughness: 0.92 }),
     leaf: new THREE.MeshStandardMaterial({ color: 0x4f7a3c, roughness: 0.9 }),
-    bloomA: new THREE.MeshBasicMaterial({ color: 0xff6f8a }),
+    bloomA: new THREE.MeshBasicMaterial({ color: 0xfc5637 }),
     bloomB: new THREE.MeshBasicMaterial({ color: 0xffd23f }),
-    bloomC: new THREE.MeshBasicMaterial({ color: 0xd17ce0 })
+    bloomC: new THREE.MeshBasicMaterial({ color: 0xfff1cb })
   };
 
   const meadowHouseStyles = [
@@ -2035,12 +1322,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     new THREE.MeshStandardMaterial({ color: 0xcfc4ad, roughness: 0.7 })
   ];
   const npcGarmentPalettes = {
-    meadow: [npcCloth("npc-mead-1", 0x7d6cb0), npcCloth("npc-mead-2", 0x9a4a3e), npcCloth("npc-mead-3", 0x4f7a52), npcCloth("npc-mead-4", 0xc79a52), npcCloth("npc-mead-5", 0x4c6b8a)],
-    desert: [npcCloth("npc-des-1", 0xc79a5a), npcCloth("npc-des-2", 0xb87f4a), npcCloth("npc-des-3", 0xa8693f), npcCloth("npc-des-4", 0xd8b06a)],
-    mountain: [npcCloth("npc-mtn-1", 0x59707c), npcCloth("npc-mtn-2", 0x6c6f73), npcCloth("npc-mtn-3", 0x4a5a64), npcCloth("npc-mtn-4", 0x7a6b58)],
-    city: [npcCloth("npc-city-1", 0x3f5370), npcCloth("npc-city-2", 0x6a3550), npcCloth("npc-city-3", 0x44606f), npcCloth("npc-city-4", 0x6f5f86)],
-    swamp: [npcCloth("npc-swp-1", 0x3a5f4a), npcCloth("npc-swp-2", 0x4f6240), npcCloth("npc-swp-3", 0x5b5a3a), npcCloth("npc-swp-4", 0x37544f)],
-    briar: [npcCloth("npc-bri-1", 0x4a6235), npcCloth("npc-bri-2", 0x5f6b34), npcCloth("npc-bri-3", 0x6a5a30), npcCloth("npc-bri-4", 0x3f5a3e)]
+    meadow: [npcCloth("npc-mead-1", 0x375186), npcCloth("npc-mead-2", 0xad392a), npcCloth("npc-mead-3", 0x176659), npcCloth("npc-mead-4", 0xd88628), npcCloth("npc-mead-5", 0x386f81)],
+    desert: [npcCloth("npc-des-1", 0xd5933e), npcCloth("npc-des-2", 0xc45126), npcCloth("npc-des-3", 0x9f5328), npcCloth("npc-des-4", 0xf3b954)],
+    mountain: [npcCloth("npc-mtn-1", 0x467388), npcCloth("npc-mtn-2", 0x923445), npcCloth("npc-mtn-3", 0x294358), npcCloth("npc-mtn-4", 0x4e655c)],
+    city: [npcCloth("npc-city-1", 0x304279), npcCloth("npc-city-2", 0x9f2f36), npcCloth("npc-city-3", 0x145e66), npcCloth("npc-city-4", 0x5a4884)],
+    swamp: [npcCloth("npc-swp-1", 0x1e504a), npcCloth("npc-swp-2", 0x4f6632), npcCloth("npc-swp-3", 0x764332), npcCloth("npc-swp-4", 0x21554a)],
+    briar: [npcCloth("npc-bri-1", 0x547634), npcCloth("npc-bri-2", 0x254e38), npcCloth("npc-bri-3", 0x914231), npcCloth("npc-bri-4", 0x274b3a)]
   };
   const npcLegPalette = [
     npcLeather("npc-leg-1", 0x4a3526),
@@ -2050,6 +1337,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   ];
   const npcApronMaterial = npcLeather("npc-apron", 0x8a6a44);
   const npcBootMaterial = npcLeather("npc-boot", 0x33241a);
+  const valleyFolk = createValleyFolk(materials, {
+    boot: npcBootMaterial, apron: npcApronMaterial, hair: npcHairPalette, coats: npcGarmentPalettes
+  });
 
   const game = {
     state: "menu",
@@ -2059,7 +1349,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     fireballs: [],
     playerProjectiles: [],
     potions: [],
-    particles: [],
     nextEnemyId: 1,
     nextFireballId: 1,
     nextPotionId: 1,
@@ -2090,12 +1379,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     activeNpc: null,
     dialogNpc: null,
     dialogVoiceKey: "",
-    dialogActionIndex: 0,
-    dialogTopics: [],
     questMapTimer: 0,
     exploration: {
       origin: new THREE.Vector3(180, 0, 0),
-      radius: 350,
+      radius: valleyRadius,
       seed: "",
       xp: 0,
       lakes: [],
@@ -2106,6 +1393,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       colliders: [],
       colliderGrid: new Map(),
       colliderCellSize: 8,
+      signs: [], doors: [],
       roads: [],
       roadJunctions: [],
       terrainFlatZones: [],
@@ -2119,6 +1407,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       respawnPoint: null,
       horse: null,
       discovered: new Set(),
+      lookouts: [],
+      windRun: null,
+      lightGates: null,
       completed: false,
       arenaActivity: defaultArenaActivity(),
       dungeonActivity: defaultDungeonActivity(),
@@ -2154,7 +1445,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function storedRoomCode() {
     try {
-      return normalizeRoomCode(localStorage.getItem("ironholdLastRoomCode") || "");
+      return normalizeRoomCode(localStorage.getItem(roomStorageKey) || "");
     } catch (error) {
       return "";
     }
@@ -2164,9 +1455,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const safeCode = normalizeRoomCode(code);
     try {
       if (safeCode) {
-        localStorage.setItem("ironholdLastRoomCode", safeCode);
+        localStorage.setItem(roomStorageKey, safeCode);
       } else {
-        localStorage.removeItem("ironholdLastRoomCode");
+        localStorage.removeItem(roomStorageKey);
       }
     } catch (error) {
       // Storage can be unavailable in private or embedded browser contexts.
@@ -2191,7 +1482,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     effectSeq: 0,
     presenceTimer: 0,
     // Estimated time (seconds) of joiner view staleness vs the host (roughly
-    // half RTT). Used for lag-compensated hit validation on the host.
+    // half RTT). Also shown in the network debug view.
     viewDelaySeconds: 0.08,
     remotePlayers: new Map(),
     kickedIds: new Set()
@@ -2201,7 +1492,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // The joiner does not simulate enemies; it dead-reckons replicated actors
   // toward a predicted point (last position + velocity * age) so fast movers
   // stay near their true host position, which is what makes dodging/aiming
-  // feel responsive. The host then lag-compensates joiner hits.
+  // feel responsive. The host resolves attacks on the shared contact beat.
   const REMOTE_EXTRAP_CAP = 0.22;          // cap dead-reckoning (s) to limit overshoot on turns
   const REMOTE_ENEMY_LERP_BASE = 0.0009;   // exponential smoothing base toward predicted enemy target
   const REMOTE_FIREBALL_LERP_BASE = 0.0016;
@@ -2333,7 +1624,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     rightLeg: null,
     swordBlade: null,
     weaponGroup: null,
-    slashArc: null,
     burstRing: null,
     castGlow: null,
     hitFlash: null,
@@ -2363,6 +1653,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     invulnTimer: 0,
     hurtTimer: 0,
     combatRegenDelay: 0,
+    parryWindow: 0,
+    parryRecovery: 0,
+    recovering: false,
     walkTime: 0,
     bowPivot: null,
     quiver: null,
@@ -2448,67 +1741,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return addShadow(mesh);
   }
 
-  function makeGroundTexture() {
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#3b4436";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 900; i += 1) {
-      const x = Math.random() * 256;
-      const y = Math.random() * 256;
-      const r = 1 + Math.random() * 4;
-      ctx.fillStyle = Math.random() > 0.55 ? "rgba(115, 98, 67, 0.28)" : "rgba(24, 32, 24, 0.24)";
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, TAU);
-      ctx.fill();
-    }
-    for (let i = 0; i < 18; i += 1) {
-      ctx.strokeStyle = "rgba(174, 144, 91, 0.18)";
-      ctx.lineWidth = 1 + Math.random() * 2;
-      ctx.beginPath();
-      ctx.moveTo(Math.random() * 256, Math.random() * 256);
-      ctx.bezierCurveTo(Math.random() * 256, Math.random() * 256, Math.random() * 256, Math.random() * 256, Math.random() * 256, Math.random() * 256);
-      ctx.stroke();
-    }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(7, 7);
-    return texture;
-  }
-
-  function createExplorationTexture(seed) {
-    const random = seededRandom(seed + "-meadow");
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#45683b";
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 2400; i += 1) {
-      const x = random() * 512;
-      const y = random() * 512;
-      const r = 0.7 + random() * 3.6;
-      ctx.fillStyle = random() > 0.64 ? "rgba(161, 139, 77, 0.18)" : "rgba(31, 78, 45, 0.2)";
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, TAU);
-      ctx.fill();
-    }
-    for (let i = 0; i < 42; i += 1) {
-      ctx.fillStyle = random() > 0.5 ? "rgba(255, 226, 138, 0.45)" : "rgba(184, 219, 137, 0.34)";
-      ctx.fillRect(random() * 512, random() * 512, 2 + random() * 2, 2 + random() * 2);
-    }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(22, 22);
-    return texture;
-  }
-
   function explorationToWorld(localX, localZ, out = new THREE.Vector3()) {
     return out.set(game.exploration.origin.x + localX, 0, game.exploration.origin.z + localZ);
   }
@@ -2517,7 +1749,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return out.set(position.x - game.exploration.origin.x, 0, position.z - game.exploration.origin.z);
   }
 
-  function addExplorationCollider(localX, localZ, radius, kind = "obstacle") {
+  function addExplorationCollider(localX, localZ, radius, kind = "obstacle", box = null) {
     if (!Number.isFinite(localX) || !Number.isFinite(localZ) || !Number.isFinite(radius) || radius <= 0) {
       return;
     }
@@ -2525,7 +1757,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       x: game.exploration.origin.x + localX,
       z: game.exploration.origin.z + localZ,
       radius,
-      kind
+      kind,
+      box
     };
     game.exploration.colliders.push(collider);
     registerExplorationCollider(collider);
@@ -2586,23 +1819,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return colliders;
   }
 
-  function addExplorationLineColliders(localX, localZ, width, depth, kind = "structure") {
-    const horizontal = width >= depth;
-    const length = Math.max(width, depth);
-    const thickness = Math.min(width, depth);
-    const count = Math.max(1, Math.ceil(length / 2.6));
-    const radius = Math.max(0.55, Math.min(1.55, length / count * 0.55 + thickness * 0.35));
-    for (let i = 0; i < count; i += 1) {
-      const offset = count === 1 ? 0 : -length / 2 + (i + 0.5) * (length / count);
-      addExplorationCollider(
-        localX + (horizontal ? offset : 0),
-        localZ + (horizontal ? 0 : offset),
-        radius,
-        kind
-      );
-    }
-  }
-
   function characterKey(character) {
     return character === "wizard" || character === "ranger" || character === "sentinel" ? character : "knight";
   }
@@ -2612,6 +1828,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const weapon = defaultWeaponByCharacter[key];
     return {
       xp: 0,
+      bestWave: 0,
       equipment: { weapon },
       unlockedEquipment: [weapon],
       perks: []
@@ -2644,6 +1861,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const normalized = defaultCharacterProgress(character);
     const entry = source && typeof source === "object" ? source : {};
     normalized.xp = Math.max(0, Math.floor(numberOrZero(entry.xp)));
+    normalized.bestWave = Math.max(0, Math.floor(numberOrZero(entry.bestWave)));
     const unlocked = Array.isArray(entry.unlockedEquipment)
       ? entry.unlockedEquipment.filter(id => validEquipmentForCharacter(character, id))
       : [];
@@ -2690,14 +1908,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function cycleEquippedWeapon() {
     const key = characterKey(player.character);
-    const progress = getCharacterProgress(key);
     const available = availableEquipmentForCharacter(key);
     if (available.length < 2) {
       showBanner(localGodModeEnabled() ? "No other kit available" : "No other kit unlocked yet", 1.8);
       return false;
     }
     const index = available.indexOf(equippedWeapon(key));
-    progress.equipment.weapon = available[(index + 1) % available.length];
+    return equipKit(key, available[(index + 1) % available.length]);
+  }
+
+  // Damage and reach are read on contact. Keep the equipment that paid
+  // for the attack until its recovery ends, including swaps from menus.
+  function kitChangeBlocked() {
+    return player.attacking || player.attackCooldown > 0 || player.rollTimer > 0;
+  }
+
+  function equipKit(key, id) {
+    if (!availableEquipmentForCharacter(key).includes(id)) return false;
+    if (kitChangeBlocked()) {
+      showBanner("Finish your move before changing kits", 1.5);
+      return false;
+    }
+    const progress = getCharacterProgress(key);
+    progress.equipment.weapon = id;
     playSfx("ui", 1);
     showBanner("Kit: " + equipmentDefs[progress.equipment.weapon].name + (handheldMode ? " - Menu to swap" : " - G to swap"), 2.2);
     applyProgressionStats(false);
@@ -2806,10 +2039,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       options.weaponId || equippedWeapon(key),
       Array.isArray(options.perks) ? options.perks : getCharacterProgress(key).perks || []
     );
-    const tuning = { ...defaultCombatTuning };
-    Object.assign(tuning, equipmentDefs[profile.weaponId].tuning || {});
+    const tuning = { ...defaultCombatTuning, ...equipmentDefs[profile.weaponId].tuning };
+    // A perk saves the same amount on every kit. Learning another perk
+    // must never raise a cost or erase the equipped kit's drawback.
     for (const perkId of profile.perks) {
-      Object.assign(tuning, perkDefs[perkId].tuning || {});
+      for (const [skill, price] of Object.entries(perkDefs[perkId].tuning || {})) {
+        const discount = defaultCombatTuning[skill] - price;
+        tuning[skill] = Math.max(1, tuning[skill] - discount);
+      }
     }
     return tuning;
   }
@@ -2825,7 +2062,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       progress.unlockedEquipment.push(equipmentId);
       changed = true;
     }
-    if (autoEquip && progress.equipment.weapon !== equipmentId) {
+    if (autoEquip && (key !== player.character || !kitChangeBlocked()) && progress.equipment.weapon !== equipmentId) {
       progress.equipment.weapon = equipmentId;
       changed = true;
     }
@@ -2918,11 +2155,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!definition) {
       return "";
     }
-    const lines = Object.entries(definition.tuning || {}).map(([key, value]) => {
-      const base = defaultCombatTuning[key];
-      return key + ": " + value + (base !== undefined && base !== value ? " (base " + base + ")" : "");
-    });
-    return definition.name + (lines.length ? "\n" + lines.join("\n") : "\nStandard tuning");
+    const tuning = combatTuningFor();
+    const abilities = helpClassGuide.find(entry => entry.character === definition.character).abilities;
+    const effects = { ...definition.tuning };
+    for (const [key, value] of Object.entries(tuning)) {
+      if (key.endsWith("Cost") && abilities.some(ability => key.startsWith(ability.id))) {
+        effects[key] = value;
+      }
+    }
+    return definition.name + "\n" + formatTuningSummary(effects).replaceAll("; ", "\n");
   }
 
   function defaultProgression() {
@@ -2938,6 +2179,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       exploration: {
         quests: {},
         discovered: [],
+        contacts: [],
+        survey: null,
+        records: {},
+        townLayout: 2,
+        ledger: readLedger(),
+        trackedPerson: "",
+        trackedQuest: "",
         respawnTownId: "",
         respawnLocal: null,
         completed: false,
@@ -2955,6 +2203,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         herbHintSeen: false,
         position: null,
         resources: null,
+        seed: "",
+        waymarks: [],
         guidanceSeen: false
       }
     };
@@ -3005,8 +2255,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         base.exploration.quests[id] = { state, progress: Math.max(0, Math.floor(numberOrZero(quest.progress))) };
       }
     }
+    base.exploration.records = readRecords(sourceExploration.records);
+    base.exploration.townLayout = sourceExploration.townLayout===2 ? 2 : 1;
+    base.exploration.ledger = readLedger(sourceExploration.ledger);
+    base.exploration.contacts = knownContacts(sourceExploration.contacts);
+    if (base.exploration.contacts.includes(sourceExploration.trackedPerson)) {
+      base.exploration.trackedPerson = sourceExploration.trackedPerson;
+    }
+    if (Object.hasOwn(base.exploration.quests, sourceExploration.trackedQuest)) {
+      base.exploration.trackedQuest = sourceExploration.trackedQuest;
+    }
     base.exploration.discovered = Array.isArray(sourceExploration.discovered)
-      ? sourceExploration.discovered.filter(value => typeof value === "string").slice(0, 20)
+      ? sourceExploration.discovered.filter(value => typeof value === "string").slice(0, 32)
       : [];
     base.exploration.respawnTownId = typeof sourceExploration.respawnTownId === "string"
       ? sourceExploration.respawnTownId.slice(0, 64)
@@ -3014,7 +2274,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (sourceExploration.respawnLocal && typeof sourceExploration.respawnLocal === "object") {
       const x = Number(sourceExploration.respawnLocal.x);
       const z = Number(sourceExploration.respawnLocal.z);
-      if (Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x, z) <= 420) {
+      if (Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x, z) <= valleyRadius) {
         base.exploration.respawnLocal = {
           x: Math.round(x * 100) / 100,
           z: Math.round(z * 100) / 100
@@ -3061,6 +2321,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       };
     }
     base.exploration.guidanceSeen = !!sourceExploration.guidanceSeen;
+    if (typeof sourceExploration.seed === "string" && /^explore-(local|[0-9]{4})$/.test(sourceExploration.seed)) {
+      base.exploration.seed = sourceExploration.seed;
+      if (sourceExploration.survey?.seed === sourceExploration.seed) {
+        base.exploration.survey = survey(sourceExploration.survey, sourceExploration.seed).save();
+      }
+    }
+    if (Array.isArray(sourceExploration.waymarks)) {
+      base.exploration.waymarks = [...new Set(sourceExploration.waymarks.filter(i => Number.isInteger(i) && i >= 0 && i < 4))];
+    }
 
     if (base.exploration.quests.briarStalkers && base.exploration.quests.briarStalkers.state === "done") {
       const backfillEquipment = {
@@ -3102,7 +2371,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function loadProgression() {
     try {
-      return normalizeProgression(JSON.parse(localStorage.getItem(progressStorageKey) || "null"));
+      const current = readSetting(saveKey);
+      if (current !== null || LOCAL_GOD_MODE) return normalizeProgression(JSON.parse(current));
+
+      // Both games share an origin. Copy a Fable save once, then progress independently.
+      const legacy = readSetting(fableStorageKey);
+      if (!legacy) return defaultProgression();
+      const imported = normalizeProgression(JSON.parse(legacy));
+      writeSetting(saveKey, JSON.stringify(imported));
+      return imported;
     } catch (error) {
       return defaultProgression();
     }
@@ -3126,7 +2403,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function writeProgressionToStorage() {
     try {
-      localStorage.setItem(progressStorageKey, JSON.stringify(progression));
+      localStorage.setItem(saveKey, JSON.stringify(progression));
       if (saveHint) {
         saveHint.textContent = "Saved locally";
       }
@@ -3140,7 +2417,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function resetLocalProgression() {
     progression = defaultProgression();
     game.exploration.xp = 0;
-    writeProgressionToStorage();
   }
 
   function getCharacterProgress(character = player.character) {
@@ -3221,7 +2497,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         ...pouchSlots,
         { level: 1, name: "Healing Draught" },
         { level: 3, name: "Healing Draught II" },
-        { level: 4, name: "Arcane burst" },
+        { level: abilityUnlockLevel("burst"), name: abilityDisplayName("burst") },
         { level: 5, name: "Frostbind Bolt (F)" },
         { level: 7, name: "Healing Draught III" },
         { level: 8, name: "Crown of Storms (C)" }
@@ -3345,6 +2621,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.potionCooldown = 0;
       player.secondaryCooldown = 0;
       player.attackCooldown = 0;
+      resetTechnique(player);
     } else {
       player.health = clamp(Math.max(1, healthRatio * player.maxHealth), 1, player.maxHealth);
       player.guard = player.maxGuard > 0 ? clamp(guardRatio * player.maxGuard, 0, player.maxGuard) : 0;
@@ -3370,11 +2647,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const exploration = progression.exploration;
     if (game.mode === "exploration" && game.quests.length > 0) {
+      exploration.seed = game.exploration.seed;
+      exploration.townLayout = 2;
+      if (game.exploration.atlas) exploration.survey = game.exploration.atlas.save();
+      exploration.waymarks = game.questItems.filter(item => item.questId === ROADWARDEN_TACK_QUEST_ID && item.collected)
+        .map(item => item.waymarkIndex);
       exploration.quests = {};
       for (const quest of game.quests) {
         exploration.quests[quest.id] = { state: quest.state, progress: quest.progress };
       }
       exploration.discovered = Array.from(game.exploration.discovered || []);
+      exploration.trackedPerson = route?.person || "";
+      exploration.trackedQuest = route?.questId || "";
       exploration.respawnTownId = game.exploration.respawnTownId || "";
       exploration.respawnLocal = game.exploration.respawnLocal
         ? { x: game.exploration.respawnLocal.x, z: game.exploration.respawnLocal.z }
@@ -3408,7 +2692,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function saveProgress() {
-    if (!progression) {
+    if (!progression || !sessionIsActive()) {
       return;
     }
     captureExplorationProgress();
@@ -3438,6 +2722,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     game.exploration.discovered = new Set(Array.isArray(saved.discovered) ? saved.discovered : []);
+    game.exploration.roadBonus=roadBonus(game.exploration.discovered);
     game.exploration.respawnTownId = typeof saved.respawnTownId === "string" ? saved.respawnTownId : "";
     game.exploration.respawnLocal = normalizeRespawnLocal(saved.respawnLocal, game.exploration.radius);
     game.exploration.respawnPoint = null;
@@ -3454,6 +2739,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const z = numberOrZero(position.z);
     if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x, z) > game.exploration.radius - 3) {
       return null;
+    }
+    if (progression.exploration.townLayout===1) {
+      const old=formerTown(game.exploration.villages,x,z);
+      if (old) return townArrival(old);
     }
     return explorationToWorld(x, z, new THREE.Vector3());
   }
@@ -3566,7 +2855,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ? player.maxHealth
       : Math.min(player.maxHealth, player.health + (item.healAmount || 0));
     const healed = Math.ceil(player.health - beforeHeal);
-    spawnImpact(player.position, item.kind === "full" ? 0xffd56a : 0xff7f96, 18);
+    spawnImpact(player.position, item.kind === "full" ? 0xffd56a : 0xff7f96, 18, "boon");
     playSfx("potion", item.kind === "full" ? 1.15 : 0.9);
     showBanner(item.kind === "full" ? "Used full recovery potion" : "Used potion +" + healed);
     sendOnlineMessage({ kind: "state", state: serializePlayerState() });
@@ -3612,7 +2901,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (count >= HERB_POUCH_CAP) {
       return false;
     }
-    progression.exploration.herbs = count + 1;
+    progression.exploration.herbs = Math.min(HERB_POUCH_CAP,count + (fieldBoon("garden") ? 2 : 1));
     return true;
   }
 
@@ -3661,6 +2950,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const inventory = storedPotions();
     const unlockedSlots = unlockedPotionSlotCount();
     const herbs = herbCount();
+    potionInventory.hidden = !unlockedSlots && !herbs && !inventory.some(Boolean);
     const uiKey = JSON.stringify([unlockedSlots, herbs, inventory]);
     if (uiKey === potionInventoryUiKey) {
       return;
@@ -3703,7 +2993,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function currentExplorationRespawnPosition() {
-    return currentTownRespawnPosition(game.exploration, explorationToWorld);
+    const world = game.exploration;
+    const town = world.villages.find(v => v.id === world.respawnTownId);
+    return town ? townArrival(town) : currentTownRespawnPosition(world, explorationToWorld);
   }
 
   function explorationGuidanceText() {
@@ -3712,10 +3004,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return "Local god mode enabled: all kits, mounts, tack, and abilities are available for testing. Press G for kits and M for mounts.";
     }
     if (!progression.exploration.guidanceSeen) {
-      return "Talk to Sella by the homestead to start mapping the valley. Progress saves on this browser.";
-    }
-    if (player.character === "wizard" && !hasAbility("burst")) {
-      return "Level " + level + " wizard. " + nextUnlockText() + ".";
+      return handheldMode ? "Follow the gold arrow to Sella. Tap World to choose your next stop."
+        : "WASD to move  ·  E to talk  ·  Tab for the map";
     }
     if (player.character === "knight" && !hasAbility("bash")) {
       return "Level " + level + " knight. " + nextUnlockText() + ".";
@@ -3729,6 +3019,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       phase: "idle",
       activityId: "",
       wave: 0,
+      seed: 0,
+      sigils: [],
+      redraws: 0,
+      redrawn: false,
+      strikes: new Map(),
+      untouched: true,
+      ward: false,
+      oath: false,
+      pot: 0,
+      lastClear: null,
+      lastOath: false,
+      clearedBy: [],
+      rewardedWave: 0,
       center: { x: 0, z: 0 },
       radius: arenaRadius,
       participants: [],
@@ -3788,7 +3091,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       encounter: ["barbarian", "bonewarden", "briarBeast", "barbarian", "bogLurker", "barbarian"],
       startCopy: BELLWATER_DUNGEON_NAME + " sealed - clear the chamber",
       activeCopy: BELLWATER_DUNGEON_NAME + " already active",
-      requestCopy: "Ask the host to open the Underworks",
+      requestCopy: "Requesting party entry to the Underworks",
       queuedCopy: "The Underworks are sealed - wait for the return bell",
       readyCopy: "Bellwater return bell is open",
       encounterCopy: "Bellwater chamber sealed - clear the sluice",
@@ -3822,7 +3125,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       encounter: ["spider", "spider", "bonewarden", "barbarian", "spider", "bonewarden"],
       startCopy: SILTWELL_DUNGEON_NAME + " sealed - clear the wellstone chamber",
       activeCopy: SILTWELL_DUNGEON_NAME + " already active",
-      requestCopy: "Ask the host to open the cistern",
+      requestCopy: "Requesting party entry to the cistern",
       queuedCopy: "The cistern is sealed - wait by the well bell",
       readyCopy: "Siltwell well bell is open",
       encounterCopy: "Siltwell chamber sealed - clear the wellstone",
@@ -3915,6 +3218,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       phase: activity.phase,
       activityId: activity.activityId,
       wave: activity.wave,
+      seed: activity.seed,
+      sigils: activity.sigils,
+      redraws: activity.redraws,
+      redrawn: activity.redrawn,
+      oath: activity.oath,
+      lastOath: activity.lastOath,
+      clearedBy: activity.clearedBy,
       center: activity.center,
       radius: activity.radius,
       participants: activity.participants.slice(0, 8),
@@ -4111,7 +3421,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return true;
   }
 
-  function applyOutdoorAtmosphere(fogDensity) {
+  function applyOutdoorAtmosphere(fogDensity = VALLEY_FOG_DENSITY) {
     scene.background.set(OUTDOOR_SKY_COLOR);
     scene.fog.color.set(OUTDOOR_FOG_COLOR);
     scene.fog.density = fogDensity;
@@ -4149,13 +3459,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const xpEarned = Math.max(0, Math.floor(numberOrZero(info.xpEarned)));
     const rows = [{ text: wavesCleared === 1 ? "1 wave cleared" : wavesCleared + " waves cleared" }];
     if (xpEarned > 0) {
-      rows.push({ text: "Crownring purse kept: +" + xpEarned + " XP" });
+      rows.push({ text: "+" + xpEarned + " XP saved  ·  Personal best " + getCharacterProgress().bestWave });
     }
+    if (info.bonus) rows.push({ text: "+" + info.bonus + " bonus XP banked" });
+    if (info.lost) rows.push({ text: info.lost + " bonus XP forfeited", muted: true });
     const base = { kicker: "The Crownring", rows };
     if (reason === "defeat" && info.personalFall) {
-      if (info.penalty) {
-        rows.push({ text: "Level " + info.penalty.level + " progress lost", muted: true });
-      }
       rows.push({ text: "You wake at the Crownford infirmary", muted: true });
       return Object.assign(base, {
         tone: "defeat",
@@ -4174,6 +3483,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         duration: 3.6,
         sfx: "arenaYield"
       });
+    }
+    if (atBell && !wavesCleared) {
+      return { ...base, tone: "withdraw", title: "Until Next Time", flavor: "The gate stays open.", duration: 2.2, sfx: "arenaYield" };
     }
     if (atBell) {
       // Leaving at the bell is the honorable way out: the run counts.
@@ -4252,19 +3564,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function enterLocalArenaActivity() {
+    game.exploration.windRun=null;
     const activity = game.exploration.arenaActivity;
     if (!activity.active) {
       return;
     }
     activity.localReturnPosition = { x: player.position.x, z: player.position.z };
     activity.localXpEarned = 0;
-    closeQuestDialog();
+    activity.returnYaw = game.cameraYaw;
+    activity.returnPitch = game.cameraPitch;
+    closeQuestDialog(false);
     hideActivityResult(true);
     restoreGameplayControlAfterActivityEntry();
     parkHorseNear(player.position);
     clearPlayerProjectiles();
     setArenaVisible(true);
-    applyOutdoorAtmosphere(0.018);
+    applyOutdoorAtmosphere(0.008);
     player.position.set(activity.center?.x || 0, 0, activity.center?.z || 0);
     player.velocity.set(0, 0, 0);
     player.yaw = 0;
@@ -4283,7 +3598,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const recovery = crownfordInfirmaryPosition();
     setArenaVisible(false);
-    applyOutdoorAtmosphere(0.0065);
+    applyOutdoorAtmosphere();
     parkHorseNear(recovery);
     player.position.copy(recovery);
     player.velocity.set(0, 0, 0);
@@ -4301,21 +3616,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Capture run facts before the teleport/reset below clears them. The
     // snapshot path passes pre-overwrite values via endInfo; local end paths
     // read the still-live activity.
+    const cashOut = reason === "yield" && (endInfo?.phase ?? activity.phase) === "intermission";
+    const bonus = cashOut ? activity.pot : 0;
+    if (bonus) awardExplorationXp(bonus);
     const presentation = crownringResultPresentation(reason, {
+      bonus, lost: activity.pot - bonus,
       wave: endInfo?.wave ?? (activity.wave || game.wave),
       phase: endInfo?.phase ?? activity.phase,
       exitOpen: endInfo?.exitOpen ?? activity.exitOpen,
       xpEarned: endInfo?.xpEarned ?? activity.localXpEarned,
-      // applyDeathLevelPenalty floors health back to 1, so a health check
-      // cannot detect a personal fall; the local end path passes it explicitly.
-      personalFall: defeated && (endInfo?.personalFall ?? player.health <= 0),
-      penalty: consumePendingActivityDeathPenalty()
+      personalFall: defeated && (endInfo?.personalFall ?? player.health <= 0)
     });
     const returnPosition = defeated
       ? crownfordInfirmaryPosition()
       : new THREE.Vector3(activity.localReturnPosition?.x ?? activity.returnPosition?.x ?? game.exploration.spawn.x, 0, activity.localReturnPosition?.z ?? activity.returnPosition?.z ?? game.exploration.spawn.z);
     setArenaVisible(false);
-    applyOutdoorAtmosphere(0.0065);
+    applyOutdoorAtmosphere();
     game.wave = 0;
     game.nextWaveIn = 0;
     player.position.copy(returnPosition);
@@ -4327,8 +3643,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.mana = player.maxMana;
     }
     player.group.position.copy(player.position);
-    player.group.rotation.y = player.yaw;
     parkHorseNear(player.position);
+    game.cameraYaw = player.yaw = defeated ? Math.PI : activity.returnYaw ?? Math.PI;
+    player.group.rotation.y = player.yaw;
+    game.cameraPitch = activity.returnPitch ?? CAMERA_PITCH_DEFAULT;
+    updateCamera(1);
     spawnImpact(player.position, defeated ? 0xffd889 : 0x7ae8ff, 20);
     playSfx(presentation.sfx, 1.1);
     showActivityResult(presentation);
@@ -4337,14 +3656,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function enterLocalDungeonActivity() {
+    game.exploration.windRun=null;
     const activity = game.exploration.dungeonActivity;
     if (!activity.active) {
       return;
     }
     activity.localReturnPosition = { x: player.position.x, z: player.position.z };
     activity.localXpEarned = 0;
+    activity.returnYaw = game.cameraYaw;
+    activity.returnPitch = game.cameraPitch;
     activity.localFirstClearBoon = false;
-    closeQuestDialog();
+    closeQuestDialog(false);
     hideActivityResult(true);
     restoreGameplayControlAfterActivityEntry();
     parkHorseNear(player.position);
@@ -4369,7 +3691,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const recovery = dungeonRecoveryPosition(game.exploration.dungeonActivity.dungeonId || BELLWATER_DUNGEON_ID);
     setDungeonVisible(false);
-    applyOutdoorAtmosphere(0.0065);
+    applyOutdoorAtmosphere();
     parkHorseNear(recovery);
     player.position.copy(recovery);
     player.velocity.set(0, 0, 0);
@@ -4397,7 +3719,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ? fallback
       : new THREE.Vector3(activity.localReturnPosition?.x ?? activity.returnPosition?.x ?? fallback.x, 0, activity.localReturnPosition?.z ?? activity.returnPosition?.z ?? fallback.z);
     setDungeonVisible(false);
-    applyOutdoorAtmosphere(0.0065);
+    applyOutdoorAtmosphere();
     player.position.copy(returnPosition);
     player.velocity.set(0, 0, 0);
     player.hurtTimer = 0;
@@ -4407,8 +3729,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.mana = player.maxMana;
     }
     player.group.position.copy(player.position);
-    player.group.rotation.y = player.yaw;
     parkHorseNear(player.position);
+    game.cameraYaw = player.yaw = defeated ? Math.PI : activity.returnYaw ?? Math.PI;
+    player.group.rotation.y = player.yaw;
+    game.cameraPitch = activity.returnPitch ?? CAMERA_PITCH_DEFAULT;
+    updateCamera(1);
     spawnImpact(player.position, defeated ? 0xffd889 : 0x7ae8ff, 20);
     playSfx(presentation.sfx, 0.95);
     showActivityResult(presentation);
@@ -4435,6 +3760,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const prevWave = activity.wave;
     const prevPhase = activity.phase;
     const prevExitOpen = activity.exitOpen;
+    if (!sameActivity) Object.assign(activity, defaultArenaActivity());
+    activity.seed = Number(snapshot.seed) >>> 0;
+    activity.redraws = clamp(Math.floor(numberOrZero(snapshot.redraws)), 0, 3);
+    activity.redrawn = !!snapshot.redrawn;
+    activity.sigils = Array.isArray(snapshot.sigils)
+      ? snapshot.sigils.filter(id => Object.hasOwn(sigils, id)).slice(-2) : [];
+    activity.oath = !!snapshot.oath;
     activity.active = !!snapshot.active;
     activity.phase = snapshot.phase || (activity.active ? "wave" : "idle");
     activity.activityId = nextActivityId;
@@ -4467,6 +3799,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else {
       setArenaVisible(nowLocal);
     }
+    if (nowLocal && activity.phase === "wave" && (!wasLocal || prevWave !== activity.wave || prevPhase !== "wave")) {
+      prepareTrialWave(activity);
+    }
+    if (nowLocal && activity.phase === "intermission" && Array.isArray(snapshot.clearedBy)
+        && snapshot.clearedBy.includes(online.localId)) {
+      recordClear(activity, activity.wave, !!snapshot.lastOath);
+    }
+    syncBell();
     if (!nowLocal && activity.active) {
       if (game.state === "playing" && activity.localSpectatorActivityId !== activity.activityId && activity.localOptOutActivityId !== activity.activityId) {
         moveLocalArenaSpectatorToInfirmary();
@@ -4574,7 +3914,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function enemyMatchesActiveCombat(enemy) {
     const activity = activeCombatActivity();
-    return !activity || (enemy && enemy.activityId === activity.activityId);
+    return !!enemy && !(enemy.entryDelay > 0) && (!activity || enemy.activityId === activity.activityId);
   }
 
   function removeProjectile(projectile) {
@@ -4610,6 +3950,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     game.potions = game.potions.filter(potion => activityId && potion.activityId !== activityId);
+    restoreWilderness();
     clearPlayerProjectiles();
   }
 
@@ -4660,8 +4001,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     horse.mounted = false;
+    horse.vault = null;
     horse.position.copy(position).add(new THREE.Vector3(2.4, 0, 2.2));
     horse.velocity.set(0, 0, 0);
+    constrainHorsePosition(horse);
     horse.group.position.copy(horse.position);
     player.group.visible = true;
   }
@@ -4680,8 +4023,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (isJoinedClient()) {
       sendOnlineMessage({ kind: "arenaStartRequest", state: serializePlayerState() });
-      showBanner("Ask the host to open the Crownring");
-      closeQuestDialog();
+      showBanner("Requesting party entry to the Crownring");
+      closeQuestDialog(false);
       restoreGameplayControlAfterActivityEntry();
       return false;
     }
@@ -4692,24 +4035,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const activity = game.exploration.arenaActivity;
     Object.assign(activity, defaultArenaActivity(), {
       active: true,
-      phase: "starting",
+      phase: "intermission",
+      seed: Math.floor(Math.random() * 4294967296),
+      redraws: unlockedRedraws(game.exploration.discovered),
+      exitOpen: true,
       activityId: "arena-" + Date.now().toString(36),
       center: { x: 0, z: 0 },
       radius: arenaRadius,
       participants: arenaParticipantsForRoom(),
       startedBy: online.localId,
       returnPosition: { x: returnPosition.x, z: returnPosition.z },
+      returnYaw: game.cameraYaw,
+      returnPitch: game.cameraPitch,
       infirmaryPosition: { x: infirmaryPosition.x, z: infirmaryPosition.z }
     });
 
-    closeQuestDialog();
+    closeQuestDialog(false);
     hideActivityResult(true);
     restoreGameplayControlAfterActivityEntry();
     parkHorseNear(returnPosition);
-    clearSharedWorldActors({ enemies: true, fireballs: true, potions: true });
+    suspendWilderness();
     clearPlayerProjectiles();
     setArenaVisible(true);
-    applyOutdoorAtmosphere(0.018);
+    applyOutdoorAtmosphere(0.008);
     game.wave = 0;
     game.nextWaveIn = 0;
     player.position.set(0, 0, 0);
@@ -4718,9 +4066,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.group.position.copy(player.position);
     player.group.rotation.y = 0;
     game.cameraYaw = 0;
-    spawnWave();
+    game.cameraPitch = CAMERA_PITCH_DEFAULT;
+    updateCamera(1);
+    syncBell();
     playSfx("arenaStart", 1.1);
-    showBanner(handheldMode ? "Crownring opened - Menu to yield" : "Crownring opened - press Y to yield", 3);
     sendOnlineMessage({ kind: "state", state: serializePlayerState() });
     sendWorldSnapshot(true);
     updateHud();
@@ -4847,11 +4196,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return true;
     });
     const types = def.encounter;
+    const partySize = game.exploration.dungeonActivity.participants.length;
     for (let i = 0; i < types.length; i += 1) {
       const entrance = dungeonEntrance(i);
       const enemy = createEnemyOfType(types[i], entrance.startX, entrance.startZ, i < 2 ? 2 : 3);
+      enemy.vanguard = i === types.lastIndexOf("barbarian");
       tagDungeonActor(enemy);
-      setEnemyEntrance(enemy, entrance, i * 0.16);
+      setEnemyEntrance(enemy, entrance, vaultDelay(i, partySize));
       game.enemies.push(enemy);
     }
     playSfx("waveStart", 0.9);
@@ -4878,7 +4229,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (isJoinedClient()) {
       sendOnlineMessage({ kind: "dungeonStartRequest", dungeonId: def.id, state: serializePlayerState() });
       showBanner(def.requestCopy);
-      closeQuestDialog();
+      closeQuestDialog(false);
       restoreGameplayControlAfterActivityEntry();
       return false;
     }
@@ -4890,6 +4241,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     Object.assign(activity, defaultDungeonActivity(), {
       active: true,
       phase: "active",
+      returnYaw: game.cameraYaw,
+      returnPitch: game.cameraPitch,
       activityId: "dungeon-" + Date.now().toString(36),
       dungeonId: def.id,
       name: def.name,
@@ -4901,11 +4254,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       recoveryPosition: { x: recoveryPosition.x, z: recoveryPosition.z }
     });
 
-    closeQuestDialog();
+    closeQuestDialog(false);
     hideActivityResult(true);
     restoreGameplayControlAfterActivityEntry();
     parkHorseNear(returnPosition);
-    clearSharedWorldActors({ enemies: true, fireballs: true, potions: true });
+    suspendWilderness();
     clearPlayerProjectiles();
     setDungeonVisible(true);
     applyDungeonAtmosphere();
@@ -4946,6 +4299,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.dungeonActivity.name = def.name;
     game.exploration.dungeonActivity.phase = "completed";
     game.exploration.dungeonActivity.endedReason = "complete";
+    saveProgress();
     sendWorldSnapshot(true);
     return true;
   }
@@ -4968,6 +4322,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.dungeonActivity.dungeonId = def.id;
     game.exploration.dungeonActivity.name = def.name;
     game.exploration.dungeonActivity.endedReason = reason;
+    saveProgress();
     if (isJoinedClient()) {
       game.exploration.dungeonActivity.localOptOutActivityId = activityId;
     }
@@ -4988,6 +4343,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     resetArenaActivityState();
     game.exploration.arenaActivity.activityId = activityId;
     game.exploration.arenaActivity.endedReason = reason;
+    syncBell();
+    saveProgress();
+    updateHud();
+    if (!defeated) restoreGameplayControlAfterActivityEntry();
     if (isJoinedClient()) {
       game.exploration.arenaActivity.localOptOutActivityId = activityId;
     }
@@ -4996,59 +4355,228 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return true;
   }
 
-  function crownringWaveXp(wave) {
-    return 18 + Math.min(62, Math.max(1, wave) * 8);
+  const bell = document.getElementById("bell");
+  const bloodOath = document.getElementById("bloodOath");
+  const sigilCards = document.getElementById("sigilCards");
+  const trialReadout = document.getElementById("trialReadout");
+  const trialsButton = document.getElementById("trialsButton");
+
+  const redraw = document.getElementById("redraw");
+
+  function unlockedRedraws(discovered) {
+    return Math.ceil(beacons.filter(mark => discovered.has(mark.id)).length / 2);
   }
 
-  function grantCrownringWaveReward(wave) {
-    if (!arenaActivityActive()) {
-      return 0;
+  function atBell() {
+    return localPlayerInArenaActivity() && game.exploration.arenaActivity.phase === "intermission";
+  }
+
+  function hasSigil(id) {
+    return localPlayerInArenaActivity() && game.exploration.arenaActivity.sigils.includes(id);
+  }
+
+  function syncBell() {
+    const active = game.state === "playing" && atBell() && !handheldIsPortrait();
+    if (!active) {
+      bell.hidden = true;
+      return;
     }
-    const activity = game.exploration.arenaActivity;
-    const xp = crownringWaveXp(wave);
-    awardExplorationXp(xp);
-    activity.localXpEarned += xp;
+    const ring = game.exploration.arenaActivity;
+    const wave = ring.wave + 1;
+    const key = ring.activityId + "/" + wave;
+    const signature = [key, ring.participants.length, ring.localXpEarned, ring.pot, ring.oath, ring.redraws, ring.redrawn].join("/");
+    if (!bell.hidden && signature === bell.dataset.signature) return;
+    if (bell.hidden) {
+      keys.clear();
+      player.blockHeld = player.blocking = false;
+      handheldInput?.reset();
+      if (chat.open) closeChatInput();
+      document.exitPointerLock?.();
+      clearPlayerProjectiles();
+      bell.hidden = false;
+      bell.scrollTop = 0;
+    }
+    const guest = isJoinedClient();
+    if (key !== bell.dataset.key || guest) bloodOath.checked = ring.oath;
+    bell.dataset.key = key;
+    bell.dataset.signature = signature;
+    const plan = encounter(wave, ring.oath, ring.participants.length, ring.seed);
+    const purse = payout(wave, true, false);
+    const write = (id, value) => { document.getElementById(id).textContent = value; };
+    write("bellRecord", characterDisplayName() + "  ·  Best " + getCharacterProgress().bestWave);
+    write("bellVitals", Math.ceil(player.health) + " / " + player.maxHealth + " HP");
+    write("bellKicker", "Crownring  ·  Wave " + wave);
+    write("bellTitle", plan.title);
+    write("bellRoster", plan.roster + "   ·   " + purse.xp + " XP");
+    const tip = helpClassGuide.find(entry => entry.character === player.character).tagline;
+    const lesson = wave === 1 ? "Face north. " + tip + " Hit the guard when its shield drops."
+      : wave === 2 ? "Watch the side gate. Step out of red and strike gold for +50% damage." : plan.hint;
+    write("bellHint", lesson);
+    bloodOath.disabled = guest;
+    write("oathValue", "+" + purse.bonus + " bonus XP");
+    const keep = ring.sigils.at(-1);
+    const slots = keep ? "Keep " + sigils[keep].name + (ring.sigils.length === 2 ? " · Replace " + sigils[ring.sigils[0]].name : "") : "Sigils last two waves";
+    write("bellLoadout", (guest ? "Host chooses" : "Pick a sigil to fight") + "  ·  " + slots);
+    redraw.hidden = guest || !ring.redraws || ring.redrawn;
+    redraw.textContent = "Redraw  ·  " + ring.redraws + " left";
+    sigilCards.replaceChildren();
+    draft(wave, ring.sigils, ring.seed, ring.redrawn).forEach((id, index) => {
+      const item = sigils[id];
+      const card = document.createElement("button");
+      card.type = "button";
+      card.dataset.sigil = id;
+      card.disabled = guest;
+      card.innerHTML = (handheldMode ? "" : "<kbd>" + (index + 1) + "</kbd>")
+        + '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="' + item.icon + '"/></svg>'
+        + "<strong>" + item.name + "</strong><span>" + item.text + "</span>";
+      card.addEventListener("click", () => ringBell(id));
+      sigilCards.append(card);
+    });
+    const result = ring.lastClear ? (ring.lastClear.flawless ? "Flawless! " : "Cleared! ")
+      + "+" + ring.lastClear.xp + " XP  ·  " + ring.localXpEarned + " XP saved  ·  " + ring.pot + " bonus at stake"
+      : "No HP lost earns 10 bonus XP. Base XP is safe.";
+    write("bellEarnings", result);
+    write("bellRisk", (ring.wave ? "Next wave restores 10 HP. " : "") + "Leave between waves to keep bonuses.");
+    write("bankTrial", ring.pot ? "Bank +" + ring.pot + " XP" : ring.wave ? "Retire" : "Leave");
+  }
+
+  function prepareTrialWave(ring) {
+    ring.strikes = new Map();
+    ring.ward = ring.sigils.includes("ward");
+    ring.untouched = true;
+    const heal = (ring.wave > 1 ? 10 : 0) + (ring.sigils.includes("bloom") ? 22 : 0);
+    player.health = Math.min(player.maxHealth, player.health + heal);
+    player.mana = player.maxMana;
+    player.guard = player.maxGuard;
+    player.position.set(0, 0, 0);
+    player.velocity.set(0, 0, 0);
+    player.group.position.copy(player.position);
+    player.yaw = player.group.rotation.y = game.cameraYaw = 0;
+    game.cameraPitch = CAMERA_PITCH_DEFAULT;
+    player.attacking = player.blocking = false;
+    player.attackCooldown = player.parryWindow = player.invulnTimer = player.rollTimer = 0;
+    player.parryRecovery = player.secondaryCooldown = 0;
+    player.blockHeld = false;
+    resetTechnique(player);
+    updateCamera(1);
+    syncBell();
+    restoreGameplayControlAfterActivityEntry();
+  }
+
+  function ringBell(id) {
+    if (game.state !== "playing" || !atBell() || isJoinedClient()) return;
+    const ring = game.exploration.arenaActivity;
+    if (!draft(ring.wave + 1, ring.sigils, ring.seed, ring.redrawn).includes(id)) return;
+    ring.sigils = [...ring.sigils.slice(-1), id];
+    ring.phase = "wave";
+    ring.exitOpen = false;
+    ring.wave += 1;
+    game.wave = ring.wave;
+    prepareTrialWave(ring);
+    const plan = encounter(ring.wave, ring.oath, ring.participants.length, ring.seed);
+    for (const spawn of plan.enemies) {
+      const gate = getGateEntrance(spawn.entrance, spawn.type);
+      const enemy = createEnemyOfType(spawn.type, gate.startX, gate.startZ, Math.min(12, ring.wave));
+      enemy.vanguard = spawn.vanguard;
+      const health = enemy.vanguard ? Math.max(plan.health, .84) : plan.health;
+      enemy.health = enemy.maxHealth = Math.ceil(enemy.maxHealth * health);
+      enemy.speed *= plan.speed;
+      tagArenaActor(enemy);
+      setEnemyEntrance(enemy, gate, spawn.delay);
+      game.enemies.push(enemy);
+    }
+    playSfx("waveStart", 1);
+    showBanner(plan.title + (ring.oath ? "  ·  Blood oath" : ""), 1.6);
+    sendWorldSnapshot(true);
+    updateHud();
+  }
+
+  function recordClear(ring, wave, oath) {
+    if (!localPlayerInArenaActivity() || wave <= ring.rewardedWave || wave !== ring.wave) return;
+    ring.rewardedWave = wave;
+    const reward = payout(wave, oath, ring.untouched);
+    ring.lastClear = { ...reward, flawless: ring.untouched };
+    ring.localXpEarned += reward.xp;
+    ring.pot += reward.bonus;
+    const progress = getCharacterProgress();
+    progress.bestWave = Math.max(progress.bestWave, wave);
     updateQuestProgress("crownringTrial", 1);
+    awardExplorationXp(reward.xp);
+    playSfx(wave % 4 === 0 ? "arenaMilestone" : "waveClear", 1);
+  }
+
+  function finishTrialWave() {
+    const ring = game.exploration.arenaActivity;
+    if (ring.phase !== "wave") return;
+    ring.phase = "intermission";
+    ring.exitOpen = true;
+    ring.clearedBy = ring.participants.slice();
+    ring.redrawn = false;
+    ring.lastOath = ring.oath;
+    ring.oath = false;
+    clearSharedWorldActors({ enemies: false });
+    recordClear(ring, ring.wave, ring.lastOath);
     if (online.connected) {
       sendOnlineMessage({
-        kind: "arenaReward",
-        activityId: activity.activityId,
-        participants: activity.participants.slice(0, 8),
-        wave,
-        xp
+        kind: "arenaReward", activityId: ring.activityId, participants: ring.clearedBy,
+        wave: ring.wave, oath: ring.lastOath
       });
     }
-    return xp;
+    promotePendingArenaParticipants();
+    syncBell();
+    sendWorldSnapshot(true);
   }
 
   function handleArenaReward(message) {
-    if (!message || game.mode !== "exploration") {
-      return;
-    }
-    if (!messageFromKnownHost(message)) {
-      return;
-    }
-    const participants = Array.isArray(message.participants) ? message.participants : [];
-    if (participants.length && !participants.includes(online.localId)) {
-      return;
-    }
-    if (message.activityId && game.exploration.arenaActivity.activityId && message.activityId !== game.exploration.arenaActivity.activityId) {
-      return;
-    }
-    const xp = Math.max(0, Math.floor(numberOrZero(message.xp)));
-    awardExplorationXp(xp);
-    if (xp > 0 && localPlayerInArenaActivity()) {
-      game.exploration.arenaActivity.localXpEarned += xp;
-    }
-    updateQuestProgress("crownringTrial", 1);
-    if (xp > 0) {
-      const wave = Math.max(0, Math.floor(numberOrZero(message.wave)));
-      playSfx(wave > 0 && wave % 3 === 0 ? "arenaMilestone" : "waveClear", 1);
-      showBanner("Crownring purse +" + xp + " XP", 2.4);
-    }
+    const ring = game.exploration.arenaActivity;
+    if (!isJoinedClient() || !messageFromKnownHost(message) || message.activityId !== ring.activityId
+        || !Array.isArray(message.participants) || !message.participants.includes(online.localId)) return;
+    recordClear(ring, message.wave, !!message.oath);
+  }
+
+  // Keep the actual wilderness actors (and their director records) alive off
+  // scene. They must never be targets in a dungeon or part of its snapshots.
+  function suspendWilderness() {
+    const enemies = game.enemies.filter(enemy => !enemy.dead);
+    const potions = game.potions;
+    game.exploration.suspended = { enemies, potions };
+    for (const actor of [...enemies, ...potions]) scene.remove(actor.group);
+    game.enemies = [];
+    game.potions = [];
+    clearSharedWorldActors({ enemies: false, potions: false });
+  }
+
+  function restoreWilderness() {
+    const actors = game.exploration.suspended;
+    if (!actors) return;
+    game.exploration.suspended = null;
+    game.enemies = actors.enemies;
+    game.potions = actors.potions;
+    for (const actor of [...game.enemies, ...game.potions]) scene.add(actor.group);
   }
 
   function clearExplorationWorld() {
+    visit.close();
+    signs.close(false);
+    game.exploration.signs = [];
+    game.exploration.doors = [];
+    game.exploration.atlas = null;
+    game.exploration.windRun = null;
+    game.exploration.lightGates = null;
+    game.exploration.waterways?.dispose();
+    game.exploration.waterways = null;
+    doorHint.hidden = true;
+    gathering.clear();
+    game.exploration.suspended = null;
+    game.exploration.lookouts = [];
+    game.exploration.groundVertices = null;
+    game.exploration.flowers?.dispose();
+    game.exploration.woodland?.dispose();
+    game.exploration.woodland=null;
+    game.exploration.verge?.dispose();
+    game.exploration.verge = null;
+    game.exploration.flowers = null;
+    game.valleyBounds = null;
     game.explorationBatches?.dispose();
     game.explorationBatches = null;
     if (game.explorationGroup) {
@@ -5105,15 +4633,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function explorationSeed() {
-    return "explore-" + (online.roomCode || roomCodeInput.value || "local");
+    // Room members share the code-derived world. A solo resume keeps that
+    // terrain even after leaving the room or changing a join code.
+    return online.roomCode ? "explore-" + online.roomCode : progression.exploration.seed || "explore-" + randomRoomCode();
   }
 
-  function awardExplorationXp(amount) {
+  function fieldXp(amount) {
+    return fieldBoon("archive") ? Math.floor(amount * 1.2) : amount;
+  }
+
+  function awardExplorationXp(amount, allowBoon = true) {
     if (game.mode !== "exploration" || amount <= 0) {
       return;
     }
     const characterProgress = getCharacterProgress();
     const beforeLevel = getCharacterLevel();
+    if (allowBoon) amount = fieldXp(amount);
     characterProgress.xp += Math.max(0, Math.floor(amount));
     game.exploration.xp = characterProgress.xp;
     const afterLevel = getCharacterLevel();
@@ -5219,54 +4754,86 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  // Curtain wall segment centered on (cx,cz) local. The longer of width/depth is
-  // the run; a slightly battered base, a wall-walk body, and crenellated parapets
-  // on both faces are added. Ground-conformed and registers line colliders so the
-  // existing collision footprint is preserved.
+  // Join all four sides at the tower centres. Only the side carrying the
+  // road has a break, and both ends of that break run into solid gate piers.
+  function addCityWalls(group, x, z, city) {
+    const { halfX, halfZ, entrance, offset, span, wall, gate } = city;
+    const west = entrance === "west";
+    for (const [side, horizontal, fixed] of [
+      ["north", true, -halfZ], ["south", true, halfZ],
+      ["west", false, -halfX], ["east", false, halfX]
+    ]) {
+      const end = horizontal ? halfX : halfZ;
+      const pier = span / 2 + settlement.gateTowerWidth * .5;
+      const runs = side === entrance ? [[-end, offset - pier], [offset + pier, end]] : [[-end, end]];
+      for (const [a, b] of runs) {
+        const mid = (a + b) / 2;
+        addCurtainWall(group, x + (horizontal ? mid : fixed), z + (horizontal ? fixed : mid),
+          horizontal ? b - a : 1.24, horizontal ? 1.24 : b - a, { height: wall });
+      }
+    }
+    addGatehouse(group, x + (west ? -halfX : offset), z + (west ? offset : -halfZ), {
+      span, height: gate, rotation: west ? Math.PI / 2 : 0, banner: materials.cityBannerRed
+    });
+    for (const dx of [-halfX, halfX]) {
+      for (const dz of [-halfZ, halfZ]) {
+        addWallTower(group, x + dx, z + dz, {
+          radius: city.radius, height: city.tower, coneHeight: city.roof, finial: !west,
+          colliderPad: .39, banner: (west ? dx < 0 : dx * dz > 0) ? materials.cityBannerRed : materials.blue
+        });
+      }
+    }
+  }
+
   function addCurtainWall(group, cx, cz, width, depth, options = {}) {
     const material = options.material || materials.cityWall;
     const height = options.height || 3.1;
     const horizontal = width >= depth;
     const length = horizontal ? width : depth;
-    const thickness = horizontal ? depth : width;
+    const thickness = Math.max(1.24, horizontal ? depth : width);
     const seg = new THREE.Group();
     seg.position.set(cx, 0, cz);
     if (!horizontal) {
       seg.rotation.y = Math.PI / 2;
     }
     // Seg-local +x maps to world +x when horizontal, world -z when rotated.
-    const groundAt = (u) => explorationGroundLocalY(
-      cx + (horizontal ? u : 0),
-      cz + (horizontal ? 0 : -u)
+    const groundAt = (u, side) => explorationGroundLocalY(
+      cx + (horizontal ? u : side),
+      cz + (horizontal ? side : -u)
     );
-    // City wall rings can cross a flat-zone blend band, so a long run sampled
-    // once at its center floats/buries at the ends. Sample along the run and
-    // step the wall in short terraced pieces where the ground actually slopes;
-    // flat runs stay a single piece, identical to the old silhouette.
-    let lowest = Infinity;
-    let highest = -Infinity;
-    for (let i = 0; i <= 4; i += 1) {
-      const sample = groundAt(-length / 2 + (i / 4) * length);
-      lowest = Math.min(lowest, sample);
-      highest = Math.max(highest, sample);
-    }
-    const span = highest - lowest;
-    const pieces = Math.min(
-      Math.max(1, Math.ceil(span / 0.55)),
-      Math.max(1, Math.floor(length / 4))
-    );
+    // Ground varies most near the Bellwater slope. Size each terrace from
+    // its full range, including both faces, so neither end exposes daylight.
+    const pieces = Math.ceil(length / 8);
     const pieceLength = length / pieces;
-    const footingDepth = 1.7;
-    for (let i = 0; i < pieces; i += 1) {
-      const uCenter = -length / 2 + (i + 0.5) * pieceLength;
+    const samples = Math.ceil(pieceLength / .75);
+    for (let i = 0; i < pieces; i++) {
+      const start = -length / 2 + i * pieceLength;
+      const uCenter = start + pieceLength / 2;
+      let low = Infinity, high = -Infinity;
+      for (let j = 0; j <= samples; j++) {
+        for (const side of [-thickness / 2, 0, thickness / 2]) {
+          const y = groundAt(start + pieceLength * j / samples, side);
+          low = Math.min(low, y);
+          high = Math.max(high, y);
+        }
+      }
+      const level = Math.round(high * 4) / 4;
       const piece = new THREE.Group();
-      piece.position.set(uCenter, groundAt(uCenter), 0);
-      // Battered base course continues below grade like the boardwalk posts,
-      // so downhill piece ends stay rooted instead of showing a floating slab.
+      piece.position.set(uCenter, level, 0);
+      const footingDepth = level - low + 1;
       const baseHeight = height * 0.32 + footingDepth;
       const base = makeBox(pieceLength, baseHeight, thickness + 0.3, material, 0, baseHeight / 2 - footingDepth, 0);
       const body = makeBox(pieceLength, height, thickness, material, 0, height / 2, 0);
       piece.add(base, body);
+      // Projecting buttresses cover the joint between adjacent terraces,
+      // including sub-pixel seams after batching into float vertex buffers.
+      if (i > 0) {
+        const pierHeight = height + footingDepth - .39;
+        piece.add(makeBox(.64, pierHeight, thickness + .34, material,
+          -pieceLength / 2, pierHeight / 2 - footingDepth, 0));
+      }
+      piece.add(makeBox(pieceLength, .21, thickness + .3, materials.darkStone, 0, height - .29, 0));
+      piece.add(makeBox(pieceLength, .18, thickness + .39, material, 0, height - .09, 0));
       // Single centered crenellated parapet keeps the silhouette readable while
       // halving the merlon draw calls vs a double-faced parapet. Per-piece rows
       // make the parapet step with the terrain like terraced construction.
@@ -5274,15 +4841,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         material,
         y: height,
         z: 0,
-        height: 0.54,
-        depth: Math.min(thickness + 0.12, 0.62),
-        merlonW: 0.62,
-        gap: 0.54
+        height: .91,
+        depth: thickness + .08,
+        merlonW: 1.09,
+        gap: .84
       });
       seg.add(piece);
+      addExplorationCollider(...footprint(seg, pieceLength / 2, thickness / 2 + .15, uCenter));
     }
     group.add(seg);
-    addExplorationLineColliders(cx, cz, width, depth, "structure");
     return seg;
   }
 
@@ -5298,7 +4865,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const corbel = makeCylinder(radius + 0.18, radius + 0.04, 0.3, 14, material, 0, height + 0.15, 0);
     // Footing continues below grade so towers on a flat-zone blend slope do
     // not show a gap under the downhill side of the shaft.
-    const footing = makeCylinder(radius * 1.18, radius * 1.32, 1.7, 14, material, 0, -0.85, 0);
+    let below = 1.7;
+    for (let i=0;i<14;i++) {
+      const theta=i*TAU/14;
+      const y=explorationGroundLocalY(cx+radius*1.32*Math.cos(theta),cz+radius*1.32*Math.sin(theta));
+      below=Math.max(below,tower.position.y-y+.5);
+    }
+    const footing = makeCylinder(radius * 1.18, radius * 1.32, below, 14, material, 0, -below/2, 0);
     tower.add(shaft, corbel, footing);
     addCrenelRing(tower, radius + 0.06, {
       material,
@@ -5316,7 +4889,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     if (options.banner) {
-      const banner = makeBox(0.08, 1.1, 0.62, options.banner, radius + 0.12, height * 0.62, 0);
+      const banner = makeBox(.12, 2.37, 1.07, options.banner, radius + .11, height * .62, 0);
       tower.add(banner);
     }
     group.add(tower);
@@ -5324,77 +4897,78 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return tower;
   }
 
-  // Twin-towered gatehouse with an arched opening, portcullis hint and timber
-  // doors. Sits in a wall gap; the flanking towers carry the colliders so the
-  // gateway itself stays walkable.
-  function addGatehouse(group, cx, cz, options = {}) {
-    const material = options.material || materials.cityWall;
-    const span = options.span || 6.2;
-    const height = options.height || 3.4;
-    const rotation = options.rotation || 0;
+  // The open passage is visible from both directions. Projecting stones
+  // step in above rider height, with the raised grille tucked under the walk.
+  function addGatehouse(group, cx, cz, options) {
+    const { span, height, rotation = 0, banner } = options;
     const gate = new THREE.Group();
     setExplorationLocalGroundPosition(gate, cx, cz);
     gate.rotation.y = rotation;
-    const towerW = 1.8;
-    const towerH = height + 1.1;
-    const depth = towerW + 0.6;
+    const towerW = settlement.gateTowerWidth, towerH = height + 2.86, depth = 3.52;
+    const stone = materials.cityWall;
+    const lintel = height + .5, walk = lintel + 1.46;
+    const battlement = { material: stone, height: .79, depth: .48, merlonW: .66, gap: .42 };
     for (const side of [-1, 1]) {
-      const px = side * (span / 2 + towerW / 2 - 0.15);
-      gate.add(makeBox(towerW, towerH, depth, material, px, towerH / 2, 0));
-      addMerlonRow(gate, towerW, {
-        material, x: px, y: towerH, z: depth / 2 - 0.12, height: 0.46, depth: 0.16, merlonW: 0.4, gap: 0.32
-      });
-      addMerlonRow(gate, towerW, {
-        material, x: px, y: towerH, z: -depth / 2 + 0.12, height: 0.46, depth: 0.16, merlonW: 0.4, gap: 0.32
-      });
-      addExplorationCollider(cx + Math.cos(rotation) * px, cz - Math.sin(rotation) * px, towerW * 0.72, "structure");
+      const px = side * (span + towerW) / 2;
+      let below=.62;
+      for (const dx of [-towerW/2,0,towerW/2]) for (const dz of [-depth/2,0,depth/2]) {
+        const x = cx + (px+dx)*Math.cos(rotation) + dz*Math.sin(rotation);
+        const z = cz - (px+dx)*Math.sin(rotation) + dz*Math.cos(rotation);
+        below=Math.max(below,gate.position.y-explorationGroundLocalY(x,z)+.5);
+      }
+      gate.add(makeBox(towerW, towerH + below, depth, stone, px, (towerH - below) / 2, 0));
+      gate.add(makeBox(towerW + .21, 1.24, depth + .21, materials.darkStone, px, .25, 0));
+      gate.add(makeBox(towerW + .31, .32, depth + .32, materials.darkStone, px, towerH - .23, 0));
+      gate.add(makeBox(towerW + .4, .23, depth + .4, stone, px, towerH, 0));
+      for (const face of [-1, 1]) {
+        addMerlonRow(gate, towerW + .31, { ...battlement, x: px, y: towerH + .115, z: face * 1.67 });
+        const trim = new THREE.Group();
+        trim.position.set(px, 0, face * depth / 2);
+        trim.rotation.y = face > 0 ? Math.PI : 0;
+        gate.add(trim);
+        architecture.light(trim, 0, towerH - 1.78, 0, 0, materials.cityRoof, architecture.glass, 1.14, .56);
+        if (banner) architecture.hangingFlag(trim, 0, height - .13, -.07, banner, 1.91);
+      }
+      for (let i = 0; i < 3; i++) {
+        const step = (i + 1) * .385;
+        gate.add(makeBox(step + .12, .46, depth - .51, i === 2 ? materials.darkStone : stone,
+          side * (span / 2 - step / 2 + .045), lintel - 1.07 + i * .42, 0));
+      }
+      addExplorationCollider(...footprint(gate, towerW / 2 + .11, depth / 2 + .11, px));
     }
-    const lintelY = height - 0.2;
-    gate.add(makeBox(span + 0.5, height - lintelY + 0.9, depth - 0.2, material, 0, lintelY + (height - lintelY + 0.9) / 2, 0));
-    addMerlonRow(gate, span + 0.2, {
-      material, y: towerH, z: depth / 2 - 0.16, height: 0.46, depth: 0.16, merlonW: 0.44, gap: 0.34
-    });
-    // arched opening hint: a dark recessed reveal + stepped arch shoulders
-    const reveal = makeBox(span - 0.3, lintelY, 0.12, materials.darkStone, 0, lintelY / 2, depth / 2 - 0.05);
-    gate.add(reveal);
+    gate.add(makeBox(span, walk - lintel, depth - .61, stone, 0, (walk + lintel) / 2, 0));
+    gate.add(makeBox(span, .22, depth - .38, materials.darkStone, 0, walk - .11, 0));
     for (const side of [-1, 1]) {
-      const shoulder = makeBox(0.5, 0.5, 0.16, material, side * (span / 2 - 0.5), lintelY - 0.18, depth / 2 - 0.02);
-      shoulder.rotation.z = side * 0.6;
-      gate.add(shoulder);
+      addMerlonRow(gate, span, { ...battlement, y: walk, z: side * 1.25 });
+      const seal = new THREE.Group();
+      seal.position.set(0, lintel + .61, side * 1.46);
+      seal.rotation.y = side > 0 ? Math.PI : 0;
+      gate.add(seal);
+      architecture.disc(seal, 0, 0, -.045, .69, materials.cityRoof, .15);
+      architecture.sun(seal, 0, 0, -.16, .61);
     }
-    // portcullis hint: iron bars across the opening
-    for (let i = 0; i < 4; i += 1) {
-      const bx = -span / 2 + 0.55 + i * ((span - 1.1) / 3);
-      gate.add(makeBox(0.08, lintelY - 0.3, 0.06, materials.iron, bx, (lintelY - 0.3) / 2 + 0.05, depth / 2 - 0.02));
-    }
-    gate.add(makeBox(span - 0.4, 0.08, 0.06, materials.iron, 0, lintelY - 0.5, depth / 2 - 0.02));
-    // timber leaves recessed behind the portcullis
-    gate.add(makeBox(span * 0.46, lintelY - 0.2, 0.08, materials.wood, -span * 0.24, (lintelY - 0.2) / 2, 0.04));
-    gate.add(makeBox(span * 0.46, lintelY - 0.2, 0.08, materials.wood, span * 0.24, (lintelY - 0.2) / 2, 0.04));
-    if (options.banner) {
-      gate.add(makeBox(0.08, 1.3, 0.78, options.banner, 0, height * 0.58, depth / 2 - 0.02));
-    }
+    gate.add(makeBox(span, .17, .21, materials.iron, 0, lintel - .075, 0));
+    for (let i = -3; i <= 3; i++) gate.add(makeBox(.126, .45, .14, materials.iron, i * .59, lintel - .217, 0));
     group.add(gate);
     return gate;
   }
 
-  // Clustered low-poly tree canopy: a handful of overlapping leaf blobs with
-  // quantized radii (cache friendly) and slight per-blob squash for a layered,
-  // hand-built look instead of a single sphere.
+  // A higher central mass and lower scalloped edges leave daylight beneath each crown.
   function addCanopyCluster(parent, material, cx, cy, cz, baseRadius, random, options = {}) {
     const blobs = options.blobs || 4;
-    const spread = options.spread || baseRadius * 0.72;
-    const accent = options.accent || null;
-    for (let i = 0; i < blobs; i += 1) {
-      const radius = quantizeStep(baseRadius * (i === 0 ? 1 : 0.6 + random() * 0.42), 0.1);
-      const angle = random() * TAU;
-      const dist = i === 0 ? 0 : spread * (0.45 + random() * 0.7);
-      const mat = accent && random() > 0.62 ? accent : material;
-      const blob = makeSphere(radius, mat,
-        cx + Math.cos(angle) * dist,
-        cy + (i === 0 ? 0 : (random() - 0.35) * spread * 0.7),
-        cz + Math.sin(angle) * dist);
-      blob.scale.set(1.05, 0.78 + random() * 0.22, 1.05);
+    const spread = options.spread || baseRadius * .72;
+    const geometry = cachedPrimitiveGeometry("foliage", [], () => new THREE.DodecahedronGeometry(1, 0));
+    for (let i = 0; i < blobs; i++) {
+      const radius = baseRadius * (i === 0 ? 1 : .65 + random() * .31);
+      const angle = (i - 1 + random() * .62) * TAU / Math.max(1, blobs - 1);
+      const dist = i === 0 ? 0 : spread * (.76 + random() * .4);
+      const mat = options.accent && random() > .62 ? options.accent : material;
+      const blob = addShadow(new THREE.Mesh(geometry, mat));
+      const lift = i === 0 ? 0 : (random() - .72) * spread * .73;
+      const depth = radius * (.79 + random() * .19);
+      blob.rotation.y = angle;
+      blob.position.set(cx + Math.cos(angle) * dist, Math.max(5.6 + depth, cy + lift), cz + Math.sin(angle) * dist);
+      blob.scale.set(1.12 * radius, depth, .98 * radius);
       parent.add(blob);
     }
   }
@@ -5554,6 +5128,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function explorationTerrainHeight(localX, localZ, seed = game.exploration.seed || "explore-local") {
+    const ground = game.exploration.groundVertices;
+    if (ground && seed === game.exploration.seed) {
+      return groundHeight(ground, EXPLORATION_TERRAIN_SIZE, EXPLORATION_TERRAIN_SEGMENTS, localX, localZ);
+    }
     let height = explorationRawTerrainHeight(localX, localZ, seed);
     for (const zone of game.exploration.terrainFlatZones) {
       const distance = Math.hypot(localX - zone.x, localZ - zone.z);
@@ -5564,31 +5142,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       height = lerp(height, zone.height, falloff * zone.strength);
     }
     return height;
-  }
-
-  function explorationRenderedTerrainHeight(localX, localZ, seed = game.exploration.seed || "explore-local") {
-    const gridX = clamp((localX + EXPLORATION_TERRAIN_HALF_SIZE) / EXPLORATION_TERRAIN_CELL_SIZE, 0, EXPLORATION_TERRAIN_SEGMENTS);
-    const gridZ = clamp((localZ + EXPLORATION_TERRAIN_HALF_SIZE) / EXPLORATION_TERRAIN_CELL_SIZE, 0, EXPLORATION_TERRAIN_SEGMENTS);
-    const ix = Math.min(EXPLORATION_TERRAIN_SEGMENTS - 1, Math.floor(gridX));
-    const iz = Math.min(EXPLORATION_TERRAIN_SEGMENTS - 1, Math.floor(gridZ));
-    const tx = gridX - ix;
-    const tz = gridZ - iz;
-    const x0 = -EXPLORATION_TERRAIN_HALF_SIZE + ix * EXPLORATION_TERRAIN_CELL_SIZE;
-    const z0 = -EXPLORATION_TERRAIN_HALF_SIZE + iz * EXPLORATION_TERRAIN_CELL_SIZE;
-    const x1 = x0 + EXPLORATION_TERRAIN_CELL_SIZE;
-    const z1 = z0 + EXPLORATION_TERRAIN_CELL_SIZE;
-    const h00 = explorationTerrainHeight(x0, z0, seed);
-    const h10 = explorationTerrainHeight(x1, z0, seed);
-    const h01 = explorationTerrainHeight(x0, z1, seed);
-    const h11 = explorationTerrainHeight(x1, z1, seed);
-    if (tx + tz <= 1) {
-      return h00 + tx * (h10 - h00) + tz * (h01 - h00);
-    }
-    return h11 + (1 - tx) * (h01 - h11) + (1 - tz) * (h10 - h11);
-  }
-
-  function explorationRenderedGroundLocalY(localX, localZ, offset = 0, seed = game.exploration.seed || "explore-local") {
-    return explorationRenderedTerrainHeight(localX, localZ, seed) + offset;
   }
 
   function explorationGroundWorldY(worldX, worldZ, offset = 0) {
@@ -5607,11 +5160,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.mode !== "exploration" && !game.explorationGroup) {
       return offset;
     }
-    return explorationTerrainHeight(worldX - game.exploration.origin.x, worldZ - game.exploration.origin.z) + offset;
+    return explorationGroundLocalY(worldX - game.exploration.origin.x, worldZ - game.exploration.origin.z, offset);
   }
 
   function explorationGroundLocalY(localX, localZ, offset = 0) {
-    return explorationTerrainHeight(localX, localZ) + offset;
+    return walkingHeight(localX, localZ, explorationTerrainHeight) + offset;
   }
 
   function setExplorationLocalGroundPosition(object, localX, localZ, offset = 0) {
@@ -5633,68 +5186,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       { x: 0, z: 86, radius: 7, blend: 7, strength: 0.75 },
       { x: 58, z: -48, radius: 6, blend: 7, strength: 0.72 },
       { x: -64, z: 42, radius: 6, blend: 7, strength: 0.72 },
-      { x: 12, z: 132, radius: 53, blend: 18, strength: 0.98 },
-      { x: 158, z: 48, radius: 46, blend: 16, strength: 0.98 },
-      { x: 125, z: -92, radius: 32, blend: 14, strength: 0.92 },
-      { x: -133, z: 96, radius: 32, blend: 14, strength: 0.92 },
+      { ...townSite("crownford",14,135), radius: 58, blend: 18, strength: 0.98 },
+      { ...townSite("crownring",161,51), radius: 48, blend: 16, strength: 0.98 },
       { x: bellwater.x, z: bellwater.z, radius: 25, blend: 10, strength: 0.84 },
       { x: -104, z: -78, radius: 18, blend: 9, strength: 0.82 },
       { x: 155, z: -134, radius: 19, blend: 9, strength: 0.82 },
-      { x: -209, z: 90, radius: 19, blend: 9, strength: 0.82 },
+      { x: -268, z: 90, radius: 19, blend: 9, strength: 0.82 },
       { x: 18, z: -207, radius: 16, blend: 8, strength: 0.78 },
-      { x: 238, z: 30, radius: 17, blend: 8, strength: 0.78 }
+      { x: 158, z: 14, radius: 17, blend: 8, strength: 0.78 }
     ];
-    const addPathZones = (points, radius = 5.4, blend = 7, strength = 0.54) => {
-      for (let i = 0; i < points.length - 1; i += 1) {
-        const a = points[i];
-        const b = points[i + 1];
-        const length = Math.max(0.001, Math.hypot(b.x - a.x, b.z - a.z));
-        const steps = Math.max(1, Math.ceil(length / 24));
-        for (let step = 0; step <= steps; step += 1) {
-          const t = step / steps;
-          zones.push({
-            x: lerp(a.x, b.x, t),
-            z: lerp(a.z, b.z, t),
-            radius,
-            blend,
-            strength
-          });
-        }
-      }
-    };
-    const homeDoor = { x: 0, z: -2.4 };
-    const homeJunction = { x: 0, z: -17 };
-    const northFork = { x: 0, z: 86 };
-    const meadowEastFork = { x: 58, z: -48 };
-    const meadowWestFork = { x: -64, z: 42 };
-    const mountainFork = { x: 78, z: 112 };
-    const desertFork = { x: -58, z: -74 };
-    const swampFork = { x: -92, z: 128 };
-    const briarFork = { x: 98, z: -72 };
-    addPathZones([homeDoor, homeJunction, { x: -7, z: 18 }, { x: 4, z: 43 }, { x: -5, z: 66 }, northFork], 5.8, 7.5, 0.58);
-    addPathZones([northFork, { x: -4, z: 104 }, { x: 2, z: 132 }], 6.2, 8, 0.62);
-    addPathZones([northFork, { x: 34, z: 100 }, { x: 72, z: 91 }, { x: 124, z: 30 }], 5.8, 7.5, 0.58);
-    addPathZones([{ x: 34, z: 100 }, bellwater.approach, { x: bellwater.x, z: bellwater.z }], 4.7, 6.8, 0.55);
-    addPathZones([homeJunction, { x: 18, z: -31 }, { x: 43, z: -58 }, meadowEastFork, { x: 118, z: -86 }], 5.2, 7, 0.54);
-    addPathZones([homeJunction, { x: -22, z: 3 }, { x: -46, z: 30 }, meadowWestFork, { x: -126, z: 90 }], 5.2, 7, 0.54);
-    if (mountain) {
-      addPathZones([northFork, { x: 24, z: 99 }, { x: 56, z: 122 }, mountainFork, { x: mountain.x + 18, z: mountain.z - 24 }], 5.2, 7.5, 0.5);
-    }
-    if (desert) {
-      const siltwell = { x: desert.x + 115, z: desert.z + 45 };
-      addPathZones([homeJunction, { x: -18, z: -42 }, { x: -48, z: -58 }, desertFork, { x: desert.x + 10, z: desert.z + 2 }], 5.2, 7.5, 0.5);
-      addPathZones([desertFork, { x: -82, z: -92 }, siltwell], 4.6, 7, 0.5);
-    }
-    if (swamp) {
-      addPathZones([northFork, { x: -28, z: 104 }, { x: -66, z: 124 }, swampFork, { x: swamp.x + 7, z: swamp.z - 7 }], 5.2, 7.5, 0.5);
-    }
-    if (briar) {
-      addPathZones([meadowEastFork, { x: 76, z: -62 }, briarFork, { x: briar.x - 8, z: briar.z + 8 }], 4.9, 7.2, 0.5);
-    }
     zones.push(...landmarkZones);
     if (mountain) {
       zones.push(
-        { x: mountain.x + 22, z: mountain.z - 28, radius: 34, blend: 16, strength: 0.9 },
         { x: mountain.x + 8, z: mountain.z - 6, radius: 15, blend: 10, strength: 0.82 },
         { x: 78, z: 112, radius: 7, blend: 8, strength: 0.72 }
       );
@@ -5702,7 +5205,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (desert) {
       const siltwell = { x: desert.x + 115, z: desert.z + 45 };
       zones.push(
-        { x: desert.x + 14, z: desert.z + 6, radius: 34, blend: 16, strength: 0.9 },
         { x: desert.x - 22, z: desert.z + 18, radius: 12, blend: 8, strength: 0.86 },
         { x: siltwell.x, z: siltwell.z, radius: 19, blend: 9, strength: 0.84 },
         { x: -82, z: -92, radius: 6, blend: 7, strength: 0.66 },
@@ -5711,14 +5213,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (swamp) {
       zones.push(
-        { x: swamp.x + 10, z: swamp.z - 10, radius: 35, blend: 17, strength: 0.9 },
         { x: swamp.x - 4, z: swamp.z + 3, radius: 13, blend: 8, strength: 0.86 },
         { x: -92, z: 128, radius: 7, blend: 8, strength: 0.72 }
       );
     }
     if (briar) {
       zones.push(
-        { x: briar.x - 8, z: briar.z + 8, radius: 35, blend: 16, strength: 0.9 },
         { x: briar.x + 12, z: briar.z - 10, radius: 15, blend: 9, strength: 0.84 },
         { x: briar.x - 30, z: briar.z + 18, radius: 11, blend: 8, strength: 0.78 },
         { x: 98, z: -72, radius: 7, blend: 8, strength: 0.72 }
@@ -5729,61 +5229,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  const EXPLORATION_TERRAIN_SIZE = 760;
-  const EXPLORATION_TERRAIN_SEGMENTS = 132;
-  const EXPLORATION_TERRAIN_HALF_SIZE = EXPLORATION_TERRAIN_SIZE / 2;
-  const EXPLORATION_TERRAIN_CELL_SIZE = EXPLORATION_TERRAIN_SIZE / EXPLORATION_TERRAIN_SEGMENTS;
-  const BIOME_PATCH_LIFT = 0.032;
+  // Keep quest items and wild encounters in the inhabited part of the valley.
+  const HEARTLAND_RADIUS = 350;
+  const EXPLORATION_TERRAIN_SIZE = terrainHalf * 2;
+  const EXPLORATION_TERRAIN_SEGMENTS = terrainHalf;
   const LAKE_SURFACE_LIFT = 0.084;
-  const ROAD_SURFACE_LIFT = 0.112;
-  const BIOME_PATCH_RENDER_ORDER = 1;
   const LAKE_SURFACE_RENDER_ORDER = 3;
   const ROAD_SURFACE_RENDER_ORDER = 4;
+  materials.path.polygonOffset = true;
+  materials.path.polygonOffsetFactor = -1;
+  materials.path.polygonOffsetUnits = -1;
 
-  function createRoadStripGeometry(fromX, fromZ, toX, toZ, width) {
-    const dx = toX - fromX;
-    const dz = toZ - fromZ;
-    const length = Math.max(0.1, Math.hypot(dx, dz));
-    const ux = dx / length;
-    const uz = dz / length;
-    const nx = -uz;
-    const nz = ux;
-    const overlap = Math.min(width * 0.42, 1.6);
-    const startX = fromX - ux * overlap;
-    const startZ = fromZ - uz * overlap;
-    const endX = toX + ux * overlap;
-    const endZ = toZ + uz * overlap;
-    const totalLength = Math.max(0.1, Math.hypot(endX - startX, endZ - startZ));
-    const segments = Math.max(2, Math.ceil(totalLength / 7));
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-    for (let i = 0; i <= segments; i += 1) {
-      const t = i / segments;
-      const cx = startX + (endX - startX) * t;
-      const cz = startZ + (endZ - startZ) * t;
-      // Sample the ground under each edge separately so the strip banks with
-      // cross-sloped terrain instead of burying one edge and floating the other.
-      const lx = cx + nx * width * 0.5;
-      const lz = cz + nz * width * 0.5;
-      const rx = cx - nx * width * 0.5;
-      const rz = cz - nz * width * 0.5;
-      positions.push(
-        lx, explorationTerrainHeight(lx, lz) + ROAD_SURFACE_LIFT, lz,
-        rx, explorationTerrainHeight(rx, rz) + ROAD_SURFACE_LIFT, rz
-      );
-      uvs.push(0, t * totalLength / 5, 1, t * totalLength / 5);
-      if (i < segments) {
-        const a = i * 2;
-        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    return geometry;
+  const laneSurface=materials.path.clone();
+  laneSurface.color.setHex(0xffffff);
+  laneSurface.vertexColors=true;
+
+  function roadSurface(positions,indices) {
+    const road=paveRoad(THREE,positions,indices,EXPLORATION_TERRAIN_SIZE/EXPLORATION_TERRAIN_SEGMENTS,explorationTerrainHeight);
+    return tintRoad(THREE,road,game.exploration.biomes,biomeTerrainInfluence);
   }
 
   // Subdivide road waypoints so ribbon cross-sections track the terrain at
@@ -5805,18 +5268,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function createRoadRibbonGeometry(waypoints, width) {
-    const points = densifyRoadPoints(waypoints, 7);
+    const points = densifyRoadPoints(waypoints, 1.6);
     const positions = [];
-    const uvs = [];
     const indices = [];
-    let distance = 0;
     for (let i = 0; i < points.length; i += 1) {
       const point = points[i];
       const prev = points[Math.max(0, i - 1)];
       const next = points[Math.min(points.length - 1, i + 1)];
-      if (i > 0) {
-        distance += Math.hypot(point.x - prev.x, point.z - prev.z);
-      }
 
       let normalX = 0;
       let normalZ = 1;
@@ -5853,67 +5311,46 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       }
 
-      const edge = width * 0.5 * miterScale;
+      const span=bridgeAt(point.x,point.z,5);
+      const apron=span ? 1-smoothstep(11,16,Math.abs(point.z-span.z)) : 0;
+      const wear=.09*Math.sin(point.x*1.7+point.z*.51)+.07*Math.cos(point.z*1.91-point.x*.21);
+      const edge=lerp(width*.5+wear,2.32,apron)*miterScale;
       // Per-edge ground samples keep the ribbon hugging cross-sloped terrain.
       const lx = point.x + normalX * edge;
       const lz = point.z + normalZ * edge;
       const rx = point.x - normalX * edge;
       const rz = point.z - normalZ * edge;
-      positions.push(
-        lx, explorationTerrainHeight(lx, lz) + ROAD_SURFACE_LIFT, lz,
-        rx, explorationTerrainHeight(rx, rz) + ROAD_SURFACE_LIFT, rz
-      );
-      uvs.push(0, distance / 5, 1, distance / 5);
-      if (i < points.length - 1) {
+      positions.push([lx,lz], [rx,rz]);
+      // Stop the path underneath the first deck board, leaving the bed bare.
+      if (i < points.length - 1 && !bridgeAt((point.x+next.x)/2,(point.z+next.z)/2,-.95)) {
         const base = i * 2;
         indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
       }
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    return geometry;
+    return roadSurface(positions,indices);
   }
 
   function createRoadJunctionGeometry(x, z, radius) {
-    const positions = [x, explorationTerrainHeight(x, z) + ROAD_SURFACE_LIFT, z];
-    const uvs = [0.5, 0.5];
+    const positions = [[x,z]];
     const indices = [];
     const steps = 28;
     for (let i = 0; i <= steps; i += 1) {
       const angle = (i / steps) * TAU;
       const px = x + Math.cos(angle) * radius;
       const pz = z + Math.sin(angle) * radius;
-      positions.push(px, explorationTerrainHeight(px, pz) + ROAD_SURFACE_LIFT, pz);
-      uvs.push(0.5 + Math.cos(angle) * 0.5, 0.5 + Math.sin(angle) * 0.5);
+      positions.push([px,pz]);
       if (i > 0) {
         indices.push(0, i + 1, i);
       }
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    return geometry;
-  }
-
-  function addExplorationPath(group, fromX, fromZ, toX, toZ, width) {
-    const path = new THREE.Mesh(createRoadStripGeometry(fromX, fromZ, toX, toZ, width), materials.path);
-    path.renderOrder = ROAD_SURFACE_RENDER_ORDER;
-    path.receiveShadow = true;
-    group.add(path);
-    game.exploration.roads.push({ fromX, fromZ, toX, toZ, width });
-    return path;
+    return roadSurface(positions,indices);
   }
 
   function addExplorationRoadRibbon(group, points, width) {
     if (points.length < 2) {
       return null;
     }
-    const path = new THREE.Mesh(createRoadRibbonGeometry(points, width), materials.path);
+    const path = new THREE.Mesh(createRoadRibbonGeometry(points, width), laneSurface);
     path.renderOrder = ROAD_SURFACE_RENDER_ORDER;
     path.receiveShadow = true;
     group.add(path);
@@ -5937,21 +5374,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (existing) {
       return existing.mesh;
     }
-    const junction = new THREE.Mesh(createRoadJunctionGeometry(x, z, radius), materials.path);
+    const junction = new THREE.Mesh(createRoadJunctionGeometry(x, z, radius), laneSurface);
     junction.renderOrder = ROAD_SURFACE_RENDER_ORDER;
     junction.receiveShadow = true;
     group.add(junction);
     game.exploration.roadJunctions.push({ x, z, radius, mesh: junction });
     return junction;
-  }
-
-  function roadLakeLocal(lake) {
-    return {
-      x: lake.x - game.exploration.origin.x,
-      z: lake.z - game.exploration.origin.z,
-      rx: lake.rx,
-      rz: lake.rz
-    };
   }
 
   function distanceToRoadSegment(localX, localZ, road) {
@@ -5965,6 +5393,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const closestX = road.fromX + dx * t;
     const closestZ = road.fromZ + dz * t;
     return Math.hypot(localX - closestX, localZ - closestZ);
+  }
+
+  function overlapsRoad(x, z, radius) {
+    return game.exploration.roads.some(road =>
+      distanceToRoadSegment(x, z, road) < road.width * .55 + radius);
   }
 
   function roadSegmentTouchesLake(a, b, lake, padding) {
@@ -6007,13 +5440,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ];
   }
 
-  function routeRoadAroundLakes(points, width) {
+  function routeRoadAroundLakes(points, width, lakes) {
     const routed = [points[0]];
     for (let i = 1; i < points.length; i += 1) {
       const from = routed[routed.length - 1];
       const to = points[i];
-      const lake = game.exploration.lakes
-        .map(roadLakeLocal)
+      const lake = lakes
         .find(candidate => roadSegmentTouchesLake(from, to, candidate, width + 2.2));
       if (lake) {
         routed.push(...roadDetourPoints(from, to, lake, Math.max(width + 5.5, 9.5)));
@@ -6069,7 +5501,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const length = Math.hypot(dx, dz);
-      const steps = Math.max(0, Math.floor(length / settings.spacing));
+      // Keep both riverbanks and the full bridge centreline aligned.
+      const onSpan = dx===0 && bridgeAt(a.x,(a.z+b.z)/2);
+      const steps = onSpan ? 0 : Math.max(0, Math.floor(length / settings.spacing));
       const nx = length > 0.001 ? -dz / length : 0;
       const nz = length > 0.001 ? dx / length : 0;
       const random = seededRandom(roadWindingKey(a, b, style, i));
@@ -6092,32 +5526,27 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return result;
   }
 
-  function addExplorationRoad(group, points, width = 2.8, style = "wild", options = {}) {
-    const winding = addWindingRoadPoints(points, style);
-    const routed = routeRoadAroundLakes(winding, width);
-    addExplorationRoadRibbon(group, routed, width);
-    const junctions = [];
-    if (options.junctionMode === "all") {
-      junctions.push(...points);
-    } else if (options.junctionMode !== "none") {
-      junctions.push(points[0], points[points.length - 1]);
-    }
-    if (Array.isArray(options.junctions)) {
-      junctions.push(...options.junctions);
-    }
-    for (const point of points) {
-      if (point.junction) {
-        junctions.push(point);
-      }
-    }
-    const seen = new Set();
-    for (const point of junctions) {
-      const key = Math.round(point.x * 4) + ":" + Math.round(point.z * 4);
-      if (!seen.has(key)) {
-        seen.add(key);
-        addExplorationRoadJunction(group, point.x, point.z, width * (point.major ? 1.08 : 0.82));
-      }
-    }
+  // Keep all through roads outside Crownford, including its largest seeded footprint.
+  const eastCrossroads = { x: 62, z: 85, junction: true };
+  const westCrossroads = { x: -36, z: 84 };
+  const villageForks = {
+    east: { x: 58, z: -48 }, west: { x: -64, z: 42 },
+    mountain: { x: 78, z: 112 }, desert: { x: -58, z: -74 },
+    swamp: { x: -92, z: 128 }, briar: { x: 98, z: -72 }
+  };
+
+  function villageRadius(biome) {
+    return ({desert:23.5,swamp:24.5,briar:25,mountain:23})[biome] || 22;
+  }
+
+  function villageRoadStart(village) {
+    // Bring the last bend to the edge of the lots at a consistent angle.
+    // The seeded town centre can shift relative to the previous junction.
+    const leg={desert:[18,11],swamp:[20,-8],briar:[-20,9]}[village.biome];
+    if (leg) return {x:village.localX+leg[0],z:village.localZ+leg[1]};
+    if (village.biome==="mountain") return {x:village.localX-32,z:village.localZ+7};
+    return village.localX>=0 ? {x:village.localX-25,z:village.localZ+9}
+      : {x:village.localX+24,z:village.localZ-8};
   }
 
   function roadEntranceForVillage(village, approach) {
@@ -6133,84 +5562,129 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     };
   }
 
-  function addExplorationRoadNetwork(group) {
-    const homeDoor = { x: 0, z: -2.4 };
+  function planExplorationRoads(villages, lakes) {
+    const paths=[];
+    function plan(points,width,style,beacon=false) {
+      const winding=addWindingRoadPoints(points,style);
+      const routed=routeRoadAroundLakes(winding,width,lakes);
+      paths.push({points:routed,width,beacon});
+    }
+    const homeDoor = { x: 0, z: -3.1 * settlement.homestead - 1.65 };
     const homeJunction = { x: 0, z: -17 };
-    const meadowEastFork = { x: 58, z: -48 };
-    const meadowWestFork = { x: -64, z: 42 };
-    const northFork = { x: 0, z: 86 };
-    const mountainFork = { x: 78, z: 112 };
-    const desertFork = { x: -58, z: -74 };
-    const swampFork = { x: -92, z: 128 };
-    const briarFork = { x: 98, z: -72 };
+    const northFork = { x: 0, z: 78 };
+    const { east: meadowEastFork, west: meadowWestFork, mountain: mountainFork,
+      desert: desertFork, swamp: swampFork, briar: briarFork } = villageForks;
     const desert = game.exploration.biomes.find(biome => biome.id === "desert");
     const bellwater = bellwaterUnderworksPlacement();
 
-    addExplorationRoad(group, [
+    plan([
       homeDoor,
       { ...homeJunction, junction: true, major: true },
+      { x: -5.65, z: -6 },
+      { x: -5.65, z: 5 },
       { x: -7, z: 18 },
-      { x: 4, z: 43 },
-      { x: -5, z: 66 },
+      { x: -12, z: 25 }, { x: -12, z: 32 }, { x: -7, z: 37 }, {x:0,z:40},
+      { x: 0, z: 72 },
       { ...northFork, junction: true, major: true }
     ], 3.15, "wild");
 
-    const city = game.exploration.city;
-    if (city) {
-      const cityGate = city.roadAnchor || { x: city.localX, z: city.localZ - 44 };
-      addExplorationRoad(group, [northFork, { x: -4, z: northFork.z + 18 }, { x: cityGate.x * 0.45, z: cityGate.z - 27 }, { x: cityGate.x - 4, z: cityGate.z - 12 }, { ...cityGate, junction: true, major: true }], 3.25, "formal");
-    }
-    const arenaCity = game.exploration.arenaCity;
-    if (arenaCity) {
-      const arenaGate = arenaCity.roadAnchor || { x: arenaCity.localX - 34, z: arenaCity.localZ - 18 };
-      addExplorationRoad(group, [northFork, { x: 34, z: 100 }, { x: 72, z: 91 }, { x: arenaGate.x - 18, z: arenaGate.z - 9 }, { ...arenaGate, junction: true, major: true }], 3.05, "formal");
-    }
-    addExplorationRoad(group, [
-      { x: 34, z: 100, junction: true },
-      bellwater.approach,
-      { x: bellwater.x, z: bellwater.z, junction: true }
-    ], 2.15, "lane");
+    // The final few metres to each seeded gate stay on the flat plazas.
+    plan([northFork, {x:8,z:80}, {x:14,z:85}, {x:24,z:106}, {x:13,z:130}, fordApproach], 3.25, "formal");
+    plan([northFork, {x: 29,z:79}, eastCrossroads, { x:81,z:80 },
+      { x:94,z:69 }, { x:94,z:43 }, {x:104,z:35}, {x:117,z:32}, {x:138,z:49}, {x:167,z:50}, {x:185,z:33}, ringApproach], 3.05, "formal");
+    plan([eastCrossroads,{x:79,z:87},{x:86,z:95},{x:85,z:105},
+      { ...bellwater.returnLocal,junction:true}],2.15,"lane");
     if (desert) {
-      const siltwell = { x: desert.x + 115, z: desert.z + 45 };
-      addExplorationRoad(group, [desertFork, { x: -82, z: -92 }, { ...siltwell, junction: true }], 2.15, "desert");
+      const siltwell = offsetFromFacing(desert.x+115, desert.z+45, -2.36, 6.7, 2.15);
+      plan([desertFork, { x: -82, z: -92 }, { ...siltwell, junction: true }], 2.15, "desert");
     }
 
-    for (const village of game.exploration.villages) {
-      if (village.id === "crownford" || village.id === "crownring") {
-        continue;
-      }
-      const localX = village.localX ?? (village.x - game.exploration.origin.x);
-      const localZ = village.localZ ?? (village.z - game.exploration.origin.z);
-      let entrance;
-      if (village.biome === "mountain") {
-        entrance = roadEntranceForVillage(village, mountainFork);
-        addExplorationRoad(group, [northFork, { x: 24, z: 99 }, { x: 56, z: 122 }, { ...mountainFork, junction: true, major: true }, { x: mountainFork.x + 17, z: mountainFork.z + 8 }, entrance], 2.85, "mountain");
-      } else if (village.biome === "desert") {
-        entrance = roadEntranceForVillage(village, desertFork);
-        addExplorationRoad(group, [homeJunction, { x: -18, z: -42 }, { x: -48, z: -58 }, { ...desertFork, junction: true, major: true }, { x: desertFork.x - 28, z: desertFork.z - 15 }, entrance], 2.75, "desert");
-      } else if (village.biome === "swamp") {
-        entrance = roadEntranceForVillage(village, swampFork);
-        addExplorationRoad(group, [northFork, { x: -28, z: 104 }, { x: -66, z: 124 }, { ...swampFork, junction: true, major: true }, { x: swampFork.x - 24, z: swampFork.z + 10 }, entrance], 2.65, "swamp");
-      } else if (village.biome === "briar") {
-        entrance = roadEntranceForVillage(village, briarFork);
-        addExplorationRoad(group, [meadowEastFork, { x: 76, z: -62 }, { ...briarFork, junction: true, major: true }, { x: briarFork.x + 24, z: briarFork.z - 12 }, entrance], 2.55, "briar");
-      } else if (localX >= 0) {
-        entrance = roadEntranceForVillage(village, meadowEastFork);
-        addExplorationRoad(group, [homeJunction, { x: 18, z: -31 }, { x: 43, z: -58 }, { ...meadowEastFork, junction: true, major: true }, entrance], 2.75, "wild");
+    for (const {x:localX,z:localZ,biome} of villages) {
+      const village = {localX,localZ,biome,radius:villageRadius(biome)};
+      const approach = villageRoadStart(village);
+      const entrance = roadEntranceForVillage(village, approach);
+      // The outer villages share the approach to their regional beacon.
+      // A second diagonal road used to cut through the neighbouring lots.
+      if (biome==="mountain") {
+        plan([eastCrossroads,{x:61,z:114},{...mountainFork,junction:true,major:true},{x:95,z:120}],2.85,biome);
+      } else if (biome==="desert") {
+        plan([homeJunction,{x:-21,z:-27},{x:-21,z:-53},{x:-48,z:-58},{...desertFork,junction:true,major:true}],2.75,biome);
+      } else if (biome==="swamp") {
+        plan([northFork,westCrossroads,{x:-66,z:124},{...swampFork,junction:true,major:true},{x:-116,z:138}],2.65,biome);
+      } else if (biome==="briar") {
+        plan([meadowEastFork,{x:76,z:-62},{...briarFork,junction:true,major:true}],2.55,biome);
+      } else if (localX>=0) {
+        plan([homeJunction,{x:28,z:-28},{x:28,z:-54},{x:43,z:-58},{...meadowEastFork,junction:true,major:true}],2.75,"wild");
+        plan([briarFork,{x:98,z:-83},{x:114,z:-107},{x:102,z:-133},{x:81,z:-146},approach],2.75,"wild");
       } else {
-        entrance = roadEntranceForVillage(village, meadowWestFork);
-        addExplorationRoad(group, [homeJunction, { x: -22, z: 3 }, { x: -46, z: 30 }, { ...meadowWestFork, junction: true, major: true }, entrance], 2.75, "wild");
+        plan([homeJunction,{x:-17,z:-10},{x:-22,z:3},{x:-46,z:30},{...meadowWestFork,junction:true,major:true},
+          {x:-78,z:39},{x:-86,z:42},{x:-86,z:71},{x:-113,z:85},{x:-145,z:81},{x:-175,z:102},approach],2.75,"wild");
       }
-      addExplorationRoad(group, [{ ...entrance, junction: true }, { x: localX, z: localZ }], 2.2, "lane");
+      // The regional roads skirt the roost, oasis, boardwalk and standing stones.
+      const pass={
+        mountain:[[190,142],[218,128],[246,140],[260,171]],
+        desert:[[-166,-129],[-189,-153],[-213,-183],[-245,-182]],
+        swamp:[[-171,134],[-206,148],[-237,135],[-267,152],[-291,164]],
+        briar:[[183,-80],[214,-77],[239,-95],[268,-102]]
+      }[biome];
+      if (pass) plan([...pass.map(([x,z])=>({x,z})),approach],2.8,"formal");
+      plan([approach,entrance],2.7,"formal");
+      plan([{ ...entrance, junction: true }, { x: localX, z: localZ }], 2.2, "lane");
     }
+    for (const road of ridgeRoads) {
+      plan(road.map(([x,z])=>({x,z})),2.52,"lane",true);
+    }
+    for (const trail of windTrails) {
+      // Fillet the racing line at the pennants. Reserve the inside of each turn.
+      paths.push({points:trail.road.map(([x,z])=>({x,z})),width:3.35});
+    }
+    roundBends(paths);
+    return paths;
+  }
+
+  function addExplorationRoadNetwork(group, paths) {
+    const {city,arenaCity}=game.exploration;
+    paths.push(
+      {points:[fordApproach,city.roadAnchor], width:3.25},
+      {points:[ringApproach,arenaCity.roadAnchor],width:3.05}
+    );
+    for (const {points,width,beacon} of paths) {
+      const first=game.exploration.roads.length;
+      addExplorationRoadRibbon(group,points,width);
+      if (beacon) {
+        for (let i=first;i<game.exploration.roads.length;i++) game.exploration.roads[i].beacon=true;
+      }
+      points.forEach((p,i)=>{
+        if (!i || i===points.length-1 || p.junction)
+          addExplorationRoadJunction(group,p.x,p.z,width*(p.major?1.08:.82));
+      });
+    }
+    addLanternPost(group, 4.38, -3.64, 0, 1.28);
+    addSignpost(group, 11.85, 2.88, -0.75, 1.35, materials.gold);
+    addCart(group, 15, 8, -0.45, 1);
+    addBarrel(group, 17.1, 9.1);
+    addBarrel(group, 17.45, 8.1, 0.34, 0.82);
     addRoadsideWayfindingDecor(group);
   }
 
-  function makeDecorGroup(group, x, z, rotation = 0, scale = 1) {
+  // Props have a human-scale reference size. Retain some of the authored
+  // variation between sites without shrinking seats, tools or headroom.
+  // A solid is a radius for a round object or the local dimensions for
+  // footprint(model, halfWidth, halfDepth, offsetX, offsetZ).
+  function makeDecorGroup(group, x, z, rotation = 0, scale = 1, referenceSize = 0, solids = []) {
     const decor = new THREE.Group();
+    const size = referenceSize ? referenceSize * (1 + (scale - 1) * 0.35) : scale;
     setExplorationLocalGroundPosition(decor, x, z);
     decor.rotation.y = rotation;
-    decor.scale.setScalar(scale);
+    decor.scale.setScalar(size);
+    for (const solid of solids) {
+      if (typeof solid === "number") {
+        addExplorationCollider(x, z, solid * size, "decor");
+      } else {
+        const [cx, cz, radius, , box] = footprint(decor, ...solid);
+        addExplorationCollider(cx, cz, radius, "decor", box);
+      }
+    }
     group.add(decor);
     return decor;
   }
@@ -6238,122 +5712,165 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       x,
       z,
       rotation,
-      approach: { x: 93.5, z },
       returnLocal: offsetFromFacing(x, z, rotation, 6.2)
     };
   }
 
+  const architecture = createArchitecture({ THREE, materials, makeBox, makeCylinder, makeGable, makeCone });
+
   function addCart(group, x, z, rotation, scale = 1) {
-    const cart = makeDecorGroup(group, x, z, rotation, scale);
-    const bed = makeBox(1.55, 0.28, 0.95, materials.paleWood, 0, 0.42, 0);
-    const sideA = makeBox(0.12, 0.38, 1.08, materials.wood, -0.82, 0.62, 0);
-    const sideB = makeBox(0.12, 0.38, 1.08, materials.wood, 0.82, 0.62, 0);
-    const front = makeBox(1.65, 0.35, 0.1, materials.wood, 0, 0.6, -0.54);
-    const handleA = makeBox(0.08, 0.08, 1.05, materials.wood, -0.42, 0.48, -1.0);
-    const handleB = makeBox(0.08, 0.08, 1.05, materials.wood, 0.42, 0.48, -1.0);
-    handleA.rotation.x = 0.18;
-    handleB.rotation.x = 0.18;
-    const hay = makeBox(0.9, 0.22, 0.56, materials.dryBrush, 0.08, 0.78, 0.1);
-    hay.rotation.y = -0.16;
-    const wheelPositions = [
-      [-0.86, -0.34],
-      [0.86, -0.34],
-      [-0.86, 0.36],
-      [0.86, 0.36]
-    ];
-    const wheels = wheelPositions.map(([wx, wz]) => {
-      const wheel = makeCylinder(0.22, 0.22, 0.12, 12, materials.darkLeather, wx, 0.26, wz);
-      wheel.rotation.z = Math.PI / 2;
-      return wheel;
-    });
-    cart.add(bed, sideA, sideB, front, handleA, handleB, hay, ...wheels);
-    addExplorationCollider(x, z, scale * 1.25, "decor");
+    // A long load bed on two axles. Leave room between the shafts for a
+    // saddled horse, and keep the gaps alongside the shafts walkable.
+    const cart = makeDecorGroup(group, x, z, rotation, scale, 1, [
+      [1.34, 1.22], [0.064, 1, -1.03, -2.19], [0.064, 1, 1.03, -2.19]
+    ]);
+    // Rest both axles on the grade, including the sloped roadside pull-offs.
+    const contact = new THREE.Object3D();
+    const height = (side, axle) => {
+      const point = offsetFromFacing(x, z, rotation, -axle * cart.scale.x, side * cart.scale.x);
+      setExplorationLocalGroundPosition(contact, point.x, point.z);
+      return contact.position.y;
+    };
+    const lf = height(-1.15, -0.67), rf = height(1.15, -0.67);
+    const lr = height(-1.15, 0.67), rr = height(1.15, 0.67);
+    cart.rotation.set(Math.atan2(lf + rf - lr - rr, 2.68 * cart.scale.x), rotation,
+      Math.atan2(rf + rr - lf - lr, 4.6 * cart.scale.x), "YXZ");
+    cart.position.y = Math.min(lf + rr, rf + lr) * 0.5;
+
+    cart.add(makeBox(2.03, 0.2, 2.4, materials.paleWood, 0, 0.77, 0));
+    for (const side of [-1, 1]) {
+      cart.add(makeBox(1.9, 0.48, 0.11, materials.wood, 0, 1.1, side * 1.145));
+      cart.add(makeBox(0.113, 0.59, 2.4, materials.wood, side * 0.96, 1.15, 0));
+      cart.add(makeBox(0.15, 0.086, 2.43, materials.cityBannerRed, side * 0.96, 1.466, 0));
+      const shaft = makeBox(0.106, 0.122, 2.29, materials.wood, side * 1.03, 0.972, -2.06);
+      shaft.rotation.x = 0.19;
+      const ferrule = makeBox(0.121, 0.137, 0.19, materials.gold, side * 1.03, 1.16, -3.04);
+      ferrule.rotation.x = shaft.rotation.x;
+      cart.add(shaft, ferrule);
+      for (const end of [-1, 1]) {
+        cart.add(makeBox(0.126, 0.792, 0.129, materials.darkLeather, side * 0.967, 1.082, end * 0.85));
+      }
+      cart.add(makeBox(1.624, 0.709, 0.94, materials.thatch, 0, 1.218, side * 0.511));
+      for (const tie of [-1, 1]) {
+        cart.add(makeBox(0.068, 0.742, 0.97, materials.rope, tie * 0.428, 1.22, side * 0.511));
+      }
+    }
+    for (const axle of [-0.67, 0.67]) {
+      cart.add(makeBox(2.41, 0.175, 0.157, materials.wood, 0, 0.6, axle));
+      for (const side of [-1, 1]) {
+        const wheel = makeCylinder(0.566, 0.566, 0.129, 12, materials.darkLeather, side * 1.15, 0.566, axle);
+        const disc = makeCylinder(0.478, 0.478, 0.059, 12, materials.wood, side * 1.226, 0.566, axle);
+        const hub = makeCylinder(0.138, 0.138, 0.162, 8, materials.gold, side * 1.267, 0.566, axle);
+        wheel.rotation.z = disc.rotation.z = hub.rotation.z = Math.PI / 2;
+        cart.add(wheel, disc, hub);
+        for (let i = 0; i < 4; i++) {
+          const spoke = makeBox(0.044, 0.943, 0.066, materials.paleWood, side * 1.256, 0.566, axle);
+          spoke.rotation.x = i * Math.PI / 4;
+          cart.add(spoke);
+        }
+      }
+    }
     return cart;
   }
 
   function addBucket(group, x, z, rotation = 0, scale = 1) {
-    const bucket = makeDecorGroup(group, x, z, rotation, scale);
-    const body = makeCylinder(0.2, 0.24, 0.34, 10, materials.clay, 0, 0.18, 0);
+    const bucket = makeDecorGroup(group, x, z, rotation, scale, 1.1, [0.25]);
+    const body = makeCylinder(0.216, 0.162, 0.354, 10, materials.wood, 0, 0.173, 0);
     const rim = makeCylinder(0.23, 0.23, 0.035, 10, materials.rope, 0, 0.36, 0);
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.015, 6, 16, Math.PI), materials.iron);
-    handle.position.set(0, 0.4, 0);
-    handle.rotation.x = Math.PI / 2;
-    bucket.add(body, rim, handle);
+    const handle = new THREE.Mesh(cachedPrimitiveGeometry("bucket-handle", [], () =>
+      new THREE.TorusGeometry(0.2, 0.015, 6, 16, Math.PI)), materials.iron);
+    handle.position.set(0, 0.323, 0);
+    bucket.add(body, rim, handle, makeCylinder(0.197, 0.186, 0.053, 10, materials.iron, 0, 0.089, 0));
+    bucket.add(makeCylinder(0.188, 0.188, 0.021, 10, architecture.blue, 0, 0.382, 0));
     return bucket;
   }
 
   function addBroom(group, x, z, rotation = 0, scale = 1) {
-    const broom = makeDecorGroup(group, x, z, rotation, scale);
-    const handle = makeCylinder(0.025, 0.035, 1.15, 7, materials.rope, 0, 0.58, 0);
-    handle.rotation.z = 0.34;
-    const brush = makeBox(0.28, 0.34, 0.18, materials.dryBrush, -0.18, 0.12, 0);
-    brush.rotation.z = 0.16;
-    broom.add(handle, brush);
+    const broom = makeDecorGroup(group, x, z, rotation, scale, 0, [[0.166, 0.166, -0.169, 0]]);
+    const handle = makeCylinder(0.025, 0.035, 1.121, 7, materials.paleWood, -0.12, 0.793, 0.218);
+    handle.rotation.set(0.411, 0, -0.09);
+    const brush = makeCylinder(0.064, 0.166, 0.36, 7, materials.thatch, -0.169, 0.172, 0);
+    const tie = makeCylinder(0.093, 0.118, 0.053, 7, materials.cityBannerRed, -0.169, 0.25, 0);
+    broom.add(handle, brush, tie);
     return broom;
   }
 
   function addWoodPile(group, x, z, rotation = 0, scale = 1) {
-    const pile = makeDecorGroup(group, x, z, rotation, scale);
-    for (let i = 0; i < 5; i += 1) {
-      const row = i > 2 ? 1 : 0;
-      const log = makeCylinder(0.08, 0.09, 0.86 + (i % 2) * 0.18, 8, materials.wood, -0.28 + (i % 3) * 0.28, 0.12 + row * 0.16, row * 0.18);
-      log.rotation.z = Math.PI / 2;
-      log.rotation.y = (i - 2) * 0.06;
-      pile.add(log);
+    const pile = makeDecorGroup(group, x, z, rotation, scale, 1.36, [[0.3, 0.489]]);
+    for (let i = 0; i < 6; i++) {
+      const row = i < 3 ? 0 : i < 5 ? 1 : 2;
+      const px = i < 3 ? (i - 1) * 0.2 : i < 5 ? (i - 3.5) * 0.2 : 0;
+      const y = 0.095 + row * 0.171;
+      const length = 0.83 + i % 2 * 0.126;
+      const log = makeCylinder(0.1, 0.1, length, 8, materials.wood, px, y, 0);
+      const cut = makeCylinder(0.071, 0.071, length + 0.022, 8, materials.paleWood, px, y, 0);
+      log.rotation.x = cut.rotation.x = Math.PI / 2;
+      pile.add(log, cut);
     }
-    addExplorationCollider(x, z, scale * 0.62, "decor");
     return pile;
   }
 
   function addTrough(group, x, z, rotation = 0, scale = 1) {
-    const trough = makeDecorGroup(group, x, z, rotation, scale);
+    const trough = makeDecorGroup(group, x, z, rotation, scale, 1.58, [[0.64, 0.33]]);
     const base = makeBox(1.18, 0.2, 0.44, materials.wood, 0, 0.22, 0);
     const sideA = makeBox(1.26, 0.32, 0.1, materials.wood, 0, 0.36, -0.28);
     const sideB = makeBox(1.26, 0.32, 0.1, materials.wood, 0, 0.36, 0.28);
-    const water = makeBox(1.04, 0.035, 0.32, materials.water.clone(), 0, 0.54, 0);
+    const water = makeBox(1.046, 0.035, 0.463, materials.water, 0, 0.454, 0);
+    for (const sign of [-1, 1]) {
+      trough.add(makeBox(0.125, 0.317, 0.46, materials.wood, sign * 0.576, 0.358, 0));
+      trough.add(makeBox(0.142, 0.184, 0.591, materials.darkLeather, sign * 0.43, 0.089, 0));
+    }
     trough.add(base, sideA, sideB, water);
-    addExplorationCollider(x, z, scale * 0.78, "decor");
     return trough;
   }
 
   function addBarrel(group, x, z, rotation = 0, scale = 1) {
-    const barrel = makeDecorGroup(group, x, z, rotation, scale);
-    const body = makeCylinder(0.34, 0.34, 0.74, 12, materials.wood, 0, 0.38, 0);
+    const barrel = makeDecorGroup(group, x, z, rotation, scale, 1.38, [0.37]);
+    const body = makeCylinder(0.29, 0.348, 0.38, 12, materials.wood, 0, 0.548, 0);
+    barrel.add(makeCylinder(0.348, 0.29, 0.368, 12, materials.wood, 0, 0.176, 0));
+    barrel.add(makeCylinder(0.242, 0.242, 0.047, 12, materials.paleWood, 0, 0.727, 0));
     const bandA = makeCylinder(0.355, 0.355, 0.045, 12, materials.iron, 0, 0.22, 0);
     const bandB = makeCylinder(0.355, 0.355, 0.045, 12, materials.iron, 0, 0.55, 0);
     barrel.add(body, bandA, bandB);
-    addExplorationCollider(x, z, scale * 0.52, "decor");
     return barrel;
   }
 
   function addCrateStack(group, x, z, rotation = 0, scale = 1) {
-    const stack = makeDecorGroup(group, x, z, rotation, scale);
-    const crateA = makeBox(0.72, 0.52, 0.62, materials.paleWood, -0.22, 0.26, 0);
-    const crateB = makeBox(0.62, 0.42, 0.56, materials.wood, 0.34, 0.21, 0.14);
-    const crateC = makeBox(0.5, 0.36, 0.46, materials.basket, -0.02, 0.72, -0.1);
+    const stack = makeDecorGroup(group, x, z, rotation, scale, 1.32, [[0.367, 0.32, -0.317, 0], [0.31, 0.29, 0.387, 0.11]]);
+    const crateA = makeBox(0.72, 0.52, 0.62, materials.paleWood, -0.317, 0.26, 0);
+    const crateB = makeBox(0.62, 0.42, 0.56, materials.wood, 0.387, 0.21, 0.11);
+    const crateC = makeBox(0.5, 0.36, 0.46, materials.basket, -0.261, 0.7, -0.012);
     crateC.rotation.y = 0.25;
     stack.add(crateA, crateB, crateC);
-    addExplorationCollider(x, z, scale * 0.8, "decor");
+    for (const side of [-1, 1]) {
+      stack.add(makeBox(0.733, 0.053, 0.633, materials.darkLeather, -0.317, 0.26 + side * 0.219, 0));
+      stack.add(makeBox(0.052, 0.436, 0.572, materials.rope, 0.387 + side * 0.188, 0.21, 0.11));
+    }
+    const brace = makeBox(0.688, 0.065, 0.036, materials.darkLeather, -0.317, 0.26, -0.318);
+    brace.rotation.z = 0.568;
+    stack.add(brace);
     return stack;
   }
 
   function addLanternPost(group, x, z, rotation = 0, scale = 1) {
-    const post = makeDecorGroup(group, x, z, rotation, scale);
-    const pole = makeCylinder(0.055, 0.075, 1.7, 8, materials.wood, 0, 0.85, 0);
-    const arm = makeBox(0.78, 0.07, 0.07, materials.wood, 0.36, 1.52, 0);
-    const hook = makeCylinder(0.018, 0.018, 0.28, 6, materials.iron, 0.72, 1.39, 0);
-    const lamp = makeSphere(0.13, materials.lampGlow.clone(), 0.72, 1.22, 0);
-    post.add(pole, arm, hook, lamp);
-    addExplorationCollider(x, z, scale * 0.45, "decor");
+    const post = makeDecorGroup(group, x, z, rotation, scale, 1.47, [0.245]);
+    const pole = makeCylinder(0.078, 0.106, 3.56, 8, materials.wood, 0, 1.742, 0);
+    const arm = makeBox(0.973, 0.101, 0.107, materials.wood, 0.338, 3.267, 0);
+    const brace = makeBox(0.067, 0.624, 0.066, materials.paleWood, 0.218, 3.016, 0);
+    brace.rotation.z = -Math.PI / 4;
+    post.add(pole, arm, brace, makeCone(0.125, 0.254, 6, materials.gold, 0, 3.601, 0));
+    post.add(makeCylinder(0.14, 0.223, 0.517, 8, materials.darkStone, 0, 0.212, 0));
+    architecture.lantern(post, 0.696, 3.225, 0);
     return post;
   }
 
   function addBench(group, x, z, rotation = 0, scale = 1) {
-    const bench = makeDecorGroup(group, x, z, rotation, scale);
+    const bench = makeDecorGroup(group, x, z, rotation, scale, 1.25, [[0.675, 0.216]]);
     const seat = makeBox(1.35, 0.16, 0.38, materials.paleWood, 0, 0.42, 0);
     const legA = makeBox(0.12, 0.48, 0.12, materials.wood, -0.48, 0.24, -0.08);
     const legB = makeBox(0.12, 0.48, 0.12, materials.wood, 0.48, 0.24, -0.08);
     bench.add(seat, legA, legB);
+    for (const side of [-1, 1]) bench.add(makeBox(0.142, 0.134, 0.431, materials.wood, side * 0.48, 0.059, 0));
     return bench;
   }
 
@@ -6370,30 +5887,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       city: { top: materials.paleWood, frame: materials.darkStone }
     };
     const style = benchStyles[village.biome] || { top: materials.paleWood, frame: materials.wood };
-    const bench = makeDecorGroup(group, bx, bz, rotation, 1);
+    const bench = makeDecorGroup(group, bx, bz, rotation, 1, 1.26, [[0.85, 0.39]]);
     const top = makeBox(1.7, 0.1, 0.78, style.top, 0, 0.86, 0);
     const apron = makeBox(1.58, 0.12, 0.66, style.frame, 0, 0.76, 0);
     const legA = makeBox(0.13, 0.82, 0.13, style.frame, -0.72, 0.41, -0.27);
     const legB = makeBox(0.13, 0.82, 0.13, style.frame, 0.72, 0.41, -0.27);
     const legC = makeBox(0.13, 0.82, 0.13, style.frame, -0.72, 0.41, 0.27);
     const legD = makeBox(0.13, 0.82, 0.13, style.frame, 0.72, 0.41, 0.27);
-    const mortar = makeCylinder(0.13, 0.1, 0.16, 10, materials.stone, -0.42, 0.99, 0.08);
-    const pestle = makeCylinder(0.03, 0.045, 0.3, 6, materials.wood, -0.28, 1.05, -0.12);
-    pestle.rotation.z = -0.9;
-    const bottleA = makeCylinder(0.06, 0.075, 0.2, 8, materials.potionGlass.clone(), 0.18, 1.01, 0.14);
-    const liquidA = makeCylinder(0.05, 0.06, 0.1, 8, materials.potionLiquid.clone(), 0.18, 0.97, 0.14);
-    const bottleB = makeCylinder(0.05, 0.065, 0.17, 8, materials.potionGlass.clone(), 0.36, 1.0, -0.08);
-    const kettle = makeCylinder(0.12, 0.14, 0.16, 10, materials.iron, -0.05, 0.99, -0.2);
-    // Small drying rack with hanging herb bundles.
     const rackPost = makeBox(0.07, 0.72, 0.07, style.frame, 0.66, 1.27, 0.26);
     const rackArm = makeBox(0.66, 0.06, 0.06, style.frame, 0.36, 1.6, 0.26);
-    const bundleA = makeCone(0.07, 0.26, 5, materials.broadleaf, 0.26, 1.47, 0.26);
-    bundleA.rotation.x = Math.PI;
-    const bundleB = makeCone(0.06, 0.22, 5, materials.broadleaf, 0.46, 1.5, 0.26);
-    bundleB.rotation.x = Math.PI;
-    bench.add(top, apron, legA, legB, legC, legD, mortar, pestle, bottleA, liquidA, bottleB, kettle, rackPost, rackArm, bundleA, bundleB);
-    addExplorationCollider(bx, bz, 1.05, "decor");
+    bench.add(top, apron, legA, legB, legC, legD, rackPost, rackArm);
+    const tools = fieldGoods.benchGoods(bench);
     game.exploration.potionBenches.push({
+      ...tools,
       x: game.exploration.origin.x + bx,
       z: game.exploration.origin.z + bz,
       villageId: village.id
@@ -6402,106 +5908,137 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function addBannerPole(group, x, z, rotation = 0, scale = 1) {
-    const banner = makeDecorGroup(group, x, z, rotation, scale);
-    const pole = makeCylinder(0.05, 0.07, 2.1, 8, materials.wood, 0, 1.05, 0);
-    const crossbar = makeBox(0.92, 0.06, 0.06, materials.wood, 0.36, 1.8, 0);
-    const cloth = makeBox(0.62, 0.74, 0.035, materials.cityBannerRed, 0.46, 1.38, 0);
-    cloth.rotation.z = -0.08;
-    banner.add(pole, crossbar, cloth);
-    addExplorationCollider(x, z, scale * 0.45, "decor");
+    const banner = makeDecorGroup(group, x, z, rotation, scale, 1.42, [0.24]);
+    banner.add(makeCylinder(0.06, 0.091, 4.232, 8, materials.wood, 0, 2.083, 0));
+    banner.add(makeCone(0.122, 0.367, 6, materials.gold, 0, 4.339, 0));
+    banner.add(makeCylinder(0.165, 0.211, 0.254, 7, materials.stone, 0, 0.084, 0));
+    architecture.hangingFlag(banner, 0.463, 3.89, 0, materials.cityBannerRed, 0.975);
     return banner;
   }
 
   function addTrainingDummy(group, x, z, rotation = 0, scale = 1) {
-    const dummy = makeDecorGroup(group, x, z, rotation, scale);
+    const dummy = makeDecorGroup(group, x, z, rotation, scale, 1.35, [0.3, [0.59, 0.055]]);
     const pole = makeCylinder(0.055, 0.08, 1.55, 8, materials.wood, 0, 0.78, 0);
     const body = makeBox(0.52, 0.72, 0.24, materials.basket, 0, 1.02, 0);
     const arms = makeBox(1.18, 0.08, 0.08, materials.wood, 0, 1.22, 0);
     const helm = makeCylinder(0.24, 0.28, 0.18, 10, materials.iron, 0, 1.48, 0);
     dummy.add(pole, body, arms, helm);
-    addExplorationCollider(x, z, scale * 0.72, "decor");
+    architecture.disc(dummy, 0, 1.043, -0.131, 0.236, materials.cityBannerRed);
+    architecture.disc(dummy, 0, 1.043, -0.164, 0.161, materials.bone);
+    architecture.disc(dummy, 0, 1.043, -0.197, 0.081, materials.cityBannerRed);
+    dummy.add(makeCylinder(0.169, 0.292, 0.277, 7, materials.darkLeather, 0, 0.098, 0));
     return dummy;
   }
 
   function addSignpost(group, x, z, rotation = 0, scale = 1, markerMaterial = materials.paleWood) {
-    const sign = makeDecorGroup(group, x, z, rotation, scale);
+    const sign = makeDecorGroup(group, x, z, rotation, scale, 1.39, [[0.96, 0.076, 0.084, 0]]);
     const post = makeCylinder(0.055, 0.075, 1.45, 7, materials.wood, 0, 0.72, 0);
     const armA = makeBox(0.92, 0.18, 0.08, materials.paleWood, 0.42, 1.22, 0);
     const armB = makeBox(0.72, 0.16, 0.08, materials.wood, -0.34, 0.96, 0);
     const cap = makeCone(0.14, 0.24, 5, markerMaterial, 0, 1.56, 0);
     armA.rotation.z = -0.08;
     armB.rotation.z = 0.06;
+    sign.userData.roadSign = true;
     sign.add(post, armA, armB, cap);
-    addExplorationCollider(x, z, scale * 0.44, "decor");
+    for (const side of [-1, 1]) {
+      const arrow = makeGable(side > 0 ? 0.273 : 0.244, 0.188, 0.094, markerMaterial, side > 0 ? 0.849 : -0.681,
+        side > 0 ? 1.186 : 0.94, 0);
+      arrow.rotation.z = -side * Math.PI / 2;
+      sign.add(arrow);
+    }
     return sign;
   }
 
   function addRoadsideSupplyStop(group, x, z, rotation = 0, scale = 1, style = "meadow") {
-    const side = offsetFromFacing(x, z, rotation, 0, 1.45 * scale);
+    const side = offsetFromFacing(x, z, rotation, 0, style === "meadow" ? 2.83 : 1.86);
     if (style === "desert") {
       addCrateStack(group, x, z, rotation + 0.2, scale * 0.84);
       addBucket(group, side.x, side.z, rotation - 0.4, scale * 1.05);
-      addBucket(group, side.x + Math.cos(rotation) * 0.56, side.z - Math.sin(rotation) * 0.56, rotation + 0.18, scale * 0.88);
-      addDryBush(group, x - Math.cos(rotation) * 1.15, z + Math.sin(rotation) * 1.15, () => 0.44);
+      addBucket(group, side.x + Math.cos(rotation) * 0.65, side.z - Math.sin(rotation) * 0.65, rotation + 0.18, scale * 0.88);
+      addDryBush(group, x - Math.cos(rotation) * 1.74, z + Math.sin(rotation) * 1.74, () => 0.44);
       return;
     }
     if (style === "swamp") {
       addBench(group, x, z, rotation + 0.12, scale * 0.96);
       addBucket(group, side.x, side.z, rotation, scale * 0.95);
-      addReeds(group, x - Math.cos(rotation) * 1.2, z + Math.sin(rotation) * 1.2, () => 0.42);
+      addReeds(group, x - Math.cos(rotation) * 1.82, z + Math.sin(rotation) * 1.82, () => 0.42);
       return;
     }
     if (style === "mountain") {
       addCrateStack(group, x, z, rotation - 0.25, scale * 0.88);
       addBarrel(group, side.x, side.z, rotation + 0.18, scale * 0.9);
-      addWoodPile(group, x - Math.cos(rotation) * 1.35, z + Math.sin(rotation) * 1.35, rotation + 0.5, scale * 0.9);
+      addWoodPile(group, x - Math.cos(rotation) * 2.21, z + Math.sin(rotation) * 2.21, rotation + 0.5, scale * 0.9);
       return;
     }
     addCart(group, x, z, rotation, scale * 0.92);
     addCrateStack(group, side.x, side.z, rotation - 0.18, scale * 0.82);
-    addTrough(group, x - Math.cos(rotation) * 1.35, z + Math.sin(rotation) * 1.35, rotation + 0.1, scale * 0.86);
+    addTrough(group, x - Math.cos(rotation) * 2.86, z + Math.sin(rotation) * 2.86, rotation + 0.1, scale * 0.86);
   }
 
   function addRoadsideWayfindingDecor(group) {
-    addSignpost(group, 4.7, -18.0, -0.18, 0.95, materials.flower);
-    addLanternPost(group, -4.6, -19.2, 0.24, 0.86);
-    addWoodPile(group, 5.9, -13.2, 0.42, 0.86);
-    addTrough(group, -5.8, -13.7, -0.24, 0.9);
-    addSignpost(group, -5.2, 87.4, -0.5, 1.0, materials.cityRoof);
-    addLanternPost(group, 5.0, 83.8, -0.15, 0.88);
-    addRoadsideSupplyStop(group, -8.6, 82.2, -0.52, 0.92);
-    addSignpost(group, 53.5, -52.0, 0.68, 0.92, materials.broadleaf);
-    addRoadsideSupplyStop(group, 60.8, -49.8, 0.72, 0.82);
-    addSignpost(group, -59.0, 47.0, -0.82, 0.92, materials.broadleaf);
-    addRoadsideSupplyStop(group, -67.4, 43.6, -0.78, 0.82);
-    addSignpost(group, 75.0, 117.5, 0.9, 0.96, materials.darkStone);
-    addLanternPost(group, 82.5, 107.8, 0.5, 0.82);
-    addRoadsideSupplyStop(group, 84.0, 119.8, 0.9, 0.9, "mountain");
-    addSignpost(group, -64.5, -70.8, -0.95, 0.96, materials.dryBrush);
-    addBucket(group, -61.4, -77.0, 0.2, 0.92);
-    addRoadsideSupplyStop(group, -68.8, -79.4, -0.85, 0.92, "desert");
-    addSignpost(group, -98.5, 132.0, -0.5, 0.96, materials.reed);
-    addLanternPost(group, -88.6, 123.4, -0.7, 0.78);
-    addRoadsideSupplyStop(group, -101.2, 124.2, -0.5, 0.88, "swamp");
+    // Road bends move with the seed. Move an entire stop together so the
+    // carriage, trough and stock stay on one shoulder, clear of passing riders.
+    const { origin, roadJunctions } = game.exploration;
+    function besideRoad(build, radius, x, z, ...options) {
+      for (let i = 0; i <= 144; i++) {
+        const angle = i * 2.399963;
+        const distance = Math.sqrt(i) * 0.86;
+        const px = x + Math.sin(angle) * distance;
+        const pz = z + Math.cos(angle) * distance;
+        if (overlapsRoad(px, pz, radius + 0.38)) continue;
+        if (roadJunctions.some(j => Math.hypot(j.x - px, j.z - pz) < j.radius + radius)) continue;
+        if (!clearFooting(px + origin.x, pz + origin.z, radius + 0.34)) continue;
+        build(group, px, pz, ...options);
+        return;
+      }
+    }
+    // Give travellers a fresh bearing at the high pass and outer junctions.
+    besideRoad(addSignpost, 1.64, 174.6, 144.8, -.15, 1, materials.blue);
+    besideRoad(addSignpost, 1.64, -154.6, -122.3, -.58, .98, materials.dryBrush);
+    besideRoad(addSignpost, 1.64, 93.2, -75.6, .29, 1, materials.broadleaf);
+    besideRoad(addSignpost, 1.64, -156.7, 129.3, -.8, .97, materials.reed);
+    besideRoad(addSignpost, 1.64, -5.4, 43.4, .28, 1.06, materials.gold);
+    besideRoad(addSignpost, 1.64, 66.4, 89.5, -.64, 1.01, materials.cityRoof);
+    besideRoad(addSignpost, 1.64, 89.7, 71.3, -.47, 1.01, materials.cityRoof);
+    besideRoad(addSignpost, 1.64, 4.7, -18.0, -0.18, 0.95, materials.flower);
+    besideRoad(addLanternPost, 0.44, -4.6, -19.2, 0.24, 0.86);
+    besideRoad(addWoodPile, 0.82, 5.9, -13.2, 0.42, 0.86);
+    besideRoad(addTrough, 1.23, -5.8, -13.7, -0.24, 0.9);
+    besideRoad(addSignpost, 1.64, -4.9, 81.5, -0.5, 1.0, materials.cityRoof);
+    besideRoad(addLanternPost, 0.44, 5.0, 83.8, -0.15, 0.88);
+    besideRoad(addRoadsideSupplyStop, 4.15, -8.6, 82.2, -0.52, 0.92);
+    besideRoad(addSignpost, 1.64, 53.5, -52.0, 0.68, 0.92, materials.broadleaf);
+    besideRoad(addRoadsideSupplyStop, 4.15, 60.8, -49.8, 0.72, 0.82);
+    besideRoad(addSignpost, 1.64, -59.0, 47.0, -0.82, 0.92, materials.broadleaf);
+    besideRoad(addRoadsideSupplyStop, 4.15, -67.4, 43.6, -0.78, 0.82);
+    besideRoad(addSignpost, 1.64, 75.0, 117.5, 0.9, 0.96, materials.darkStone);
+    besideRoad(addLanternPost, 0.44, 82.5, 107.8, 0.5, 0.82);
+    besideRoad(addRoadsideSupplyStop, 4.15, 84.0, 119.8, 0.9, 0.9, "mountain");
+    besideRoad(addSignpost, 1.64, -64.5, -70.8, -0.95, 0.96, materials.dryBrush);
+    besideRoad(addBucket, 0.34, -61.4, -77.0, 0.2, 0.92);
+    besideRoad(addRoadsideSupplyStop, 4.15, -68.8, -79.4, -0.85, 0.92, "desert");
+    besideRoad(addSignpost, 1.64, -98.5, 132.0, -0.5, 0.96, materials.reed);
+    besideRoad(addLanternPost, 0.44, -88.6, 123.4, -0.7, 0.78);
+    besideRoad(addRoadsideSupplyStop, 4.15, -101.2, 124.2, -0.5, 0.88, "swamp");
 
     const city = game.exploration.city;
     if (city) {
       const gate = city.roadAnchor || { x: city.localX, z: city.localZ - 44 };
-      addBannerPole(group, gate.x - 7.4, gate.z - 2.8, 0.12, 0.96);
-      addBannerPole(group, gate.x + 7.4, gate.z - 2.8, -0.12, 0.96);
-      addCrateStack(group, gate.x - 10.2, gate.z + 4.4, 0.18, 0.84);
-      addBarrel(group, gate.x + 10.2, gate.z + 4.6, -0.12, 0.84);
-      addBench(group, gate.x - 4.6, gate.z + 7.2, 0.12, 0.92);
-      addTrough(group, gate.x + 4.4, gate.z + 7.5, -0.1, 0.88);
+      besideRoad(addBannerPole, 0.44, gate.x - 7.4, gate.z - 2.8, 0.12, 0.96);
+      besideRoad(addBannerPole, 0.44, gate.x + 7.4, gate.z - 2.8, -0.12, 0.96);
+      besideRoad(addCrateStack, 1.12, gate.x - 10.2, gate.z + 4.4, 0.18, 0.84);
+      besideRoad(addBarrel, 0.55, gate.x + 10.2, gate.z + 4.6, -0.12, 0.84);
+      besideRoad(addBench, 1.02, gate.x - 5.85, gate.z + 3.35, 0.12, 0.92);
+      besideRoad(addTrough, 1.23, gate.x + 5.8, gate.z + 3.5, -0.1, 0.88);
     }
     const arenaCity = game.exploration.arenaCity;
     if (arenaCity) {
       const gate = arenaCity.roadAnchor || { x: arenaCity.localX - 34, z: arenaCity.localZ - 18 };
-      addBannerPole(group, gate.x - 5.8, gate.z - 2.1, 0.08, 0.88);
-      addBannerPole(group, gate.x + 5.8, gate.z - 2.1, -0.08, 0.88);
-      addLanternPost(group, gate.x - 8.2, gate.z + 1.7, 0.18, 0.78);
-      addTrainingDummy(group, gate.x + 8.4, gate.z + 2.4, -0.25, 0.82);
-      addBarrel(group, gate.x + 5.6, gate.z + 5.2, -0.2, 0.78);
+      besideRoad(addBannerPole, 0.44, gate.x - 6.2, gate.z - 5.6, 0.08, 0.88);
+      besideRoad(addBannerPole, 0.44, gate.x - 6.2, gate.z + 4.5, -0.08, 0.88);
+      besideRoad(addLanternPost, 0.44, gate.x - 9.3, gate.z + 4.7, 0.18, 0.78);
+      besideRoad(addTrainingDummy, 0.97, gate.x - 6.2, gate.z + 6.2, -0.25, 0.82);
+      besideRoad(addBarrel, 0.55, gate.x - 4.1, gate.z + 6.2, -0.2, 0.78);
     }
   }
 
@@ -6510,69 +6047,74 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const z = village.localZ;
     if (village.biome === "desert") {
       addBucket(group, x - 1.6, z + 1.2, random() * TAU, 1.25);
-      addBucket(group, x - 2.1, z + 1.55, random() * TAU, 1.05);
-      addCrateStack(group, x + 3.3, z - 2.4, 0.35, 0.9);
+      addBucket(group, x - 2.25, z + 1.6, random() * TAU, 1.05);
+      addCrateStack(group, x + 1.12, z + 4.21, 0.35, 0.9);
     } else if (village.biome === "mountain") {
       addCrateStack(group, x + 2.8, z + 2.6, -0.4, 1.0);
-      addBarrel(group, x + 3.8, z + 1.7, 0.2, 0.9);
-      addLanternPost(group, x - 3.2, z - 2.6, -0.7, 0.92);
+      addBarrel(group, x + 4.37, z + 1.57, 0.2, 0.9);
+      addLanternPost(group, x - 4.52, z - 2.8, -0.7, 0.92);
     } else if (village.biome === "swamp") {
       addBench(group, x - 2.8, z + 2.4, 0.38, 0.95);
-      addBucket(group, x + 1.8, z - 2.6, 0.2, 1.05);
-      addLanternPost(group, x + 3.2, z + 0.4, 0.4, 0.88);
+      addBucket(group, x - 1.9, z - 0.36, 0.2, 1.05);
+      addLanternPost(group, x + 3.61, z + 1.44, 0.4, 0.88);
     } else if (village.biome === "briar") {
-      addCharcoalClamp(group, x + 3.4, z - 2.6, -0.35, 0.96);
-      addBench(group, x - 3.2, z + 2.2, 0.52, 0.95);
+      addCharcoalClamp(group, x + 3.4, z + 1.9, -0.35, 0.96);
+      addBench(group, x - 2.2, z + 4.25, 0.52, 0.95);
       addLanternPost(group, x + 0.7, z + 3.6, -0.24, 0.9);
       addBramblePatch(group, x - 4.4, z - 1.6, random, 0.85);
     } else {
-      addCart(group, x + 3.7, z - 2.8, -0.65, 0.95);
-      addBench(group, x - 3.5, z + 1.7, 0.5, 0.95);
-      addLanternPost(group, x + 1.2, z + 3.5, -0.15, 0.95);
+      addCart(group, x + 4.37, z + 2.57, 2.58, 0.95);
+      if (x > 0) addBench(group, x - 5.25, z - 1.98, Math.PI / 2, 0.95);
+      else addBench(group, x - 3.5, z + 1.7, 0.5, 0.95);
+      addLanternPost(group, x - 0.32, z + 3.69, -0.15, 0.95);
     }
   }
 
   function addVillageDecor(group, village, houses, random) {
     const x = village.localX;
     const z = village.localZ;
-    addBucket(group, x + 1.05, z + 0.72, 0.2, 1.05);
-    addBucket(group, x + 1.5, z + 0.98, -0.15, 0.9);
-    addCrateStack(group, x - 2.6, z - 2.2, random() * TAU, 0.92);
+    const desert = village.biome === "desert";
+    addBucket(group, x + (desert ? 0.23 : 1.15), z + (desert ? 1.97 : 1.36), 0.2, 1.05);
+    addBucket(group, x + (desert ? 0.68 : 1.59), z + (desert ? 2.55 : 1.87), -0.15, 0.9);
+    addCrateStack(group, x - 2.6, z - (village.biome === "mountain" ? 3.87 : 2.2), random() * TAU, 0.92);
     addBiomeVillageProp(group, village, random);
     for (let i = 0; i < Math.min(2, houses.length); i += 1) {
       const house = houses[i];
-      const broomSpot = offsetFromFacing(house.x, house.z, house.rotation, 2.9 * house.scale, (i === 0 ? -1 : 1) * 1.35 * house.scale);
-      addBroom(group, broomSpot.x, broomSpot.z, house.rotation + (i === 0 ? -0.2 : 0.24), 0.95);
+      // Keep the brush outside the step and the handle against the wall.
+      const front = { swamp: 2.35, mountain: 2.2, desert: 2.1, briar: 2.125 }[village.biome] || 2.3;
+      const broomSpot = offsetFromFacing(house.x, house.z, house.rotation, (front + 0.454) * house.scale,
+        (i === 0 ? -2.036 : 2.18) * house.scale);
+      addBroom(group, broomSpot.x, broomSpot.z, house.rotation, house.scale);
     }
   }
 
   function addCrownfordDecor(group, city, random) {
     const x = city.localX;
     const z = city.localZ;
-    addCart(group, x - 17.5, z - 27.5, 1.28, 1.05);
-    addCrateStack(group, x - 20.5, z - 24.5, -0.24, 1.05);
-    addBarrel(group, x - 18.5, z - 22.6, 0.1, 1.0);
+    addCart(group, x - 19.5, z - 29.5, 1.28, 1.05);
+    addCrateStack(group, x - 20.1, z - 25.8, -0.24, 1.05);
+    addBarrel(group, x - 19.1, z - 23.6, 0.1, 1.0);
     addLanternPost(group, x - 13.5, z - 17.5, -0.2, 1.05);
     addLanternPost(group, x + 13.5, z - 16.5, 0.2, 1.05);
-    addLanternPost(group, x + 28.5, z - 8.5, Math.PI / 2, 1.0);
-    addBannerPole(group, x - 32.5, z + 15.5, 0.15, 1.05);
-    addBannerPole(group, x - 19.0, z + 26.0, -0.18, 1.05);
+    addLanternPost(group, x + 32.6, z - 9.5, Math.PI / 2, 1.0);
+    addBannerPole(group, x - 34.65, z + 15.5, Math.PI / 2, 1.05);
+    addBannerPole(group, x - 17.5, z + 28.5, -0.18, 1.05);
     addTrainingDummy(group, x - 12.0, z - 15.0, -0.25, 1.05);
     addTrainingDummy(group, x - 15.5, z - 12.6, 0.18, 0.95);
-    addBucket(group, x + 27.8, z - 5.5, 0.2, 1.0);
-    addBench(group, x + 22.4, z + 6.8, -0.4, 1.0);
+    addBucket(group, x + 32.07, z - 5.5, 0.2, 1.0);
+    addBench(group, x + 21.1, z + 9.7, -0.4, 1.0);
   }
 
   function addStable(group, x, z) {
     const stable = new THREE.Group();
     setExplorationLocalGroundPosition(stable, x, z);
-    const postTop = 2.65;
+    const postTop = 3.13;
     for (const [px, pz] of [[-1.8, -1.2], [1.8, -1.2], [-1.8, 1.2], [1.8, 1.2]]) {
       stable.add(makeBox(0.18, postTop, 0.18, materials.wood, px, postTop / 2, pz));
     }
     stable.add(makePitchedHouseRoof({
       width: 4.8, depth: 3.4, wallWidth: 3.8, wallDepth: 2.4,
-      wallTop: postTop, rise: 0.65, thickness: 0.22,
+      wallTop: postTop, rise: 1.04, thickness: 0.22,
       roofMaterial: materials.roof, ridgeMaterial: materials.wood
     }));
     // Plates sit on the posts and carry the roof rather than leaving it afloat.
@@ -6581,12 +6123,32 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const railBack = makeBox(3.8, 0.16, 0.14, materials.wood, 0, 0.88, 1.2);
     const railLeft = makeBox(0.14, 0.16, 2.3, materials.wood, -1.8, 0.8, 0);
-    const hay = makeBox(1.1, 0.36, 0.78, materials.dryBrush, 0.75, 0.2, 0.8);
+    const hay = makeBox(1.1, 0.584, 0.78, materials.thatch, 0.75, 0.288, 0.568);
     hay.rotation.y = 0.18;
     stable.add(railBack, railLeft, hay);
-    stable.rotation.y = -0.28;
+    stable.add(makeBox(0.142, 0.161, 2.299, materials.wood, 1.8, 0.8, 0));
+    for (const side of [-1, 1]) {
+      stable.add(makeBox(0.315, 0.46, 0.315, materials.darkStone, side * 1.8, 0.208, -1.2));
+      const strut = makeBox(0.105, 0.957, 0.112, materials.paleWood, side * 1.469, postTop - 0.404, -1.2);
+      strut.rotation.z = side * Math.PI / 4;
+      stable.add(strut);
+      stable.add(makeBox(0.17, 1.159, 0.134, materials.wood, side * 1.8, 0.554, 0));
+    }
+    stable.add(makeBox(0.151, 0.125, 0.644, materials.wood, -1.8, 2.567, -1.428));
+    architecture.lantern(stable, -1.8, 2.51, -1.671);
+    // A small painted tack plaque leaves the opening clear below the beam.
+    stable.add(makeBox(0.833, 0.466, 0.11, materials.cityBannerRed, 0, postTop + 0.055, -1.791));
+    architecture.sun(stable, 0, postTop + 0.055, -1.849, 0.214);
+    stable.add(makeBox(3.558, 0.653, 0.108, materials.paleWood, 0, 0.481, 1.202));
+
+    stable.rotation.y = -0.1;
+    stable.scale.set(settlement.stable.width, settlement.stable.height, settlement.stable.depth);
     group.add(stable);
-    addExplorationCollider(x, z, 2.65, "structure");
+    // Keep the front open. Riders can actually shelter between the rails.
+    for (const side of [-1, 1]) addExplorationCollider(...footprint(stable, .15, 1.34, side * 1.8));
+    addExplorationCollider(...footprint(stable, 1.9, .11, 0, 1.2));
+    addExplorationCollider(...footprint(stable, .61, .43, .75, .568));
+    return stable;
   }
 
   function biomeContains(biome, x, z, padding = 0) {
@@ -6611,148 +6173,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return "meadow";
   }
 
-  function createBiomeTexture(seed, biomeId) {
-    const random = seededRandom(seed + "-" + biomeId);
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext("2d");
-    const desert = biomeId === "desert";
-    const mountain = biomeId === "mountain";
-    const swamp = biomeId === "swamp";
-    const briar = biomeId === "briar";
-    ctx.fillStyle = desert ? "#b99258" : mountain ? "#5d635f" : swamp ? "#31513a" : briar ? "#2f5637" : "#45683b";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 850; i += 1) {
-      const x = random() * 256;
-      const y = random() * 256;
-      const r = 0.8 + random() * (desert ? 3.2 : swamp ? 5.4 : briar ? 5.8 : 4.8);
-      ctx.fillStyle = desert
-        ? (random() > 0.52 ? "rgba(236, 196, 122, 0.2)" : "rgba(111, 79, 42, 0.14)")
-        : swamp
-          ? (random() > 0.48 ? "rgba(108, 132, 75, 0.2)" : "rgba(13, 35, 31, 0.22)")
-          : briar
-            ? (random() > 0.44 ? "rgba(101, 132, 70, 0.22)" : "rgba(16, 34, 22, 0.25)")
-            : (random() > 0.48 ? "rgba(190, 198, 191, 0.17)" : "rgba(31, 38, 36, 0.18)");
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, TAU);
-      ctx.fill();
-    }
-    if (desert) {
-      for (let i = 0; i < 22; i += 1) {
-        ctx.strokeStyle = "rgba(237, 202, 135, 0.24)";
-        ctx.lineWidth = 2 + random() * 3;
-        ctx.beginPath();
-        const y = random() * 256;
-        ctx.moveTo(0, y);
-        ctx.bezierCurveTo(70, y - 20 + random() * 40, 170, y - 20 + random() * 40, 256, y + random() * 28);
-        ctx.stroke();
-      }
-    } else if (swamp) {
-      for (let i = 0; i < 28; i += 1) {
-        ctx.strokeStyle = random() > 0.45 ? "rgba(35, 78, 69, 0.28)" : "rgba(112, 131, 74, 0.2)";
-        ctx.lineWidth = 2 + random() * 4;
-        ctx.beginPath();
-        const y = random() * 256;
-        ctx.moveTo(-12, y);
-        ctx.bezierCurveTo(62, y - 28 + random() * 56, 160, y - 26 + random() * 52, 268, y + random() * 30 - 15);
-        ctx.stroke();
-      }
-    } else if (briar) {
-      for (let i = 0; i < 30; i += 1) {
-        ctx.strokeStyle = random() > 0.52 ? "rgba(98, 124, 66, 0.22)" : "rgba(24, 49, 28, 0.28)";
-        ctx.lineWidth = 2 + random() * 4;
-        ctx.beginPath();
-        const y = random() * 256;
-        ctx.moveTo(-8, y);
-        ctx.bezierCurveTo(52, y - 24 + random() * 48, 154, y - 32 + random() * 64, 264, y + random() * 36 - 18);
-        ctx.stroke();
-      }
-    }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(desert ? 6 : swamp ? 4 : briar ? 4 : 5, desert ? 6 : swamp ? 4 : briar ? 4 : 5);
-    return texture;
-  }
-
-  function createBiomePatchGeometry(biome, seed) {
-    const random = seededRandom(seed + "-patch-" + biome.id);
-    const phaseA = random() * TAU;
-    const phaseB = random() * TAU;
-    const rotation = biome.rotation || 0;
-    const cos = Math.cos(rotation);
-    const sin = Math.sin(rotation);
-    const positions = [0, explorationRenderedGroundLocalY(biome.x, biome.z, BIOME_PATCH_LIFT, seed), 0];
-    const uvs = [0.5, 0.5];
-    const indices = [];
-    const rings = biome.id === "mountain" ? 26 : 14;
-    const segments = biome.id === "mountain" ? 192 : 128;
-    const boundaryWobbles = [];
-    for (let i = 0; i < segments; i += 1) {
-      const angle = (i / segments) * TAU;
-      boundaryWobbles.push(1
-        + Math.sin(angle * 3 + phaseA) * 0.045
-        + Math.sin(angle * 5 + phaseB) * 0.03
-        + (random() - 0.5) * 0.018);
-    }
-    const vertexIndex = (ring, segment) => 1 + (ring - 1) * segments + (segment % segments);
-    for (let ring = 1; ring <= rings; ring += 1) {
-      const radial = ring / rings;
-      const edgeBlend = smoothstep(0.25, 1, radial);
-      for (let i = 0; i < segments; i += 1) {
-        const angle = (i / segments) * TAU;
-        const wobble = lerp(1, boundaryWobbles[i], edgeBlend);
-        const x = Math.cos(angle) * biome.rx * radial * wobble;
-        const z = Math.sin(angle) * biome.rz * radial * wobble;
-        const localX = x * cos - z * sin;
-        const localZ = x * sin + z * cos;
-        const worldLocalX = biome.x + localX;
-        const worldLocalZ = biome.z + localZ;
-        positions.push(localX, explorationRenderedGroundLocalY(worldLocalX, worldLocalZ, BIOME_PATCH_LIFT, seed), localZ);
-        uvs.push(0.5 + Math.cos(angle) * 0.5 * radial, 0.5 + Math.sin(angle) * 0.5 * radial);
-      }
-    }
-    for (let i = 0; i < segments; i += 1) {
-      const next = (i + 1) % segments;
-      indices.push(0, vertexIndex(1, next), vertexIndex(1, i));
-    }
-    for (let ring = 1; ring < rings; ring += 1) {
-      for (let i = 0; i < segments; i += 1) {
-        const next = (i + 1) % segments;
-        const inner = vertexIndex(ring, i);
-        const innerNext = vertexIndex(ring, next);
-        const outer = vertexIndex(ring + 1, i);
-        const outerNext = vertexIndex(ring + 1, next);
-        indices.push(inner, innerNext, outer);
-        indices.push(innerNext, outerNext, outer);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    geometry.computeBoundingSphere();
-    return geometry;
-  }
-
-  function addBiomePatch(group, biome, seed) {
-    const baseMaterial = biome.id === "desert" ? materials.desert : biome.id === "swamp" ? materials.swampGround : biome.id === "briar" ? materials.briarGround : materials.mountainGround;
-    const material = baseMaterial.clone();
-    material.map = createBiomeTexture(seed, biome.id);
-    material.depthWrite = false;
-    material.polygonOffset = true;
-    material.polygonOffsetFactor = -0.35;
-    material.polygonOffsetUnits = -1;
-    const patch = new THREE.Mesh(createBiomePatchGeometry(biome, seed), material);
-    patch.position.set(biome.x, 0, biome.z);
-    patch.renderOrder = BIOME_PATCH_RENDER_ORDER;
-    patch.receiveShadow = true;
-    group.add(patch);
-  }
-
   // A closed shell with a door-sized opening; the header spans the complete
   // opening so narrow plank doors never leave holes beside or above them.
   function makeHouseShell(width, depth, floorY, wallTop, doorHeight, doorWidth, material, thickness = 0.24) {
@@ -6764,7 +6184,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const headerHeight = wallHeight - doorHeight;
     shell.add(makeBox(width, wallHeight, thickness, material, 0, wallY, -frontZ));
     for (const sign of [-1, 1]) {
-      shell.add(makeBox(thickness, wallHeight, depth, material, sign * (width - thickness) / 2, wallY, 0));
+      shell.add(makeBox(thickness, wallHeight, depth - 2 * thickness, material, sign * (width - thickness) / 2, wallY, 0));
       shell.add(makeBox(sideWidth, wallHeight, thickness, material, sign * (width + doorWidth) / 4, wallY, frontZ));
     }
     shell.add(makeBox(doorWidth, headerHeight, thickness, material, 0, wallTop - headerHeight / 2, frontZ));
@@ -6796,6 +6216,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     roof.add(makeBox(width + 0.06, 0.14, 0.24, ridgeMaterial, 0,
       ridgeY + thickness / Math.cos(pitch) + 0.025, 0));
+    architecture.eaves(roof, width, depth, wallWidth, wallTop, rise, pitch, eaveY, thickness, ridgeMaterial);
     return roof;
   }
 
@@ -6810,18 +6231,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     house.add(makeBox(5.55, 0.28, 4.86, materials.dryBrush, 0, wallTop + 0.14, 0));
     const shade = makeBox(2.2, 0.08, 1.0, materials.cloth, 0, 2.65, -2.42);
     shade.rotation.x = -0.18;
-    const dome = makeCylinder(0.1, 0.76, 0.5, 18, walls, variant % 2 ? -1.2 : 1.1, wallTop + 0.5, 0.85);
+    const dx = variant % 2 ? -1.2 : 1.1;
+    const dome = makeCylinder(0.746, 0.824, 0.464, 12, materials.blue, dx, wallTop + 0.51, 0.85);
+    house.add(makeCylinder(0.23, 0.748, 0.447, 12, materials.blue, dx, wallTop + 0.965, 0.85));
+    house.add(makeCylinder(0.223, 0.267, 0.089, 12, materials.gold, dx, wallTop + 1.195, 0.85));
+    house.add(makeCone(0.142, 0.422, 8, materials.gold, dx, wallTop + 1.445, 0.85));
+    for (const side of [-1, 1]) {
+      const stripe = makeBox(0.113, 0.09, 1.016, materials.gold, side * 0.864, 2.656, -2.422);
+      stripe.rotation.x = shade.rotation.x;
+      house.add(stripe);
+    }
+    house.add(makeBox(2.24, 0.127, 0.122, materials.wood, 0, 2.5, -2.82));
+    architecture.house(house, "desert", 4.9, 4.2, 0.16, wallTop);
     const door = makeBox(0.98, 2.4, 0.1, materials.darkLeather, 0, 1.36, -2.12);
     house.add(shade, dome, door);
     // Front posts support the outer edge of the cloth canopy.
     for (const px of [-1.02, 1.02]) {
       house.add(makeCylinder(0.045, 0.055, 2.52, 7, materials.wood, px, 1.26, -2.82));
     }
-    if (variant % 2 === 1) {
-      house.rotation.y = Math.PI / 2;
-    }
     group.add(house);
-    addExplorationCollider(x, z, scale * 3.35, "structure");
     return house;
   }
 
@@ -6834,19 +6262,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     house.add(makeBox(5.0, 0.16, 4.4, materials.darkStone, 0, 0.08, 0));
     house.add(makeHouseShell(5.0, 4.4, 0.16, wallTop, 2.4, 1.02, wall, 0.28));
     house.add(makePitchedHouseRoof({
-      width: 6.05, depth: 5.2, wallWidth: 5.0, wallDepth: 4.4, wallTop, rise: 1.15,
-      thickness: 0.3, roofMaterial: materials.darkStone, wallMaterial: wall
+      width: 6.05, depth: 5.2, wallWidth: 5.0, wallDepth: 4.4, wallTop, rise: 1.71,
+      thickness: 0.3, roofMaterial: architecture.frost, wallMaterial: wall, ridgeMaterial: materials.cityRoof
     }));
-    const beam = makeBox(5.1, 0.14, 0.14, materials.wood, 0, wallTop - 0.07, -2.2);
-    const chimney = makeBox(0.48, 1.5, 0.48, materials.darkStone, 1.32, 4.0, 0.72);
-    const chimneyCap = makeBox(0.64, 0.16, 0.64, materials.darkStone, 1.32, 4.79, 0.72);
+    architecture.house(house, "mountain", 5.0, 4.4, 0.16, wallTop);
+    for (const side of [-1, 1]) house.add(makeBox(1.955, 0.184, 0.178, materials.wood, side * 1.576, 0.257, -2.218));
+    for (const side of [-1, 1]) {
+      house.add(makeBox(0.393, 0.77, 0.355, materials.darkStone, side * 2.408, 0.466, -2.12));
+      house.add(makeBox(0.434, 0.136, 0.412, materials.pineSnow, side * 2.408, 0.897, -2.12));
+    }
+    const chimney = makeBox(0.48, 2.389, 0.48, materials.darkStone, 1.32, 4.358, 0.72);
+    const chimneyCap = makeBox(0.64, 0.16, 0.64, materials.darkStone, 1.32, 5.591, 0.72);
     const door = makeBox(1.02, 2.4, 0.1, materials.wood, 0, 1.36, -2.22);
-    house.add(beam, chimney, chimneyCap, door);
-    if (variant % 2 === 1) {
-      house.rotation.y = Math.PI / 2;
+    house.add(chimney, chimneyCap, door);
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 3; j++) {
+        const icicle = makeCone(0.067, 0.231 + 0.079 * j, 5, materials.pineSnow,
+          side * (2.112 + 0.131 * j), 2.673 - 0.038 * j, -2.602);
+        icicle.rotation.x = Math.PI;
+        house.add(icicle);
+      }
     }
     group.add(house);
-    addExplorationCollider(x, z, scale * 3.35, "structure");
     return house;
   }
 
@@ -6858,7 +6295,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const wallTop = 3.41;
     house.add(makeBox(5.7, 0.18, 4.8, materials.swampPlank, 0, 0.62, 0));
     for (const [px, pz] of [[-2.35, -1.95], [2.35, -1.95], [-2.35, 1.95], [2.35, 1.95]]) {
-      house.add(makeCylinder(0.08, 0.12, 0.62, 8, materials.wood, px, 0.31, pz));
+      house.add(makeCylinder(0.116, 0.166, 0.649, 8, materials.wood, px, 0.291, pz));
     }
     house.add(makeHouseShell(4.5, 3.7, platformY, wallTop, 2.4, 0.98, materials.swampPlank));
     house.add(makeBox(0.98, 2.4, 0.1, materials.darkLeather, 0, platformY + 1.2, -1.87));
@@ -6867,10 +6304,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const roof = makeCone(1, 1.05, 4, materials.thatch, 0, wallTop + 0.525, 0);
     roof.rotation.y = Math.PI / 4;
     roof.scale.set(5.55 / Math.SQRT2, 1, 4.72 / Math.SQRT2);
-    house.add(roof, makeBox(5.55, 0.12, 4.72, materials.thatch, 0, wallTop, 0));
-    const lanternMat = materials.wispCore.clone();
-    lanternMat.opacity = 0.78;
-    house.add(makeSphere(0.095, lanternMat, -1.72, 2.44, -1.94));
+    house.add(roof, makeBox(5.559, 0.187, 4.725, materials.rootwood, 0, wallTop - 0.09, 0));
+    architecture.house(house, "swamp", 4.5, 3.7, platformY, wallTop);
     for (const sign of [-1, 1]) {
       house.add(makeBox(1.88, 0.1, 0.08, materials.wood, sign * 1.64, 1.28, -2.32));
       for (const px of [sign * 0.72, sign * 2.55]) {
@@ -6880,13 +6315,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Three supported treads connect the raised deck to the ground.
     for (let i = 0; i < 3; i += 1) {
       const height = platformY * (i + 1) / 3;
-      house.add(makeBox(1.26, height, 0.4, materials.swampPlank, 0, height / 2, -3.1 + i * 0.35));
-    }
-    if (variant % 2 === 1) {
-      house.rotation.y = Math.PI / 2;
+      house.add(makeBox(1.26, height, 0.301, materials.swampPlank, 0, height / 2, -3.151 + i * 0.3));
     }
     group.add(house);
-    addExplorationCollider(x, z, scale * 3.45, "structure");
     return house;
   }
 
@@ -6899,47 +6330,60 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     house.add(makeBox(5.25, 0.22, 4.45, materials.stone, 0, 0.11, 0));
     house.add(makeHouseShell(5.0, 4.25, 0.22, wallTop, 2.4, 1.02, wall, 0.28));
     house.add(makePitchedHouseRoof({
-      width: 5.95, depth: 5.1, wallWidth: 5.0, wallDepth: 4.25, wallTop, rise: 1.1,
+      width: 5.95, depth: 5.1, wallWidth: 5.0, wallDepth: 4.25, wallTop, rise: 1.67,
       thickness: 0.26, roofMaterial: materials.mossRoof, wallMaterial: wall, ridgeMaterial: materials.rootwood
     }));
     const door = makeBox(1.02, 2.4, 0.1, materials.darkLeather, 0, 1.42, -2.15);
-    const windowMat = materials.lampGlow.clone();
-    windowMat.opacity = 0.64;
-    const windowA = makeBox(0.5, 0.44, 0.07, windowMat, -1.38, 1.82, -2.2);
-    const rootA = makeCylinder(0.04, 0.08, 1.4, 7, materials.rootwood, -2.34, 0.28, -1.7);
-    rootA.rotation.set(0.7, 0.22, -0.46);
-    const rootB = makeCylinder(0.035, 0.075, 1.18, 7, materials.rootwood, 2.24, 0.24, 1.56);
-    rootB.rotation.set(-0.62, -0.36, 0.52);
-    house.add(door, windowA, rootA, rootB);
-    if (variant % 2 === 1) {
-      house.rotation.y = Math.PI / 2;
+    architecture.house(house, "briar", 5, 4.25, 0.22, wallTop);
+    house.add(makeBox(1.643, 0.167, 0.107, materials.briarLeaf, 0, 2.736, -2.213));
+    house.add(door);
+    for (const side of [-1, 1]) {
+      const root = makeCylinder(0.101, 0.221, 1.819, 7, materials.rootwood, side * 2.531, 0.842, -2.167);
+      root.rotation.set(0.134, 0, side * 0.112);
+      house.add(root);
     }
     group.add(house);
-    addExplorationCollider(x, z, scale * 3.45, "structure");
     return house;
   }
 
-  function addExplorationHouse(group, x, z, scale, variant, biome = "meadow") {
-    if (biome === "desert") {
-      return addDesertHouse(group, x, z, scale, variant);
+  function addExplorationHouse(group, x, z, scale, variant, biome = "meadow", rotation = 0) {
+    const style = meadowHouseStyles[variant % meadowHouseStyles.length];
+    const [builder, halfWidth, halfDepth] = {
+      desert: [addDesertHouse, 2.495, 2.15],
+      mountain: [addMountainHouse, 2.603, 2.29],
+      swamp: [addSwampHouse, 2.85, 2.4],
+      briar: [addBriarHouse, 2.683, 2.318]
+    }[biome] || [addMeadowHouse, 2.73, 2.43];
+    const house = builder(group, x, z, scale, variant);
+    house.rotation.y = rotation;
+    house.userData.entrance = { depth: halfDepth, variant, biome };
+
+    // Keep sills, handles and doorways at human height across lot sizes.
+    house.scale.y = 1.445 + (scale - 1.4) * .4;
+    addExplorationCollider(...footprint(house, halfWidth, halfDepth));
+    if (biome === "meadow" && !style.porch) {
+      addExplorationCollider(...footprint(house, .435, 1.243, 3.04, .05));
     }
-    if (biome === "mountain") {
-      return addMountainHouse(group, x, z, scale, variant);
+    if (biome === "meadow" || biome === "desert" || biome === "swamp") {
+      const porchWidth = biome === "desert" ? 1.1 : .82;
+      addExplorationCollider(...footprint(house, porchWidth, .45, 0, -halfDepth - .32));
     }
+    // Terrain is almost flat in villages. Sink a narrow footing into the last
+    // few centimetres of grade rather than suspending the downhill side.
     if (biome === "swamp") {
-      return addSwampHouse(group, x, z, scale, variant);
+      for (const px of [-2.35, 2.35]) for (const pz of [-1.95, 1.95]) {
+        house.add(makeCylinder(0.166, 0.18, 0.36, 8, materials.wood, px, -0.142, pz));
+      }
+    } else {
+      house.add(makeBox(2 * halfWidth - 0.268, 0.318, 2 * halfDepth - 0.245, materials.darkStone, 0, -0.143, 0));
     }
-    if (biome === "briar") {
-      return addBriarHouse(group, x, z, scale, variant);
-    }
-    return addMeadowHouse(group, x, z, scale, variant);
+    return house;
   }
 
   // Grassland/meadow cottage: stone-founded, half-timbered plaster walls, a
   // pitched gabled roof with eaves + filled gables + ridge, a capped chimney,
   // framed shuttered windows with flower boxes, and either a front porch or a
-  // side lean-to for footprint variety. Footprint (5.2 x 4.6) and the
-  // scale*3.4 collider match the previous box house so collision is unchanged.
+  // side lean-to for footprint variety. The local footprint is 5.2 x 4.6.
   function addMeadowHouse(group, x, z, scale, variant) {
     const style = meadowHouseStyles[variant % meadowHouseStyles.length];
     const wallMat = style.wall;
@@ -6951,13 +6395,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const parts = [];
     const wallTop = 3.22;
 
-    const glassMat = materials.lightningCore.clone();
-    glassMat.color.setHex(0xffd889);
-    glassMat.opacity = 0.72;
+    const glassMat = architecture.glass;
 
     // Stone base course + interior floor.
     parts.push(makeBox(5.46, 0.5, 4.86, meadowHouse.foundation, 0, 0.25, 0));
-    parts.push(makeBox(5.2, 0.12, 4.6, materials.paleWood, 0, 0.52, 0));
+    parts.push(makeBox(5.13, 0.12, 4.557, materials.paleWood, 0, 0.52, 0));
 
     // The door starts above the foundation, with a header closing the wall.
     parts.push(makeHouseShell(5.2, 4.6, 0.5, wallTop, 2.48, 1.04, wallMat));
@@ -6996,15 +6438,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
 
     parts.push(makePitchedHouseRoof({
-      width: 5.9, depth: 5.4, wallWidth: 5.2, wallDepth: 4.6, wallTop, rise: 1.15,
+      width: 5.9, depth: 5.4, wallWidth: 5.2, wallDepth: 4.6, wallTop, rise: 1.87,
       roofMaterial: roofMat, wallMaterial: wallMat, ridgeMaterial: timber, gableThickness: 0.22
     }));
 
     // Capped chimney rising through the back slope.
-    parts.push(makeBox(0.5, 2.0, 0.5, materials.darkStone, 1.55, 3.52, 1.45));
-    parts.push(makeBox(0.64, 0.18, 0.64, materials.darkStone, 1.55, 4.54, 1.45));
-    parts.push(makeBox(0.16, 0.22, 0.16, materials.darkStone, 1.42, 4.7, 1.45));
-    parts.push(makeBox(0.16, 0.22, 0.16, materials.darkStone, 1.68, 4.7, 1.45));
+    parts.push(makeBox(0.5, 2.0, 0.5, materials.darkStone, 1.55, 4.14, 1.45));
+    parts.push(makeBox(0.64, 0.18, 0.64, materials.darkStone, 1.55, 5.16, 1.45));
+    parts.push(makeBox(0.16, 0.22, 0.16, materials.darkStone, 1.42, 5.32, 1.45));
+    parts.push(makeBox(0.16, 0.22, 0.16, materials.darkStone, 1.68, 5.32, 1.45));
 
     // Plank door and jambs sit on the floor; solid steps reach the threshold.
     parts.push(makeBox(1.04, 2.4, 0.1, materials.wood, 0, 1.78, -2.34));
@@ -7057,11 +6499,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     parts.push(winA, winB);
     parts.push(makePlanter(-1.4, -2.46, 0), makePlanter(1.4, -2.46, 0));
     const winSide = makeWindow();
-    winSide.position.set(2.62, 1.85, 0.45);
-    winSide.rotation.y = -Math.PI / 2;
+    winSide.position.set(style.porch ? 2.62 : -2.62, 1.85, 0.45);
+    winSide.rotation.y = (style.porch ? -1 : 1) * Math.PI / 2;
     parts.push(winSide);
 
     if (style.porch) {
+      architecture.light(house, -2.597, 1.85, -0.27, Math.PI / 2, timber);
       parts.push(makeBox(0.13, 2.94, 0.13, timber, -0.73, 1.47, -3.04));
       parts.push(makeBox(0.13, 2.94, 0.13, timber, 0.73, 1.47, -3.04));
       const awning = makeBox(1.92, 0.12, 1.05, roofMat, 0, 3.12, -2.86);
@@ -7075,164 +6518,201 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const shedRoof = makeBox(1.2, 0.12, 2.5, roofMat, 2.96, 1.55, 0.05);
       shedRoof.rotation.z = -0.46;
       parts.push(shedRoof);
-      for (let i = 0; i < 4; i += 1) {
-        const log = makeCylinder(0.08, 0.09, 0.9, 7, materials.wood, 2.95, 0.18 + (i % 2) * 0.16, -0.55 + Math.floor(i / 2) * 0.34);
-        log.rotation.x = Math.PI / 2;
-        parts.push(log);
+      for (const sign of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const height = i === 2 ? 0.364 : 0.129;
+          const log = makeCylinder(0.136, 0.136, 0.883, 8, materials.wood,
+            i === 2 ? 3.04 : 2.905 + i * 0.27, height, 0.05 + sign * 0.458);
+          log.rotation.x = Math.PI / 2;
+          parts.push(log);
+        }
       }
     }
-
-    if (variant % 2 === 1) {
-      house.rotation.y = Math.PI / 2;
-    }
+    architecture.house(house, "meadow", 5.2, 4.6, 0.58, wallTop);
     for (const part of parts) {
       house.add(part);
     }
     group.add(house);
-    addExplorationCollider(x, z, scale * 3.4, "structure");
     return house;
   }
 
-  function addExplorationTree(group, x, z, random) {
-    const tree = new THREE.Group();
-    setExplorationLocalGroundPosition(tree, x, z);
-    const conifer = random() > 0.52;
-    if (conifer) {
-      // Slim meadow fir: tapered trunk under three stacked, two-tone tiers.
-      const height = 2.6 + random() * 2.0;
-      tree.add(makeCylinder(0.13, 0.24, height, 7, materials.wood, 0, height / 2, 0));
-      const tiers = 3;
-      for (let i = 0; i < tiers; i += 1) {
-        const t = i / tiers;
-        const r = quantizeStep(1.12 - t * 0.46 + random() * 0.14, 0.1);
-        const ch = quantizeStep(1.7 - t * 0.32, 0.1);
-        const mat = i === tiers - 1 ? materials.broadleafLight : (i % 2 ? materials.pineDeep : materials.pine);
-        tree.add(makeCone(r, ch, 9, mat, 0, height - 0.1 + i * ch * 0.6, 0));
+  function bough(r, h, y, mat, turn) {
+    const mesh = addShadow(new THREE.Mesh(firTier, mat));
+    mesh.position.y = y;
+    mesh.rotation.y = turn;
+    mesh.scale.set(r, h, r);
+    return mesh;
+  }
+
+  // Shared tapered cylinders join exact endpoints, even on a leaning trunk.
+  function plantStem(material, start, end, radius, taper = .42, sides = 6) {
+    // Branch ends meet the next limb or disappear into foliage.
+    const open = material === materials.wood || material === materials.rootwood
+      || material === materials.willowLeaf || material === materials.reed;
+    const stem = open ? addShadow(new THREE.Mesh(
+      cachedPrimitiveGeometry("branch", [taper, sides], () => new THREE.CylinderGeometry(taper, 1, 1, sides, 1, true)),
+      material
+    )) : makeCylinder(taper, 1, 1, sides, material);
+    const axis = new THREE.Vector3().subVectors(end, start);
+    stem.position.addVectors(start, end).multiplyScalar(.5);
+    stem.scale.set(radius, axis.length(), radius);
+    stem.quaternion.setFromUnitVectors(up, axis.normalize());
+    return stem;
+  }
+
+  // The root collar fills the same footprint used by movement and seeded
+  // scatter. Its fluted skirt extends below the ground on the downhill side.
+  function treeTrunk(tree, material, top, lean, footprint, girth) {
+    const collar = cachedPrimitiveGeometry("root-collar", [], () => {
+      const geometry = new THREE.CylinderGeometry(1, 1, 1, 14, 3, true);
+      const vertices = geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const ring = Math.floor(i / 15);
+        const flute = i % 15 % 2;
+        const radius = [.46, flute ? .64 : .8, flute ? .7 : 1, flute ? .7 : 1][ring];
+        vertices.setXYZ(i, vertices.getX(i) * radius, [1.08, .38, .04, -.92][ring], vertices.getZ(i) * radius);
       }
-    } else {
-      // Broadleaf oak: flared trunk, a couple of branch forks, layered canopy.
-      const height = 2.0 + random() * 1.6;
-      const trunk = makeCylinder(0.16, 0.3, height, 8, materials.wood, 0, height / 2, 0);
-      trunk.rotation.z = (random() - 0.5) * 0.08;
-      tree.add(trunk, makeCylinder(0.32, 0.5, 0.3, 8, materials.wood, 0, 0.15, 0));
-      const forks = 1 + Math.floor(random() * 2);
-      for (let i = 0; i < forks; i += 1) {
-        const len = quantizeStep(0.8 + random() * 0.5, 0.1);
-        const branch = makeCylinder(0.05, 0.1, len, 5, materials.wood, 0, len / 2, 0);
-        const pivot = new THREE.Group();
-        pivot.position.set(0, height * (0.58 + random() * 0.2), 0);
-        pivot.rotation.y = random() * TAU;
-        pivot.rotation.z = 0.55 + random() * 0.3;
-        pivot.add(branch);
-        tree.add(pivot);
-      }
-      addCanopyCluster(tree, materials.broadleaf, 0, height + 0.5, 0, 1.0 + random() * 0.3, random, {
-        blobs: 4,
-        accent: random() > 0.5 ? materials.broadleafLight : materials.broadleafDeep
-      });
-    }
+      geometry.computeVertexNormals();
+      return geometry;
+    });
+    const roots = addShadow(new THREE.Mesh(collar, material));
+    roots.scale.set(footprint, 1, footprint);
+    const trunk = plantStem(material, new THREE.Vector3(0, -.38, 0),
+      new THREE.Vector3(lean * top, top, 0), girth * footprint, .43, 9);
+    tree.add(roots, trunk);
+  }
+
+  function finishTree(group, tree, crown, x, z, random, footprint) {
     tree.rotation.y = random() * TAU;
-    tree.scale.setScalar(1.2 + random() * 0.32);
-    if (Math.hypot(x, z) > 92) {
-      tree.traverse(child => {
-        if (child.isMesh) {
-          child.castShadow = false;
-        }
-      });
-    }
+    const breadth = .89 + random() * .23;
+    crown.scale.set(breadth, 1, breadth);
+    tree.add(crown);
+    if (Math.hypot(x, z) > 92) tree.traverse(child => { child.castShadow = false; });
     group.add(tree);
-    addExplorationCollider(x, z, 0.82, "tree");
+    addExplorationCollider(x, z, footprint, "tree");
+  }
+
+  function addFir(group, x, z, random, alpine) {
+    const tree = new THREE.Group(), crown = new THREE.Group();
+    setExplorationLocalGroundPosition(tree, x, z);
+    const age = random();
+    const height = (alpine ? 12.6 : 10.2) + age * 6.9 - Math.max(0, .12 - age) * 15;
+    const lean = alpine ? (random() - .5) * .078 : 0;
+    const snow = alpine && random() > .5;
+    const tiers = alpine ? 4 : 3;
+    const footprint = alpine ? .9 : .82;
+    // cutFir ranges from -.63 at its hanging tips to +.5 at its peak.
+    // Hold the skirt above horseback eye level as the tree grows.
+    const skirt = 5.85 + .72 * age;
+    const rise = (height - skirt) / (1.13 + (tiers - 1) * .48);
+    const width = Math.min((height - skirt) * .39, (alpine ? 2.36 : 2.08) + 1.16 * age);
+    treeTrunk(tree, materials.wood, height - rise * .53, lean, footprint, .63 + .12 * age);
+    for (let i = 0; i < tiers; i++) {
+      const radius = width * (1 - i * .53 / (tiers - 1)) * (.94 + random() * .12);
+      const mat = snow && i === tiers - 1 ? materials.pineSnow : (i === 0 ? materials.pineDeep : materials.pine);
+      const y = skirt + rise * (.63 + i * .48);
+      const tier = bough(radius, rise, y, mat, i * 1.94);
+      tier.position.x = y * lean;
+      tier.rotation.z = -Math.atan(lean);
+      crown.add(tier);
+    }
+    finishTree(group, tree, crown, x, z, random, footprint);
+  }
+
+  function addExplorationTree(group, x, z, random) {
+    if (random() > .52) return addFir(group, x, z, random, false);
+    const tree = new THREE.Group(), crown = new THREE.Group();
+    setExplorationLocalGroundPosition(tree, x, z);
+    const age = random();
+    const radius = 1.55 + 2 * age;
+    const height = 6.35 + radius + age * .85;
+    const lean = (random() - .5) * .09;
+    const footprint = .82;
+    treeTrunk(tree, materials.wood, height, lean, footprint, .68 + age * .1);
+    const forks = 1 + Math.floor(random() * 2);
+    for (let i = 0; i < forks; i++) {
+      const spread = radius * (.48 + random() * .32);
+      const y = 5.66 + (height - 5.66) * random() * .36;
+      const angle = i * Math.PI + random() * 1.65;
+      const tip = new THREE.Vector3(height * lean + Math.cos(angle) * spread, height, Math.sin(angle) * spread);
+      crown.add(plantStem(materials.wood, new THREE.Vector3(lean * y, y, 0), tip, .19 + random() * .12));
+    }
+    const russet = Math.sin(x * .3 + z) > .25;
+    addCanopyCluster(crown, russet ? autumn : materials.broadleaf, height * lean, height, 0,
+      radius * (.95 + random() * .1), random, {
+        accent: random() > .5 ? (russet ? autumnTip : materials.broadleafLight) : (russet ? autumn : materials.broadleafDeep)
+      });
+    finishTree(group, tree, crown, x, z, random, footprint);
   }
 
   function addMountainPine(group, x, z, random) {
-    // Tall alpine conifer: four narrowing tiers of deep-green boughs, a slight
-    // windward lean, and an occasional snow-dusted crown for the high peaks.
-    const tree = new THREE.Group();
-    setExplorationLocalGroundPosition(tree, x, z);
-    const height = 3.0 + random() * 2.6;
-    const lean = (random() - 0.5) * 0.1;
-    const trunk = makeCylinder(0.13, 0.26, height, 7, materials.wood, 0, height / 2, 0);
-    trunk.rotation.z = lean;
-    tree.add(trunk);
-    const tiers = 4;
-    const snow = random() > 0.5;
-    for (let i = 0; i < tiers; i += 1) {
-      const t = i / (tiers - 1);
-      const r = quantizeStep(1.18 - t * 0.74 + random() * 0.12, 0.1);
-      const ch = quantizeStep(1.85 - t * 0.4, 0.1);
-      const top = i === tiers - 1;
-      const mat = snow && top ? materials.pineSnow : (i % 2 ? materials.pineDeep : materials.pine);
-      const cone = makeCone(r, ch, 9, mat, 0, height * 0.16 + i * height * 0.22, 0);
-      cone.rotation.z = lean;
-      tree.add(cone);
-    }
-    tree.rotation.y = random() * TAU;
-    tree.scale.setScalar(1.25 + random() * 0.3);
-    if (Math.hypot(x, z) > 92) {
-      tree.traverse(child => {
-        if (child.isMesh) {
-          child.castShadow = false;
-        }
-      });
-    }
-    group.add(tree);
-    addExplorationCollider(x, z, 0.9, "tree");
+    addFir(group, x, z, random, true);
+  }
+
+  function cactusBloom(point, radius) {
+    const geometry = cachedPrimitiveGeometry("bloom", [], () => new THREE.IcosahedronGeometry(1, 0));
+    const bloom = new THREE.Mesh(geometry, materials.flower);
+    bloom.position.copy(point);
+    bloom.position.y += radius * .44;
+    bloom.scale.set(radius, radius * .82, radius);
+    return bloom;
   }
 
   function addDesertCactus(group, x, z, random) {
     const cactus = new THREE.Group();
     setExplorationLocalGroundPosition(cactus, x, z);
-    if (random() > 0.78) {
-      // Squat barrel cactus clump with a crown bloom.
+    if (random() > .78) {
       const count = 1 + Math.floor(random() * 3);
-      for (let i = 0; i < count; i += 1) {
-        const r = quantizeStep(0.26 + random() * 0.18, 0.05);
-        const h = quantizeStep(0.5 + random() * 0.5, 0.1);
-        const bx = (random() - 0.5) * 0.5;
-        const bz = (random() - 0.5) * 0.5;
-        const barrel = makeCylinder(r * 0.86, r, h, 10, materials.cactus, bx, h / 2, bz);
-        cactus.add(barrel);
-        if (random() > 0.5) {
-          cactus.add(makeSphere(0.08, materials.flower, bx, h + 0.04, bz));
-        }
+      for (let i = 0; i < count; i++) {
+        const radius = (count === 1 ? .32 : .19) + random() * .08;
+        const height = .6 + random() * .76;
+        const angle = TAU * (i + random() * .21) / count;
+        const dist = (.42 - radius) * (.84 + random() * .16);
+        const tip = new THREE.Vector3(Math.cos(angle) * dist, height, Math.sin(angle) * dist);
+        cactus.add(plantStem(materials.cactus, new THREE.Vector3(tip.x, -.24, tip.z), tip, radius, .84, 10));
+        if (random() > .5) cactus.add(cactusBloom(tip, .12));
       }
       cactus.rotation.y = random() * TAU;
       group.add(cactus);
-      addExplorationCollider(x, z, 0.42, "tree");
+      addExplorationCollider(x, z, .42, "tree");
       return;
     }
-    // Classic saguaro: ribbed column with one or two raised arms and blooms.
-    const height = 1.45 + random() * 1.5;
-    cactus.add(makeCylinder(0.17, 0.22, height, 9, materials.cactus, 0, height / 2, 0));
+    const height = 6.5 + random() * 2.15;
+    const tip = new THREE.Vector3(0, height, 0);
+    cactus.add(plantStem(materials.cactus, new THREE.Vector3(0, -.4, 0), tip, .48, .71, 10));
     const arms = 1 + Math.floor(random() * 2);
-    for (let i = 0; i < arms; i += 1) {
-      const side = i === 0 ? (random() > 0.5 ? 1 : -1) : (random() > 0.5 ? 1 : -1);
-      const armY = height * (0.42 + random() * 0.26);
-      const reach = 0.34 + random() * 0.22;
-      const arm = makeCylinder(0.07, 0.09, 0.6 + random() * 0.3, 7, materials.cactus, side * reach, armY, (random() - 0.5) * 0.2);
-      arm.rotation.z = Math.PI / 2;
-      const lift = makeCylinder(0.065, 0.085, 0.42 + random() * 0.34, 7, materials.cactus, side * (reach + 0.32), armY + 0.22, 0);
-      cactus.add(arm, lift);
-      if (random() > 0.55) {
-        cactus.add(makeSphere(0.08, materials.flower, side * (reach + 0.32), armY + 0.46 + random() * 0.2, 0));
-      }
+    for (let i = 0; i < arms; i++) {
+      const angle = i * Math.PI + (random() - .5) * 1.1;
+      // The arms spread outside the column only above a rider and the default camera.
+      const y = 5.36 + random() * .42 + (height - 6.5) * .31;
+      const reach = .88 + random() * .5;
+      const rise = .1 + random() * .18;
+      const thickness = .155 + random() * .1;
+      const elbow = new THREE.Vector3(Math.cos(angle) * reach, y + rise, Math.sin(angle) * reach);
+      const lift = elbow.clone();
+      lift.y += .52 + random() * Math.min(1.16, height - lift.y - .32);
+      const base = elbow.clone();
+      base.y -= thickness * .82;
+      cactus.add(plantStem(materials.cactus, new THREE.Vector3(0, y, 0), elbow, thickness, .9, 8),
+        plantStem(materials.cactus, base, lift, thickness, .8, 8));
+      if (random() > .55) cactus.add(cactusBloom(lift, .12 + random() * .065));
     }
-    if (random() > 0.5) {
-      cactus.add(makeSphere(0.09, materials.flower, 0, height + 0.05, 0));
-    }
+    if (random() > .5) cactus.add(cactusBloom(tip, .19));
     cactus.rotation.y = random() * TAU;
     group.add(cactus);
-    addExplorationCollider(x, z, 0.48, "tree");
+    addExplorationCollider(x, z, .48, "tree");
   }
 
   function addDryBush(group, x, z, random) {
     const bush = new THREE.Group();
-    setExplorationLocalGroundPosition(bush, x, z, 0.08);
-    const tuftCount = 3 + Math.floor(random() * 3);
-    for (let i = 0; i < tuftCount; i += 1) {
-      const tuft = makeCylinder(0.02, 0.08 + random() * 0.05, 0.42 + random() * 0.25, 6, materials.dryBrush, (random() - 0.5) * 0.42, 0.18, (random() - 0.5) * 0.42);
-      tuft.rotation.x = (random() - 0.5) * 0.8;
-      tuft.rotation.z = (random() - 0.5) * 0.8;
+    setExplorationLocalGroundPosition(bush, x, z);
+    const count = 3 + Math.floor(random() * 3);
+    for (let i = 0; i < count; i++) {
+      const radius = .085 + random() * .068;
+      const height = .43 + random() * .57;
+      const base = new THREE.Vector3((random() - .5) * .46, -.21, (random() - .5) * .46);
+      const tip = new THREE.Vector3(base.x * 2 + (random() - .5) * .48, height, base.z * 2 + (random() - .5) * .48);
+      const tuft = plantStem(materials.dryBrush, base, tip, radius, .12);
       tuft.castShadow = false;
       bush.add(tuft);
     }
@@ -7243,19 +6723,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function addReeds(group, x, z, random, count = 5 + Math.floor(random() * 5)) {
     const reeds = new THREE.Group();
     setExplorationLocalGroundPosition(reeds, x, z);
-    for (let i = 0; i < count; i += 1) {
-      const height = 0.46 + random() * 0.62;
-      const rx = (random() - 0.5) * 0.75;
-      const rz = (random() - 0.5) * 0.75;
-      const reed = makeCylinder(0.012, 0.026, height, 6, materials.reed, rx, height / 2, rz);
-      reed.rotation.x = (random() - 0.5) * 0.42;
-      reed.rotation.z = (random() - 0.5) * 0.42;
+    for (let i = 0; i < count; i++) {
+      const height = .68 + random() * .96;
+      const base = new THREE.Vector3((random() - .5) * 1.04, -.36, (random() - .5) * 1.04);
+      const tip = new THREE.Vector3(base.x + (random() - .5) * .47, height, base.z + (random() - .5) * .47);
+      const reed = plantStem(materials.reed, base, tip, .032, .5, 5);
       reed.castShadow = false;
       reeds.add(reed);
-      if (random() > 0.58) {
-        const seedHead = makeCylinder(0.016, 0.024, 0.16, 6, materials.dryBrush, rx, height + 0.04, rz);
-        seedHead.castShadow = false;
-        reeds.add(seedHead);
+      if (random() > .58) {
+        const axis = new THREE.Vector3().subVectors(tip, base).normalize();
+        const head = plantStem(materials.dryBrush, tip.clone().addScaledVector(axis, -.04),
+          tip.clone().addScaledVector(axis, .23), .044, .72, 5);
+        head.castShadow = false;
+        reeds.add(head);
       }
     }
     reeds.rotation.y = random() * TAU;
@@ -7263,110 +6743,108 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function addSwampWillow(group, x, z, random) {
-    // Leaning willow on a buttressed root flare, a broad drooping canopy, and
-    // long trailing withies that sweep toward the water.
-    const tree = new THREE.Group();
+    const tree = new THREE.Group(), crown = new THREE.Group();
     setExplorationLocalGroundPosition(tree, x, z);
-    const height = 2.2 + random() * 1.5;
-    const lean = (random() - 0.5) * 0.22;
-    const trunk = makeCylinder(0.18, 0.32, height, 8, materials.wood, 0, height / 2, 0);
-    trunk.rotation.z = lean;
-    tree.add(trunk, makeCylinder(0.34, 0.54, 0.34, 8, materials.wood, 0, 0.17, 0));
-    for (let i = 0; i < 3; i += 1) {
-      const angle = (i / 3) * TAU + random() * 0.5;
-      const knee = makeCylinder(0.07, 0.12, 0.4, 6, materials.wood, Math.cos(angle) * 0.36, 0.2, Math.sin(angle) * 0.36);
-      knee.rotation.z = Math.cos(angle) * 0.5;
-      knee.rotation.x = -Math.sin(angle) * 0.5;
-      tree.add(knee);
+    const age = random();
+    const height = 7.48 + 3.14 * age;
+    const lean = (random() - .5) * .18;
+    const footprint = .95;
+    treeTrunk(tree, materials.wood, height, lean, footprint, .71 + age * .08);
+    for (let i = 0; i < 3; i++) {
+      const angle = i * TAU / 3 + random() * .5;
+      const root = new THREE.Vector3(Math.cos(angle) * .74, -.48, Math.sin(angle) * .74);
+      tree.add(plantStem(materials.wood, root, new THREE.Vector3(lean, 1.18, 0), .21, .62));
     }
-    for (let i = 0; i < 5; i += 1) {
-      const angle = (i / 5) * TAU + random() * 0.4;
-      addCanopyCluster(tree, materials.willowLeaf,
-        Math.cos(angle) * 0.5, height + 0.28 + random() * 0.22, Math.sin(angle) * 0.5,
-        0.78 + random() * 0.22, random, { blobs: 2, spread: 0.4 });
+    const heads = [];
+    for (let i = 0; i < 5; i++) {
+      const angle = i * TAU / 5 + random() * .4;
+      const spread = 1.08 + age * 1.08;
+      const head = new THREE.Vector3(lean * height + Math.cos(angle) * spread,
+        height + random() * .57, Math.sin(angle) * spread);
+      const radius = (1.58 + age * 1.02) * (.9 + random() * .21);
+      heads.push({ head, radius });
+      crown.add(plantStem(materials.wood, new THREE.Vector3(lean * 5.7, 5.7, 0), head, .22, .34));
+      addCanopyCluster(crown, materials.willowLeaf, head.x, head.y, head.z,
+        radius, random, { blobs: 2, spread: radius * .58 });
     }
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (i / 8) * TAU + random() * 0.35;
-      const length = 0.9 + random() * 0.85;
-      const radial = 0.6 + random() * 0.4;
-      const vine = makeCylinder(0.012, 0.02, length, 5, materials.willowLeaf, Math.cos(angle) * radial, height + 0.05 - length / 2, Math.sin(angle) * radial);
-      vine.rotation.x = (random() - 0.5) * 0.3;
-      vine.rotation.z = (random() - 0.5) * 0.3;
+    for (let i = 0; i < 8; i++) {
+      const { head, radius } = heads[Math.round(i * 5 / 8) % 5];
+      const angle = i * TAU / 8 + random() * .35;
+      const length = 1.9 + age * 1.43 + random() * 1.26;
+      const radial = radius * (.55 + random() * .22);
+      const anchor = new THREE.Vector3(head.x + Math.cos(angle) * radial, head.y, head.z + Math.sin(angle) * radial);
+      const end = new THREE.Vector3(anchor.x + (random() - .5) * .65, Math.max(5.5, head.y - length), anchor.z + (random() - .5) * .65);
+      const vine = plantStem(materials.willowLeaf, anchor, end, radius * .123, .08, 5);
       vine.castShadow = false;
-      tree.add(vine);
+      crown.add(vine);
     }
-    tree.rotation.y = random() * TAU;
-    tree.scale.setScalar(1.22 + random() * 0.3);
-    if (Math.hypot(x, z) > 92) {
-      tree.traverse(child => {
-        if (child.isMesh) {
-          child.castShadow = false;
-        }
-      });
-    }
-    group.add(tree);
-    addExplorationCollider(x, z, 0.95, "tree");
+    finishTree(group, tree, crown, x, z, random, footprint);
   }
 
   function addBriarOak(group, x, z, random) {
-    // Gnarled briarwood: thick buttressed bole, radiating crooked limbs each
-    // carrying a clustered canopy, mossy patches and a few thorn spurs.
-    const tree = new THREE.Group();
+    const tree = new THREE.Group(), crown = new THREE.Group();
     setExplorationLocalGroundPosition(tree, x, z);
-    const height = 2.2 + random() * 1.9;
-    const trunk = makeCylinder(0.26, 0.42, height, 9, materials.rootwood, 0, height / 2, 0);
-    trunk.rotation.z = (random() - 0.5) * 0.16;
-    tree.add(trunk, makeCylinder(0.44, 0.66, 0.38, 9, materials.rootwood, 0, 0.19, 0));
+    const age = random();
+    const height = 7.97 + age * 4.32;
+    const lean = (random() - .5) * .124;
+    const footprint = 1.1;
+    treeTrunk(tree, materials.rootwood, height, lean, footprint, .76 + age * .1);
     const limbs = 4 + Math.floor(random() * 2);
-    for (let i = 0; i < limbs; i += 1) {
-      const angle = (i / limbs) * TAU + random() * 0.5;
-      const len = 1.0 + random() * 0.6;
-      const branch = makeCylinder(0.05, 0.12, len, 6, materials.rootwood, 0, len / 2, 0);
-      const pivot = new THREE.Group();
-      pivot.position.set(0, height * (0.66 + random() * 0.2), 0);
-      pivot.rotation.y = angle;
-      pivot.rotation.z = 0.7 + random() * 0.3;
-      pivot.add(branch);
-      tree.add(pivot);
-      addCanopyCluster(tree, materials.briarLeaf,
-        Math.cos(angle) * (0.7 + random() * 0.4), height + 0.1 + random() * 0.38, Math.sin(angle) * (0.7 + random() * 0.4),
-        0.82 + random() * 0.3, random, { blobs: 3, spread: 0.5, accent: materials.broadleafDeep });
-      if (random() > 0.6) {
-        tree.add(makeCone(0.07, 0.22, 5, materials.briarThorn, Math.cos(angle) * 0.5, height * 0.5, Math.sin(angle) * 0.5));
+    for (let i = 0; i < limbs; i++) {
+      const angle = i * TAU / limbs + random() * .5;
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const bend = .56 + random() * .39;
+      const y = 5.88 + random() * .93;
+      const thickness = .25 + random() * .15;
+      const spread = 1.31 + age * 1.14;
+      const head = new THREE.Vector3(lean * height + dx * spread * (.84 + random() * .42),
+        height + random() * .82, dz * spread * (.84 + random() * .42));
+      const start = new THREE.Vector3(lean * y, y, 0);
+      const elbow = start.clone().lerp(head, .53);
+      elbow.y = y + bend;
+      crown.add(plantStem(materials.rootwood, start, elbow, thickness, .74),
+        plantStem(materials.rootwood, elbow.clone().lerp(head, -.13), head, thickness * .76));
+      const radius = (1.64 + age * 1.18) * (.92 + random() * .21);
+      addCanopyCluster(crown, materials.briarLeaf, head.x, head.y, head.z,
+        radius, random, { blobs: 3, spread: radius * .68, accent: materials.broadleafDeep });
+      if (random() > .6) {
+        const thorn = elbow.clone().add(new THREE.Vector3(dx * .67, .29, dz * .67));
+        crown.add(plantStem(materials.briarThorn, elbow, thorn, .17, .02, 5));
       }
     }
-    const moss = makeSphere(0.58, materials.mossRoof, -0.18, height * 0.42, 0.1);
-    moss.scale.set(1.0, 0.28, 0.72);
+    const moss = new THREE.Mesh(cachedPrimitiveGeometry("foliage", [], () => new THREE.DodecahedronGeometry(1, 0)), materials.mossRoof);
+    moss.position.set(lean * 1.4 - .32, 1.4, .12);
+    moss.scale.set(.68, .24, .58);
     tree.add(moss);
-    tree.rotation.y = random() * TAU;
-    tree.scale.setScalar(1.22 + random() * 0.3);
-    if (Math.hypot(x, z) > 92) {
-      tree.traverse(child => {
-        if (child.isMesh) {
-          child.castShadow = false;
-        }
-      });
-    }
-    group.add(tree);
-    addExplorationCollider(x, z, 1.1, "tree");
+    finishTree(group, tree, crown, x, z, random, footprint);
   }
 
   function addBramblePatch(group, x, z, random, scale = 1) {
     const patch = new THREE.Group();
-    setExplorationLocalGroundPosition(patch, x, z, 0.08);
+    setExplorationLocalGroundPosition(patch, x, z);
     const count = 5 + Math.floor(random() * 5);
-    for (let i = 0; i < count; i += 1) {
+    for (let i = 0; i < count; i++) {
       const angle = random() * TAU;
-      const radius = random() * 0.62 * scale;
-      const vine = makeCylinder(0.018, 0.03, (0.46 + random() * 0.48) * scale, 6, materials.rootwood, Math.cos(angle) * radius, 0.18 + random() * 0.08, Math.sin(angle) * radius);
-      vine.rotation.set((random() - 0.5) * 0.8, random() * TAU, (random() - 0.5) * 0.8);
-      const thorn = makeCone(0.05 * scale, 0.16 * scale, 6, materials.briarThorn, Math.cos(angle) * (radius + 0.1), 0.38 + random() * 0.08, Math.sin(angle) * (radius + 0.1));
-      thorn.rotation.z = (random() - 0.5) * 0.8;
-      patch.add(vine, thorn);
+      const radius = random() * .49;
+      const height = .46 + random() * .51;
+      const base = new THREE.Vector3(Math.cos(angle) * radius, -.22 - random() * .08, Math.sin(angle) * radius);
+      const end = new THREE.Vector3(base.x * .76 + (random() - .5) * .34, height, base.z * .76 + (random() - .5) * .34);
+      const reach = Math.max(1, Math.hypot(end.x, end.z) / .48);
+      end.x /= reach;
+      end.z /= reach;
+      const turn = angle + (random() - .5) * 1.4;
+      const tip = end.clone().add(new THREE.Vector3(Math.cos(turn) * .1, .13 + random() * .14, Math.sin(turn) * .1));
+      tip.x += (random() - .5) * .22;
+      const length = Math.max(1, Math.hypot(tip.x, tip.z) / .56);
+      tip.x /= length;
+      tip.z /= length;
+      patch.add(plantStem(materials.rootwood, base, end, .054, .6, 5),
+        plantStem(materials.briarThorn, end, tip, .088, .02, 5));
     }
     patch.rotation.y = random() * TAU;
+    patch.scale.setScalar(scale);
     group.add(patch);
-    addExplorationCollider(x, z, 0.58 * scale, "tree");
+    addExplorationCollider(x, z, .58 * scale, "tree");
   }
 
   function addCharcoalClamp(group, x, z, rotation = 0, scale = 1) {
@@ -7397,45 +6875,65 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  // Natural outcrops have striated faces. Keep the cut block pattern on masonry.
+  const outcrops = [0x646880, 0x34475b, 0xd1834a, 0x536079, 0x7b8996].map(color =>
+    new THREE.MeshStandardMaterial({ color, flatShading: true,
+      roughness: 1, map: createMaterialDetailTexture("schist", "sand") }));
   function addExplorationRock(group, x, z, random, large = false) {
-    // Faceted boulder cluster: a main partially-buried mass plus a few smaller
-    // chunks around its foot. Tinted per biome and built from cached, quantized
-    // icosahedra so the added variety stays cheap.
     const biome = biomeAt(x, z);
-    const baseMat = biome === "mountain" ? materials.mountainGround
-      : biome === "desert" ? materials.sandstone
-      : biome === "swamp" ? materials.darkStone
-      : materials.stone;
-    const accentMat = biome === "desert" ? materials.stone : materials.rubble;
+    const baseMat = outcrops[{ mountain: 4, desert: 2, swamp: 1 }[biome] ?? 0];
+    const accentMat = biome === "desert" ? outcrops[2] : outcrops[3];
     const cluster = new THREE.Group();
     setExplorationLocalGroundPosition(cluster, x, z);
     const baseY = explorationGroundLocalY(x, z);
     cluster.rotation.y = random() * TAU;
-    const mainRadius = large ? 1.15 + random() * 1.5 : 0.4 + random() * 0.8;
-    const addChunk = (radius, material, ox, oz, sink) => {
-      const qr = quantizeStep(radius, 0.1);
-      const detail = qr > 0.9 ? 1 : 0;
-      const geometry = cachedPrimitiveGeometry("rockico", [qr, detail], () => new THREE.IcosahedronGeometry(qr, detail));
+    const cos = Math.cos(cluster.rotation.y), sin = Math.sin(cluster.rotation.y);
+    const mainRadius = large ? 1.15 + random() * 1.5 : .4 + random() * .8;
+    const footprint = large ? mainRadius * 1.08 : Math.max(.42, mainRadius * .82);
+    const addChunk = (radius, material, ox, oz, main) => {
+      const detail = radius > .83 ? 1 : 0;
+      const geometry = cachedPrimitiveGeometry("rockico", [detail], () => {
+        const rock = new THREE.IcosahedronGeometry(1, detail);
+        const vertices = rock.attributes.position;
+        // Slant the strata while keeping the footprint circular.
+        for (let i = 0; i < vertices.count; i++) {
+          const y = vertices.getY(i);
+          vertices.setY(i, y * (1.21 - .23 * Math.abs(y)) + .17 * vertices.getX(i) - .13 * vertices.getZ(i));
+        }
+        rock.computeVertexNormals();
+        return rock;
+      });
       const chunk = new THREE.Mesh(geometry, material);
-      const groundDelta = explorationGroundLocalY(x + ox, z + oz) - baseY;
-      chunk.position.set(ox, groundDelta + radius * (0.2 - sink), oz);
-      chunk.scale.set(1.1 + random() * 0.6, 0.62 + random() * 0.5, 0.86 + random() * 0.55);
-      chunk.rotation.set(random() * 0.5, random() * TAU, random() * 0.4);
+      // Satellites rotate with the outcrop. Sample the slope at the final
+      // horizontal coordinates so the chips stay planted after rotation.
+      const ground = explorationGroundLocalY(x + cos * ox + sin * oz, z - sin * ox + cos * oz);
+      const width = .94 + random() * .07;
+      const height = (main && large ? 1.06 : .72) + random() * .34;
+      const depth = .91 + random() * .1;
+      const lift = (main ? .05 : .12) + random() * .14;
+      chunk.position.set(ox, ground - baseY + radius * lift, oz);
+      chunk.rotation.y = random() * TAU;
+      const relief = (biome === "mountain" ? 1.07 : .92) + random() * .13;
+      chunk.scale.set(radius * width, radius * height * relief, radius * depth);
       addShadow(chunk);
       chunk.castShadow = large;
       cluster.add(chunk);
     };
-    addChunk(mainRadius, baseMat, 0, 0, 0.15);
-    const satellites = large ? 2 + Math.floor(random() * 2) : (random() > 0.5 ? 1 : 0);
-    for (let i = 0; i < satellites; i += 1) {
+    addChunk(footprint, baseMat, 0, 0, true);
+    const satellites = large ? 2 + Math.floor(random() * 2) : (random() > .5 ? 1 : 0);
+    for (let i = 0; i < satellites; i++) {
       const angle = random() * TAU;
-      const dist = mainRadius * (0.85 + random() * 0.7);
-      const r = mainRadius * (0.3 + random() * 0.4);
-      addChunk(r, random() > 0.5 ? baseMat : accentMat, Math.cos(angle) * dist, Math.sin(angle) * dist, 0.35);
+      const inset = .8 + random() * .2;
+      const radius = footprint * (.18 + random() * .25);
+      const dist = footprint - radius * inset;
+      addChunk(radius, random() > .5 ? baseMat : accentMat, Math.cos(angle) * dist, Math.sin(angle) * dist, false);
     }
+    if (overlapsRoad(x, z, mainRadius * 1.25)) return;
     group.add(cluster);
-    addExplorationCollider(x, z, large ? mainRadius * 1.08 : Math.max(0.42, mainRadius * 0.82), "rock");
+    addExplorationCollider(x, z, footprint, "rock");
   }
+
+  const vaults = createVaults({ THREE, materials, box: makeBox, cylinder: makeCylinder, cone: makeCone });
 
   function addBellwaterUnderworksPoi(group, random) {
     const placement = bellwaterUnderworksPlacement();
@@ -7454,63 +6952,40 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const interiorMaterial = materials.charcoal.clone();
     interiorMaterial.roughness = 1;
 
-    const apron = makeBox(8.8, 0.14, 7.2, materials.darkStone, 0, 0.07, 0.15);
-    const pathLip = makeBox(3.6, 0.12, 3.2, materials.path, 0, 0.14, -2.55);
-    apron.receiveShadow = true;
-    pathLip.receiveShadow = true;
-    poi.add(apron, pathLip);
-
-    const leftPier = makeBox(1.05, 2.65, 1.12, materials.rubble, -1.55, 1.36, -1.55);
-    const rightPier = makeBox(1.05, 2.65, 1.12, materials.rubble, 1.55, 1.36, -1.55);
-    leftPier.rotation.z = -0.08;
-    rightPier.rotation.z = 0.08;
-    const lintel = makeBox(3.75, 0.72, 1.08, materials.rubble, 0, 2.72, -1.55);
-    const reveal = makeBox(2.25, 2.28, 0.16, interiorMaterial, 0, 1.22, -2.16);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.13, 8, 24, Math.PI), materials.cityWall);
-    arch.position.set(0, 1.82, -2.28);
-    addShadow(arch);
-    poi.add(leftPier, rightPier, lintel, reveal, arch);
-
-    const capA = makeSphere(1.55, materials.darkStone, -1.85, 2.0, 0.05);
-    capA.scale.set(1.45, 0.7, 1.08);
-    const capB = makeSphere(1.68, materials.rubble, 1.55, 1.85, 0.22);
-    capB.scale.set(1.52, 0.78, 1.18);
-    const capC = makeSphere(1.35, materials.stone, 0.05, 2.45, 0.52);
-    capC.scale.set(1.8, 0.58, 1.0);
-    poi.add(capA, capB, capC);
+    vaults.portal(poi, false);
+    // Backfill the buried portion under the belfry. Ground slopes can no
+    // longer expose a floating edge or push a slab through the approach.
+    poi.add(makeBox(4.39, 2.25, 1.38, materials.darkStone, 0, 0.804, 1.198));
 
     const tower = new THREE.Group();
     tower.position.set(-3.15, 0, 0.7);
     tower.rotation.y = 0.16;
-    tower.add(makeCylinder(1.08, 1.32, 4.05, 14, materials.rubble, 0, 2.02, 0));
+    tower.add(makeCylinder(1.08, 1.32, 4.482, 14, materials.rubble, 0, 1.805, 0));
     tower.add(makeCylinder(1.28, 1.08, 0.32, 14, materials.rubble, 0, 4.2, 0));
     addCrenelRing(tower, 1.12, { y: 4.36, count: 7, merlonW: 0.36, height: 0.42, depth: 0.22, material: materials.rubble });
     tower.add(makeBox(0.12, 0.95, 0.08, interiorMaterial, 0, 2.65, -1.08));
     tower.add(makeBox(0.95, 0.2, 0.52, materials.cityBannerRed, 0.9, 3.28, -0.2));
     poi.add(tower);
 
-    const landing = makeBox(2.7, 0.18, 1.45, materials.cityWall, 1.9, 0.2, 1.18);
-    landing.rotation.y = -0.2;
-    const beamA = makeBox(1.8, 0.16, 0.16, materials.wood, 2.55, 0.44, -1.35);
-    beamA.rotation.y = 0.42;
-    const beamB = makeBox(1.45, 0.14, 0.14, materials.wood, -2.42, 0.48, -1.65);
-    beamB.rotation.y = -0.52;
-    poi.add(landing, beamA, beamB);
+    poi.add(makeBox(2.58, 1.47, 1.78, materials.rubble, 2.412, 0.562, 0.449),
+      makeBox(2.726, 0.191, 1.904, materials.cityWall, 2.412, 1.316, 0.449));
 
     const lampLeft = offsetFromFacing(x, z, rotation, 3.65, -2.3);
     const lampRight = offsetFromFacing(x, z, rotation, 3.25, 2.2);
-    const sign = offsetFromFacing(x, z, rotation, 5.25, -1.05);
+    const sign = offsetFromFacing(x, z, rotation, 5.2, -3.49);
     addLanternPost(group, lampLeft.x, lampLeft.z, rotation + 0.4, 0.82);
     addLanternPost(group, lampRight.x, lampRight.z, rotation - 0.4, 0.78);
     addSignpost(group, sign.x, sign.z, rotation + 0.18, 0.9, materials.cityRoof);
-    addCrateStack(group, sign.x - 1.25, sign.z + 0.7, rotation - 0.2, 0.76);
-    addBarrel(group, sign.x + 1.2, sign.z - 0.55, rotation + 0.32, 0.74);
+    const crate = offsetFromFacing(x, z, rotation, 3.511, -4.119);
+    const barrel = offsetFromFacing(x, z, rotation, 4.819, -5.014);
+    addCrateStack(group, crate.x, crate.z, rotation - 0.2, 0.76);
+    addBarrel(group, barrel.x, barrel.z, rotation + 0.32, 0.74);
 
     const rubbleSpots = [
-      [-3.8, -1.7, true],
-      [5.6, -3.2, false],
-      [-2.4, 2.9, false],
-      [2.8, 2.6, true]
+      [-6.02, 0.56, true],
+      [5.64, -1.43, false],
+      [-2.88, 3.12, false],
+      [2.963, 3.742, true]
     ];
     const worldFromPoi = (localX, localZ) => ({
       x: x + localX * Math.cos(rotation) + localZ * Math.sin(rotation),
@@ -7526,7 +7001,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // shore lake so the place still earns the "Bellwater" name. Walk-through
     // water: no collider, no flat zone, no lights. Animated by
     // updateBellwaterDrainage (three sine updates per frame, no particles).
-    const culvertSpot = offsetFromFacing(x, z, rotation, 1.05, 3.0);
+    const culvertSpot = offsetFromFacing(x, z, rotation, 0.961, 3.0);
     const puddleSpot = offsetFromFacing(x, z, rotation, 2.2, 3.75);
     const fallDx = puddleSpot.x - culvertSpot.x;
     const fallDz = puddleSpot.z - culvertSpot.z;
@@ -7542,10 +7017,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     const culvertGroundY = explorationGroundLocalY(culvertSpot.x, culvertSpot.z);
     const puddleGroundY = explorationGroundLocalY(puddleSpot.x, puddleSpot.z);
+    const landing = offsetFromFacing(culvertSpot.x, culvertSpot.z, drain.rotation.y, 0.55);
     const puddle = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.04, 28), materials.water.clone());
+    weather.water(puddle);
     setExplorationLocalGroundPosition(puddle, puddleSpot.x, puddleSpot.z, LAKE_SURFACE_LIFT);
     puddle.scale.set(1.55, 1, 1.15);
     puddle.rotation.y = drain.rotation.y;
+    // Sample each rim point on the sloped valley rather than letting a
+    // horizontal cylinder stick out beyond one bank.
+    const rim = puddle.geometry.attributes.position;
+    for (let i = 0; i < rim.count; i++) {
+      const sample = offsetFromFacing(puddleSpot.x, puddleSpot.z, drain.rotation.y,
+        -rim.getZ(i) * puddle.scale.z, rim.getX(i) * puddle.scale.x);
+      rim.setY(i, rim.getY(i) + explorationGroundLocalY(sample.x, sample.z) - puddleGroundY);
+    }
+    puddle.geometry.computeVertexNormals();
     puddle.renderOrder = LAKE_SURFACE_RENDER_ORDER;
     puddle.receiveShadow = true;
     group.add(puddle);
@@ -7553,13 +7039,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Ribbon heights are relative to the drain group's ground anchor; the
     // puddle surface is sampled at its own (x, z) so the sheet always lands
     // on the water even if the ground tilts a little between the two points.
-    const surfaceY = puddleGroundY - culvertGroundY + LAKE_SURFACE_LIFT;
+    const surfaceY = explorationGroundLocalY(landing.x, landing.z) - culvertGroundY + LAKE_SURFACE_LIFT;
     const mouthY = 0.72;
-    const fallHeight = Math.max(0.45, mouthY - surfaceY);
+    const fallHeight = Math.max(0.45, (mouthY - surfaceY) / 0.95);
     const ribbonMaterial = materials.water.clone();
     ribbonMaterial.opacity = 0.82;
     ribbonMaterial.color.set(0x5fb3d9);
-    const ribbon = makeBox(0.42, fallHeight, 0.07, ribbonMaterial, 0, mouthY - fallHeight / 2, -0.45);
+    const ribbon = makeBox(0.42, fallHeight, 0.07, ribbonMaterial, 0, mouthY - fallHeight / 2, -0.393);
+    weather.water(ribbon, true);
     ribbon.rotation.x = 0.08;
     const backSheetMaterial = materials.water.clone();
     backSheetMaterial.opacity = 0.5;
@@ -7599,11 +7086,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     const wallLeft = offsetFromFacing(x, z, rotation, 0.25, -2.3);
     const wallRight = offsetFromFacing(x, z, rotation, 0.25, 2.3);
-    const back = offsetFromFacing(x, z, rotation, -1.45, 0);
+    const back = offsetFromFacing(x, z, rotation, -0.632, 0);
+    const gate = offsetFromFacing(x, z, rotation, 0.783, 0);
     const towerCollider = offsetFromFacing(x, z, rotation, -0.7, -3.15);
     addExplorationCollider(wallLeft.x, wallLeft.z, 1.7, "structure");
     addExplorationCollider(wallRight.x, wallRight.z, 1.7, "structure");
     addExplorationCollider(back.x, back.z, 2.2, "structure");
+    addExplorationCollider(gate.x, gate.z, 1.586, "structure");
     addExplorationCollider(towerCollider.x, towerCollider.z, 1.7, "structure");
   }
 
@@ -7630,67 +7119,44 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const darkMaterial = materials.charcoal.clone();
     darkMaterial.roughness = 1;
 
-    const apron = makeBox(8.4, 0.12, 6.2, materials.desert, 0, 0.07, 0.28);
-    const pathLip = makeBox(3.15, 0.12, 3.35, materials.path, 0, 0.14, -2.5);
-    const buriedSlab = makeBox(5.8, 0.18, 2.1, materials.sandstone, 0.1, 0.21, 1.95);
-    buriedSlab.rotation.y = 0.08;
-    apron.receiveShadow = true;
-    pathLip.receiveShadow = true;
-    buriedSlab.receiveShadow = true;
-    poi.add(apron, pathLip, buriedSlab);
+    vaults.portal(poi, true);
+    poi.add(makeBox(4.491, 1.632, 1.679, materials.sandstone, 0, 0.557, 1.225),
+      makeBox(4.578, 0.149, 1.771, materials.adobe, 0, 1.395, 1.225));
 
-    const leftPylon = makeBox(0.95, 2.8, 1.0, materials.sandstone, -1.45, 1.4, -1.48);
-    const rightPylon = makeBox(0.95, 2.55, 1.0, materials.sandstone, 1.45, 1.28, -1.48);
-    leftPylon.rotation.z = -0.05;
-    rightPylon.rotation.z = 0.07;
-    const lintel = makeBox(3.55, 0.62, 0.98, materials.adobe, 0, 2.58, -1.5);
-    const reveal = makeBox(2.1, 2.05, 0.16, darkMaterial, 0, 1.1, -2.1);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.12, 8, 24, Math.PI), materials.sandstone);
-    arch.position.set(0, 1.76, -2.2);
-    addShadow(arch);
-    poi.add(leftPylon, rightPylon, lintel, reveal, arch);
-
-    const wellBase = makeCylinder(1.08, 1.28, 0.34, 18, materials.sandstone, -2.82, 0.24, 1.38);
-    const wellDark = makeCylinder(0.78, 0.84, 0.055, 18, darkMaterial, -2.82, 0.44, 1.38);
-    const wellPostA = makeCylinder(0.06, 0.08, 1.75, 7, materials.wood, -3.52, 1.22, 1.38);
-    const wellPostB = makeCylinder(0.06, 0.08, 1.75, 7, materials.wood, -2.12, 1.22, 1.38);
-    const crossbar = makeBox(1.65, 0.13, 0.16, materials.wood, -2.82, 2.08, 1.38);
-    const rope = makeCylinder(0.022, 0.022, 1.04, 6, materials.rope, -2.82, 1.5, 1.38);
-    const bell = makeCone(0.15, 0.32, 9, materials.bronze || materials.gold, -2.82, 0.92, 1.38);
-    bell.rotation.x = Math.PI;
+    const wellBase = makeCylinder(1.08, 1.28, 0.748, 18, materials.sandstone, -3.478, 0.036, 1.38);
+    const wellDark = makeCylinder(0.78, 0.84, 0.055, 18, darkMaterial, -3.478, 0.44, 1.38);
+    const wellPostA = makeCylinder(0.06, 0.08, 1.75, 7, materials.wood, -4.178, 1.22, 1.38);
+    const wellPostB = makeCylinder(0.06, 0.08, 1.75, 7, materials.wood, -2.778, 1.22, 1.38);
+    const crossbar = makeBox(1.65, 0.13, 0.16, materials.wood, -3.478, 2.08, 1.38);
+    const rope = makeCylinder(0.022, 0.022, 1.04, 6, materials.rope, -3.478, 1.5, 1.38);
+    const bell = makeCylinder(0.084, 0.204, 0.32, 9, materials.gold, -3.478, 0.92, 1.38);
     poi.add(wellBase, wellDark, wellPostA, wellPostB, crossbar, rope, bell);
 
-    const shadePostA = makeCylinder(0.055, 0.07, 1.8, 6, materials.wood, 2.28, 0.98, 1.0);
-    const shadePostB = makeCylinder(0.055, 0.07, 1.55, 6, materials.wood, 3.68, 0.86, 0.72);
-    const shade = makeBox(2.15, 0.07, 1.24, materials.cloth, 2.98, 1.82, 0.88);
-    shade.rotation.z = -0.08;
-    shade.rotation.x = 0.08;
-    poi.add(shadePostA, shadePostB, shade);
+    const awning = new THREE.Group();
+    awning.position.set(3.544, 0, 1.476);
+    for (const side of [-1, 1]) {
+      awning.add(makeCylinder(0.062, 0.091, 2.274, 7, materials.wood, side * 0.761, 0.844, 0));
+    }
+    awning.add(makeBox(1.934, 0.131, 0.146, materials.wood, 0, 1.982, 0));
+    for (let i = -2; i <= 2; i++) {
+      const fabric = i % 2 ? materials.cloth : materials.adobe;
+      const fold = makeBox(0.427, 0.09, 1.816, fabric, 0.425 * i, 2.098, 0);
+      fold.rotation.x = -0.238;
+      awning.add(fold, makeBox(0.417, 0.247, 0.085, fabric, 0.425 * i, 1.793, -0.875));
+    }
+    awning.add(makeCylinder(0.284, 0.335, 0.879, 10, materials.clay, -0.174, 0.342, -0.103),
+      makeCylinder(0.126, 0.209, 0.212, 10, materials.clay, -0.174, 0.871, -0.103),
+      makeCylinder(0.18, 0.139, 0.067, 10, materials.gold, -0.174, 0.982, -0.103),
+      makeCylinder(0.21, 0.24, 0.782, 10, materials.clay, 0.36, 0.217, 0.307));
+    poi.add(awning);
 
-    const jarA = makeCylinder(0.28, 0.34, 0.72, 10, materials.clay, 2.35, 0.46, 2.2);
-    const jarNeckA = makeCylinder(0.12, 0.18, 0.18, 10, materials.clay, 2.35, 0.91, 2.2);
-    const jarB = makeCylinder(0.2, 0.28, 0.55, 10, materials.clay, 3.05, 0.36, 2.02);
-    const webA = makeBox(0.035, 0.035, 2.35, materials.spiderMarking, -1.08, 1.86, -1.92);
-    webA.rotation.y = 0.75;
-    webA.rotation.z = 0.2;
-    const webB = makeBox(0.035, 0.035, 2.0, materials.spiderMarking, 1.12, 1.78, -1.88);
-    webB.rotation.y = -0.65;
-    webB.rotation.z = -0.16;
-    poi.add(jarA, jarNeckA, jarB, webA, webB);
-
-    const ribA = makeCylinder(0.035, 0.055, 1.28, 7, materials.bone, -3.25, 0.55, -0.9);
-    const ribB = makeCylinder(0.035, 0.055, 1.05, 7, materials.bone, -3.0, 0.5, -0.56);
-    ribA.rotation.z = 0.72;
-    ribB.rotation.z = -0.64;
-    const stoneA = makeSphere(0.82, materials.sandstone, 2.65, 0.62, -1.46);
-    stoneA.scale.set(1.4, 0.52, 0.8);
-    const stoneB = makeSphere(0.7, materials.adobe, -2.18, 0.45, -2.4);
-    stoneB.scale.set(1.2, 0.48, 0.7);
-    poi.add(ribA, ribB, stoneA, stoneB);
+    const stone = makeSphere(0.891, materials.sandstone, 2.65, 0.177, -1.46);
+    stone.scale.set(1.324, 0.871, 1.063);
+    poi.add(stone);
 
     const cactusSpot = offsetFromFacing(x, z, rotation, 5.0, 4.0);
     const bushSpot = offsetFromFacing(x, z, rotation, 4.5, -4.1);
-    const crateSpot = offsetFromFacing(x, z, rotation, 5.6, 1.05);
+    const crateSpot = offsetFromFacing(x, z, rotation, 3.21, 3.406);
     addDesertCactus(group, cactusSpot.x, cactusSpot.z, random);
     addDryBush(group, bushSpot.x, bushSpot.z, random);
     addCrateStack(group, crateSpot.x, crateSpot.z, rotation + 0.25, 0.64);
@@ -7717,8 +7183,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       [-1.45, -1.48, 1.18],
       [1.45, -1.48, 1.18],
       [0, -0.55, 1.45],
-      [-2.82, 1.38, 1.18],
-      [2.95, 0.86, 0.92],
+      [0, 1.146, 1.778],
+      [-3.478, 1.38, 1.18],
+      [3.544, 1.476, 1.174],
       [2.65, -1.46, 0.9]
     ];
     for (const [cx, cz, radius] of colliders) {
@@ -7727,9 +7194,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  const tuft = {
+    geometry: meadowTuft(),
+    material: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })
+  };
+
+  weather.meadow(tuft.material);
+  const woodlot = {
+    grass:leaves(), fern:leaves(true), fir:firTier, tuft,
+    wood:materials.wood.clone(), canopy:materials.broadleaf.clone()
+  };
+  woodlot.wood.color.setHex(0xffffff);
+  woodlot.canopy.color.setHex(0xffffff);
+
   function addExplorationFlowers(group, random, count) {
-    const geometry = new THREE.SphereGeometry(0.09, 8, 6);
-    const material = materials.flower.clone();
+    const { geometry, material } = tuft;
     const flowers = new THREE.InstancedMesh(geometry, material, count);
     flowers.castShadow = false;
     flowers.receiveShadow = false;
@@ -7739,19 +7218,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const quaternion = new THREE.Quaternion();
     const scale = new THREE.Vector3();
     for (let i = 0; i < count; i += 1) {
-      const point = randomExplorationPoint(random, 9, game.exploration.radius - 34, (x, z) => biomeAt(x, z) === "meadow");
+      const point = randomExplorationPoint(random, 9, HEARTLAND_RADIUS - 34, (x, z) => biomeAt(x, z) === "meadow");
       const size = 0.75 + random() * 0.55;
       scale.set(size, 0.82 + random() * 0.45, size);
-      matrix.compose(new THREE.Vector3(point.x, explorationGroundLocalY(point.x, point.z, 0.16), point.z), quaternion, scale);
+      matrix.compose(new THREE.Vector3(point.x, explorationGroundLocalY(point.x, point.z), point.z), quaternion, scale);
       flowers.setMatrixAt(i, matrix);
     }
     group.add(flowers);
+    game.exploration.flowers = flowers;
+    game.exploration.verge = plantVerge(group, game.exploration, tuft, explorationGroundLocalY, biomeAt, distanceToRoadSegment);
   }
 
   function randomPointInBiome(random, biomeId, padding = 7, filter = null) {
     const biome = game.exploration.biomes.find(entry => entry.id === biomeId);
     if (!biome) {
-      return randomExplorationPoint(random, 20, game.exploration.radius - 12, filter);
+      return randomExplorationPoint(random, 20, HEARTLAND_RADIUS - 12, filter);
     }
     const rotation = biome.rotation || 0;
     const cos = Math.cos(rotation);
@@ -7778,6 +7259,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // The lake's flat zone is registered up front in setupExplorationWorld
     // (before the ground mesh bakes) - do not re-register it here (T-025).
     const lake = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.055, 48), materials.water.clone());
+    weather.water(lake);
     setExplorationLocalGroundPosition(lake, x, z, LAKE_SURFACE_LIFT);
     lake.scale.set(rx, 1, rz);
     lake.renderOrder = LAKE_SURFACE_RENDER_ORDER;
@@ -7796,10 +7278,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
   }
 
-  // Deterministic per-NPC appearance so a crowd reads as individuals rather
-  // than clones. Everything picks from the shared palettes (no per-NPC
-  // textures) and only body girth (x/z scale) varies on the geometry, so the
-  // cached primitive buffers stay shared across the whole population.
+  // Everyday NPCs use a separate seed so their wardrobe never shifts world generation.
   function npcAppearance(name, biome) {
     const rand = seededRandom("npc-look::" + name + "::" + biome);
     const pick = arr => arr[Math.floor(rand() * arr.length)];
@@ -7826,133 +7305,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     group.position.set(x, explorationGroundWorldY(x, z), z);
     group.scale.setScalar(modelScale.npc);
 
-    const look = npcAppearance(name, biome);
-    const garment = look.garment;
-    const skin = look.skin;
-    const trim = look.trim;
-    // Body girth varies per NPC via the frame's x/z scale; geometry stays shared.
-    const frame = new THREE.Group();
-    frame.scale.set(look.girth, 1, look.girth);
-    group.add(frame);
-
-    // Legs as hip-pivoted groups (walk swing animates rotation.x).
-    const makeLeg = side => {
-      const leg = new THREE.Group();
-      leg.position.set(side * 0.12, 0.62, 0);
-      const thigh = makeBox(0.15, 0.52, 0.17, look.leg, 0, -0.28, 0);
-      const boot = makeBox(0.18, 0.15, 0.24, npcBootMaterial, 0, -0.545, -0.03);
-      leg.add(thigh, boot);
-      frame.add(leg);
-      return leg;
-    };
-    const leftLeg = makeLeg(-1);
-    const rightLeg = makeLeg(1);
-
-    // Torso, hips, flared tunic hem, belt, yoke.
-    const hips = makeCylinder(0.2, 0.24, 0.28, 12, garment, 0, 0.66, 0);
-    const skirt = makeCylinder(0.24, 0.31, 0.44, 12, garment, 0, 0.62, 0);
-    const torso = makeCylinder(0.19, 0.25, 0.58, 12, garment, 0, 1.02, 0);
-    const belt = makeCylinder(0.255, 0.27, 0.1, 12, materials.darkLeather, 0, 0.8, 0);
-    const buckle = makeBox(0.1, 0.08, 0.05, trim, 0, 0.8, -0.27);
-    const yoke = makeCylinder(0.2, 0.23, 0.14, 12, garment, 0, 1.3, 0);
-    frame.add(hips, skirt, torso, belt, buckle, yoke);
-    if (look.apron) {
-      frame.add(makeBox(0.34, 0.56, 0.06, npcApronMaterial, 0, 0.72, -0.23));
-    }
-
-    // Arms as shoulder-pivoted groups (heal gesture animates rotation.z).
-    const makeArm = side => {
-      const arm = new THREE.Group();
-      arm.position.set(side * 0.26, 1.28, 0);
-      const upper = makeBox(0.11, 0.5, 0.12, garment, 0, -0.25, 0);
-      const cuff = makeBox(0.12, 0.08, 0.13, trim, 0, -0.46, 0);
-      const hand = makeSphere(0.07, skin, 0, -0.54, 0);
-      arm.add(upper, cuff, hand);
-      frame.add(arm);
-      return arm;
-    };
-    const leftArm = makeArm(-1);
-    const rightArm = makeArm(1);
-
-    // Head, face, ears.
-    const neck = makeCylinder(0.07, 0.08, 0.12, 8, skin, 0, 1.41, 0);
-    const head = makeSphere(0.17, skin, 0, 1.55, 0);
-    const earL = makeSphere(0.045, skin, -0.165, 1.55, 0.01);
-    const earR = makeSphere(0.045, skin, 0.165, 1.55, 0.01);
-    const eyeL = makeSphere(0.028, materials.charcoal, -0.07, 1.57, -0.15);
-    const eyeR = makeSphere(0.028, materials.charcoal, 0.07, 1.57, -0.15);
-    const browL = makeBox(0.07, 0.022, 0.03, look.hair, -0.07, 1.62, -0.155);
-    const browR = makeBox(0.07, 0.022, 0.03, look.hair, 0.07, 1.62, -0.155);
-    const nose = makeBox(0.05, 0.07, 0.06, skin, 0, 1.54, -0.18);
-    frame.add(neck, head, earL, earR, eyeL, eyeR, browL, browR, nose);
-    eyeL.castShadow = false;
-    eyeR.castShadow = false;
-
-    // Hair / beard.
-    if (look.hairStyle !== "bald" || look.headwear !== "none") {
-      // A full sphere here covered the eyes and face. Keep the crown above
-      // the brow, with a separate back panel for short hair at the nape.
-      const cap = addShadow(new THREE.Mesh(
-        cachedPrimitiveGeometry("npcHairCap", [0.185, 12, 8], () =>
-          new THREE.SphereGeometry(0.185, 12, 8, 0, TAU, 0, Math.PI * 0.52)), look.hair));
-      cap.position.set(0, 1.6, 0.02);
-      frame.add(cap);
-      if (look.hairStyle !== "long") {
-        frame.add(makeBox(0.27, 0.16, 0.085, look.hair, 0, 1.51, 0.14));
-      }
-    }
-    if (look.hairStyle === "long") {
-      frame.add(makeBox(0.3, 0.34, 0.13, look.hair, 0, 1.42, 0.14));
-    } else if (look.hairStyle === "bun") {
-      frame.add(makeSphere(0.075, look.hair, 0, 1.76, 0.07));
-    }
-    if (look.beard) {
-      const beard = makeBox(0.24, 0.18, 0.11, look.hair, 0, 1.43, -0.12);
-      frame.add(beard);
-    }
-
-    // Headwear.
-    const hoodMat = biome === "desert" ? materials.adobe : biome === "mountain" ? materials.darkStone : biome === "city" ? materials.cityRoof : biome === "swamp" ? materials.reed : biome === "briar" ? materials.mossRoof : materials.paleWood;
-    if (look.headwear === "hood") {
-      const hood = addShadow(new THREE.Mesh(
-        cachedPrimitiveGeometry("npcOpenHood", [0.215, 14, 9], () =>
-          new THREE.SphereGeometry(0.215, 14, 9, -Math.PI / 2 + 0.78, TAU - 1.56, 0, Math.PI * 0.73)), hoodMat));
-      hood.position.set(0, 1.56, 0.02);
-      const cowl = makeCylinder(0.13, 0.2, 0.14, 12, hoodMat, 0, 1.4, 0.02);
-      const lip = addShadow(new THREE.Mesh(
-        cachedPrimitiveGeometry("npcHoodLip", [0.18, 0.018, 5, 14], () =>
-          new THREE.TorusGeometry(0.18, 0.018, 5, 14, Math.PI)), hoodMat));
-      lip.position.set(0, 1.53, -0.13);
-      frame.add(hood, cowl, lip);
-    } else if (look.headwear === "hat") {
-      const brim = makeCylinder(0.27, 0.27, 0.05, 14, materials.leather, 0, 1.72, 0);
-      const crown = makeCone(0.17, 0.24, 12, look.garment, 0, 1.86, 0);
-      const band = makeCylinder(0.155, 0.16, 0.06, 12, trim, 0, 1.76, 0);
-      frame.add(brim, crown, band);
-    }
-
-    // Biome flavor accessories (retained from the original model).
-    if (biome === "desert") {
-      frame.add(makeCylinder(0.21, 0.24, 0.13, 12, materials.dryBrush, 0, 1.32, 0));
-    } else if (biome === "city") {
-      frame.add(makeCylinder(0.21, 0.25, 0.1, 12, materials.gold, 0, 1.32, 0));
-    } else if (biome === "swamp") {
-      frame.add(makeCylinder(0.21, 0.24, 0.1, 12, materials.reed, 0, 1.32, 0));
-      frame.add(makeBox(0.2, 0.26, 0.09, materials.darkLeather, -0.26, 0.86, -0.18));
-    } else if (biome === "briar") {
-      frame.add(makeCylinder(0.21, 0.24, 0.1, 12, materials.mossRoof, 0, 1.32, 0));
-      frame.add(makeBox(0.14, 0.19, 0.05, materials.rootwood, 0.26, 0.88, -0.18));
-    }
-
-    const questMarker = makeSphere(0.11, materials.fullPotionLiquid.clone(), 0, 2.16, 0);
-    questMarker.castShadow = false;
+    const { pose, head, leftArm, rightArm, leftLeg, rightLeg, questMarker } =
+      valleyFolk.villager(group, name, biome, npcAppearance(name, biome));
     questMarker.visible = !!questId;
-    group.add(questMarker);
     scene.add(group);
     return {
       group,
       name,
       questId,
+      pose,
       questMarker,
       leftLeg,
       rightLeg,
@@ -7965,6 +7326,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       walkTime: random() * 10,
       retarget: 0.5 + random() * 2,
       healCooldown: 0,
+      greeting: 0,
       biome,
       friendly: true
     };
@@ -8000,7 +7362,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return true;
     }
     if (quest.prerequisite === "horseUnlocked") {
-      return localGodModeEnabled() || !!(progression && progression.exploration && progression.exploration.horseUnlocked) || !!game.exploration.horse;
+      return localGodModeEnabled() || !!progression?.exploration?.horseUnlocked || game.exploration.horse?.mountId === "horse";
     }
     return true;
   }
@@ -8012,16 +7374,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return "";
   }
 
-  // ---- Themed quest collectibles (T-028) -----------------------------------
-  // Each collectible quest gets a bespoke procedural model matching its quest
-  // fiction (greenfire sprigs, oat sheaves, bog bells, beacon writs, sanctuary
-  // lamps, drake eggs, waterskin caches, road waymarks). All geometry goes
-  // through the cached primitive helpers, glow materials are pooled per quest
-  // color, and the only light stays the single per-item point light the old
-  // generic model already had. Builders add meshes to the item group and
-  // return the pulsing "bloom" mesh; the spinning ring and light are shared
-  // affordances added by createQuestItem so every type keeps the established
-  // hover/bob/spin pickup language.
+  const fieldGoods = createFieldGoods(materials);
+  const gathering = createGathering(scene, () => !quietMotion.checked);
   const questItemGlowMaterialCache = new Map();
 
   function questItemGlowMaterial(color) {
@@ -8034,178 +7388,66 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return material;
   }
 
-  // Weathered shrine bronze for the Mistfen bog bells.
-  const questBellBronzeMaterial = new THREE.MeshStandardMaterial({ color: 0x5f8a6e, metalness: 0.5, roughness: 0.52 });
-
-  // Greenfire Remedies: a leafy lakeshore sprig crowned with glowing buds.
-  function buildGreenfireSprigModel(itemGroup, glow) {
-    for (let i = 0; i < 5; i += 1) {
-      const angle = (i / 5) * TAU;
-      const leaf = makeCone(0.085, 0.34, 5, materials.broadleaf, Math.cos(angle) * 0.11, 0.13, Math.sin(angle) * 0.11);
-      leaf.rotation.x = Math.cos(angle) * 0.6;
-      leaf.rotation.z = -Math.sin(angle) * 0.6;
-      itemGroup.add(leaf);
+  // Find footing after all the structures, foliage and lake shapes exist.
+  // Use the same world-space collision grid for roaming so an NPC can never
+  // wander behind a closed wall or into a pool. No world seed draws here.
+  function clearFooting(x, z, radius) {
+    const {origin,waterways} = game.exploration;
+    if (waterways && bankDistance(x-origin.x,z-origin.z) < 6+radius && !bridgeAt(x-origin.x,z-origin.z)) return false;
+    for (const collider of explorationCollidersNear(x, z, radius)) {
+      if (collider.box) {
+        if (wallDistance(collider, x, z) < radius) return false;
+      } else if ((x - collider.x) ** 2 + (z - collider.z) ** 2 < (radius + collider.radius) ** 2) return false;
     }
-    const stem = makeCylinder(0.018, 0.028, 0.4, 6, materials.broadleaf, 0, 0.2, 0);
-    const bloom = makeSphere(0.095, glow, 0, 0.46, 0);
-    const budA = makeSphere(0.04, glow, 0.1, 0.34, 0.04);
-    const budB = makeSphere(0.04, glow, -0.08, 0.37, -0.07);
-    itemGroup.add(stem, bloom, budA, budB);
-    return bloom;
-  }
-
-  // Hooves for the Long Road: a leather-tied sheaf of wild oats, every stalk
-  // capped with a sun-gold seed head.
-  function buildWildOatsModel(itemGroup, glow) {
-    for (let i = 0; i < 4; i += 1) {
-      const angle = (i / 4) * TAU + 0.6;
-      const stalk = makeCylinder(0.012, 0.018, 0.46, 5, materials.dryBrush, Math.cos(angle) * 0.04, 0.25, Math.sin(angle) * 0.04);
-      stalk.rotation.x = Math.sin(angle) * 0.24;
-      stalk.rotation.z = -Math.cos(angle) * 0.24;
-      const head = makeCone(0.035, 0.13, 5, glow, 0, 0.28, 0);
-      stalk.add(head);
-      itemGroup.add(stalk);
+    for (const lake of game.exploration.lakes) {
+      if (((x - lake.x) / (lake.rx + radius)) ** 2 + ((z - lake.z) / (lake.rz + radius)) ** 2 < 1) return false;
     }
-    const band = makeCylinder(0.06, 0.07, 0.07, 8, materials.darkLeather, 0, 0.12, 0);
-    const bloom = makeSphere(0.055, glow, 0, 0.54, 0);
-    itemGroup.add(band, bloom);
-    return bloom;
+    return true;
   }
 
-  // Shoes for the Long Road: a posted roadwarden waymark - slate-capped post
-  // and fingerboard with a glowing route diamond, readable at a canter.
-  function buildWaymarkModel(itemGroup, glow) {
-    const post = makeCylinder(0.05, 0.07, 0.92, 7, materials.wood, 0, 0.46, 0);
-    const cap = makeCone(0.085, 0.12, 7, materials.cityRoof, 0, 0.97, 0);
-    const board = makeBox(0.42, 0.1, 0.04, materials.paleWood, 0.14, 0.74, 0);
-    const bloom = makeBox(0.1, 0.1, 0.1, glow, 0, 1.14, 0);
-    bloom.rotation.z = Math.PI / 4;
-    bloom.rotation.x = Math.PI / 4;
-    itemGroup.add(post, cap, board, bloom);
-    return bloom;
+  function settleFieldObjects() {
+    const world = game.exploration;
+    const occupied = [];
+    function place(point, radius) {
+      // Search outwards only if an authored point or seeded spawn is blocked.
+      for (let i = 0; i <= 480; i++) {
+        const angle = i * 2.399963;
+        const d = Math.sqrt(i) * .68;
+        const x = point.x + Math.sin(angle) * d;
+        const z = point.z + Math.cos(angle) * d;
+        if (!clearFooting(x, z, radius)) continue;
+        if (occupied.some(p => (x - p.x) ** 2 + (z - p.z) ** 2 < (radius + p.radius) ** 2)) continue;
+        point.set(x, explorationGroundWorldY(x, z), z);
+        occupied.push({ x, z, radius });
+        return;
+      }
+    }
+    for (const npc of game.npcs) {
+      place(npc.home, .74);
+      npc.group.position.copy(npc.home);
+      npc.target.copy(npc.home);
+    }
+    for (const item of [...game.questItems, ...world.herbNodes]) {
+      place(item.position, item.requiresMounted ? 1.4 : .64);
+      item.group.position.copy(item.position).sub(world.origin);
+      if (item.ring) fieldGoods.layMarker(item.ring, item.group, item.position, explorationGroundWorldY);
+    }
   }
-
-  // Relics Under Reed: a moss-grown shrine bell raised onto a stone, still
-  // glowing at the mouth like the quest copy promises.
-  function buildBogBellModel(itemGroup, glow) {
-    const plinth = makeCylinder(0.17, 0.21, 0.14, 7, materials.darkStone, 0, 0.07, 0);
-    const relic = new THREE.Group();
-    relic.position.y = 0.14;
-    relic.rotation.z = 0.17;
-    const bell = makeCylinder(0.08, 0.15, 0.26, 9, questBellBronzeMaterial, 0, 0.21, 0);
-    const rim = makeCylinder(0.165, 0.175, 0.05, 9, questBellBronzeMaterial, 0, 0.085, 0);
-    const crown = makeSphere(0.04, questBellBronzeMaterial, 0, 0.36, 0);
-    const moss = makeSphere(0.1, materials.bogMoss, 0.05, 0.32, 0.02);
-    moss.scale.set(1.35, 0.5, 1.1);
-    relic.add(bell, rim, crown, moss);
-    const bloom = makeSphere(0.07, glow, 0, 0.16, 0);
-    itemGroup.add(plinth, relic, bloom);
-    return bloom;
-  }
-
-  // The Beacon Writs: a sealed guide-writ leaning on a stone plaque, the wax
-  // seal glowing with the beacon's mark.
-  function buildCityWritModel(itemGroup, glow) {
-    const plaque = makeBox(0.32, 0.06, 0.32, materials.stone, 0, 0.03, 0);
-    const scroll = makeCylinder(0.05, 0.05, 0.44, 8, materials.bone, 0, 0.3, 0);
-    scroll.rotation.z = 0.42;
-    const capTop = makeCylinder(0.06, 0.06, 0.025, 8, materials.paleWood, 0, 0.21, 0);
-    const capBottom = makeCylinder(0.06, 0.06, 0.025, 8, materials.paleWood, 0, -0.21, 0);
-    const bloom = makeSphere(0.055, glow, 0.06, -0.02, 0);
-    scroll.add(capTop, capBottom, bloom);
-    itemGroup.add(plaque, scroll);
-    return bloom;
-  }
-
-  // Sanctuary Lamps: a gilt church lantern with pale glass and a cold votive
-  // flame waiting to be carried back alight.
-  function buildSanctuaryLampModel(itemGroup, glow) {
-    const base = makeCylinder(0.1, 0.12, 0.05, 8, materials.gold, 0, 0.14, 0);
-    const glass = makeCylinder(0.075, 0.085, 0.2, 8, materials.stainedGlass, 0, 0.265, 0);
-    const cap = makeCone(0.105, 0.1, 8, materials.gold, 0, 0.415, 0);
-    const finial = makeSphere(0.03, materials.gold, 0, 0.48, 0);
-    const bloom = makeSphere(0.05, glow, 0, 0.27, 0);
-    itemGroup.add(base, glass, cap, finial, bloom);
-    return bloom;
-  }
-
-  // The Skyhatched Brood: a sun-warmed drake egg cradled in a stone wind
-  // shadow; the whole shell breathes with the warmth pulse and the speckles
-  // ride along as children. Spawn placement belongs to the mounts agent -
-  // only the model lives here.
-  function buildDrakeEggModel(itemGroup, glow) {
-    const cradle = makeCylinder(0.2, 0.24, 0.1, 9, materials.darkStone, 0, 0.05, 0);
-    const eggGeometry = cachedPrimitiveGeometry("quest-egg", [0.15], () => {
-      const geometry = new THREE.SphereGeometry(0.15, 18, 14);
-      geometry.scale(1, 1.4, 1);
-      return geometry;
-    });
-    const bloom = addShadow(new THREE.Mesh(eggGeometry, materials.bone));
-    bloom.position.y = 0.3;
-    const speckleA = makeSphere(0.024, glow, 0.1, 0.07, 0.09);
-    const speckleB = makeSphere(0.024, glow, -0.09, -0.03, 0.1);
-    const speckleC = makeSphere(0.024, glow, 0.03, 0.14, -0.13);
-    bloom.add(speckleA, speckleB, speckleC);
-    itemGroup.add(cradle, bloom);
-    return bloom;
-  }
-
-  // The Well-Road Courser: a lashed pair of waterskins, stopper gleaming pale
-  // against the sand.
-  function buildWaterskinCacheModel(itemGroup, glow) {
-    const skinA = makeSphere(0.115, materials.darkLeather, -0.09, 0.15, 0.01);
-    skinA.scale.set(0.82, 1.15, 0.72);
-    const skinB = makeSphere(0.115, materials.darkLeather, 0.08, 0.13, -0.03);
-    skinB.scale.set(0.78, 1.0, 0.7);
-    skinB.rotation.y = 0.6;
-    const lash = makeCylinder(0.145, 0.15, 0.04, 9, materials.dryBrush, 0, 0.16, -0.01);
-    const neck = makeCylinder(0.028, 0.038, 0.07, 6, materials.darkLeather, -0.09, 0.3, 0.01);
-    const bloom = makeSphere(0.05, glow, -0.09, 0.36, 0.01);
-    itemGroup.add(skinA, skinB, lash, neck, bloom);
-    return bloom;
-  }
-
-  // Fallback for any quest id without a bespoke builder: the original
-  // stem-and-orb sprout (honors stemMaterial/stemHeight/radius options).
-  function buildGenericQuestModel(itemGroup, glow, options) {
-    const stemHeight = options.stemHeight || 0.35;
-    const stem = makeCylinder(0.025, 0.035, stemHeight, 8, options.stemMaterial || materials.broadleaf, 0, stemHeight / 2, 0);
-    const bloom = makeSphere(options.radius || 0.12, glow, 0, stemHeight + 0.07, 0);
-    itemGroup.add(stem, bloom);
-    return bloom;
-  }
-
-  const questItemModelBuilders = {
-    herbs: buildGreenfireSprigModel,
-    horse: buildWildOatsModel,
-    bogRelics: buildBogBellModel,
-    cityWrits: buildCityWritModel,
-    citySanctuary: buildSanctuaryLampModel,
-    skyDrake: buildDrakeEggModel,
-    duneCourser: buildWaterskinCacheModel,
-    [ROADWARDEN_TACK_QUEST_ID]: buildWaymarkModel
-  };
 
   function createQuestItem(group, questId, x, z, random, options = {}) {
     const itemGroup = new THREE.Group();
-    setExplorationLocalGroundPosition(itemGroup, x, z, numberOrZero(options.groundOffset) || 0.12);
+    setExplorationLocalGroundPosition(itemGroup, x, z);
     // Deterministic yaw variety without consuming the shared seeded random
     // (an extra random() here would shift every later world placement).
     itemGroup.rotation.y = (Math.abs(x * 7.31 + z * 3.17)) % TAU;
     const color = options.color || 0x9fffd1;
     const glow = questItemGlowMaterial(color);
-    const builder = questItemModelBuilders[questId] || buildGenericQuestModel;
-    const bloom = builder(itemGroup, glow, options, random);
-    const ringRadius = options.ringRadius || 0.22;
-    const ring = new THREE.Mesh(
-      cachedPrimitiveGeometry("torus", [ringRadius, 0.012, 8, 18], () => new THREE.TorusGeometry(ringRadius, 0.012, 8, 18)),
-      glow
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.08;
+    const kind = questId === ROADWARDEN_TACK_QUEST_ID ? "waymark" : questId;
+    const bloom = fieldGoods.questItem(itemGroup, kind, glow);
+    const ring = fieldGoods.marker(itemGroup, color, options.ringRadius || .442);
     const light = new THREE.PointLight(color, options.lightIntensity || 0.75, options.lightDistance || 3.6, 1.8);
     light.position.y = options.stemHeight || 0.35;
-    itemGroup.add(ring, light);
+    itemGroup.add(light);
     itemGroup.visible = false;
     group.add(itemGroup);
     game.questItems.push({
@@ -8247,35 +7489,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  // ---- Gatherable valley herbs ---------------------------------------------
-  // Distinct from the one-time greenfire QUEST items above: these are plain
-  // counted brewing material for the village potion benches. Low leafy tufts
-  // with pale blossom heads - no glow ring, no point light, walk over to pick.
-  const herbBloomMaterial = new THREE.MeshStandardMaterial({ color: 0xe6d178, roughness: 0.62 });
-  const herbStemMaterial = new THREE.MeshStandardMaterial({ color: 0x3f6b33, roughness: 0.85 });
-
+  // Plain gathering herbs use cream blossoms. Quest items have a light and rays.
   function createHerbNode(group, x, z, random) {
     const node = new THREE.Group();
-    setExplorationLocalGroundPosition(node, x, z, 0.02);
+    setExplorationLocalGroundPosition(node, x, z);
     node.rotation.y = random() * TAU;
-    for (let i = 0; i < 4; i += 1) {
-      const angle = (i / 4) * TAU + random() * 0.8;
-      const leaf = makeCone(0.085, 0.34, 5, materials.broadleaf, Math.cos(angle) * 0.12, 0.13, Math.sin(angle) * 0.12);
-      leaf.rotation.x = Math.cos(angle) * 0.55;
-      leaf.rotation.z = -Math.sin(angle) * 0.55;
-      node.add(leaf);
-    }
-    for (let i = 0; i < 3; i += 1) {
-      const angle = random() * TAU;
-      const sx = Math.cos(angle) * 0.1;
-      const sz = Math.sin(angle) * 0.1;
-      const stem = makeCylinder(0.014, 0.02, 0.42, 5, herbStemMaterial, sx, 0.21, sz);
-      stem.rotation.z = (random() - 0.5) * 0.3;
-      const bloom = makeSphere(0.045, herbBloomMaterial, sx, 0.45, sz);
-      node.add(stem, bloom);
-    }
+    const stems = fieldGoods.herb(node, random);
     group.add(node);
     game.exploration.herbNodes.push({
+      stems,
       group: node,
       position: new THREE.Vector3(
         game.exploration.origin.x + x,
@@ -8343,7 +7565,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // isExplorationBlocked checks keep everything off roads, lakes, villages,
     // and colliders. Still a small bounded array for updateHerbNodes.
     for (let i = 0; i < 9; i += 1) {
-      const point = randomExplorationPoint(random, 18, game.exploration.radius - 32, (x, z) => biomeAt(x, z) === "meadow");
+      const point = randomExplorationPoint(random, 18, HEARTLAND_RADIUS - 32, (x, z) => biomeAt(x, z) === "meadow");
       addHerbPatch(group, point, random, 1 + Math.floor(random() * 2));
     }
     for (const biomeId of ["mountain", "desert", "swamp", "briar"]) {
@@ -8372,6 +7594,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const dz = player.position.z - node.position.z;
       const distanceSq = dx * dx + dz * dz;
       node.group.visible = distanceSq < EXPLORATION_ITEM_VISIBLE_DISTANCE_SQ;
+      if (node.group.visible) swayHerb(node, sceneryTime, distanceSq);
       if (distanceSq >= 1.32 * 1.32) {
         continue;
       }
@@ -8385,16 +7608,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (!gainHerb()) {
         continue;
       }
+      gathering.take(node, player.group);
       node.collected = true;
       node.respawnTimer = 80 + (node.bobSeed % 8) * 5;
       node.group.visible = false;
-      spawnImpact(node.position, 0xa8d97a, 10);
+      spawnImpact(node.position, 0xa8d97a, 10, "boon");
       playSfx("quest", 0.55);
       if (!progression.exploration.herbHintSeen) {
         progression.exploration.herbHintSeen = true;
-        showBanner("Valley herb gathered 1/" + HERB_POUCH_CAP + " - every village well has a potion bench" + (handheldMode ? " (tap Brew)" : " (E to brew)"), 3.6);
+        showBanner("Valley herbs " + herbCount() + "/" + HERB_POUCH_CAP + " - every village well has a potion bench" + (handheldMode ? " (tap Brew)" : " (E to brew)"), 3.6);
       } else {
         showBanner("Valley herb " + herbCount() + "/" + HERB_POUCH_CAP, 1.4);
+      }
+      if (route?.forage) {
+        route.remaining = route.forage - herbCount();
+        if (route.remaining <= 0) {
+          const person = route.returnTo;
+          chooseRoute({ person });
+          showBanner("Herbs gathered · Return to " + person, 2.4);
+        }
       }
       saveProgress();
       updateHud();
@@ -8404,19 +7636,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function addHorseQuestItems(group, random) {
     for (let i = 0; i < 7; i += 1) {
       const point = randomExplorationPoint(random, 13, 95, (x, z) => biomeAt(x, z) === "meadow" && Math.hypot(x, z) > 18);
-      createQuestItem(group, "horse", point.x, point.z, random, {
-        color: 0xffd889,
-        stemMaterial: materials.dryBrush,
-        radius: 0.1
-      });
+      createQuestItem(group, "horse", point.x, point.z, random, { color: 0xffd889 });
     }
   }
 
   function roadwardenTackWaymarkPoints() {
     const crownring = game.exploration.arenaCity;
     const crownford = game.exploration.city;
-    const crownringGate = crownring && crownring.roadAnchor ? crownring.roadAnchor : { x: 124, z: 30 };
-    const crownfordRoad = crownford && crownford.roadAnchor ? crownford.roadAnchor : { x: 12, z: 88 };
+    const crownringGate = crownring && crownring.roadAnchor ? crownring.roadAnchor : townSite("crownring",124,30);
+    const crownfordRoad = crownford && crownford.roadAnchor ? crownford.roadAnchor : townSite("crownford",12,88);
     return [
       { x: crownringGate.x + 1.3, z: crownringGate.z + 2.2 },
       { x: crownfordRoad.x - 2.2, z: crownfordRoad.z - 4.4 },
@@ -8426,11 +7654,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function addRoadwardenTackWaymarks(group, random) {
-    for (const point of roadwardenTackWaymarkPoints()) {
+    for (const [index, point] of roadwardenTackWaymarkPoints().entries()) {
       createQuestItem(group, ROADWARDEN_TACK_QUEST_ID, point.x, point.z, random, {
         color: 0xffd889,
-        stemMaterial: materials.cityRoof,
-        radius: 0.14,
         ringRadius: 0.36,
         stemHeight: 0.54,
         lightDistance: 5.4,
@@ -8438,6 +7664,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         requiresMounted: true,
         oneShot: true
       });
+      const item = game.questItems.at(-1);
+      item.waymarkIndex = index;
+      item.collected = progression.exploration.waymarks.includes(index);
     }
   }
 
@@ -8447,11 +7676,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     for (let i = 0; i < 5; i += 1) {
       const point = randomPointInBiome(random, "swamp", 10);
-      createQuestItem(group, "bogRelics", point.x, point.z, random, {
-        color: 0xb9ffd5,
-        stemMaterial: materials.swampPlank,
-        radius: 0.105
-      });
+      createQuestItem(group, "bogRelics", point.x, point.z, random, { color: 0xb9ffd5 });
     }
   }
 
@@ -8470,309 +7695,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function createHorseModel(tackId = "") {
-    const group = new THREE.Group();
-    // Rounded barrel instead of a single box: cylinder body plus shaped
-    // chest and hindquarters so the silhouette reads as a horse from the side.
-    const body = makeCylinder(0.4, 0.43, 1.32, 14, materials.horseCoat, 0, 1.04, 0.06);
-    body.rotation.x = Math.PI / 2;
-    body.scale.set(1.04, 1, 0.92);
-    const chest = makeSphere(0.4, materials.horseCoat.clone(), 0, 1.08, -0.62);
-    chest.scale.set(0.95, 0.98, 1.05);
-    const rump = makeSphere(0.41, materials.horseCoat.clone(), 0, 1.06, 0.68);
-    rump.scale.set(1.0, 0.96, 1.05);
-    const neck = makeCylinder(0.13, 0.23, 0.92, 12, materials.horseCoat.clone(), 0, 1.45, -0.88);
-    neck.rotation.x = -0.72;
-    const head = makeBox(0.26, 0.3, 0.46, materials.horseCoat.clone(), 0, 1.74, -1.28);
-    head.rotation.x = 0.22;
-    const muzzle = makeBox(0.2, 0.22, 0.34, materials.horseCoat.clone(), 0, 1.62, -1.6);
-    muzzle.rotation.x = 0.22;
-    const nose = makeBox(0.18, 0.14, 0.1, materials.horseSock, 0, 1.57, -1.74);
-    const blaze = makeBox(0.07, 0.2, 0.025, materials.bone, 0, 1.74, -1.51);
-    blaze.rotation.x = 0.32;
-    const jaw = makeBox(0.2, 0.16, 0.24, materials.horseCoat.clone(), 0, 1.58, -1.32);
-    const leftEar = makeCone(0.055, 0.2, 7, materials.horseCoat.clone(), -0.11, 1.96, -1.18);
-    const rightEar = makeCone(0.055, 0.2, 7, materials.horseCoat.clone(), 0.11, 1.96, -1.18);
-    leftEar.rotation.x = -0.25;
-    rightEar.rotation.x = -0.25;
-    const leftEye = makeSphere(0.035, materials.emberEye, -0.13, 1.79, -1.4);
-    const rightEye = makeSphere(0.035, materials.emberEye.clone(), 0.13, 1.79, -1.4);
-    // Mane: crest segments following the neck line plus a forelock.
-    const maneSegments = [
-      [0, 1.93, -1.07, -0.7, 0.3],
-      [0, 1.78, -0.86, -0.72, 0.34],
-      [0, 1.6, -0.66, -0.74, 0.36],
-      [0, 1.42, -0.47, -0.78, 0.34]
-    ].map(([x, y, z, tilt, height]) => {
-      const tuft = makeBox(0.1, height, 0.16, materials.horseMane, x, y, z);
-      tuft.rotation.x = tilt;
-      return tuft;
-    });
-    const forelock = makeBox(0.09, 0.2, 0.1, materials.horseMane, 0, 1.92, -1.32);
-    forelock.rotation.x = 0.5;
-    const saddle = makeBox(0.6, 0.13, 0.66, materials.saddle.clone(), 0, 1.43, 0.02);
-    const saddleRoll = makeCylinder(0.075, 0.075, 0.52, 8, materials.saddle.clone(), 0, 1.5, 0.32);
-    saddleRoll.rotation.z = Math.PI / 2;
-    const pommel = makeCylinder(0.06, 0.06, 0.48, 8, materials.saddle.clone(), 0, 1.5, -0.26);
-    pommel.rotation.z = Math.PI / 2;
-    const girth = makeBox(0.95, 0.07, 0.1, materials.darkLeather, 0, 1.02, 0.02);
-    girth.rotation.z = Math.PI / 2;
-    const saddleBlanket = makeBox(0.84, 0.045, 0.9, materials.cityBannerRed.clone(), 0, 1.36, 0.04);
-    const saddleTrim = makeBox(0.68, 0.05, 0.74, materials.gold, 0, 1.51, 0.02);
-    const frontStrap = makeBox(0.08, 0.62, 0.12, materials.darkLeather, 0, 1.08, -0.55);
-    frontStrap.rotation.z = Math.PI / 2;
-    const rearStrap = makeBox(0.08, 0.58, 0.12, materials.darkLeather, 0, 1.06, 0.48);
-    rearStrap.rotation.z = Math.PI / 2;
-    const leftTrim = makeBox(0.045, 0.13, 0.86, materials.gold, -0.44, 1.41, 0.04);
-    const rightTrim = makeBox(0.045, 0.13, 0.86, materials.gold, 0.44, 1.41, 0.04);
-    const bridle = makeBox(0.3, 0.04, 0.36, materials.gold, 0, 1.66, -1.52);
-    bridle.rotation.x = 0.22;
-    // Tail: arched root with a longer falling skirt.
-    const tail = new THREE.Group();
-    tail.position.set(0, 1.28, 0.98);
-    const tailRoot = makeCylinder(0.05, 0.09, 0.36, 8, materials.horseMane, 0, -0.12, 0.08);
-    tailRoot.rotation.x = 0.78;
-    const tailSkirt = makeCylinder(0.085, 0.035, 0.62, 8, materials.horseMane, 0, -0.5, 0.26);
-    tailSkirt.rotation.x = 0.18;
-    tail.add(tailRoot, tailSkirt);
-
-    const legs = [];
-    const legData = [
-      [-0.26, -0.52],
-      [0.26, -0.52],
-      [-0.28, 0.62],
-      [0.28, 0.62]
-    ];
-    for (const [x, z] of legData) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.82, z);
-      // Jointed leg: muscled upper, slim cannon, fetlock, and a hoof that
-      // reaches the ground (pivot sits at the hip).
-      const upper = makeCylinder(0.075, 0.105, 0.44, 8, materials.horseCoat.clone(), 0, -0.2, 0);
-      const knee = makeSphere(0.068, materials.horseCoat.clone(), 0, -0.42, 0.005);
-      const cannon = makeCylinder(0.048, 0.058, 0.34, 8, materials.horseSock.clone(), 0, -0.58, 0);
-      const fetlock = makeSphere(0.052, materials.horseSock.clone(), 0, -0.73, -0.005);
-      const hoof = makeCylinder(0.065, 0.075, 0.1, 8, materials.darkLeather, 0, -0.77, -0.01);
-      leg.add(upper, knee, cannon, fetlock, hoof);
-      legs.push(leg);
-      group.add(leg);
-    }
-
-    const tackDetails = [saddleBlanket, saddleTrim, frontStrap, rearStrap, leftTrim, rightTrim, bridle];
-    group.add(
-      body, chest, rump, neck, head, muzzle, nose, blaze, jaw, leftEar, rightEar, leftEye, rightEye,
-      ...maneSegments, forelock, saddle, saddleRoll, pommel, girth,
-      saddleBlanket, saddleTrim, frontStrap, rearStrap, leftTrim, rightTrim, bridle, tail
-    );
-    // Mounts read ~30% larger so the ~2.3u rider sits ON the mount instead
-    // of dwarfing it (scale targets philosophy in ACTIVE_TASKS). seatHeight
-    // is the world-space rider hip height matching the scaled saddle line.
-    group.scale.setScalar(1.3);
-    const model = { group, body, legs, tail, saddle, tackDetails, tackId: "", seatHeight: 1.65 };
+    const model = valleyFolk.horse();
     setHorseTack(model, tackId);
     return model;
   }
 
   function createDrakeMountModel() {
-    const group = new THREE.Group();
-    const scaleMat = materials.drakeScale;
-    const bellyMat = materials.drakeBelly;
-
-    const body = makeCylinder(0.36, 0.44, 1.55, 14, scaleMat, 0, 1.0, 0.05);
-    body.rotation.x = Math.PI / 2;
-    const chest = makeSphere(0.42, scaleMat.clone(), 0, 1.02, -0.6);
-    chest.scale.set(0.96, 0.95, 1.05);
-    const haunch = makeSphere(0.4, scaleMat.clone(), 0, 0.98, 0.66);
-    const belly = makeBox(0.52, 0.1, 1.2, bellyMat, 0, 0.66, 0);
-    const neck = makeCylinder(0.15, 0.27, 0.95, 12, scaleMat.clone(), 0, 1.42, -0.92);
-    neck.rotation.x = -0.66;
-    const head = makeSphere(0.26, scaleMat.clone(), 0, 1.74, -1.32);
-    head.scale.set(1.1, 0.86, 1.25);
-    const snout = makeBox(0.3, 0.17, 0.4, scaleMat.clone(), 0, 1.68, -1.62);
-    const lowerJaw = makeBox(0.26, 0.09, 0.32, bellyMat.clone(), 0, 1.57, -1.58);
-    const leftEye = makeSphere(0.045, materials.dragonEye, -0.14, 1.81, -1.45);
-    const rightEye = makeSphere(0.045, materials.dragonEye, 0.14, 1.81, -1.45);
-    const hornLeft = makeCylinder(0.018, 0.06, 0.4, 7, materials.bone, -0.13, 1.95, -1.16);
-    const hornRight = makeCylinder(0.018, 0.06, 0.4, 7, materials.bone, 0.13, 1.95, -1.16);
-    hornLeft.rotation.set(-0.85, -0.18, 0.14);
-    hornRight.rotation.set(-0.85, 0.18, -0.14);
-
-    // Spread wings carry the drake: it hovers above the ground instead of
-    // striding, so the membranes sit wider and flap continuously.
-    const wings = [];
-    for (const side of [-1, 1]) {
-      const wing = new THREE.Group();
-      wing.position.set(side * 0.34, 1.34, -0.05);
-      const membrane = makeWing(side);
-      membrane.scale.setScalar(0.74);
-      wing.add(membrane);
-      wing.rotation.z = side * 0.2;
-      wing.rotation.x = 0.12;
-      wing.baseFold = side * 0.2;
-      wing.side = side;
-      wings.push(wing);
-      group.add(wing);
-    }
-
-    const spikeData = [
-      [1.62, -0.78, 0.2],
-      [1.52, -0.34, 0.22],
-      [1.46, 0.42, 0.2],
-      [1.36, 0.82, 0.17]
-    ];
-    const spikes = spikeData.map(([y, z, height]) => makeCone(0.045, height, 6, materials.bone, 0, y, z));
-
-    const saddle = makeBox(0.6, 0.13, 0.64, materials.saddle.clone(), 0, 1.42, 0.06);
-    const girthFront = makeBox(0.92, 0.07, 0.1, materials.darkLeather, 0, 0.98, -0.18);
-    girthFront.rotation.z = Math.PI / 2;
-    const girthRear = makeBox(0.9, 0.07, 0.1, materials.darkLeather, 0, 0.96, 0.34);
-    girthRear.rotation.z = Math.PI / 2;
-
-    const tail = new THREE.Group();
-    tail.position.set(0, 1.0, 0.95);
-    const tailRoot = makeCylinder(0.07, 0.17, 0.85, 10, scaleMat.clone(), 0, -0.1, 0.42);
-    tailRoot.rotation.x = Math.PI / 2 + 0.32;
-    const tailTip = makeCone(0.06, 0.3, 6, materials.bone, 0, -0.26, 0.85);
-    tailTip.rotation.x = Math.PI / 2 + 0.42;
-    tail.add(tailRoot, tailTip);
-
-    // Legs ride tucked against the belly while hovering: bent shin, curled
-    // three-claw talons trailing slightly behind the hip pivot.
-    const legs = [];
-    const legData = [
-      [-0.3, -0.5],
-      [0.3, -0.5],
-      [-0.32, 0.6],
-      [0.32, 0.6]
-    ];
-    for (const [x, z] of legData) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.82, z);
-      const upper = makeCylinder(0.075, 0.115, 0.38, 8, scaleMat.clone(), 0, -0.16, 0);
-      const shin = makeCylinder(0.05, 0.062, 0.3, 8, scaleMat.clone(), 0, -0.42, 0.12);
-      shin.rotation.x = 0.55;
-      const foot = makeBox(0.15, 0.08, 0.22, bellyMat.clone(), 0, -0.55, 0.24);
-      foot.rotation.x = 0.4;
-      for (const claw of [-1, 0, 1]) {
-        const talon = makeCone(0.03, 0.11, 5, materials.bone, claw * 0.05, -0.58, 0.34);
-        talon.rotation.x = Math.PI / 2 + 0.5;
-        leg.add(talon);
-      }
-      leg.add(upper, shin, foot);
-      leg.baseTuck = 0.72;
-      leg.rotation.x = leg.baseTuck;
-      legs.push(leg);
-      group.add(leg);
-    }
-
-    group.add(body, chest, haunch, belly, neck, head, snout, lowerJaw, leftEye, rightEye, hornLeft, hornRight, ...spikes, saddle, girthFront, girthRear, tail);
-    // YXZ so the hover forward-lean pitch composes after yaw.
-    group.rotation.order = "YXZ";
-    // Scaled up alongside the horse so the rider doesn't dwarf the mount.
-    group.scale.setScalar(1.26);
-    const model = {
-      group, body, legs, tail, saddle, wings, tackDetails: [], tackId: "",
-      locomotion: "hover", hoverLift: 0.85, seatHeight: 1.6
-    };
-    return model;
+    return valleyFolk.drake();
   }
 
-  // Dune Courser: a tall flightless desert strider bird kept by the Amber
-  // Dunes well-riders. Two-legged "stride" locomotion (springy sprint with a
-  // head peck), dusty buff feathers, practical leather tack. Same animation
-  // contract as the horse: group, body, legs[], tail, saddle, tackDetails.
   function createCourserMountModel() {
-    const group = new THREE.Group();
-    const featherMat = materials.courserFeather;
-    const plumeMat = materials.courserPlume;
-    const skinMat = materials.courserSkin;
-
-    const body = makeSphere(0.46, featherMat, 0, 1.18, 0.08);
-    body.scale.set(0.86, 0.74, 1.3);
-    const breast = makeSphere(0.34, featherMat.clone(), 0, 1.12, -0.42);
-    breast.scale.set(0.82, 0.95, 0.95);
-    const rump = makeSphere(0.34, plumeMat.clone(), 0, 1.24, 0.55);
-    rump.scale.set(0.78, 0.8, 0.95);
-
-    // Folded wing pads along the flanks: read as feathers, never animated.
-    for (const side of [-1, 1]) {
-      const wingPad = makeBox(0.07, 0.3, 0.74, plumeMat.clone(), side * 0.36, 1.26, 0.12);
-      wingPad.rotation.x = -0.12;
-      wingPad.rotation.z = side * 0.16;
-      group.add(wingPad);
-    }
-
-    // Neck pivots at its base so the run animation can peck the head.
-    // Segments chain end-into-end horse-style (negative tilts lean the
-    // segment tops FORWARD toward the head; the previous positive tilts
-    // leaned them backward, opening a visible seam between the parts):
-    // the lower segment's base buries in the breast, the upper segment's
-    // base tucks inside the lower's top, and the neck top sits inside the
-    // head sphere so the whole column reads as one continuous form.
-    const neck = new THREE.Group();
-    neck.position.set(0, 1.42, -0.5);
-    const neckBaseTilt = 0.3;
-    neck.rotation.x = neckBaseTilt;
-    const neckLower = makeCylinder(0.095, 0.15, 0.6, 9, featherMat.clone(), 0, 0.21, -0.03);
-    neckLower.rotation.x = -0.3;
-    const neckUpper = makeCylinder(0.07, 0.092, 0.55, 9, skinMat, 0, 0.69, -0.15);
-    neckUpper.rotation.x = -0.18;
-    const head = makeSphere(0.13, featherMat.clone(), 0, 1.0, -0.24);
-    head.scale.set(0.92, 0.88, 1.2);
-    const beak = makeCone(0.05, 0.24, 6, materials.bone, 0, 0.99, -0.4);
-    beak.rotation.x = -Math.PI / 2;
-    const crest = makeBox(0.05, 0.16, 0.12, plumeMat.clone(), 0, 1.12, -0.2);
-    crest.rotation.x = -0.4;
-    const leftEye = makeSphere(0.03, materials.emberEye.clone(), -0.1, 1.02, -0.31);
-    const rightEye = makeSphere(0.03, materials.emberEye.clone(), 0.1, 1.02, -0.31);
-    neck.add(neckLower, neckUpper, head, beak, crest, leftEye, rightEye);
-
-    // Practical tack: saddle, breast girth, and a rein strap to the neck base.
-    const saddle = makeBox(0.52, 0.12, 0.56, materials.saddle.clone(), 0, 1.46, 0.1);
-    const saddleRoll = makeCylinder(0.06, 0.06, 0.44, 8, materials.saddle.clone(), 0, 1.52, 0.34);
-    saddleRoll.rotation.z = Math.PI / 2;
-    const girth = makeBox(0.86, 0.06, 0.1, materials.darkLeather, 0, 1.16, 0.08);
-    girth.rotation.z = Math.PI / 2;
-    const rein = makeBox(0.05, 0.05, 0.62, materials.darkLeather, 0, 1.44, -0.32);
-    rein.rotation.x = 0.35;
-
-    // Plume tail fan.
-    const tail = new THREE.Group();
-    tail.position.set(0, 1.34, 0.78);
-    for (const [offset, tilt] of [[-0.14, 0.5], [0, 0.62], [0.14, 0.5]]) {
-      const plume = makeBox(0.1, 0.05, 0.46, plumeMat.clone(), offset, 0.04, 0.18);
-      plume.rotation.x = -tilt;
-      plume.rotation.y = offset * 1.4;
-      tail.add(plume);
-    }
-
-    // Two long runner legs: feathered thigh, bare shank, three-toed foot.
-    const legs = [];
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Group();
-      leg.position.set(side * 0.17, 1.06, 0.12);
-      const thigh = makeCylinder(0.085, 0.13, 0.42, 8, featherMat.clone(), 0, -0.18, 0);
-      const knee = makeSphere(0.06, skinMat.clone(), 0, -0.4, 0.01);
-      const shank = makeCylinder(0.038, 0.05, 0.5, 8, skinMat.clone(), 0, -0.65, 0);
-      const ankle = makeSphere(0.045, skinMat.clone(), 0, -0.9, 0);
-      const foot = makeBox(0.1, 0.06, 0.3, skinMat.clone(), 0, -1.02, -0.08);
-      for (const toe of [-1, 0, 1]) {
-        const claw = makeCone(0.025, 0.1, 5, materials.bone, toe * 0.04, -1.03, -0.24);
-        claw.rotation.x = -Math.PI / 2;
-        leg.add(claw);
-      }
-      leg.add(thigh, knee, shank, ankle, foot);
-      legs.push(leg);
-      group.add(leg);
-    }
-
-    group.add(body, breast, rump, neck, saddle, saddleRoll, girth, rein, tail);
-    // Scaled up alongside the horse so the rider doesn't dwarf the mount.
-    group.scale.setScalar(1.32);
-    const model = {
-      group, body, legs, tail, saddle, neck, neckBaseTilt,
-      tackDetails: [], tackId: "", locomotion: "stride", seatHeight: 1.72
-    };
-    return model;
+    return valleyFolk.courser();
   }
 
   function buildMountModel(mountId, tackId = "") {
@@ -8887,7 +7820,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const next = owned[(owned.indexOf(currentMountId()) + 1) % owned.length];
     progression.exploration.activeMountId = next;
     rebuildActiveMount();
-    spawnImpact(game.exploration.horse.position, 0x9fffd1, 16);
+    spawnImpact(game.exploration.horse.position, 0x9fffd1, 16, "boon");
     showBanner("Mount: " + (mountDisplayNames[next] || next));
     playSfx("quest", 0.8);
     saveProgress();
@@ -8926,12 +7859,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       constrainExplorationPlayer();
       player.velocity.multiplyScalar(0.25);
       player.group.visible = true;
+      startVault(horse, player.group.position, player.position, false, quietMotion.checked);
       showBanner("Dismounted");
       return true;
     }
     if (player.position.distanceTo(horse.position) > horse.mountDistance) {
       return false;
     }
+    startVault(horse, player.group.position, horse.group.position, true, quietMotion.checked);
     horse.mounted = true;
     horse.yaw = player.yaw;
     player.attacking = false;
@@ -8968,100 +7903,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     resolveExplorationPosition(horse.position, horse.velocity, 0.95);
   }
 
-  function animateMountWings(model, moving) {
-    if (!model.wings) {
-      return;
-    }
-    const hovering = model.locomotion === "hover";
-    for (const wing of model.wings) {
-      if (hovering) {
-        // Constant-rate mirrored wingbeat: the wings always carry the hover,
-        // so the rhythm stays steady whether idle or at full ride speed.
-        // clock.elapsedTime (not walkTime, which accelerates with speed)
-        // keeps the rate identical for local and remote drakes.
-        const flap = Math.sin(clock.elapsedTime * 6.4) * 0.42;
-        wing.rotation.z = wing.baseFold + wing.side * flap;
-      } else {
-        const flutter = Math.sin(model.walkTime * 5.2 + (wing.side > 0 ? Math.PI : 0)) * 0.16 * moving;
-        wing.rotation.z = wing.baseFold + wing.side * (moving * 0.22) + wing.side * flutter;
-      }
-    }
-  }
-
-  // Ride motion shared by the mount body and the rider seat: hover mounts
-  // float on a steady wing-borne lift with a soft bob, striders bounce in a
-  // springy two-beat, horses keep the classic gallop bob. `lift` is a steady
-  // offset above the terrain sample; `bob` oscillates around it.
-  function mountRideMotion(model, speed) {
-    const moving = Math.min(1, speed / 7.5);
-    if (model.locomotion === "hover") {
-      // Gliding calm: a slow, low-amplitude drift on the wall clock (not
-      // walkTime, which accelerates with speed) so the drake never inherits
-      // a gallop-style bounce - smoothest ride of the three mounts.
-      return {
-        lift: model.hoverLift || 0.85,
-        bob: Math.sin(clock.elapsedTime * 1.1) * 0.025,
-        moving
-      };
-    }
-    if (model.locomotion === "stride") {
-      return {
-        lift: 0,
-        bob: Math.abs(Math.sin(model.walkTime * 5.2)) * 0.085 * moving + Math.sin(model.walkTime * 2.4) * 0.02,
-        moving
-      };
-    }
-    return { lift: 0, bob: Math.sin(model.walkTime * 2.2) * 0.045 * moving, moving };
-  }
-
-  function mountSaddleLift(model) {
-    return model && model.locomotion === "hover" ? model.hoverLift || 0.85 : 0;
-  }
-
-  // Locomotion-specific limb/posture animation. Hover keeps the legs tucked
-  // (no walking gait) and leans the body into speed; stride swings the two
-  // runner legs in opposition with a neck peck; default is the horse gait.
-  function animateMountLimbs(model, moving, dt) {
-    if (model.locomotion === "hover") {
-      for (const leg of model.legs) {
-        // Wall-clock sway keeps the tucked legs drifting at the same calm
-        // rate whether idle or at full ride speed.
-        const sway = Math.sin(clock.elapsedTime * 1.6 + leg.position.z * 1.7) * 0.04;
-        leg.rotation.x = (leg.baseTuck || 0.72) + sway;
-      }
-      // Group rotation order is YXZ on the drake so this pitch follows yaw.
-      model.group.rotation.x = lerp(model.group.rotation.x, moving * 0.14, 1 - Math.pow(0.001, dt));
-      return;
-    }
-    if (model.locomotion === "stride") {
-      for (let i = 0; i < model.legs.length; i += 1) {
-        const phase = Math.sin(model.walkTime * 5.2 + i * Math.PI) * 0.62 * moving;
-        model.legs[i].rotation.x = phase;
-      }
-      if (model.neck) {
-        model.neck.rotation.x = (model.neckBaseTilt || 0.3) + Math.sin(model.walkTime * 10.4) * 0.08 * moving;
-      }
-      return;
-    }
-    for (let i = 0; i < model.legs.length; i += 1) {
-      const phase = Math.sin(model.walkTime * 5.2 + i * 0.85) * 0.34 * moving;
-      model.legs[i].rotation.x = phase;
-    }
-  }
-
   function updateHorseAnimation(horse, dt) {
-    const speed = horse.velocity.length();
-    horse.walkTime += dt * (1.4 + speed * 1.5);
-    const motion = mountRideMotion(horse, speed);
+    const forward = -horse.velocity.x * Math.sin(horse.yaw) - horse.velocity.z * Math.cos(horse.yaw);
+    const rise = advanceMount(horse, horse.velocity.length(), dt, horse.yaw, forward < -.1 ? -1 : 1);
     horse.group.position.set(
       horse.position.x,
-      explorationGroundWorldY(horse.position.x, horse.position.z, motion.lift + motion.bob),
+      explorationGroundWorldY(horse.position.x, horse.position.z, rise),
       horse.position.z
     );
-    horse.group.rotation.y = horse.yaw;
-    animateMountLimbs(horse, motion.moving, dt);
-    horse.tail.rotation.z = Math.sin(clock.elapsedTime * 3.2) * 0.12;
-    animateMountWings(horse, motion.moving);
   }
 
   function updateHorse(dt) {
@@ -9074,6 +7923,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       horse.position.copy(player.position);
       horse.yaw = player.yaw;
       updateHorseAnimation(horse, dt);
+      player.group.position.y = horse.group.position.y + horse.seatHeight;
+      advanceVault(horse, player.group.position, dt);
       return;
     }
 
@@ -9107,7 +7958,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     horse.position.addScaledVector(horse.velocity, dt);
     horse.velocity.multiplyScalar(Math.pow(0.3, dt));
     constrainHorsePosition(horse);
+    if (player.attacking || player.rollTimer > 0 || player.blocking) horse.vault = null;
     updateHorseAnimation(horse, dt);
+    advanceVault(horse, player.group.position, dt);
   }
 
   function updateQuestProgress(id, amount) {
@@ -9200,7 +8053,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!drainage) {
       return;
     }
-    const t = clock.elapsedTime;
+    const t = sceneryTime;
     const stretch = 1 + Math.sin(t * 8.2) * 0.05;
     drainage.ribbon.scale.y = stretch;
     drainage.ribbon.position.y = drainage.mouthY - drainage.fallHeight * stretch / 2;
@@ -9242,17 +8095,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         item.light.intensity = 0;
         continue;
       }
-      item.group.position.y = item.position.y + 0.12 + Math.sin(clock.elapsedTime * 2.8 + item.bobSeed) * 0.06;
-      item.bloom.scale.setScalar(0.9 + Math.sin(clock.elapsedTime * 5.5 + item.bobSeed) * 0.14);
-      item.ring.rotation.z += dt * 1.5;
-      item.light.intensity = 0.58 + Math.sin(clock.elapsedTime * 4.2 + item.bobSeed) * 0.18;
+      const eligible = !item.requiresMounted || isPlayerMounted();
+      animateRelic(item, sceneryTime, quietMotion.checked ? 0 : dt, distanceSq, eligible);
       const pickupRadius = item.pickupRadius || 1.25;
-      if (distanceSq < pickupRadius * pickupRadius && (!item.requiresMounted || isPlayerMounted())) {
+      if (distanceSq < pickupRadius * pickupRadius && eligible) {
+        gathering.take(item, player.group);
         item.collected = true;
         item.respawnTimer = 22 + (item.bobSeed % 7);
         item.visibleActive = false;
         item.group.visible = false;
-        spawnImpact(item.position, item.color || 0x9fffd1, 12);
+        spawnImpact(item.position, item.color || 0x9fffd1, 12, "boon");
         playSfx("quest", 0.7);
         awardExplorationXp(5);
         updateQuestProgress(item.questId, 1);
@@ -9260,13 +8112,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function nearestNpc(maxDistance = 3.4) {
+  const TALK_RADIUS = 3.4;
+  const TRACKED_TALK_RADIUS = 5;
+
+  function inTalkingRange(npc) {
+    const distance = awaitsPlayer(npc) ? TRACKED_TALK_RADIUS : TALK_RADIUS;
+    return horizontalDistanceSq(player.position, npc.group.position) < distance ** 2;
+  }
+
+  function nearestNpc() {
     let nearest = null;
-    let nearestDistanceSq = maxDistance * maxDistance;
+    let nearestDistanceSq = TALK_RADIUS ** 2;
     for (const npc of game.npcs) {
       const dx = player.position.x - npc.group.position.x;
       const dz = player.position.z - npc.group.position.z;
       const distanceSq = dx * dx + dz * dz;
+      if (distanceSq < TRACKED_TALK_RADIUS ** 2 && awaitsPlayer(npc)) return npc;
       if (distanceSq < nearestDistanceSq) {
         nearest = npc;
         nearestDistanceSq = distanceSq;
@@ -9290,29 +8151,116 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return nearest;
   }
 
+  function tracksNpc(npc) {
+    return route?.person === npc.name || (!!npc.questId && route?.questId === npc.questId);
+  }
+
+  function awaitsPlayer(npc) {
+    if (route?.person === npc.name) return true;
+    if (!npc.questId || npc.questId !== route?.questId) return false;
+    const quest = getQuest(npc.questId);
+    return quest?.state !== "active" || npc.questId === "crownringTrial";
+  }
+
   function updateQuestMarkers() {
     for (const npc of game.npcs) {
-      if (!npc.questMarker || !npc.questId) {
-        if (npc.questMarker && npcServiceType(npc)) {
-          npc.questMarker.visible = !serviceUnavailable(npcServiceType(npc));
-          npc.questMarker.scale.setScalar(1.22);
-          npc.questMarker.material.color.setHex(0xffd889);
-        }
-        continue;
-      }
-      const quest = getQuest(npc.questId);
-      npc.questMarker.visible = !!quest && quest.state !== "done" && questPrerequisiteMet(quest);
-      if (quest) {
-        npc.questMarker.scale.setScalar(quest.state === "ready" ? 1.45 : 1);
-        npc.questMarker.material.color.setHex(quest.state === "ready" ? 0xffd889 : 0x9fffd1);
-      }
+      const quest = npc.questId && getQuest(npc.questId);
+      const service = npcServiceType(npc);
+      npc.questMarker.visible = tracksNpc(npc) || (!!quest && quest.state !== "done" && questPrerequisiteMet(quest))
+        || (!!service && !serviceUnavailable(service));
     }
   }
 
+  const doorHint = document.getElementById("doorHint");
+  const roomKeys = new Set();
+  const visit = createVisit({
+    THREE, player, game, keys: roomKeys,
+    art: { THREE, architecture, materials, makeBox, makeCylinder, makeSphere, makeCone },
+    pose(dt,time,dx,dz) {
+      poseHero(player,dt,time,dx,dz);
+      updateCharacterGrips(player);
+    },
+    print: (room,view) => printScene(room,view,economyMode.checked),
+    progress: () => progression.exploration,
+    save: saveProgress, sound: playSfx, award: xp => awardExplorationXp(xp, false), leave: leaveHouse, select: chooseRoute
+  });
+
+  function fieldBoon(trade) {
+    return game.mode === "exploration" && !localPlayerInSharedActivity() && progression?.exploration.ledger.trade === trade;
+  }
+
+  const signs = signReader({
+    game, player,
+    stop() {
+      keys.clear();
+      handheldInput?.reset();
+      player.blockHeld = player.blocking = false;
+      player.velocity.set(0,0,0);
+      talkPrompt.hidden = doorHint.hidden = true;
+      playSfx("ui", .75);
+    },
+    resume() {
+      updateTalkPrompt();
+      if (game.state==="playing") requestGamePointerLock();
+    },
+    select(next) {
+      chooseRoute(next);
+      showBanner(next.label + " · Follow the gold trail", 2);
+    }
+  });
+
+  function enterHouse(door) {
+    if (!door || visit.active || isPlayerMounted() || localPlayerInSharedActivity()) return;
+    if (player.attacking || player.rollTimer > 0 || player.hurtTimer > 0 || playerHasNearbyCombatThreat()) {
+      showBanner("Clear the doorstep before entering", 1.5);
+      return;
+    }
+    keys.clear();
+    handheldInput?.reset();
+    player.blockHeld = player.blocking = false;
+    player.velocity.set(0,0,0);
+    talkPrompt.hidden = doorHint.hidden = true;
+    visit.open(door);
+    document.exitPointerLock?.();
+    saveProgress();
+  }
+
+  function leaveHouse(lock = true) {
+    if (!visit.active) return;
+    visit.close();
+    keys.clear();
+    saveProgress();
+    updateHud();
+    updateQuestMap();
+    updateTalkPrompt();
+    playSfx("uiBack",.7);
+    if (lock && game.state==="playing") requestGamePointerLock();
+  }
+
   function updateTalkPrompt() {
-    if (game.mode !== "exploration" || game.state !== "playing" || !questDialog.hidden || localPlayerInSharedActivity()) {
+    doorHint.hidden = true;
+    if (game.mode !== "exploration" || game.state !== "playing" || !questDialog.hidden || !benchDialog.hidden
+        || chat.open || localPlayerInSharedActivity() || signs.active || visit.active) {
       talkPrompt.hidden = true;
       game.activeNpc = null;
+      return;
+    }
+    const start=nearStart();
+    if (start) {
+      game.activeNpc=null;
+      talkKey.textContent="E";
+      talkAction.textContent="Race";
+      talkTarget.textContent=start.name+" · ★ "+start.gold+"s";
+      talkPrompt.hidden=false;
+      return;
+    }
+    const sign = signs.near();
+    if (sign) {
+      game.activeNpc = null;
+      talkKey.textContent = "E";
+      talkAction.textContent = "Read";
+      talkTarget.textContent = "Road sign";
+      talkPrompt.hidden = false;
       return;
     }
     if (isPlayerMounted()) {
@@ -9323,11 +8271,37 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       talkPrompt.hidden = false;
       return;
     }
+    const doors = game.exploration.doors;
+    const door = atDoor(doors, player.position);
+    if (door) {
+      game.activeNpc = null;
+      talkKey.textContent = "E";
+      talkAction.textContent = "Enter";
+      talkTarget.textContent = door.name;
+      talkPrompt.hidden = false;
+      return;
+    }
+    const nearPost = signs.near(9);
+    if (nearPost && !nearestNpc() && !handheldMode &&
+        (player.position.x-nearPost.x)*Math.sin(game.cameraYaw)+(player.position.z-nearPost.z)*Math.cos(game.cameraYaw)>0) {
+      doorHint.textContent = "Road sign · Approach for directions";
+      doorHint.hidden = false;
+    }
+    const ahead = atDoor(doors,player.position,3.2);
+    if (ahead && !nearestNpc() && !handheldMode) {
+      doorHint.textContent = ahead.name + " · Approach the door";
+      doorHint.hidden = false;
+    }
     const npc = nearestNpc();
     game.activeNpc = npc;
     if (npc) {
       talkKey.textContent = "E";
-      talkAction.textContent = "Talk";
+      const quest = npc.questId && getQuest(npc.questId);
+      const prompt = quest?.state === "ready" ? "Claim reward"
+        : quest?.state === "available" && questPrerequisiteMet(quest) ? "New quest"
+        : quest?.state === "active" ? "Quest progress"
+        : npcServiceType(npc) ? "Visit" : "Talk";
+      if (talkAction.textContent !== prompt) talkAction.textContent = prompt;
       talkTarget.textContent = npc.name;
       talkPrompt.hidden = false;
       return;
@@ -9351,31 +8325,65 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     talkPrompt.hidden = true;
   }
 
-  function openNpcDialog(npc) {
-    if (!npc) {
-      return;
+  // A conversation holds only the current view. Save named contacts, never
+  // questions, screen state, coordinates or references to scene objects.
+  let conversationPage = {};
+  const conversation = createConversation(questDialog, {
+    leave() { playSfx("uiBack", 1); closeQuestDialog(); },
+    back() { playSfx("uiBack", 1); showConversationPage(); },
+    move() { playSfx("uiMove", 1); },
+    ask: askResident
+  });
+
+  function resident(name) {
+    return game.npcs.find(npc => npc.name === name);
+  }
+
+  function rememberResident(name) {
+    const contacts = progression.exploration.contacts;
+    if (Object.hasOwn(villagerLeads, name) && !contacts.includes(name)) {
+      contacts.push(name);
+      saveProgress();
     }
+  }
+
+  function localOffer(npc) {
+    const quest = getQuest(npc.questId);
+    if ((!quest || quest.state === "done") && !npcServiceType(npc)) {
+      return { supplies: "Brew remedies", mounts: "Visit stables", gear: "Kits & training", travel: "Get directions" }[specialty(npc.name)];
+    }
+    return offerFor(npc, quest, !questPrerequisiteMet(quest));
+  }
+
+  function openNpcDialog(npc) {
+    if (!npc) return;
     game.dialogNpc = npc;
     game.dialogVoiceKey = "";
     keys.clear();
     handheldInput?.reset();
     player.blockHeld = false;
+    player.blocking = false;
+    player.velocity.x = player.velocity.z = 0;
     playSfx("ui", 0.7);
-    refreshQuestDialog();
-    questDialog.hidden = false;
+    rememberResident(npc.name);
+    paintSpeaker(npc);
+    showConversationPage();
+    document.exitPointerLock?.();
     actionDock.hidden = true;
     talkPrompt.hidden = true;
   }
 
-  function closeQuestDialog() {
-    questDialog.hidden = true;
+  function closeQuestDialog(restorePointer = true) {
+    const wasOpen = !questDialog.hidden;
+    conversation.hide();
+    conversationPage = {};
+    if (wasOpen && restorePointer && game.state === "playing" && !localPlayerInSharedActivity()) {
+      updateCompass();
+      requestGamePointerLock();
+    }
     actionDock.hidden = false;
     game.dialogNpc = null;
     game.dialogVoiceKey = "";
-    game.dialogTopics = [];
-    updateDialogSelection(0);
-    // Force-close paths (session menu, world rebuild, activity entry) all
-    // route through here, so the bench dialog never lingers behind a menu.
     closeBenchDialog();
   }
 
@@ -9394,147 +8402,262 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  // ---- Player-input-driven dialogue (local deterministic responder) --------
+  function showConversationPage(page = "", notice = "") {
+    conversationPage = { page, notice };
+    refreshQuestDialog();
+  }
 
-  function dialogContextForNpc(npc) {
-    const quest = npc && npc.questId ? getQuest(npc.questId) : null;
+  function askResident(query) {
+    const npc = game.dialogNpc;
+    if (!npc) return;
+    const quest = getQuest(npc.questId);
+    const serviceType = npcServiceType(npc);
+    const locked = !questPrerequisiteMet(quest);
+    const jobs = game.npcs.filter(other => other.questId).map(other => {
+      const job = getQuest(other.questId);
+      return { name: other.name, point: other.group.position, state: job.state, locked: !questPrerequisiteMet(job) };
+    });
+    const employer = nextEmployer(npc.name, jobs, player.position);
+    const response = respondToPlayerInput(query, {
+      employer, employerState: jobs.find(job => job.name === employer)?.state,
+      npcName: npc.name, role: villagerLeads[npc.name]?.role, biome: npc.biome,
+      questId: quest?.id, questState: quest?.state || "generic", locked,
+      questLine: quest && briefQuest(quest, locked), objective: quest?.objective,
+      reward: quest && fieldXp(quest.rewardXp) + " XP · " + (requests[quest.id]?.[1] || quest.reward),
+      progress: quest && questProgressText(quest), serviceType,
+      serviceName: serviceType && serviceButtonLabel(serviceType, npc).replace(/^Enter /, ""),
+      serviceBlocked: !!serviceType && serviceUnavailable(serviceType)
+    });
+    if (["travel", "fallback"].includes(response.matched) || response.matched.startsWith("lore:")) {
+      const place = namedDestination(query, game.exploration);
+      if (place) {
+        const visited = place.id === "home" || game.exploration.discovered.has(place.id);
+        response.place = place;
+        response.text = place.label + " · " + travelHint(player.position, place.point)
+          + (visited ? ". Already on your travel map." : ". Visit to unlock fast travel.");
+      }
+    }
+    conversationPage = { page: "answer", query, response };
+    refreshQuestDialog();
+  }
+
+  function followLead(next) {
+    if (next.person) rememberResident(next.person);
+    chooseRoute(next);
+    closeQuestDialog();
+    showBanner("Tracking · " + (waypoint?.label || next.label || next.person || "Valley herbs"), 1.35);
+  }
+
+  function objectiveRow(quest) {
+    return { id: "objective", title: "Track " + quest.title, detail: questProgressText(quest),
+      action: () => followLead({ questId: quest.id }) };
+  }
+
+  function trainerRow(name) {
+    const npc = resident(name);
+    if (!npc || npc !== game.dialogNpc) return personRow(name);
+    const quest = getQuest(npc.questId);
+    if (!quest || quest.state === "done") return null;
+    if (quest.state === "active" && quest.id !== "crownringTrial") return objectiveRow(quest);
+    return { id: "review", title: localOffer(npc), detail: "View quest · " + quest.title,
+      action: () => showConversationPage() };
+  }
+
+  function personRow(name, direct = false) {
+    const target = resident(name);
+    if (!target || target === game.dialogNpc) return null;
+    const job = getQuest(target.questId);
+    if (!direct && job?.state === "active" && job.id !== "crownringTrial") return objectiveRow(job);
+    const here = inTalkingRange(target);
+    const title = here ? "Talk to " + name : direct ? "Track " + name : localOffer(target);
+    const detail = here || direct ? localOffer(target) : "Track " + name;
     return {
-      npcName: npc ? npc.name : "",
-      questId: quest ? quest.id : null,
-      questState: quest ? quest.state : "generic",
-      biome: npc ? npc.biome : "meadow",
-      questLine: quest && questPrerequisiteMet(quest) ? questDialogueLine(quest) : null
+      id: "person", title,
+      detail: detail + " · " + travelHint(player.position, target.group.position),
+      action: () => {
+        if (inTalkingRange(target)) openNpcDialog(target);
+        else followLead({ person: name });
+      }
     };
   }
 
-  function renderDialogTopics(npc) {
-    if (!dialogueTopics) {
-      return;
+  function nearbyInteraction(npc) {
+    const people = game.npcs.filter(other => other === npc || inTalkingRange(other));
+    const bench = nearestPotionBench();
+    if (bench && people.indexOf(npc) === people.length - 1) {
+      return { title: "Use bench", action: () => {
+        closeQuestDialog(false);
+        openBenchDialog(bench);
+      } };
     }
-    const context = dialogContextForNpc(npc);
-    game.dialogTopics = suggestedTopicsFor(context);
-    dialogueTopics.textContent = "";
-    game.dialogTopics.forEach((topic, index) => {
-      const chip = document.createElement("span");
-      chip.className = "ask-chip";
-      const key = document.createElement("span");
-      key.className = "ask-chip-key";
-      key.textContent = String(index + 1);
-      chip.appendChild(key);
-      chip.appendChild(document.createTextNode(topic.label));
-      chip.addEventListener("click", () => askDialogueQuestion(topic.query));
-      dialogueTopics.appendChild(chip);
+    if (people.length < 2) return null;
+    const next = people[(people.indexOf(npc) + 1) % people.length];
+    return { title: "Talk to " + next.name, action: () => openNpcDialog(next) };
+  }
+
+  function pin(label, point, kind, id = "mark") {
+    return { id, title: "Mark " + label, detail: kind + " · " + travelHint(player.position, point),
+      action: () => followLead({ point, label }) };
+  }
+
+  function directionsRows() {
+    const world = game.exploration;
+    const unvisited = entry => !world.discovered.has(entry.id);
+    const lookout = nearestPlace(player.position, world.lookouts.filter(unvisited), mark => mark.point);
+    const town = nearestPlace(player.position, world.villages.filter(unvisited));
+    const bench = nearestPlace(player.position, world.potionBenches);
+    return [
+      lookout && pin(lookout.name, lookout.point, "Unlit beacon"),
+      town && pin(villageDisplayName(town), town, "New settlement"),
+      bench && pin("potion bench", bench, "Brew remedies", "bench"),
+      pin("Homestead", world.spawn, "Return home")
+    ].filter(Boolean);
+  }
+
+  function supplyRows(npc) {
+    const room = storedPotions().length < unlockedPotionSlotCount();
+    const needsHealing = player.health < player.maxHealth;
+    const rows = POTION_BENCH_RECIPES.map(recipe => {
+      const missing = recipe.herbCost - herbCount();
+      const cost = recipe.herbCost + " herbs · " + recipe.note;
+      if (missing > 0) {
+        const available = game.exploration.herbNodes.some(node => !node.collected);
+        return {
+          id: "forage", title: "Find " + missing + " more " + (missing > 1 ? "herbs" : "herb"),
+          detail: available ? recipe.name + " · " + cost : "Waiting for herbs to regrow",
+          disabled: !available,
+          action: () => followLead({ forage: recipe.herbCost, remaining: missing, returnTo: npc.name })
+        };
+      }
+      return {
+        id: "brew", title: (room ? "Store " : "Drink ") + recipe.name,
+        detail: cost, disabled: !room && !needsHealing,
+        action: () => showConversationPage("supplies", brewPotion(recipe).message)
+      };
     });
-    if (dialogueHint) {
-      const count = game.dialogTopics.length;
-      const askPart = count > 1 ? "1-" + count + " ask \u00b7 " : count === 1 ? "1 ask \u00b7 " : "";
-      dialogueHint.textContent = askPart + "\u2190 \u2192 select \u00b7 Enter confirm \u00b7 Esc close";
-    }
+    const bench = directionsRows().find(row => row.id === "bench");
+    if (bench) rows.push(bench);
+    return rows;
   }
 
-  function askDialogueQuestion(rawText) {
-    const npc = game.dialogNpc;
-    if (!npc) {
-      return;
+  function stableRows() {
+    const owned = ownedMountIds();
+    const rows = [];
+    for (const [id, giver, benefit] of [
+      ["horse", "Rowan", "Road travel"], ["courser", "Saffa", "+6% speed"], ["drake", "Brunna", "+12% speed · Hovers"]
+    ]) {
+      if (owned.includes(id)) {
+        rows.push({ id: "mount", title: "Call " + mountDisplayNames[id], detail: benefit,
+          action: () => {
+            if (!ownedMountIds().includes(id)) return;
+            progression.exploration.activeMountId = id;
+            spawnHorseNearPlayer(false);
+            saveProgress();
+            sendOnlineMessage({ kind: "state", state: serializePlayerState() });
+            playSfx("quest", 0.8);
+            closeQuestDialog();
+            showBanner(mountDisplayNames[id] + " is ready to ride");
+          } });
+      } else rows.push(trainerRow(giver));
     }
-    const text = String(rawText == null ? "" : rawText).trim();
-    if (!text) {
-      playSfx("uiBack", 0.8);
-      return;
-    }
-    const response = respondToPlayerInput(text, dialogContextForNpc(npc));
-    // Show the exchange as question + answer: the echoed question sits above
-    // the NPC's reply, and the quest status line below stays untouched.
-    const echo = text.length > 90 ? text.slice(0, 87) + "\u2026" : text;
-    if (questDialogPlayerLine) {
-      questDialogPlayerLine.textContent = "You asked: \u201c" + echo + "\u201d";
-      questDialogPlayerLine.hidden = false;
-    }
-    questDialogBody.textContent = response.text;
-    game.dialogVoiceKey = "";
-    playDialogVoiceIfChanged();
+    if (owned.length && !currentMountTackId()) rows.push(trainerRow("Quartermaster Pell"));
+    return rows.filter(Boolean);
   }
 
-  function dialogActionButtons() {
-    return [questAcceptButton, questClaimButton, questServiceButton, questCloseButton].filter(button => !button.hidden);
-  }
-
-  function updateDialogSelection(index = game.dialogActionIndex) {
-    const buttons = dialogActionButtons();
-    if (!buttons.length) {
-      game.dialogActionIndex = 0;
-      for (const button of [questAcceptButton, questClaimButton, questServiceButton, questCloseButton]) {
-        button.classList.remove("selected");
-        button.setAttribute("tabindex", "-1");
+  function outfitterRows() {
+    const key = characterKey(player.character);
+    const rows = availableEquipmentForCharacter(key).filter(id => id !== equippedWeapon(key)).map(id => ({
+      id: "equip", title: "Equip " + equipmentDefs[id].name, detail: equipmentDefs[id].summary,
+      action: () => {
+        if (equipKit(key, id)) showConversationPage("gear", "Equipped " + equipmentDefs[id].name + ".");
       }
-      return;
+    }));
+    const sources = ["crownringTrial", "briarStalkers", "raiders", "cityWrits"];
+    for (const id of sources) {
+      const quest = getQuest(id);
+      if (!quest || quest.state === "done") continue;
+      if (id === "raiders" && !["knight", "wizard"].includes(key)) continue;
+      rows.push(trainerRow(quest.giver));
     }
-    game.dialogActionIndex = (index + buttons.length) % buttons.length;
-    for (const button of [questAcceptButton, questClaimButton, questServiceButton, questCloseButton]) {
-      const selected = button === buttons[game.dialogActionIndex];
-      button.classList.toggle("selected", selected);
-      button.setAttribute("aria-current", selected ? "true" : "false");
-      button.setAttribute("tabindex", "-1");
-    }
+    return rows.filter(Boolean).slice(0, 4);
   }
 
-  function moveDialogSelection(direction) {
-    if (dialogActionButtons().length > 1) {
-      playSfx("uiMove", 1);
-    }
-    updateDialogSelection(game.dialogActionIndex + direction);
+  function tradeRow(npc) {
+    const trade = specialty(npc.name);
+    const labels = {
+      travel: ["Mark a destination", "Beacons, settlements & benches"],
+      supplies: ["Brew remedies", herbCount() + "/" + HERB_POUCH_CAP + " valley herbs"],
+      mounts: ["Visit the stables", ownedMountIds().length ? "Call or change mounts" : "Find a mount"],
+      gear: ["Kits & training", equipmentDefs[equippedWeapon()].name]
+    };
+    const [title, detail] = labels[trade];
+    return { id: trade, title, detail, action: () => showConversationPage(trade) };
   }
 
-  function activateSelectedDialogAction() {
-    const button = dialogActionButtons()[game.dialogActionIndex];
-    if (button === questAcceptButton) {
-      acceptCurrentQuest();
-    } else if (button === questClaimButton) {
-      claimCurrentQuest();
-    } else if (button === questServiceButton) {
-      activateCurrentNpcService();
-    } else {
-      playSfx("uiBack", 1);
-      closeQuestDialog();
-    }
+  function questionRows(npc, quest, service) {
+    const topics = suggestedTopicsFor({
+      npcName: npc.name, questId: quest?.id, questState: quest?.state,
+      locked: !questPrerequisiteMet(quest), serviceType: service
+    });
+    return topics.map(({ query }) => ({ id: "ask", title: query, action: () => askResident(query) }));
   }
 
-  function handleQuestDialogKey(event) {
-    if (questDialog.hidden) {
-      return false;
-    }
-    // Quick-ask a suggested topic by number.
-    if (event.code.length === 6 && event.code.startsWith("Digit")) {
-      const topicIndex = Number(event.code.slice(5)) - 1;
-      if (topicIndex >= 0 && game.dialogTopics && game.dialogTopics[topicIndex]) {
-        event.preventDefault();
-        playSfx("uiMove", 1);
-        askDialogueQuestion(game.dialogTopics[topicIndex].query);
-        return true;
+  function conversationOptions(npc, quest, service) {
+    const { page, response, notice } = conversationPage;
+    const profile = villagerLeads[npc.name];
+    const leads = () => profile.leads.map(name => personRow(name)).filter(Boolean);
+    const ask = { id: "ask", title: "Ask a question…", action: () => showConversationPage("ask") };
+    switch (page) {
+      case "travel":
+        return { heading: "Set your compass", line: "Light a beacon or enter a settlement to unlock a fast travel stop.", rows: directionsRows() };
+      case "supplies": {
+        const slots = unlockedPotionSlotCount();
+        const space = storedPotions().length < slots;
+        const line = space ? "Choose a potion to keep in your pouch."
+          : player.health < player.maxHealth ? "No free slot. Drink the brew here."
+          : slots ? "Your pouch and health are full." : "Your first potion slot opens at level " + potionSlotUnlockLevel(0) + ". You can drink here when hurt.";
+        return { heading: "Remedies", line: notice || line, rows: supplyRows(npc),
+          task: herbCount() + "/" + HERB_POUCH_CAP + " herbs", reward: storedPotions().length + "/" + slots + " slots filled · " + Math.ceil(player.health) + "/" + player.maxHealth + " HP" };
       }
+      case "mounts":
+        return { heading: "Stables", line: ownedMountIds().length ? "Choose a mount. I’ll bring it here." : "Track a trainer, then complete their task to earn a mount.",
+          rows: stableRows() };
+      case "gear":
+        return { heading: "Kits & training", line: notice || "Switch kits here or track someone with an upgrade.",
+          task: equipmentDefs[equippedWeapon()].name, reward: equipmentDefs[equippedWeapon()].summary, rows: outfitterRows() };
+      case "ask":
+        return { heading: "Ask " + npc.name, line: "Ask about a person, a place, a reward or a task.", rows: questionRows(npc, quest, service) };
+      case "answer": {
+        const rows = [];
+        if (response.targetNpc) {
+          const target = resident(response.targetNpc);
+          const task = getQuest(target?.questId);
+          if (task?.state === "active" && response.matched === "lead") {
+            rows.push(objectiveRow(task));
+          }
+          rows.push(personRow(response.targetNpc, true));
+        }
+        if (response.matched === "finished") {
+          rows.push(personRow("Steward Bryn", true), personRow("Ilyas", true), personRow("Bellwater Scout", true));
+        }
+        if (response.matched === "person" && !response.targetNpc) {
+          rows.push(personRow("Sister Edda", true), personRow("Edda Thorn", true));
+        }
+        if (response.matched === "supplies") {
+          const brewer = nearestPlace(player.position, game.npcs.filter(other => specialty(other.name) === "supplies"), other => other.group.position);
+          if (specialty(npc.name) === "supplies") rows.push(tradeRow(npc));
+          else if (brewer) rows.push(personRow(brewer.name, true));
+          rows.push(directionsRows().find(row => row.id === "bench"));
+        }
+        if (response.place) rows.push(pin(response.place.label, response.place.point, "Set compass"));
+        else if (response.matched === "travel") rows.push(...directionsRows().slice(0, 2));
+        if (!rows.some(Boolean)) rows.push(tradeRow(npc), leads()[0]);
+        rows.push(ask);
+        return { heading: "Next step", line: response.text, query: "“" + conversationPage.query + "”", rows: rows.filter(Boolean) };
+      }
+      default:
+        return { heading: "Local help", rows: [tradeRow(npc), ...leads(), ask] };
     }
-    if (event.code === "ArrowRight" || event.code === "ArrowDown") {
-      event.preventDefault();
-      moveDialogSelection(1);
-      return true;
-    }
-    if (event.code === "ArrowLeft" || event.code === "ArrowUp") {
-      event.preventDefault();
-      moveDialogSelection(-1);
-      return true;
-    }
-    if (event.code === "Enter" || event.code === "NumpadEnter") {
-      event.preventDefault();
-      activateSelectedDialogAction();
-      return true;
-    }
-    if (event.code === "Escape") {
-      event.preventDefault();
-      playSfx("uiBack", 1);
-      closeQuestDialog();
-      return true;
-    }
-    return true;
   }
 
   // ---- Potion bench crafting dialog -----------------------------------------
@@ -9623,6 +8746,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     playSfx("ui", 0.7);
     renderBenchDialog();
     benchDialog.hidden = false;
+    document.exitPointerLock?.();
     actionDock.hidden = true;
     talkPrompt.hidden = true;
   }
@@ -9632,47 +8756,41 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     benchDialog.hidden = true;
+    if (game.state === "playing") requestGamePointerLock();
     actionDock.hidden = false;
     game.activeBench = null;
     game.benchOptionIndex = 0;
   }
 
-  function brewBenchRecipe(recipe) {
-    const herbs = herbCount();
-    if (herbs < recipe.herbCost) {
-      benchDialogStatus.textContent = "Not enough herbs - " + recipe.name + " needs " + recipe.herbCost + ", you carry " + herbs + ".";
+  function brewPotion(recipe) {
+    const room = storedPotions().length < unlockedPotionSlotCount();
+    const missing = recipe.herbCost - herbCount();
+    if (missing > 0 || (!room && player.health >= player.maxHealth)) {
       playSfx("uiBack", 0.8);
-      return false;
+      const message = missing > 0 ? "Need " + missing + " more " + (missing === 1 ? "herb." : "herbs.")
+        : unlockedPotionSlotCount() ? "Your pouch and health are full."
+        : "First slot at level " + potionSlotUnlockLevel(0) + ". Come back wounded to drink here.";
+      return { ok: false, message };
     }
     const item = normalizePotionInventoryItem({ kind: recipe.kind, healAmount: recipe.healAmount });
-    const inventory = storedPotions();
-    const unlockedSlots = unlockedPotionSlotCount();
-    if (inventory.length < unlockedSlots) {
-      spendHerbs(recipe.herbCost);
-      inventory.push(item);
-      showBanner("Brewed " + storedPotionName(item) + " " + inventory.length + "/" + unlockedSlots, 2.2);
+    spendHerbs(recipe.herbCost);
+    if (game.activeBench) game.activeBench.stir = 1;
+    if (room) {
+      storedPotions().push(item);
       playSfx("potion", 0.95);
-      saveProgress();
-      updateHud();
-      renderBenchDialog();
-      benchDialogStatus.textContent = "Stoppered and pouched. " + benchStatusSummary();
-      return true;
-    }
-    if (player.health < player.maxHealth) {
-      // No free slot but the brewer is wounded: drink it warm at the bench.
-      spendHerbs(recipe.herbCost);
+    } else {
       applyStoredPotion(item);
-      saveProgress();
-      updateHud();
-      renderBenchDialog();
-      benchDialogStatus.textContent = "No free pouch slot - you drink it warm. " + benchStatusSummary();
-      return true;
     }
-    benchDialogStatus.textContent = unlockedSlots > 0
-      ? "Your pouch is full and you are unhurt - the brew would only go to waste."
-      : "No pouch slot unlocked yet (level " + potionSlotUnlockLevel(0) + ") and you are unhurt - come back wounded.";
-    playSfx("uiBack", 0.8);
-    return false;
+    saveProgress();
+    updateHud();
+    return { ok: true, message: (room ? "Stored " : "Drank ") + recipe.name + " · Spent " + recipe.herbCost + " herbs." };
+  }
+
+  function brewBenchRecipe(recipe) {
+    const result = brewPotion(recipe);
+    if (result.ok) renderBenchDialog();
+    benchDialogStatus.textContent = result.message + " " + benchStatusSummary();
+    return result.ok;
   }
 
   function activateSelectedBenchOption() {
@@ -9734,56 +8852,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (event.code !== "KeyE" || event.repeat || event.defaultPrevented) return;
     if (chat.open || game.mode !== "exploration" || game.state !== "playing") return;
     if (!questDialog.hidden || !benchDialog.hidden || isPlayerMounted()) return;
-    if (nearestNpc()) return;
+    if (visit.active || signs.active || signs.near() || atDoor(game.exploration.doors,player.position) || nearestNpc()) return;
     const bench = nearestPotionBench();
     if (bench) {
       event.preventDefault();
       openBenchDialog(bench);
     }
   });
-
-  function questDialogueLine(quest) {
-    const lines = quest.dialogue || {};
-    if (quest.id === "villages" && quest.state === "available" && allDiscoverableVillagesFound()) {
-      return lines.alreadyComplete || "You've already walked every hearth-road I know. Let me put proper names to your map before the ink dries.";
-    }
-    return lines[quest.state] || quest.body;
-  }
-
-  function playDialogVoiceIfChanged() {
-    const npc = game.dialogNpc;
-    if (!npc) {
-      return;
-    }
-    const key = npc.name + "|" + questDialogTitle.textContent + "|" + questDialogBody.textContent;
-    if (game.dialogVoiceKey === key) {
-      return;
-    }
-    game.dialogVoiceKey = key;
-    playNpcVoiceLine(npc, questDialogBody.textContent);
-  }
-
-  function finishQuestDialogRefresh() {
-    updateDialogSelection(0);
-    renderDialogTopics(game.dialogNpc);
-    playDialogVoiceIfChanged();
-  }
-
-  function questStatusLine(quest) {
-    if (quest.state === "available") {
-      if (!questPrerequisiteMet(quest)) {
-        return questPrerequisiteStatus(quest);
-      }
-      return quest.objective + ". Reward: " + quest.reward + ".";
-    }
-    if (quest.state === "active") {
-      return questProgressText(quest);
-    }
-    if (quest.state === "ready") {
-      return (quest.dialogue && quest.dialogue.readyStatus ? quest.dialogue.readyStatus : "Objective complete") + ". Reward: " + quest.reward + ".";
-    }
-    return (quest.dialogue && quest.dialogue.doneStatus) || "Reward claimed. The valley already feels a little friendlier.";
-  }
 
   function npcOffersCrownringService(npc) {
     return !!npc && npc.serviceType === "crownring";
@@ -9833,72 +8908,62 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function refreshQuestDialog() {
     const npc = game.dialogNpc;
-    if (!npc) {
-      return;
-    }
-    const quest = npc.questId ? getQuest(npc.questId) : null;
-    const serviceType = npcServiceType(npc);
-    const serviceBlocked = serviceUnavailable(serviceType);
-    // A refresh always restates the NPC's scripted line, so drop any stale
-    // "You asked" echo from a previous exchange.
-    if (questDialogPlayerLine) {
-      questDialogPlayerLine.hidden = true;
-      questDialogPlayerLine.textContent = "";
-    }
-    questDialogTitle.textContent = npc.name;
-    questAcceptButton.hidden = true;
-    questClaimButton.hidden = true;
-    questServiceButton.hidden = !serviceType || serviceBlocked;
-    questServiceButton.textContent = serviceButtonLabel(serviceType, npc);
-
-    if (!quest) {
-      if (serviceType === "crownring") {
-        questDialogBody.textContent = "The Crownring is open to any sworn traveler. Step through the steward's gate, fight as many waves as you dare, then yield before pride empties your flask.";
-        questDialogStatus.textContent = serviceBlocked ? "Another shared activity is already active." : handheldMode ? "Tap Enter Crownring to enter the arena." : "Press Enter on the service button to enter the Crownring.";
-        finishQuestDialogRefresh();
-        return;
-      }
-      if (serviceType === "dungeon") {
-        const def = dungeonDefinition(npc.dungeonId || BELLWATER_DUNGEON_ID);
-        const activeDef = dungeonActivityActive() ? activeDungeonDefinition() : null;
-        questDialogBody.textContent = def.serviceBody;
-        questDialogStatus.textContent = serviceBlocked
-          ? activeDef
-            ? activeDef.id === def.id
-              ? def.serviceStatusBlocked
-              : activeDef.name + " is active; finish it before opening " + def.shortName + "."
-            : "Another shared activity is already active."
-          : def.serviceStatusOpen;
-        finishQuestDialogRefresh();
-        return;
+    if (!npc) return;
+    const quest = getQuest(npc.questId);
+    const service = npcServiceType(npc);
+    const blocked = !!service && serviceUnavailable(service);
+    const job = !!quest && quest.state !== "done";
+    const locked = !questPrerequisiteMet(quest);
+    const { page, notice, response } = conversationPage;
+    const profile = villagerLeads[npc.name];
+    const view = conversationOptions(npc, quest, service);
+    view.touch = handheldMode;
+    view.name = npc.name;
+    view.role = profile.role;
+    view.submenu = !!page;
+    view.asking = page === "ask";
+    view.hint = page ? "Esc  Back" : "1–4  Choose     ·     Enter  Confirm     ·     Esc  Leave";
+    if (!page) {
+      view.nearby = nearbyInteraction(npc);
+      if (job || notice) {
+        view.state = locked ? "Requires horse" : ({ available: "New quest", active: "In progress", ready: "Complete", done: "Claimed" })[quest.state];
+        view.line = notice || briefQuest(quest, locked);
+        view.task = quest.title;
+        view.xp = "+" + fieldXp(quest.rewardXp) + " XP";
+        view.reward = requests[quest.id]?.[1] || quest.reward;
+      } else if (service === "dungeon") {
+        const def = dungeonDefinition(npc.dungeonId);
+        view.line = blocked ? def.serviceStatusBlocked : def.serviceStatusOpen;
+        view.task = def.name;
+        view.xp = "+" + def.clearXp + " XP";
+        view.reward = def.encounter.length + " foes · Ring out early to withdraw";
+      } else if (service === "crownring") {
+        view.line = blocked ? "Wait for the current activity to end." : "At each bell, bank your bonus or fight another wave.";
+        view.task = "Crownring";
+        view.reward = "Personal best · Wave " + getCharacterProgress().bestWave;
       } else {
-        questDialogBody.textContent = ambientLineFor({ npcName: npc.name, biome: npc.biome });
+        view.line = profile.greeting;
       }
-      questDialogStatus.textContent = "Nearby villagers can mend small wounds when you stand close.";
-      finishQuestDialogRefresh();
-      return;
+      if (blocked) view.state = "Entry closed";
     }
 
-    if (!questPrerequisiteMet(quest)) {
-      questDialogBody.textContent = "Pell looks over the empty stable hook and shakes his head. \"Bring me a loyal horse first. I can fit tack to a mount, not to a promise.\"";
-      questDialogStatus.textContent = questPrerequisiteStatus(quest);
-      finishQuestDialogRefresh();
-      return;
+    const taskAnswer = ["reward", "quest", "status", "role"].includes(response?.matched);
+    const showJob = job && (!page || taskAnswer);
+    questAcceptButton.hidden = !showJob || locked || quest.state !== "available";
+    questClaimButton.hidden = !showJob || quest.state !== "ready";
+    questTrackButton.hidden = !showJob || (!locked && (quest.state !== "active" || quest.id === "crownringTrial"));
+    questTrackButton.textContent = locked ? "Find Rowan" : "Track objective";
+    questServiceButton.hidden = !service || blocked || (!!page && response?.matched !== "service" && !taskAnswer);
+    questServiceButton.textContent = service && (online.role
+      ? serviceButtonLabel(service, npc).replace(/^Enter /, "Start ") + " for party"
+      : serviceButtonLabel(service, npc));
+    view.focus = [questClaimButton, questAcceptButton, questTrackButton, questServiceButton].find(button => !button.hidden);
+    conversation.render(view);
+    const voice = npc.name + "|" + view.line;
+    if (game.dialogVoiceKey !== voice) {
+      game.dialogVoiceKey = voice;
+      playNpcVoiceLine(npc, view.line);
     }
-
-    questDialogTitle.textContent = quest.giver + " - " + quest.title;
-    questDialogBody.textContent = questDialogueLine(quest);
-    questDialogStatus.textContent = questStatusLine(quest);
-    if (quest.state === "available") {
-      questAcceptButton.hidden = false;
-    } else if (quest.state === "ready") {
-      questClaimButton.hidden = false;
-    }
-    if (serviceType && !serviceBlocked) {
-      questServiceButton.hidden = false;
-      questServiceButton.textContent = serviceButtonLabel(serviceType, npc);
-    }
-    finishQuestDialogRefresh();
   }
 
   function acceptCurrentQuest() {
@@ -9913,13 +8978,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     quest.state = "active";
+    route = { questId: quest.id };
     reconcileQuestProgress(quest, { silent: true });
-    showBanner(quest.state === "ready" ? quest.title + " complete" : "Quest started");
+    showBanner(quest.state === "ready" ? quest.title + " complete" : "Tracking · " + quest.title);
     playSfx(quest.state === "ready" ? "quest" : "ui", 0.9);
     saveProgress();
     updateQuestLog();
     updateQuestMarkers();
-    refreshQuestDialog();
+    if (quest.state === "ready" || quest.id === "crownringTrial") showConversationPage();
+    else closeQuestDialog();
   }
 
   function claimCurrentQuest() {
@@ -9929,15 +8996,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     quest.state = "done";
-    grantQuestReward(quest);
+    if (tracksNpc(npc)) resetRoute();
+    const droppedPotion = grantQuestReward(quest);
     saveProgress();
     updateQuestLog();
     updateQuestMarkers();
-    refreshQuestDialog();
+    const mount = ["horse", "skyDrake", "duneCourser"].includes(quest.id);
+    const next = droppedPotion ? "Pick up your potion beside you." : mount ? "Your mount is ready. " + (handheldMode ? "Tap Ride to mount." : "Press R to mount.")
+      : quest.id === "raiders" || quest.id === "cityWrits" ? "Check your kit and training here." : villagerLeads[npc.name].greeting;
+    showConversationPage("", next);
     maybeCelebrateAllQuestsComplete();
   }
 
   function grantQuestReward(quest) {
+    const lastDrop = game.potions.at(-1);
     const unlocks = grantRpgRewardForQuest(quest.id);
     if (quest.id === "herbs") {
       addProgressionBoon({ health: 12 });
@@ -9973,6 +9045,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       game.potions.push(createHealthPotion(player.position.x - 1.4, player.position.z - 1.2, { kind: "full" }));
       trimPotionDrops();
     } else if (quest.id === "horse") {
+      progression.exploration.horseUnlocked = true;
+      progression.exploration.activeMountId = "horse";
       spawnHorseNearPlayer();
     } else if (quest.id === "skyDrake") {
       progression.exploration.drakeUnlocked = true;
@@ -10016,24 +9090,338 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       trimPotionDrops();
     }
     awardExplorationXp(quest.rewardXp);
-    spawnImpact(player.position, 0xffd889, 24);
+    spawnImpact(player.position, 0xffd889, 24, "boon");
     showBanner(unlocks.length ? "Unlocked " + unlocks.join(" and ") : "Reward claimed");
     playSfx("quest", 1.15);
     updateHud();
+    return game.potions.at(-1) !== lastDrop;
+  }
+
+  const compass = document.getElementById("compass");
+  const compassArrow = document.getElementById("compassArrow");
+  const compassText = document.getElementById("compassText");
+  const destinations = document.getElementById("destinations");
+  const travelList = document.getElementById("travelList");
+  const journalHint = document.getElementById("journalHint");
+  let route = null;
+  let waypoint = null;
+
+  function resetRoute() {
+    const quest = game.quests.find(q => q.state === "ready") || game.quests.find(q => q.state === "active")
+      || game.quests.find(q => q.id === "villages" && q.state === "available");
+    route = quest ? { questId: quest.id } : null;
+  }
+
+  function chooseRoute(next) {
+    game.exploration.windRun=null;
+    route = next;
+    updateQuestMarkers();
+    saveProgress();
+    updateQuestLog();
+    refreshDestinations();
+    playSfx("ui", 0.7);
+  }
+
+  function updateCompass() {
+    const run=game.exploration.windRun;
+    compass.classList.toggle("racing",!!run);
+    if (run) compass.style.setProperty("--gust", Math.ceil(run.boost/6*100)+"%");
+    if (localPlayerInSharedActivity()) {
+      let nearest = null, queued = null;
+      let near = Infinity;
+      for (const enemy of game.enemies) {
+        if (enemy.dead) continue;
+        if (enemy.entryDelay > 0) {
+          if (!queued || enemy.entryDelay < queued.entryDelay) queued = enemy;
+          continue;
+        }
+        const dist = horizontalDistanceSq(player.position, enemy.position);
+        if (dist < near) {
+          nearest = enemy;
+          near = dist;
+        }
+      }
+      const target = nearest || queued;
+      setUiHidden(compass, !target);
+      if (target) {
+        const { angle, distance } = bearingTo(player.position, target.position, game.cameraYaw);
+        compassArrow.style.transform = "rotate(" + angle + "rad)";
+        const text = nearest ? game.enemies.length + " left  ·  " + Math.round(distance) + " m"
+          : "Next gate  ·  " + Math.ceil(queued.entryDelay) + " s";
+        if (compassText.textContent !== text) compassText.textContent = text;
+      }
+      return;
+    }
+    const visible = waypoint && game.state === "playing" && !localPlayerInSharedActivity()
+      && questDialog.hidden && benchDialog.hidden && completionScreen.hidden && !chat.open;
+    setUiHidden(compass, !visible);
+    if (!visible) return;
+    const { city, arenaCity } = game.exploration;
+    const trail = !run && route?.road && trailAhead(route.road,player.position);
+    const next = run ? waypoint : gateWaypoint(player.position, trail?.aim || waypoint, [city, arenaCity]);
+    const { angle, distance } = bearingTo(player.position, next, game.cameraYaw);
+    compassArrow.style.transform = "rotate(" + angle + "rad)";
+    const label = run ? run.next+"/"+(run.trail.gates.length-1)+" · "+run.seconds.toFixed(1)+"s · "+Math.round(distance)+" m"
+      : trail ? route.label+" · "+Math.round(trail.remaining)+" m by road"
+      : next.label + " · " + Math.round(distance) + " m";
+    if (compassText.textContent !== label) compassText.textContent = label;
+  }
+
+  function settlementRoutes() {
+    const world = game.exploration;
+    return [
+      { id: "home", name: "Homestead", point: world.spawn, radius: 16 },
+      ...windTrails.filter(t=>world.discovered.has(t.id))
+        .map(t=>({id:t.id,name:t.name,point:explorationToWorld(t.x,t.z),radius:17,beacon:true})),
+      ...world.lookouts.filter(mark => world.discovered.has(mark.id))
+        .map(mark => ({ id: mark.id, name: mark.name, point: mark.point, radius: 10, beacon: true })),
+      ...world.villages.filter(town => world.discovered.has(town.id))
+        .map(town => ({ id: town.id, name: villageDisplayName(town), point: town, radius: town.radius }))
+    ];
+  }
+
+  function currentSettlement(stops) {
+    return stops.find(stop => stop.point.id ? inSettlement(player.position, stop.point)
+      : horizontalDistanceSq(player.position, stop.point) < stop.radius ** 2);
+  }
+
+  function travelBlocker(current) {
+    return travelRestriction({
+      online: !!online.role, inActivity: localPlayerInSharedActivity(), mounted: isPlayerMounted(),
+      fighting: playerHasNearbyCombatThreat() || playerHasActiveCombatIntent() || player.hurtTimer > 0
+        || (player.health < player.maxHealth && player.combatRegenDelay > 0) || game.fireballs.some(f => horizontalDistanceSq(f.group.position, player.position) < 400),
+      atTown: !!current
+    });
+  }
+
+  // Arrive on a clear stretch of the approach, facing the settlement.
+  // This also keeps a respawn away from the well or the central monument.
+  function townArrival(town) {
+    let dx, dz;
+    if (town.id === "crownford") {
+      dx = 0;
+      dz = -16;
+    } else if (town.id === "crownring") {
+      dx = -19;
+      dz = -9.1;
+    } else {
+      const road = villageRoadStart(town);
+      const angle = Math.atan2(road.z - town.localZ, road.x - town.localX);
+      dx = 6 * Math.cos(angle);
+      dz = 6 * Math.sin(angle);
+    }
+    return explorationToWorld(town.localX + dx, town.localZ + dz, new THREE.Vector3());
+  }
+
+  function travelTo(id) {
+    if (handheldJournal.hidden || game.state !== "paused") return;
+    const stops = settlementRoutes();
+    const current = currentSettlement(stops);
+    const stop = stops.find(entry => entry.id === id);
+    if (!stop || stop === current || travelBlocker(current)) return;
+    const town = id !== "home" && !stop.beacon;
+    game.exploration.windRun=null;
+    player.position.copy(town ? townArrival(stop.point) : stop.point);
+    player.velocity.set(0, 0, 0);
+    constrainExplorationPlayer();
+    parkHorseNear(player.position);
+    const facing = town ? stop.point : game.exploration.origin;
+    game.cameraYaw = id === "home" ? Math.PI + .36 : Math.atan2(player.position.x - facing.x, player.position.z - facing.z);
+    game.cameraPitch = id === "home" ? HOME_PITCH : VALLEY_PITCH;
+    player.yaw = game.cameraYaw;
+    updateCamera(1);
+    resumeSession();
+    updateExplorationGoals();
+    updateQuestMap();
+    saveProgress();
+    showBanner("Arrived at " + stop.name);
+    playSfx("travel", 0.85);
+  }
+
+  function journalButton(parent, label, action, selected = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.textContent = label;
+    if (parent !== travelList) button.setAttribute("aria-pressed", String(selected));
+    button.addEventListener("click", action);
+    parent.append(button);
+    return button;
+  }
+
+  function refreshPeople(activity) {
+    const list = document.getElementById("contactList");
+    const focus = [...list.children].indexOf(document.activeElement);
+    const contacts = progression.exploration.contacts.map(resident).filter(Boolean);
+    document.getElementById("peopleBook").hidden = activity || !contacts.length;
+    document.getElementById("contactCount").textContent = "· " + contacts.length;
+    list.replaceChildren();
+    if (activity) return;
+    for (const npc of contacts) {
+      const selected = route?.person === npc.name;
+      const button = journalButton(list, "", () => chooseRoute(selected ? null : { person: npc.name }), selected);
+      const copy = document.createElement("span");
+      copy.textContent = npc.name;
+      const detail = document.createElement("small");
+      detail.textContent = localOffer(npc) + " · " + travelHint(player.position, npc.group.position);
+      copy.append(detail);
+      button.append(copy);
+    }
+    list.children[focus]?.focus({ preventScroll: true });
+  }
+
+  function refreshDestinations() {
+    if (handheldJournal.hidden) return;
+    const currentFocus = [...destinations.children].indexOf(document.activeElement);
+    const trails = document.getElementById("trailList");
+    trails.replaceChildren();
+    document.getElementById("trailSection").hidden = localPlayerInSharedActivity();
+    const windList=document.getElementById("windList");
+    windList.replaceChildren();
+    document.getElementById("windBook").hidden=localPlayerInSharedActivity();
+    destinations.replaceChildren();
+    travelList.replaceChildren();
+    const activity = localPlayerInSharedActivity();
+    refreshPeople(activity);
+    journalHint.textContent = activity ? "Return to the valley to set a course."
+      : route?.road ? route.label + " · " + Math.round(trailAhead(route.road,player.position).remaining) + " m by road"
+      : waypoint ? waypoint.label + " · " + Math.round(bearingTo(player.position, waypoint, game.cameraYaw).distance) + " m" : "Select a destination or mark the map.";
+    const running=game.exploration.windRun;
+    const clear=document.getElementById("clearRoute");
+    clear.disabled=!route && !running;
+    clear.textContent=running ? "End race" : "Clear marker";
+    if (running) journalHint.textContent=running.trail.name+" · "+running.seconds.toFixed(1)+"s · ★ "+running.trail.gold+"s";
+    if (!activity) {
+      for (const q of game.quests) {
+        if (q.state === "done" || (q.state === "available" && !questPrerequisiteMet(q))) continue;
+        const selected = route?.questId === q.id;
+        const label = q.state === "ready" ? "Return to " + q.giver
+          : q.state === "available" ? q.giver + " · " + q.title : q.title + " · " + q.progress + "/" + q.target;
+        journalButton(destinations, label, () => chooseRoute(selected ? null : { questId: q.id }), selected);
+      }
+      const world = game.exploration;
+      for (const mark of world.lookouts) {
+        const selected = route?.label === mark.name;
+        const found = world.discovered.has(mark.id);
+        journalButton(trails, (found ? "◆ " : "◇ ") + mark.name,
+          () => selected ? chooseRoute(null) : followRoad(mark), selected);
+      }
+      const notes=document.getElementById("chimeNotes");
+      const bonus=roadBonus(world.discovered);
+      notes.replaceChildren();
+      if (bonus) {
+        const totals=document.createElement("li");
+        totals.textContent="Wind chimes "+bonus/5+"/4 · +"+bonus+"% road speed on foot";
+        notes.append(totals);
+      }
+      const records=progression.exploration.records;
+      document.getElementById("windCount").textContent=Object.keys(records).length+"/4";
+      for (const t of windTrails) {
+        const selected=route?.trail===t.id;
+        const time=records[t.id];
+        const symbol=time<=t.gold ? "★ " : world.discovered.has(t.id) ? "◆ " : "◇ ";
+        const from=beacons.find(b=>b.id===t.from).name;
+        const btn=journalButton(windList,symbol+t.name,()=>selected?chooseRoute(null):markStart(t),selected);
+        const note=document.createElement("small");
+        note.textContent=from+" · "+(time?time.toFixed(1)+"s / ":"")+"★ "+t.gold+"s";
+        btn.append(note);
+        if (world.discovered.has(t.id) && !world.discovered.has(t.chime.id)) {
+          const clue=document.createElement("li");
+          clue.textContent=t.chime.hint;
+          notes.append(clue);
+        }
+      }
+      const landmarks = [
+        { name:"Homestead", point:world.spawn },
+        world.city, world.arenaCity, ...world.villages.slice(0,6),
+        ...world.dungeonPois.map(poi => ({ name:poi.name, point:dungeonRecoveryPosition(poi.id) }))
+      ];
+      for (const next of landmarks) {
+        const selected=route?.label===next.name;
+        journalButton(destinations,next.name,()=>selected?chooseRoute(null):followRoad(next),selected);
+      }
+    }
+    destinations.children[currentFocus]?.focus({ preventScroll: true });
+    const ledger = progression.exploration.ledger;
+    const craft = crafts[ledger.trade];
+    const world = game.exploration;
+    document.getElementById("surveyReadout").textContent = world.atlas ? world.atlas.percent()+"% charted · "+ledger.stamps.length+"/42 stamps" : "";
+    document.getElementById("ledgerHelp").hidden = activity;
+    document.getElementById("stampStatus").textContent = (craft ? craft.boon+" · "+craft.effect : "No boon equipped") + " · Sight "+surveyRadius()+" m";
+    const rooms = document.getElementById("roomList");
+    rooms.replaceChildren();
+    if (!activity) {
+      const nearby = world.doors.filter(door => horizontalDistanceSq(door,player.position)<50**2);
+      for (const door of nearby) {
+        const point = { x:door.x + 1.98*door.nx, z:door.z + 1.98*door.nz };
+        const tag = ledger.stamps.includes(door.id) ? "◆ " : "◇ ";
+        journalButton(rooms,tag+door.name+" · "+crafts[door.trade].boon,()=>chooseRoute({point,label:door.name}));
+      }
+    }
+    const stops = settlementRoutes();
+    const current = currentSettlement(stops);
+    const reason = travelBlocker(current);
+    const trial = document.getElementById("travelTrial");
+    trial.hidden = !!reason;
+    trial.textContent = "Enter Crownring  ·  Best " + getCharacterProgress().bestWave;
+    document.getElementById("travelHint").textContent = reason || (stops.length === 1
+      ? "Discover settlements to unlock return journeys." : "From " + current.name + " · Choose a stop to travel now.");
+    if (!reason) for (const stop of stops) {
+      if (stop !== current) journalButton(travelList, stop.name, () => travelTo(stop.id));
+    }
+  }
+
+  function drawWaypoint(ctx, project, playerPoint) {
+    const target = project(waypoint);
+    const road = !game.exploration.windRun && route?.road;
+    ctx.save();
+    ctx.strokeStyle = "#ffdf88";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(playerPoint.x, playerPoint.y);
+    if (road) {
+      const { index, foot }=trailAhead(road,player.position);
+      ctx.setLineDash([]);
+      const join=project(foot);
+      ctx.lineTo(join.x,join.y);
+      for (let i=index;i<road.length;i++) {
+        const point=project(road[i]);
+        ctx.lineTo(point.x,point.y);
+      }
+      ctx.strokeStyle="#492d19";
+      ctx.lineWidth=3.7;
+      ctx.stroke();
+      ctx.lineWidth=2;
+      ctx.strokeStyle="#ffda67";
+    }
+    ctx.lineTo(target.x, target.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.translate(target.x, target.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#20201d";
+    ctx.fillRect(-4, -4, 8, 8);
+    ctx.strokeRect(-4, -4, 8, 8);
+    ctx.fillStyle = "#ffdf88";
+    ctx.fillRect(-1.6, -1.6, 3.2, 3.2);
+    ctx.restore();
   }
 
   function updateQuestLog() {
     questLogItems.replaceChildren();
     const visibleQuests = game.quests.filter(quest => quest.state === "active" || quest.state === "ready");
     questLog.hidden = game.mode !== "exploration" || visibleQuests.length === 0;
+    const tracked = visibleQuests.findIndex(q => q.id === route?.questId);
+    if (tracked > 0) visibleQuests.unshift(...visibleQuests.splice(tracked, 1));
     for (const quest of visibleQuests) {
       const row = document.createElement("div");
       row.className = "quest-row";
       row.style.setProperty("--quest-color", questColor(quest.id).hex);
       const hint = questLocationHint(quest);
       row.textContent = quest.state === "ready"
-        ? quest.title + ": return to " + quest.giver
-        : quest.title + ": " + questProgressText(quest) + (hint ? " - " + hint : "");
+        ? quest.title + "  ·  Return to " + quest.giver
+        : quest.title + "  ·  " + questProgressText(quest) + (hint ? "  ·  " + hint : "");
       questLogItems.appendChild(row);
     }
     updateQuestMap();
@@ -10068,7 +9456,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       herbs: "lake shores",
       horse: "meadow oats",
       raiders: "open wilds",
-      villages: "settlements",
+      villages: "",
       spiders: "desert",
       dragons: "mountains",
       wisps: "Mistfen",
@@ -10085,7 +9473,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function questGiverPosition(quest) {
-    const npc = game.npcs.find(candidate => candidate.questId === quest.id || candidate.name === quest.giver);
+    const npc = game.npcs.find(candidate => candidate.questId === quest.id)
+      || game.npcs.find(candidate => candidate.name === quest.giver);
     return npc ? { x: npc.group.position.x, z: npc.group.position.z } : null;
   }
 
@@ -10243,14 +9632,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ctx.beginPath();
     ctx.arc(center, center, mapRadius + 6, 0, TAU);
     ctx.clip();
-    ctx.fillStyle = "rgba(24, 38, 28, 0.94)";
+    ctx.fillStyle = "#1d4141";
     ctx.fillRect(0, 0, size, size);
     const biomeFills = {
-      desert: "rgba(208, 174, 110, 0.55)",
-      mountain: "rgba(142, 146, 158, 0.6)",
-      swamp: "rgba(58, 86, 66, 0.78)",
-      briar: "rgba(65, 100, 54, 0.78)"
+      desert: "#916844", mountain: "#456080", swamp: "#17615d", briar: "#2c6047"
     };
+    const random = seededRandom("atlas");
     for (const biome of game.exploration.biomes) {
       const fill = biomeFills[biome.id];
       if (!fill) {
@@ -10261,6 +9648,38 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ctx.ellipse(point.x, point.y, Math.max(4, biome.rx * scale), Math.max(4, biome.rz * scale), biome.rotation || 0, 0, TAU);
       ctx.fillStyle = fill;
       ctx.fill();
+      ctx.save();
+      ctx.clip();
+      // Print small region symbols onto the cached layer, behind route pins.
+      ctx.lineWidth = 0.95;
+      ctx.strokeStyle = "#ffe0a984";
+      const r = Math.max(biome.rx, biome.rz) * scale;
+      for (let row = -r; row < r; row += 8) {
+        for (let col = -r; col < r; col += 10) {
+          const x = point.x + col + 3 * random(), y = point.y + row + 2 * random();
+          ctx.beginPath();
+          if (biome.id === "swamp") {
+            ctx.moveTo(x - 3,y);
+            ctx.lineTo(x + 1,y);
+            ctx.moveTo(x,y + 2);
+            ctx.lineTo(x + 2,y + 2);
+          } else if (biome.id === "desert") {
+            ctx.moveTo(x - 4,y + 1);
+            ctx.quadraticCurveTo(x,y - 3,x + 2,y + 1);
+          } else {
+            const fir = biome.id === "briar";
+            ctx.moveTo(x - (fir ? 2 : 3.5),y + 1);
+            ctx.lineTo(x,y - 3);
+            ctx.lineTo(x + (fir ? 2 : 3.5),y + 1);
+            if (fir) {
+              ctx.moveTo(x,y - 1);
+              ctx.lineTo(x,y + 2);
+            }
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
     for (const lake of game.exploration.lakes) {
       const point = localPoint(lake.x - originX, lake.z - originZ);
@@ -10269,22 +9688,84 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ctx.fillStyle = "rgba(88, 154, 196, 0.8)";
       ctx.fill();
     }
-    ctx.strokeStyle = "rgba(206, 184, 138, 0.5)";
-    ctx.lineWidth = 1.1;
+    drawRivers(ctx,scale,localPoint);
     ctx.lineCap = "round";
-    ctx.beginPath();
-    for (const road of game.exploration.roads) {
-      const from = localPoint(road.fromX, road.fromZ);
-      const to = localPoint(road.toX, road.toZ);
-      ctx.moveTo(from.x, from.y);
-      ctx.lineTo(to.x, to.y);
+    for (const trail of [false, true]) {
+      ctx.strokeStyle = trail ? "#edc681" : "#c6a781aa";
+      ctx.lineWidth = trail ? 1.4 : 1.1;
+      ctx.beginPath();
+      for (const road of game.exploration.roads) {
+        if (!!road.beacon !== trail) continue;
+        const from = localPoint(road.fromX, road.fromZ);
+        const to = localPoint(road.toX, road.toZ);
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
+    for (const span of bridges) {
+      const centre = localPoint(span.x,span.z);
+      ctx.fillStyle="#ffda89";
+      ctx.fillRect(centre.x-1.35,centre.y-2.05,2.7,4.1);
+      ctx.fillStyle="#64432c";
+      ctx.fillRect(centre.x-.54,centre.y-1.95,1.08,3.9);
+    }
+    for (const trail of windTrails) {
+      const found=game.exploration.discovered.has(trail.id);
+      ctx.strokeStyle="#ffe6a4";
+      if (game.exploration.discovered.has(trail.chime.id)) {
+        const p=localPoint(trail.chime.x,trail.chime.z);
+        ctx.fillStyle="#ffe68f";
+        ctx.fillRect(p.x-2,p.y-3,4,6);
+      }
+      for (const gate of [trail.gates[0],trail]) {
+        const {x,y}=localPoint(gate.x,gate.z);
+        ctx.beginPath();
+        ctx.arc(x,y,gate===trail?4:2.7,0,TAU);
+        ctx.fillStyle=found ? "#16785d" : "#302845";
+        ctx.fill();
+        ctx.lineWidth=1.25;
+        ctx.stroke();
+      }
+    }
+    for (const mark of beacons) {
+      const point = localPoint(mark.x, mark.z);
+      ctx.save();
+      ctx.translate(point.x, point.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = game.exploration.discovered.has(mark.id) ? "#73efd2" : "#19242a";
+      ctx.strokeStyle = "#ffdb83";
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.strokeRect(-3, -3, 6, 6);
+      ctx.restore();
+    }
     for (const village of game.exploration.villages) {
       if (!game.exploration.discovered.has(village.id)) {
         continue;
       }
       const point = localPoint(village.x - originX, village.z - originZ);
+      const plan = settlement[village.id];
+      if (plan?.halfX) {
+        const west = plan.entrance === "west";
+        ctx.save();
+        ctx.translate(point.x, point.y);
+        if (west) ctx.transform(0, 1, 1, 0, 0, 0);
+        const edge = (west ? plan.halfZ : plan.halfX) * scale;
+        const face = (west ? plan.halfX : plan.halfZ) * scale;
+        const offset = plan.offset * scale;
+        ctx.strokeStyle = "#ffdc99";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(offset - 1.5, -face);
+        ctx.lineTo(-edge, -face);
+        ctx.lineTo(-edge, face);
+        ctx.lineTo(edge, face);
+        ctx.lineTo(edge, -face);
+        ctx.lineTo(offset + 1.5, -face);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (village.id === "crownford") {
         ctx.fillStyle = "#f7df9a";
         ctx.strokeStyle = "rgba(5, 9, 10, 0.85)";
@@ -10341,31 +9822,35 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-    ctx.lineWidth = 1;
+    ctx.restore();
+  }
+
+  function drawMapFrame(ctx, center, mapRadius) {
+    ctx.save();
+    ctx.strokeStyle = "#0b1b30";
+    ctx.lineWidth = 9;
     ctx.beginPath();
-    ctx.arc(center, center, mapRadius, 0, TAU);
+    ctx.arc(center, center, mapRadius + 2, 0, TAU);
     ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#efc16a";
+    ctx.beginPath();
+    ctx.arc(center, center, mapRadius - 2, 0, TAU);
+    ctx.stroke();
+    for (let i = 1; i < 40; i++) {
+      if (i % 10 === 0) continue;
+      const a = TAU * i / 40;
+      const end = mapRadius + (i % 5 === 0 ? 3.8 : .7);
+      ctx.beginPath();
+      ctx.moveTo(center + Math.sin(a) * (mapRadius - 2), center - Math.cos(a) * (mapRadius - 2));
+      ctx.lineTo(center + Math.sin(a) * end, center - Math.cos(a) * end);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   function drawMinimapCompass(ctx, center, mapRadius) {
     const labelRadius = mapRadius + 6.5;
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (i / 8) * TAU;
-      const isCardinal = i % 2 === 0;
-      if (isCardinal) {
-        continue;
-      }
-      const inner = mapRadius - 1;
-      const outer = mapRadius + 3;
-      ctx.strokeStyle = "rgba(244, 239, 228, 0.35)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(center + Math.sin(angle) * inner, center - Math.cos(angle) * inner);
-      ctx.lineTo(center + Math.sin(angle) * outer, center - Math.cos(angle) * outer);
-      ctx.stroke();
-    }
     const labels = [
       { text: "N", x: center, y: center - labelRadius, color: "#f7df9a" },
       { text: "E", x: center + labelRadius, y: center, color: "rgba(244, 239, 228, 0.78)" },
@@ -10384,19 +9869,30 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  function surveyRadius() {
+    return 3*Object.keys(progression.exploration.records).length + Math.round(sealReach(progression.exploration.ledger.stamps) * (fieldBoon("lookout") ? 1.75 : 1));
+  }
+
   function updateQuestMap() {
     const visible = game.mode === "exploration"
       && (game.state === "playing" || game.state === "paused")
       && !!game.exploration.seed;
-    minimapPanel.hidden = !visible;
-    if (!visible) {
-      return;
-    }
+    minimapPanel.hidden = !visible || localPlayerInSharedActivity();
+    const run=game.exploration.windRun;
+    const gate=run?.trail.gates[run.next];
+    waypoint = minimapPanel.hidden ? null : gate
+      ? { ...explorationToWorld(gate.x,gate.z),label:run.trail.name }
+      : waypointFor(route, player.position, game, questMapAreas);
+    updateCompass();
+    if (minimapPanel.hidden) return;
     const ctx = questMapCtx;
     const size = MINIMAP_LOGICAL_SIZE;
     const center = size / 2;
     const mapRadius = size / 2 - 12;
     const scale = mapRadius / game.exploration.radius;
+    const { atlas, origin } = game.exploration;
+    if (game.state==="playing" && game.exploration.surveyReady)
+      atlas?.uncover(player.position.x-origin.x, player.position.z-origin.z, surveyRadius());
     const worldKey = minimapWorldKey();
     if (minimapBase.key !== worldKey) {
       buildMinimapBaseLayer(size, center, mapRadius, scale);
@@ -10404,15 +9900,44 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     ctx.setTransform(MINIMAP_DPR, 0, 0, MINIMAP_DPR, 0, 0);
     ctx.clearRect(0, 0, size, size);
-    ctx.drawImage(minimapBase.canvas, 0, 0, size, size);
+    // Keep a north-up local view under the player. The paused atlas stays
+    // at world scale so that picking a map point remains the inverse transform.
+    const local = game.state==="playing";
+    const zoom = local ? game.exploration.radius / 125 : 1;
+    const focus = local ? player.position : origin;
+    const project = point => ({
+      x:center+(point.x-focus.x)*scale*zoom,
+      y:center+(point.z-focus.z)*scale*zoom
+    });
     ctx.save();
     ctx.beginPath();
     ctx.arc(center, center, mapRadius + 6, 0, TAU);
     ctx.clip();
+    ctx.fillStyle="#102231";
+    ctx.fillRect(0,0,size,size);
+    ctx.save();
+    ctx.translate(center,center);
+    ctx.scale(zoom,zoom);
+    ctx.translate(-center-(focus.x-origin.x)*scale,-center-(focus.z-origin.z)*scale);
+    ctx.drawImage(minimapBase.canvas, 0, 0, size, size);
     const visibleQuests = game.quests.filter(quest => quest.state === "active" || quest.state === "ready");
     for (const quest of visibleQuests) {
       for (const area of questMapAreas(quest)) {
         drawQuestMapArea(ctx, area, size, center, scale);
+      }
+    }
+    atlas?.cover(ctx,size,scale,MINIMAP_DPR);
+    ctx.restore();
+    if (local && atlas) {
+      for (const sign of game.exploration.signs) {
+        if (!atlas.known(sign.x-origin.x,sign.z-origin.z)) continue;
+        const {x,y}=project(sign);
+        ctx.fillStyle="#271808";
+        ctx.fillRect(x-1.5,y-4,3,8);
+        ctx.fillRect(x-3.5,y-4,7,4.5);
+        ctx.fillStyle="#ffdb8d";
+        ctx.fillRect(x-.55,y-3,1.1,6);
+        ctx.fillRect(x-2.5,y-3,5,2.5);
       }
     }
     // Allies: one palette-tinted dot per connected remote player, clamped to
@@ -10424,7 +9949,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (!remote.playing || !remote.group) {
           continue;
         }
-        const point = projectQuestMapPoint(remote.group.position.x, remote.group.position.z, size, center, scale);
+        const point = project(remote.group.position);
         const dx = point.x - center;
         const dy = point.y - center;
         const dist = Math.hypot(dx, dy);
@@ -10441,9 +9966,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         ctx.stroke();
       }
     }
-    const playerPoint = projectQuestMapPoint(player.position.x, player.position.z, size, center, scale);
+    const playerPoint = project(player.position);
+    if (waypoint) drawWaypoint(ctx, project, playerPoint);
     ctx.translate(playerPoint.x, playerPoint.y);
-    ctx.rotate(-player.yaw);
+    ctx.rotate(-game.cameraYaw);
     ctx.fillStyle = "#f4efe4";
     ctx.strokeStyle = "rgba(5, 9, 10, 0.9)";
     ctx.lineWidth = 1.6;
@@ -10456,6 +9982,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+    drawMapFrame(ctx, center, mapRadius);
     drawMinimapCompass(ctx, center, mapRadius);
   }
 
@@ -10703,39 +10230,39 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       z: game.exploration.origin.z + z,
       localX: x,
       localZ: z,
-      radius: biome === "desert" ? 23.5 : biome === "swamp" ? 24.5 : biome === "briar" ? 25.0 : biome === "mountain" ? 23.0 : 22.0,
+      name: ["East Meadow", "West Meadow", "Dragonspine", "Amber Dunes", "Mistfen", "Briarfall"][index],
+      radius: villageRadius(biome),
       biome
     };
     game.exploration.villages.push(village);
     const houses = [];
-    const baseHouseRadius = biome === "swamp" ? 10.2 : biome === "desert" ? 10.8 : biome === "briar" ? 10.9 : biome === "mountain" ? 10.4 : 9.8;
-    const houseRadiusRange = biome === "swamp" || biome === "briar" ? 5.8 : 5.2;
+    // The five frontages form a ring around the well, with a gap
+    // centred on the last leg of the actual road for this settlement.
+    const approach = villageRoadStart(village);
+    const entrance = Math.atan2(approach.z - z, approach.x - x);
     for (let i = 0; i < 5; i += 1) {
-      const angle = (i / 5) * TAU + random() * 0.34;
-      const houseRadius = baseHouseRadius + random() * houseRadiusRange;
-      const hx = x + Math.cos(angle) * houseRadius;
-      const hz = z + Math.sin(angle) * houseRadius;
-      const houseScale = 1.02 + random() * 0.16;
-      const house = addExplorationHouse(group, hx, hz, houseScale, i, biome);
-      house.rotation.y += angle + Math.PI;
+      const { angle, distance, scale: houseScale } = villagePlot(entrance, i, random, biome);
+      const hx = x + Math.cos(angle) * distance;
+      const hz = z + Math.sin(angle) * distance;
+      // Local -Z is the doorway. Face the plaza before registering corners.
+      const house = addExplorationHouse(group, hx, hz, houseScale, i, biome, Math.PI / 2 - angle);
       houses.push({ x: hx, z: hz, rotation: house.rotation.y, scale: houseScale });
     }
-    const wellMaterial = biome === "desert" ? materials.adobe : biome === "mountain" ? materials.darkStone : biome === "swamp" ? materials.swampPlank : biome === "briar" ? materials.rootwood : materials.stone;
-    const well = makeCylinder(0.62, 0.72, 0.62, 16, wellMaterial, x, villageGroundY + 0.31, z);
-    const beam = makeBox(1.8, 0.16, 0.18, biome === "mountain" ? materials.darkStone : biome === "swamp" ? materials.swampPlank : biome === "briar" ? materials.rootwood : materials.wood, x, villageGroundY + 1.1, z);
-    const postA = makeBox(0.16, 1.2, 0.16, materials.wood, x - 0.72, villageGroundY + 0.75, z);
-    const postB = makeBox(0.16, 1.2, 0.16, materials.wood, x + 0.72, villageGroundY + 0.75, z);
-    group.add(well, beam, postA, postB);
-    addExplorationCollider(x, z, 1.15, "structure");
-    // Brewing bench just off the well, facing it, clear of the bucket/crate
-    // decor spots and the house ring (houses start ~9.8 out).
-    const benchX = x + 3.0;
-    const benchZ = z - 2.4;
+    const well = new THREE.Group();
+    well.position.set(x, villageGroundY, z);
+    well.scale.set(settlement.well.width, settlement.well.height, settlement.well.width);
+    architecture.well(well, biome);
+    group.add(well);
+    addExplorationCollider(x, z, 1.32, "structure");
+    // Keep the worktop away from the incoming lanes in West Meadow and Mistfen.
+    const northBench = village.name === "West Meadow" || biome === "swamp";
+    const benchX = x + (northBench ? .1 : 3);
+    const benchZ = z - (northBench ? 3.8 : 2.4);
     addPotionBench(group, village, benchX, benchZ, Math.atan2(-(x - benchX), -(z - benchZ)));
     const names = biome === "desert"
       ? ["Amara", "Sahir", "Nima", "Tarek", "Zala", "Omid"]
       : biome === "mountain"
-        ? ["Kael", "Brunna", "Sten", "Yrsa", "Hald", "Runa"]
+        ? ["Kael", "Ingrid", "Sten", "Yrsa", "Hald", "Runa"]
         : biome === "swamp"
           ? ["Mirel", "Noll", "Vessa", "Orrin", "Sable", "Fen"]
           : biome === "briar"
@@ -10771,7 +10298,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function addCityPavement(group, x, z, width, depth, rotation = 0) {
-    const paving = makeBox(width, 0.055, depth, materials.darkStone, x, explorationGroundLocalY(x, z, 0.032), z);
+    // Adjacent aprons and access lanes overlap at their junctions. A slight
+    // vertical reveal prevents coplanar flicker without raising the walk plane.
+    const offset = depth > 35 ? 0.015 : width < 12 ? 0.038 : 0.026;
+    const paving = makeBox(width, 0.044, depth, materials.darkStone, x, explorationGroundLocalY(x, z, offset), z);
     paving.rotation.y = rotation;
     paving.receiveShadow = true;
     group.add(paving);
@@ -10782,43 +10312,46 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const house = new THREE.Group();
     setExplorationLocalGroundPosition(house, x, z);
     house.rotation.y = rotation;
-    house.scale.setScalar(scale);
+    house.userData.entrance = { id: "shop-" + variant, depth: 2.1, biome: "city", variant };
+    house.scale.set(scale * settlement.townhouse, 1.43, scale * settlement.townhouse);
+    house.add(makeBox(4.561, 0.39, 3.96, materials.darkStone, 0, -0.18, 0));
+    addExplorationCollider(...footprint(house, 2.38, 2.1));
     const wall = variant % 2 ? materials.cityWall : materials.stone;
     const wallTop = 2.98;
     const floor = makeBox(4.6, 0.12, 4.0, materials.darkStone, 0, 0.06, 0);
     const shell = makeHouseShell(4.6, 4.0, 0.12, wallTop, 2.46, 1.02, wall);
     const door = makeBox(1.02, 2.46, 0.1, materials.wood, 0, 1.35, -2.04);
-    const doorFrame = makeBox(1.28, 2.66, 0.05, materials.darkStone, 0, 1.45, -2.0);
+    architecture.house(house, "city", 4.6, 4, 0.12, wallTop);
+    const roofline = architecture.upperFloor(house, wallTop, variant);
     const roof = makePitchedHouseRoof({
-      width: 5.45, depth: 4.86, wallWidth: 4.6, wallDepth: 4.0, wallTop, rise: 1.05,
-      thickness: 0.26, roofMaterial: materials.cityRoof, wallMaterial: wall, ridgeMaterial: materials.darkStone
+      width: 5.68, depth: 5.06, wallWidth: 4.88, wallDepth: 4.28, wallTop: roofline, rise: 1.68,
+      thickness: .26, roofMaterial: variant % 3 ? materials.cityRoof : meadowHouse.tileRed,
+      wallMaterial: wall, ridgeMaterial: materials.darkStone
     });
-    const chimney = makeBox(0.52, 1.5, 0.52, wall, 1.45, 3.86, 1.15);
-    const chimneyCap = makeBox(0.68, 0.2, 0.68, materials.darkStone, 1.45, 4.69, 1.15);
+    const chimney = makeBox(.52, 2.37, .52, wall, 1.45, roofline + 1.08, 1.15);
+    const chimneyCap = makeBox(.68, .2, .68, materials.darkStone, 1.45, roofline + 2.35, 1.15);
     // Put the hanging shop sign beside the door, with a bracket and two straps.
-    const sign = makeBox(0.86, 0.32, 0.08, variant % 2 ? materials.gold : materials.blue, -1.35, 2.22, -2.37);
-    const signArm = makeBox(1.02, 0.08, 0.12, materials.wood, -1.35, 2.54, -2.37);
-    const signBracket = makeBox(0.08, 0.08, 0.5, materials.wood, -1.77, 2.54, -2.16);
-    const straps = [-1.62, -1.08].map(px => makeBox(0.035, 0.24, 0.04, materials.iron, px, 2.38, -2.37));
-    const windowA = makeBox(0.54, 0.42, 0.06, materials.stainedGlass, -1.28, 1.58, -2.06);
-    const windowB = makeBox(0.54, 0.42, 0.06, materials.stainedGlass, 1.28, 1.58, -2.06);
-    const windowFrameA = makeBox(0.72, 0.6, 0.05, materials.wood, -1.28, 1.58, -2.02);
-    const windowFrameB = makeBox(0.72, 0.6, 0.05, materials.wood, 1.28, 1.58, -2.02);
-    house.add(floor, shell, doorFrame, door, roof, chimney, chimneyCap, sign, signArm, signBracket,
-      ...straps, windowFrameA, windowA, windowFrameB, windowB);
+    const sign = makeBox(0.86, 0.32, 0.08, variant % 2 ? materials.gold : materials.blue, -1.35, 2.368, -2.37);
+    const signArm = makeBox(1.02, 0.08, 0.12, materials.wood, -1.35, 2.688, -2.37);
+    const signBracket = makeBox(0.08, 0.08, 0.5, materials.wood, -1.77, 2.688, -2.16);
+    const straps = [-1.62, -1.08].map(px => makeBox(0.035, 0.24, 0.04, materials.iron, px, 2.528, -2.37));
+    house.add(floor, shell, door, roof, chimney, chimneyCap, sign, signArm, signBracket, ...straps);
+    architecture.sun(house, -1.35, 2.368, -2.418, 0.165, variant % 2 ? materials.cityRoof : materials.gold);
+    house.add(makeBox(0.074, 0.094, 0.446, materials.wood, 1.937, 2.623, -2.158));
+    architecture.lantern(house, 1.937, 2.574, -2.32);
     group.add(house);
-    addExplorationCollider(x, z, scale * 3.05, "structure");
     return house;
   }
 
   function addCityCastle(group, x, z) {
     const castle = new THREE.Group();
     setExplorationLocalGroundPosition(castle, x, z);
+    castle.scale.set(settlement.castle.width, settlement.castle.height, settlement.castle.width);
     const keepW = 7.2;
     const keepD = 6.2;
     const keepH = 6.75;
     const keepZ = 0.6;
-    const base = makeBox(14, 0.22, 10.5, materials.darkStone, 0, 0.11, 0);
+    const base = makeBox(11.986, 0.422, 10.714, materials.darkStone, 0, 0.009, 0.447);
     const plinth = makeBox(keepW + 0.7, 0.95, keepD + 0.7, materials.cityWall, 0, 0.68, keepZ);
     const keep = makeBox(keepW, keepH, keepD, materials.cityWall, 0, keepH / 2 + 0.25, keepZ);
     castle.add(base, plinth, keep);
@@ -10852,92 +10385,125 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ring.position.set(tx, 0, tz);
       addCrenelRing(ring, 1.04, { y: towerH + 0.3, count: 8, merlonW: 0.42, height: 0.44, depth: 0.24 });
       castle.add(ring);
-      castle.add(makeCone(1.34, 1.95, 16, materials.cityRoof, tx, towerH + 0.3 + 0.975, tz));
-      castle.add(makeSphere(0.12, materials.gold, tx, towerH + 0.3 + 1.95 + 0.1, tz));
+      const spireHeight = tz < 0 ? 2.46 : 2.932;
+      castle.add(makeCylinder(0.849, 0.869, 0.48, 12, materials.darkStone, tx, towerH + 0.505, tz));
+      castle.add(makeCylinder(1.324, 1.211, 0.126, 12, materials.gold, tx, towerH + 0.785, tz));
+      castle.add(makeCone(1.398, spireHeight, 12, materials.cityRoof, tx, towerH + 0.815 + spireHeight / 2, tz));
+      castle.add(makeCone(0.14, 0.491, 8, materials.gold, tx, towerH + 0.965 + spireHeight, tz));
+      castle.add(makeCylinder(1.202, 1.212, 0.41, 16, materials.darkStone, tx, 0.637, tz));
+      castle.add(makeCylinder(1.056, 1.072, 0.148, 16, materials.gold, tx, 5.826, tz));
+      for (const side of [-1, 1]) {
+        architecture.light(castle, tx, 4.468, tz + side * 1.012, side > 0 ? Math.PI : 0,
+          materials.cityRoof, architecture.glass, 1.107, 0.441);
+      }
     }
 
-    // Arched entrance on the front face with timber doors and a portcullis hint.
-    const gateZ = keepZ - keepD / 2 - 0.05;
-    castle.add(makeBox(2.1, 2.8, 0.3, materials.darkStone, 0, 1.4, gateZ));
-    castle.add(makeBox(2.4, 0.32, 0.22, materials.darkStone, 0, 2.62, gateZ - 0.02));
+    // Lantern roof on the keep makes Crownford visible over the curtain wall.
+    const crown = makePitchedHouseRoof({
+      width: 5.28, depth: 4.282, wallWidth: 4.834, wallDepth: 3.862, wallTop: 9.116,
+      rise: 1.816, roofMaterial: meadowHouse.tileRed, wallMaterial: materials.cityWall,
+      ridgeMaterial: materials.cityRoof
+    });
+    crown.position.z = keepZ;
+    castle.add(crown);
+    castle.add(makeBox(4.834, 2.116, 3.862, materials.cityWall, 0, 8.058, keepZ));
+    castle.add(makeBox(7.48, 0.261, 6.47, materials.darkStone, 0, 6.826, keepZ));
+    for (const px of [-1.438, 0, 1.438]) {
+      architecture.light(castle, px, 8.215, keepZ - 1.931, 0, materials.blue, architecture.glass, 1.014);
+    }
+    castle.add(makeCylinder(0.061, 0.076, 2.144, 6, materials.gold, 0, 11.971, keepZ));
+    architecture.hangingFlag(castle, 0.575, 12.952, keepZ, materials.cityBannerRed, 1.204);
+
+    // Step beyond the projecting plinth so its stone never covers the doors.
+    const gateZ = keepZ - keepD / 2 - 0.459;
+    castle.add(makeBox(2.678, 3.329, 0.612, materials.darkStone, 0, 1.878, gateZ + 0.17));
+    castle.add(makeGable(3.012, 0.75, 0.65, materials.cityRoof, 0, 3.54, gateZ + 0.159));
     for (const side of [-1, 1]) {
-      const shoulder = makeBox(0.46, 0.46, 0.18, materials.cityWall, side * 0.78, 2.5, gateZ - 0.02);
-      shoulder.rotation.z = side * 0.62;
-      castle.add(shoulder);
+      castle.add(makeBox(0.927, 2.94, 0.145, materials.wood, side * 0.483, 1.684, gateZ - 0.161));
+      castle.add(makeBox(0.976, 0.103, 0.076, materials.iron, side * 0.486, 1.067, gateZ - 0.241));
+      castle.add(makeBox(0.976, 0.103, 0.076, materials.iron, side * 0.486, 2.756, gateZ - 0.241));
+      architecture.disc(castle, side * 0.231, 1.889, gateZ - 0.253, 0.094, materials.gold);
+      const px = side * 2.229;
+      castle.add(makeBox(0.131, 0.157, 0.354, materials.darkLeather, px, 5.791, -2.613));
+      architecture.hangingFlag(castle, px, 5.78, -2.777, side < 0 ? materials.blue : materials.cityBannerRed, 1.513);
+      for (const pos of [-1.238, 0.684, 2.61]) {
+        architecture.light(castle, side * 3.588, 4.646, pos, -side * Math.PI / 2, materials.blue, architecture.blue, 1.471);
+      }
     }
-    castle.add(makeBox(0.8, 2.2, 0.12, materials.wood, -0.42, 1.1, gateZ - 0.12));
-    castle.add(makeBox(0.8, 2.2, 0.12, materials.wood, 0.42, 1.1, gateZ - 0.12));
-    for (let i = 0; i < 3; i += 1) {
-      castle.add(makeBox(0.08, 2.0, 0.06, materials.iron, -0.5 + i * 0.5, 1.0, gateZ - 0.2));
+    architecture.disc(castle, 0, 5.348, -2.53, 0.869, materials.cityRoof, 0.151);
+    architecture.sun(castle, 0, 5.348, -2.648, 0.794);
+    for (const px of [-1.862, 0, 1.862]) {
+      architecture.light(castle, px, 4.468, keepZ + keepD / 2, Math.PI, materials.cityRoof, architecture.glass, 1.9, 0.823);
+      architecture.light(castle, px * 0.771, 8.215, keepZ + 1.931, Math.PI, materials.blue, architecture.glass, 1.014);
     }
 
-    // Banners flank the gate.
-    castle.add(makeBox(0.1, 1.7, 0.9, materials.cityBannerRed, -1.7, 4.5, gateZ + 0.1));
-    castle.add(makeBox(0.1, 1.7, 0.9, materials.blue, 1.7, 4.5, gateZ + 0.1));
-
+    castle.userData.entrance = { id: "keep", depth: 4.91, biome: "city" };
     group.add(castle);
-    addExplorationCollider(x, z, 6.15, "structure");
-    addExplorationCollider(x - 4.6, z - 3.4, 1.45, "structure");
-    addExplorationCollider(x + 4.6, z - 3.4, 1.45, "structure");
-    addExplorationCollider(x - 4.6, z + 4.4, 1.45, "structure");
-    addExplorationCollider(x + 4.6, z + 4.4, 1.45, "structure");
+    addExplorationCollider(...footprint(castle, 6, 5.36, 0, .447));
     return castle;
   }
 
   function addCityChurch(group, x, z) {
     const church = new THREE.Group();
     setExplorationLocalGroundPosition(church, x, z);
-    const nave = makeBox(7.2, 3.25, 11.2, materials.cityWall, 0, 1.72, 0);
-    const apse = makeCylinder(1.8, 2.0, 3.3, 18, materials.cityWall, 0, 1.7, 6.1);
-    apse.rotation.x = Math.PI / 2;
-    const apseRoof = makeCone(2.25, 1.7, 18, materials.cityRoof, 0, 3.45, 6.1);
-    const roofA = makeBox(4.55, 0.44, 12.3, materials.cityRoof, -1.95, 3.88, 0);
-    const roofB = makeBox(4.55, 0.44, 12.3, materials.cityRoof, 1.95, 3.88, 0);
-    roofA.rotation.z = 0.52;
-    roofB.rotation.z = -0.52;
-    const ridge = makeBox(0.34, 0.34, 12.4, materials.darkStone, 0, 5.18, 0);
-    church.add(nave, apse, apseRoof, roofA, roofB, ridge);
+    church.scale.set(settlement.church.width, settlement.church.height, settlement.church.width);
+    const nave = makeBox(7.2, 3.591, 11.2, materials.cityWall, 0, 1.7645, 0);
+    // Ridge runs along the nave, with the gables tucked behind the tower.
+    const roof = makePitchedHouseRoof({
+      width: 11.85, depth: 8.138, wallWidth: 11.2, wallDepth: 7.2, wallTop: 3.56,
+      rise: 2.046, thickness: 0.293, roofMaterial: materials.cityRoof,
+      wallMaterial: materials.cityWall, ridgeMaterial: materials.darkStone
+    });
+    roof.rotation.y = Math.PI / 2;
+    const apse = makeCylinder(1.84, 2.015, 3.286, 16, materials.cityWall, 0, 1.607, 6.1);
+    const apseRoof = makeCone(2.148, 1.768, 16, materials.cityRoof, 0, 4.123, 6.1);
+    church.add(nave, roof, apse, apseRoof);
+    church.add(makeCylinder(2.124, 2.077, 0.158, 16, materials.gold, 0, 3.225, 6.1));
+    church.add(makeBox(7.513, 0.354, 11.471, materials.darkStone, 0, 0.161, 0));
 
-    // Stepped buttresses and tall lancet windows down each nave wall.
     for (const side of [-1, 1]) {
-      for (const bz of [-3.6, 0, 3.6]) {
-        church.add(makeBox(0.5, 2.8, 0.7, materials.cityWall, side * 3.7, 1.4, bz));
-        const cap = makeBox(0.5, 0.55, 0.95, materials.cityWall, side * 3.75, 2.75, bz);
-        cap.rotation.x = side * 0;
-        church.add(cap);
-        const lancet = makeBox(0.06, 1.5, 0.42, materials.stainedGlass.clone(), side * 3.63, 2.0, bz + 1.8);
-        church.add(lancet);
+      for (const bz of [-4.795, -1.581, 1.581, 4.795]) {
+        church.add(makeBox(0.543, 2.742, 0.586, materials.cityWall, side * 3.75, 1.364, bz));
+        church.add(makeBox(0.635, 0.186, 0.761, materials.darkStone, side * 3.751, 2.749, bz));
+        church.add(makeBox(0.669, 0.216, 0.799, materials.darkStone, side * 3.75, 0.231, bz));
       }
+      for (const bz of [-3.132, 0, 3.132]) {
+        architecture.light(church, side * 3.59, 1.762, bz, -side * Math.PI / 2,
+          materials.cityRoof, architecture.blue, 1.893, 0.847);
+      }
+      architecture.light(church, side * 2.472, 1.82, -5.584, 0, materials.cityRoof, architecture.blue, 1.795);
+      architecture.light(church, side * 2.713, 1.82, 5.584, Math.PI, materials.cityRoof, architecture.blue, 1.795);
     }
 
-    // Bell tower: battlemented head with corner pinnacles under the spire.
-    const tower = makeBox(3.0, 6.5, 3.0, materials.cityWall, 0, 3.28, -5.55);
-    church.add(tower);
-    const towerTop = 6.53;
-    addMerlonRow(church, 3.0, { y: towerTop, z: -5.55 + 1.5 - 0.16, height: 0.5, depth: 0.2, merlonW: 0.42, gap: 0.34 });
-    addMerlonRow(church, 3.0, { y: towerTop, z: -5.55 - 1.5 + 0.16, height: 0.5, depth: 0.2, merlonW: 0.42, gap: 0.34 });
+    // Open belfry. The gold bell actually hangs from the upper crossbeam.
+    const towerZ = -5.55;
+    church.add(makeBox(3.01, 6.281, 3.0, materials.cityWall, 0, 3.1085, towerZ));
+    church.add(makeBox(3.247, 0.208, 3.263, materials.darkStone, 0, 6.202, towerZ));
+    church.add(makeBox(3.344, 0.248, 3.374, materials.darkStone, 0, 8.216, towerZ));
     for (const sx of [-1, 1]) {
-      const row = new THREE.Group();
-      row.position.set(sx * (1.5 - 0.16), 0, -5.55);
-      row.rotation.y = Math.PI / 2;
-      addMerlonRow(row, 3.0, { y: towerTop, height: 0.5, depth: 0.2, merlonW: 0.42, gap: 0.34 });
-      church.add(row);
       for (const sz of [-1, 1]) {
-        church.add(makeCone(0.34, 1.0, 8, materials.cityRoof, sx * 1.5, towerTop + 0.5, -5.55 + sz * 1.5));
+        church.add(makeBox(0.343, 1.886, 0.343, materials.cityWall, sx * 1.241, 7.201, towerZ + sz * 1.241));
+        church.add(makeCone(0.309, 1.374, 8, materials.cityRoof, sx * 1.431, 8.977, towerZ + sz * 1.431));
       }
     }
-    const spire = makeCone(1.55, 4.2, 24, materials.cityRoof, 0, towerTop + 0.5 + 2.1, -5.55);
-    const louvre = makeBox(1.1, 1.3, 0.1, materials.darkStone, 0, 5.4, -7.06);
-    const door = makeBox(1.08, 1.88, 0.08, materials.wood, 0, 0.99, -7.1);
-    const doorArch = makeCylinder(0.62, 0.62, 0.1, 12, materials.darkStone, 0, 1.95, -7.1);
-    doorArch.rotation.x = Math.PI / 2;
-    const glass = makeBox(0.74, 1.2, 0.08, materials.stainedGlass.clone(), 0, 3.72, -7.12);
-    const crossV = makeBox(0.16, 1.22, 0.14, materials.gold, 0, towerTop + 0.5 + 4.2 + 0.6, -5.55);
-    const crossH = makeBox(0.82, 0.14, 0.14, materials.gold, 0, towerTop + 0.5 + 4.2 + 0.76, -5.55);
-    church.add(spire, louvre, door, doorArch, glass, crossV, crossH);
+    church.add(makeCylinder(0.086, 0.083, 0.622, 7, materials.darkLeather, 0, 7.881, towerZ));
+    church.add(makeCylinder(0.275, 0.439, 0.621, 10, materials.gold, 0, 7.311, towerZ));
+    church.add(makeCylinder(0.427, 0.622, 0.211, 10, materials.gold, 0, 6.948, towerZ));
+    church.add(makeCylinder(0.111, 0.129, 0.195, 8, materials.iron, 0, 6.756, towerZ));
+    church.add(makeCone(1.687, 3.899, 8, materials.cityRoof, 0, 10.273, towerZ));
+    church.add(makeBox(0.132, 1.278, 0.13, materials.gold, 0, 12.689, towerZ));
+    church.add(makeBox(0.838, 0.132, 0.123, materials.gold, 0, 12.967, towerZ));
+    church.add(makeBox(1.365, 2.75, 0.125, materials.wood, 0, 1.573, -7.113));
+    architecture.door(church, -7.117, 0.198, 1.365, 2.75, materials.cityRoof, materials.darkStone);
+    architecture.disc(church, 0, 4.584, -7.087, 0.975, materials.darkStone, 0.162);
+    architecture.disc(church, 0, 4.584, -7.182, 0.816, architecture.blue);
+    architecture.sun(church, 0, 4.584, -7.267, 0.782);
+    church.userData.entrance = { id: "church", depth: 7.12, biome: "city" };
     group.add(church);
-    addExplorationCollider(x, z, 4.9, "structure");
-    addExplorationCollider(x, z - 5.55, 2.15, "structure");
+
+    addExplorationCollider(...footprint(church, 3.78, 5.74));
+    addExplorationCollider(...footprint(church, 1.51, 1.67, 0, towerZ));
+    addExplorationCollider(x, z + 6.1 * church.scale.z, 2.086 * church.scale.x, "structure");
     return church;
   }
 
@@ -10955,16 +10521,30 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     dais.rotation.y = Math.PI / 8;
     const upper = makeCylinder(2.25, 2.85, 0.45, 8, materials.darkStone, x, baseY + 0.88, z);
     upper.rotation.y = Math.PI / 8;
-    const shaft = makeCylinder(0.34, 0.68, 5.7, 6, materials.stone, x, baseY + 3.85, z);
-    shaft.rotation.y = Math.PI / 6;
-    const cap = makeCone(0.76, 1.35, 6, materials.cityRoof, x, baseY + 7.42, z);
-    cap.rotation.y = Math.PI / 6;
+    // Raise the lantern above the townhouses. The road-facing aperture
+    // between the posts stays open so the light reads from all four streets.
+    const monument = makeDecorGroup(group, x, z);
+    const band = (r, h, y, material) => monument.add(makeCylinder(r, r, h, 8, material, 0, y, 0));
+    band(1.59, .59, 1.35, materials.cityWall);
+    band(1.37, .14, 1.68, materials.gold);
+    monument.add(makeCylinder(.67, 1.21, 9.5, 8, materials.stone, 0, 6.46, 0));
+    band(.92, .24, 10.9, materials.gold);
+    band(1.48, .45, 11.27, materials.darkStone);
+    band(1.29, .18, 11.58, materials.gold);
+    for (const dx of [-.85, .85]) for (const dz of [-.85, .85]) {
+      monument.add(makeCylinder(.09, .12, 2.48, 6, materials.cityRoof, dx, 12.9, dz));
+    }
+    band(1.48, .25, 14.2, materials.darkStone);
+    monument.add(makeCone(1.85, 2.15, 8, materials.cityRoof, 0, 15.4, 0));
+    monument.add(makeSphere(.21, materials.gold, 0, 16.5, 0));
     const glowMaterial = materials.questGlow.clone();
-    glowMaterial.opacity = 0.68;
-    const beacon = makeSphere(0.48, glowMaterial, x, baseY + 6.95, z);
+    glowMaterial.opacity = .9;
+    const beacon = makeSphere(.87, glowMaterial, 0, 12.9, 0);
+    beacon.scale.y = 1.28;
     const light = new THREE.PointLight(0x9fffd1, 1.45, 18, 1.8);
-    light.position.set(x, baseY + 6.95, z);
-    group.add(dais, upper, shaft, cap, beacon, light);
+    light.position.y = 12.9;
+    monument.add(beacon, light);
+    group.add(dais, upper);
     addExplorationCollider(x, z, 5.25, "structure");
 
     const waystoneOffsets = [
@@ -10975,9 +10555,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ];
     for (const [dx, dz, rotation] of waystoneOffsets) {
       const stoneY = explorationGroundLocalY(x + dx, z + dz);
-      const stone = makeCylinder(0.28, 0.46, 2.25, 5, materials.cityWall, x + dx, stoneY + 1.18, z + dz);
+      const stone = makeCylinder(.39, .57, 3.19, 5, materials.cityWall, x + dx, stoneY + 1.82, z + dz);
       stone.rotation.y = rotation + Math.PI / 5;
-      const rune = makeBox(0.09, 0.82, 0.055, materials.stainedGlass.clone(), 0, 0.25, -0.35);
+      const rune = makeBox(.14, 1.32, .09, materials.stainedGlass.clone(), 0, .25, -.42);
       rune.material.opacity = 0.86;
       stone.add(rune);
       const foot = makeCylinder(0.74, 0.86, 0.25, 5, materials.darkStone, x + dx, stoneY + 0.16, z + dz);
@@ -10989,20 +10569,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Map table lives on the east flank of the plaza: its old spot at
     // (x, z - 5.9) with a fat collider blocked the path to the north
     // waystone's quest pickup.
-    const tableX = x + 5.8;
-    const tableZ = z - 3.8;
+    const tableX = x + 7.7;
+    const tableZ = z - 4.7;
     const tableY = explorationGroundLocalY(tableX, tableZ);
-    const mapTable = makeBox(5.2, 0.24, 2.35, materials.paleWood, tableX, tableY + 1.08, tableZ);
-    const mapTop = makeBox(4.7, 0.035, 1.8, materials.stainedGlass.clone(), tableX, tableY + 1.23, tableZ);
+    const mapTable = makeBox(5.2, 0.24, 2.35, materials.paleWood, tableX, tableY + 1.52, tableZ);
+    const mapTop = makeBox(4.7, 0.035, 1.8, materials.stainedGlass.clone(), tableX, tableY + 1.66, tableZ);
     mapTop.material.opacity = 0.5;
     const tableLegs = [
       [-2.15, -0.82],
       [2.15, -0.82],
       [-2.15, 0.82],
       [2.15, 0.82]
-    ].map(([lx, lz]) => makeBox(0.18, 1.0, 0.18, materials.wood, tableX + lx, tableY + 0.57, tableZ + lz));
+    ].map(([lx, lz]) => makeBox(.24, 1.52, .24, materials.wood, tableX + lx, tableY + .67, tableZ + lz));
     group.add(mapTable, mapTop, ...tableLegs);
-    addExplorationCollider(tableX, tableZ, 1.35, "structure");
+    addExplorationCollider(...footprint(mapTable, 2.6, 1.175));
 
     for (let i = 0; i < 6; i += 1) {
       const angle = (i / 6) * TAU + random() * 0.18;
@@ -11018,33 +10598,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       [city.localX - 7.6, city.localZ]
     ];
     for (const [x, z] of sigilPositions) {
-      createQuestItem(group, "cityWrits", x, z, random, {
-        color: 0xf7df9a,
-        stemMaterial: materials.stone,
-        radius: 0.105,
-        // Sit above the beacon plaza cobble (~ground + 0.0775) instead of
-        // inside it.
-        groundOffset: 0.22
-      });
+      createQuestItem(group, "cityWrits", x, z, random, { color: 0xf7df9a });
     }
     const lampPositions = [
-      [city.localX + 24.5, city.localZ - 7.0],
-      [city.localX + 29.5, city.localZ - 1.0],
-      [city.localX + 22.5, city.localZ + 4.8]
+      [city.localX + 21.5, city.localZ - 11.9],
+      [city.localX + 31.7, city.localZ - 1.0],
+      [city.localX + 21, city.localZ + 6.2]
     ];
     for (const [x, z] of lampPositions) {
-      createQuestItem(group, "citySanctuary", x, z, random, {
-        color: 0x7ae8ff,
-        stemMaterial: materials.gold,
-        radius: 0.095
-      });
+      createQuestItem(group, "citySanctuary", x, z, random, { color: 0x7ae8ff });
     }
   }
 
   function addCrownfordCity(group, x, z, random) {
     // No runtime flat zone here: the terrain mesh is baked before this runs,
     // so registering one only desyncs ground queries from the rendered
-    // terrain (props float). The preset landmark zone at (12, 132) r53 in
+    // terrain (props float). The preset landmark zone in
     // setupExplorationFlatZones already flattens the whole city footprint.
     const city = {
       id: "crownford",
@@ -11062,35 +10631,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     addCityPavement(group, x, z, 44, 44);
     addCityPavement(group, x, z - 28, 5, 32);
+    addCityPavement(group, x, z - 43.6, 9.8, 5.4);
     addCityPavement(group, x - 28, z, 28, 4.2, Math.PI / 2);
     addCityPavement(group, x + 28, z, 28, 4.2, Math.PI / 2);
 
-    const wallSegments = [
-      [-22, -37, 30, 0.7],
-      [22, -37, 30, 0.7],
-      [-22, 37, 30, 0.7],
-      [22, 37, 30, 0.7],
-      [-37, -22, 0.7, 30],
-      [-37, 22, 0.7, 30],
-      [37, -22, 0.7, 30],
-      [37, 22, 0.7, 30]
-    ];
-    for (const [wx, wz, ww, wd] of wallSegments) {
-      addCurtainWall(group, x + wx, z + wz, ww, wd, { height: 3.1 });
-    }
-    // South gatehouse straddles the road; short stubs close the gap to the wall.
-    addGatehouse(group, x, z - 37, { span: 5.4, height: 3.1, banner: materials.cityBannerRed });
-    addCurtainWall(group, x - 5.7, z - 37, 2.7, 0.7, { height: 3.1 });
-    addCurtainWall(group, x + 5.7, z - 37, 2.7, 0.7, { height: 3.1 });
-    // Corner towers: conical caps, gold finials, alternating banners.
-    const cornerBanners = [materials.cityBannerRed, materials.blue, materials.blue, materials.cityBannerRed];
-    for (let i = 0; i < 4; i += 1) {
-      const sx = i % 2 ? 37 : -37;
-      const sz = i > 1 ? 37 : -37;
-      addWallTower(group, x + sx, z + sz, {
-        radius: 1.1, height: 4.6, coneHeight: 1.9, finial: true, banner: cornerBanners[i], colliderPad: 0.5
-      });
-    }
+    addCityWalls(group, x, z, settlement.crownford);
 
     addWayfinderBeacon(group, x, z, random);
     addCityCastle(group, x - 25, z + 18);
@@ -11105,19 +10650,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       [-9, 28, 1.02, 5, Math.PI - 0.18]
     ];
     for (const [hx, hz, scale, variant, rotation] of houseData) {
-      addCityHouse(group, x + hx, z + hz, scale, variant, rotation);
+      addCityHouse(group, x + hx, z + hz, scale, variant, rotation + Math.PI);
     }
 
     addCityQuestItems(group, city, random);
     addCrownfordDecor(group, city, random);
     // Brewing bench on the beacon plaza diagonal: clear of the four axial
-    // waystones (+-7.6), the east map table, and the south road arm.
+    // waystones (+-7.6), the east map table, and the gate approach.
     const cityBenchX = x - 6.2;
     const cityBenchZ = z + 5.4;
     addPotionBench(group, city, cityBenchX, cityBenchZ, Math.atan2(-(x - cityBenchX), -(z - cityBenchZ)));
 
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x - 9, game.exploration.origin.z + z - 12, random, 9.5, "Marshal Rowan Vale", "cityWrits", "city"));
-    game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x + 25, game.exploration.origin.z + z - 10, random, 8.5, "Sister Edda", "citySanctuary", "city"));
+    game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x + 25, game.exploration.origin.z + z - 14.5, random, 8.5, "Sister Edda", "citySanctuary", "city"));
     const mason = createFriendlyNpc(game.exploration.origin.x + x - 23, game.exploration.origin.z + z + 8, random, 9.5, "Mason Vale", null, "city");
     mason.serviceType = "dungeon";
     mason.dungeonId = BELLWATER_DUNGEON_ID;
@@ -11125,7 +10670,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function addCrownringCity(group, x, z, random) {
-    // Same as Crownford: the preset landmark zone at (158, 48) r46 covers
+    // Same as Crownford: the preset landmark zone covers
     // this city; a post-bake runtime zone would desync queries from the mesh.
     const city = {
       id: "crownring",
@@ -11135,7 +10680,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       localX: x,
       localZ: z,
       roadAnchor: { x: x - 34, z: z - 18 },
-      infirmaryLocal: { x: x - 19, z: z + 12 },
+      infirmaryLocal: { x: x - 13.7, z: z + 11.7 },
       radius: 31,
       biome: "city"
     };
@@ -11150,29 +10695,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addCityPavement(group, x - 33, z - 18, 16, 5.4);
     addCityPavement(group, x - 18.6, z - 8.6, 26, 3.6, Math.atan2(-17.2, 15.9));
 
-    // West wall opens for the gatehouse; N/S keep their narrow posterns; the
-    // east side is one continuous terraced run (the old 1-unit slit is gone).
-    const wallSegments = [
-      [-16, -24, 25, 0.72],
-      [16, -24, 25, 0.72],
-      [-16, 24, 25, 0.72],
-      [16, 24, 25, 0.72],
-      [-29, -22.9, 0.72, 2.2],
-      [-29, 4.7, 0.72, 37.4],
-      [29, 0, 0.72, 47]
-    ];
-    for (const [wx, wz, ww, wd] of wallSegments) {
-      addCurtainWall(group, x + wx, z + wz, ww, wd, { height: 2.86 });
-    }
-    addGatehouse(group, x - 29, z - 18, {
-      span: 5.6, height: 2.86, rotation: -Math.PI / 2, banner: materials.cityBannerRed
-    });
-    for (const [tx, tz] of [[-29, -24], [29, -24], [-29, 24], [29, 24]]) {
-      addWallTower(group, x + tx, z + tz, {
-        radius: 0.95, height: 4.05, coneHeight: 1.55, colliderPad: 0.4,
-        banner: tx < 0 ? materials.cityBannerRed : materials.blue
-      });
-    }
+    addCityWalls(group, x, z, settlement.crownring);
 
     // Arena core. The whole city sits inside the preset flat zone, so one
     // ground sample anchors the court stack (existing pattern).
@@ -11189,33 +10712,38 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Low coped ring wall around the sand with a mouth facing the west
     // gatehouse. Identical segment dims keep the geometry cache warm.
     const ringWallRadius = 9.55;
-    const mouthHalf = 0.26;
+    const mouthHalf = .34;
     const ringSegments = 14;
     const ringStep = (TAU - mouthHalf * 2) / ringSegments;
     for (let i = 0; i < ringSegments; i += 1) {
       const angle = Math.PI + mouthHalf + (i + 0.5) * ringStep;
       const wx = x + Math.cos(angle) * ringWallRadius;
       const wz = z + Math.sin(angle) * ringWallRadius;
-      const body = makeBox(3.92, 0.92, 0.6, materials.stone, wx, courtY + 0.64, wz);
-      const coping = makeBox(4.0, 0.14, 0.78, materials.cityWall, wx, courtY + 1.17, wz);
+      const body = makeBox(4, 1.38, .6, materials.stone, wx, courtY + .82, wz);
+      const coping = makeBox(4.1, .21, .78, materials.cityWall, wx, courtY + 1.61, wz);
       body.rotation.y = -angle + Math.PI / 2;
       coping.rotation.y = body.rotation.y;
       group.add(body, coping);
-      addExplorationCollider(wx, wz, 1.5, "structure");
+      addExplorationCollider(...footprint(body, 2, .39));
     }
-    // Ring mouth facade: piers, lintel, raised portcullis hint, gold finials.
+
+    // Carry the arch on the actual wall ends. Its clear height includes
+    // the raised sand, so a mounted visitor can follow the entire avenue.
+    const halfMouth = ringWallRadius * Math.sin(mouthHalf);
+    const arch = makeDecorGroup(group, x - ringWallRadius * Math.cos(mouthHalf), z, Math.PI / 2);
     for (const side of [-1, 1]) {
-      const pierAngle = Math.PI + side * mouthHalf;
-      const px = x + Math.cos(pierAngle) * ringWallRadius;
-      const pz = z + Math.sin(pierAngle) * ringWallRadius;
-      group.add(makeBox(0.58, 1.95, 0.58, materials.cityWall, px, courtY + 1.16, pz));
-      group.add(makeSphere(0.11, materials.gold, px, courtY + 2.24, pz));
-      addExplorationCollider(px, pz, 0.62, "structure");
+      const px = side * halfMouth;
+      arch.add(makeBox(.84, 6.35, .92, materials.cityWall, px, 3.19, 0));
+      for (const y of [.42, 5.8, 6.95]) {
+        arch.add(makeBox(1.1, y < 1 ? .84 : .29, 1.18, materials.darkStone, px, y, 0));
+      }
+      arch.add(makeSphere(.28, materials.gold, px, 7.32, 0));
+      addExplorationCollider(...footprint(arch, .55, .59, px));
     }
-    group.add(makeBox(0.72, 0.5, 5.4, materials.cityWall, x - ringWallRadius - 0.1, courtY + 2.36, z));
-    for (let bar = 0; bar < 5; bar += 1) {
-      group.add(makeBox(0.05, 0.36, 0.05, materials.iron, x - ringWallRadius - 0.1, courtY + 1.95, z - 1.7 + bar * 0.85));
-    }
+    arch.add(makeBox(2 * halfMouth + 1, 1, .95, materials.cityWall, 0, 6.41, 0));
+    arch.add(makeBox(2 * halfMouth - .95, .2, 1.1, materials.darkStone, 0, 6.88, 0));
+    architecture.disc(arch, 0, 6.41, -.57, .67, materials.cityBannerRed, .2);
+    architecture.sun(arch, 0, 6.41, -.69, .56);
 
     // Yield bell just inside the ring mouth: the voluntary exit made visible.
     // Visual only - the Y yield flow is unchanged and the activity itself
@@ -11224,10 +10752,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const bellZ = z - 3.27;
     const bellY = courtY + 0.222;
     group.add(makeBox(0.85, 0.3, 0.85, materials.darkStone, bellX, bellY + 0.15, bellZ));
-    group.add(makeCylinder(0.07, 0.09, 1.75, 8, materials.wood, bellX, bellY + 1.16, bellZ));
-    const bellArm = makeBox(0.8, 0.08, 0.08, materials.wood, bellX + 0.3, bellY + 2.0, bellZ);
-    const bellCup = makeCylinder(0.15, 0.27, 0.34, 12, materials.gold, bellX + 0.52, bellY + 1.74, bellZ);
-    const bellClapper = makeSphere(0.05, materials.iron, bellX + 0.52, bellY + 1.55, bellZ);
+    group.add(makeCylinder(.11, .14, 2.93, 8, materials.wood, bellX, bellY + 1.75, bellZ));
+    const bellArm = makeBox(1.32, .16, .16, materials.wood, bellX + .52, bellY + 3.2, bellZ);
+    const bellCup = makeCylinder(.24, .45, .59, 12, materials.gold, bellX + .81, bellY + 2.83, bellZ);
+    const bellClapper = makeSphere(.12, materials.iron, bellX + .81, bellY + 2.5, bellZ);
     group.add(bellArm, bellCup, bellClapper);
     addExplorationCollider(bellX, bellZ, 0.55, "decor");
 
@@ -11236,11 +10764,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const angle = Math.PI / 8 + (i / 8) * TAU;
       const px = x + Math.cos(angle) * 10.6;
       const pz = z + Math.sin(angle) * 10.6;
-      const post = makeCylinder(0.06, 0.09, 2.7, 8, materials.wood, px, courtY + 0.18 + 1.35, pz);
+      const post = makeCylinder(0.06, 0.09, 2.7, 8, materials.wood, px, courtY, pz);
       const crossbar = makeBox(0.66, 0.05, 0.05, materials.wood, 0, 1.28, 0.18);
       const pennant = makeBox(0.05, 0.95, 0.5, i % 2 ? materials.cityBannerRed : materials.blue, 0, 0.78, 0.38);
       const tail = makeBox(0.05, 0.42, 0.26, i % 2 ? materials.cityBannerRed : materials.blue, 0, 0.1, 0.5);
       const finial = makeSphere(0.07, materials.gold, 0, 1.42, 0);
+      post.scale.set(1.52, 1.91, 1.52);
+      post.position.y += 1.35 * post.scale.y;
       post.add(crossbar, pennant, tail, finial);
       post.rotation.y = -angle + Math.PI / 2;
       group.add(post);
@@ -11253,32 +10783,36 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       setExplorationLocalGroundPosition(stand, x + sx, z + sz);
       stand.rotation.y = facing;
       stand.add(makeBox(length + 0.8, 0.32, 3.9, materials.darkStone, 0, 0.16, 0.1));
-      for (let tier = 0; tier < 3; tier += 1) {
-        const benchY = 0.55 + tier * 0.46;
-        const benchZ = -1.05 + tier * 1.0;
-        stand.add(makeBox(length - tier * 0.6, 0.5, 0.42, materials.stone, 0, benchY - 0.25, benchZ + 0.24));
-        stand.add(makeBox(length - tier * 0.6, 0.16, 0.52, tier % 2 ? materials.paleWood : materials.wood, 0, benchY, benchZ));
+      for (let tier = 0; tier < 3; tier++) {
+        const height = 1 + .86 * tier;
+        const depth = -1.14 + tier * 1.19;
+        stand.add(makeBox(length, height, 1.19, materials.stone, 0, height / 2, depth));
+        stand.add(makeBox(length + .2, .19, .79, tier % 2 ? materials.paleWood : materials.wood, 0, height + .09, depth - .27));
       }
-      for (const px of [-length / 2 + 0.5, 0, length / 2 - 0.5]) {
-        stand.add(makeBox(0.18, 1.85, 0.18, materials.wood, px, 0.92, 1.62));
+      for (const px of [-length / 2, 0, length / 2]) {
+        stand.add(makeBox(.26, 3.91, .26, materials.wood, px, 1.96, 1.89));
       }
-      stand.add(makeBox(length, 0.14, 0.14, materials.wood, 0, 1.78, 1.62));
+      stand.add(makeBox(length + .5, .25, .28, materials.wood, 0, 3.91, 1.89));
       if (canopy) {
-        for (const px of [-length * 0.32, length * 0.32]) {
-          stand.add(makeCylinder(0.06, 0.08, 2.9, 8, materials.wood, px, 1.45, -0.7));
+        for (const side of [-1, 1]) {
+          const depth = side * 1.9;
+          const top = 6.1 + side * .32;
+          for (const px of [-length * .34, length * .34]) {
+            stand.add(makeCylinder(.115, .16, top, 8, materials.wood, px, top/2, depth));
+          }
+          stand.add(makeBox(length * .76, .22, .23, materials.paleWood, 0, top, depth));
         }
-        const cloth = makeBox(length * 0.72, 0.06, 3.1, materials.blue, 0, 2.62, 0.45);
-        cloth.rotation.x = 0.16;
+        const cloth = makeBox(length * .8, .13, 4.63, materials.blue, 0, 6.26, 0);
+        cloth.rotation.x = -Math.atan2(.32, 1.9);
         stand.add(cloth);
+        stand.add(makeBox(length * .8, .44, .15, materials.cityBannerRed, 0, 5.68, -2.19));
       }
       group.add(stand);
+      addExplorationCollider(...footprint(stand, length / 2 + .4, 1.95, 0, .1));
     };
     buildStand(0, -14.8, 16, Math.PI, true);
     buildStand(0, 14.8, 16, 0, false);
     buildStand(14.8, 0, 12, Math.PI / 2, false);
-    addExplorationLineColliders(x, z - 14.8, 16, 3.9, "structure");
-    addExplorationLineColliders(x, z + 14.8, 16, 3.9, "structure");
-    addExplorationLineColliders(x + 14.8, z, 3.9, 12, "structure");
 
     // Colonnade flanking the processional way from the gate to the ring mouth.
     const colStart = { x: -26.5, z: -17.2 };
@@ -11297,40 +10831,42 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         column.add(makeBox(0.7, 0.2, 0.7, materials.darkStone, 0, 0.1, 0));
         column.add(makeCylinder(0.24, 0.3, 2.2, 10, materials.cityWall, 0, 1.3, 0));
         column.add(makeBox(0.6, 0.16, 0.6, materials.darkStone, 0, 2.48, 0));
-        addExplorationCollider(cx, cz, 0.5, "decor");
+        column.scale.set(1.38, 1.93, 1.38);
+        column.add(makeBox(.52, .08, .52, materials.gold, 0, 2.32, 0));
+        addExplorationCollider(cx, cz, .64, "decor");
       }
     }
 
     // Infirmary (SW, Physicker Maud + the late-join queue anchor) and the
-    // barracks house (SE). The infirmaryLocal anchor above must stay put.
+    // barracks house (SE). Recovery lands in the courtyard by the door.
     addCityHouse(group, x - 19, z + 12, 1.0, 8, -Math.PI / 2);
     addCityHouse(group, x + 20, z + 12, 1.02, 9, Math.PI / 2);
     addBench(group, x - 14.8, z + 9.6, -1.2);
-    addBucket(group, x - 15.8, z + 14.2, 0.4, 0.82);
+    addBucket(group, x - 14.9, z + 15, 0.4, 0.82);
     addLanternPost(group, x - 13.8, z + 13.4, 0.2, 0.82);
     addBannerPole(group, x + 15.2, z + 8.9, 0.3, 0.95);
     addCrateStack(group, x + 15.6, z + 13.6, 0.4, 0.8);
 
     // Stable just inside the gate so riders park on arrival.
-    addStable(group, x - 20, z - 11);
-    addBarrel(group, x - 22, z - 4, -0.2, 0.82);
+    addStable(group, x - 23.5, z - 4);
+    addBarrel(group, x - 19.5, z - 3, -0.2, 0.82);
     addBucket(group, x - 17, z + 7, 0.4, 0.82);
 
     // Steward's post inside the gate: a roofed booth where Steward Bryn keeps
     // the lists; the notice board faces arrivals across the passage.
-    const booth = makeDecorGroup(group, x - 25, z - 21.3, 0.35, 1);
+    const booth = makeDecorGroup(group, x - 23.8, z - 22.6, Math.PI + .17);
+    booth.scale.set(1.44, 1.76, 1.44);
     for (const [bx, bz] of [[-1.1, -0.85], [1.1, -0.85], [-1.1, 0.85], [1.1, 0.85]]) {
       booth.add(makeBox(0.13, 2.1, 0.13, materials.wood, bx, 1.05, bz));
     }
-    const boothRoof = makeBox(2.7, 0.13, 2.3, materials.cityRoof, 0, 2.2, 0);
-    boothRoof.rotation.z = 0.07;
+    const boothRoof = makeBox(2.7, 0.13, 2.3, materials.cityRoof, 0, 2.145, 0);
     booth.add(boothRoof);
     booth.add(makeBox(2.25, 0.74, 0.42, materials.wood, 0, 0.37, -0.92));
     booth.add(makeBox(2.35, 0.12, 0.56, materials.paleWood, 0, 0.8, -0.92));
     booth.add(makeBox(0.06, 0.92, 0.7, materials.cityBannerRed, -1.18, 1.45, 0));
-    addExplorationCollider(x - 25, z - 21.3, 1.15, "structure");
+    addExplorationCollider(...footprint(booth, 1.19, 1.06, 0, -.14));
 
-    const board = makeDecorGroup(group, x - 26.2, z - 14.4, Math.PI + 0.5, 1);
+    const board = makeDecorGroup(group, x - 25.9, z - 11.9, Math.PI + .41, 1, 1.49, [[.98, .09]]);
     for (const bx of [-0.85, 0.85]) {
       board.add(makeBox(0.11, 1.7, 0.11, materials.wood, bx, 0.85, 0));
     }
@@ -11339,7 +10875,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     board.add(makeBox(0.34, 0.44, 0.03, materials.basket, -0.55, 1.22, 0.06));
     board.add(makeBox(0.3, 0.38, 0.03, materials.basket, 0.1, 1.1, 0.06));
     board.add(makeBox(0.32, 0.4, 0.03, materials.basket, 0.68, 1.26, 0.06));
-    addExplorationCollider(x - 26.2, z - 14.4, 0.55, "decor");
 
     // Gate plaza dressing outside the walls.
     addBannerPole(group, x - 32.4, z - 22.6, 0.9, 1.05);
@@ -11355,7 +10890,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addBarrel(group, x + 25.8, z - 7.6, 0.3, 0.85);
     addCrateStack(group, x + 25.6, z - 15.6, 0.15, 0.8);
     addCart(group, x + 22.5, z - 18.9, -1.25, 0.86);
-    const rack = makeDecorGroup(group, x + 26.6, z - 12.2, Math.PI / 2, 1);
+    const rack = makeDecorGroup(group, x + 26.6, z - 12.2, Math.PI / 2, 1, 1.44, [[.95, .16]]);
     for (const rx of [-0.8, 0.8]) {
       rack.add(makeBox(0.12, 1.5, 0.12, materials.wood, rx, 0.75, 0));
     }
@@ -11368,21 +10903,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       spear.add(makeCone(0.05, 0.2, 6, materials.iron, 0, 1.85, 0));
       rack.add(spear);
     }
-    addExplorationCollider(x + 26.6, z - 12.2, 0.6, "decor");
 
     // Steward Bryn keeps the entrance post by the gatehouse booth so arrivals
     // meet the Crownring service where they walk in.
     const steward = createFriendlyNpc(game.exploration.origin.x + x - 23.2, game.exploration.origin.z + z - 19.6, random, 3.5, "Steward Bryn", "crownringTrial", "city");
     steward.serviceType = "crownring";
     steward.questMarker.visible = true;
-    steward.questMarker.material.color.setHex(0xffd889);
     game.npcs.push(steward);
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x - 19, game.exploration.origin.z + z + 8.5, random, 7.5, "Physicker Maud", null, "city"));
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x - 16.4, game.exploration.origin.z + z - 7.2, random, 7.5, "Quartermaster Pell", ROADWARDEN_TACK_QUEST_ID, "city"));
   }
 
   function isExplorationBlocked(localX, localZ) {
-    if (Math.hypot(localX, localZ) < 11) {
+    if (Math.abs(localZ)>70 && windTrails.some(t=>Math.hypot(localX-t.x,localZ-t.z)<20 ||
+        Math.hypot(localX-t.chime.x,localZ-t.chime.z)<9 ||
+        t.gates.some(g=>Math.hypot(localX-g.x,localZ-g.z)<7))) return true;
+    if (bankDistance(localX,localZ)<9 || bridgeAt(localX,localZ,4)) return true;
+    // Keep the opening view from the farmhouse to the moving sails clear.
+    if (terrainLineInfluence(localX, localZ, 4, -5, 16, 21, 5.2) > 0) return true;
+    if (terrainLineInfluence(localX, localZ, -10.95, -2, -10.95, -9, 4.25) > 0) return true;
+    if (Math.hypot(localX, localZ) < 11 || beaconAt(localX, localZ, 7)) {
       return true;
     }
     for (const lake of game.exploration.lakes) {
@@ -11393,20 +10933,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     for (const village of game.exploration.villages) {
-      if (Math.hypot(game.exploration.origin.x + localX - village.x, game.exploration.origin.z + localZ - village.z) < village.radius + 4) {
-        return true;
-      }
+      const dx = localX - village.localX, dz = localZ - village.localZ;
+      const plan = settlement[village.id];
+      if (plan?.halfX) {
+        // A round exclusion zone leaves trees inside square corners. Reserve
+        // the outer walk and the entire paved approach, including its apron.
+        if (Math.abs(dx) < plan.halfX + 9 && Math.abs(dz) < plan.halfZ + 9) return true;
+        if (plan.entrance === "west" && Math.abs(dz - plan.offset) < 9 && Math.abs(dx + plan.halfX) < 21) return true;
+        if (plan.entrance === "north" && Math.abs(dx) < 10 && Math.abs(dz + plan.halfZ) < 21) return true;
+      } else if (Math.hypot(dx, dz) < village.radius + 4) return true;
     }
-    for (const road of game.exploration.roads) {
-      if (distanceToRoadSegment(localX, localZ, road) < road.width * 0.55 + 1.4) {
-        return true;
-      }
-    }
+    if (overlapsRoad(localX, localZ, 1.4)) return true;
     const worldX = game.exploration.origin.x + localX;
     const worldZ = game.exploration.origin.z + localZ;
     for (const collider of explorationCollidersNear(worldX, worldZ, 5.2)) {
       const spacing = collider.kind === "tree" ? 0.95 : collider.kind === "rock" ? 1.25 : collider.kind === "decor" ? 0.85 : 2.1;
-      if (Math.hypot(worldX - collider.x, worldZ - collider.z) < collider.radius + spacing) {
+      if (collider.box ? wallDistance(collider, worldX, worldZ) < spacing
+        : Math.hypot(worldX - collider.x, worldZ - collider.z) < collider.radius + spacing) {
         return true;
       }
     }
@@ -11449,9 +10992,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const mountain = {
       id: "mountain",
       name: "Dragonspine Peaks",
-      x: 198 + random() * 9,
-      z: 158 + random() * 9,
-      rx: 128,
+      x: 235 + random() * 9,
+      z: 179 + random() * 9,
+      rx: 148,
       rz: 106,
       rotation: -0.26
     };
@@ -11467,32 +11010,40 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const swamp = {
       id: "swamp",
       name: "Mistfen",
-      x: -218 - random() * 10,
-      z: 168 + random() * 10,
-      rx: 116,
+      x: -263 - random() * 10,
+      z: 201 + random() * 10,
+      rx: 128,
       rz: 96,
       rotation: -0.44
     };
     const briar = {
       id: "briar",
       name: "Briarfall Woods",
-      x: 224 + random() * 10,
-      z: -118 - random() * 10,
-      rx: 112,
+      x: 255 + random() * 10,
+      z: -149 - random() * 10,
+      rx: 124,
       rz: 92,
       rotation: -0.18
     };
     game.exploration.biomes.push(mountain, desert, swamp, briar);
     setupExplorationFlatZones();
-    // Biome ground patches are added by setupExplorationWorld AFTER the
-    // lake/village flat zones register, so their vertices match the final
-    // sampler (T-025).
+    for (const trail of windTrails) {
+      registerExplorationFlatZone(trail.x,trail.z,17,44,10,1);
+      registerExplorationFlatZone(trail.chime.x,trail.chime.z,5,14,5,1);
+    }
+    // Shape the lookout approaches before the mesh, road ribbons, village
+    // pads and physics bake their elevations from this same height field.
+    for (const mark of beacons) {
+      const top = explorationRawTerrainHeight(mark.x, mark.z) + mark.rise;
+      registerExplorationFlatZone(mark.x, mark.z, 6.5, mark.blend, top, 1);
+    }
+
   }
 
   // Exploration enemies get tougher the further they roam from the homestead
   // spawn: tier 1 near home, tier 2 (veteran) mid-map, tier 3 (dread) at the rim.
   function applyEnemyTier(enemy, world) {
-    const radius = Math.max(1, game.exploration.radius);
+    const radius = HEARTLAND_RADIUS;
     const distance = Math.hypot(world.x - game.exploration.origin.x, world.z - game.exploration.origin.z);
     const danger = distance / radius;
     if (danger < 0.25) {
@@ -11501,6 +11052,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const dread = danger >= 0.5;
     enemy.tier = dread ? 3 : 2;
+    enemy.vanguard = enemy.type === "barbarian";
     enemy.health = Math.round(enemy.health * (dread ? 2.1 : 1.45));
     enemy.maxHealth = enemy.health;
     enemy.speed *= dread ? 1.22 : 1.12;
@@ -11575,11 +11127,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const x = biome.x + Math.cos(angle) * radius;
       const z = biome.z + Math.sin(angle) * radius;
       const height = 4.8 + random() * 5.8;
-      const spire = makeCone(1.4 + random() * 1.6, height, 7, materials.darkStone, x, explorationGroundLocalY(x, z, height / 2), z);
+      const baseRadius = 1.4 + random() * 1.6;
+      const spire = makeCone(baseRadius, height, 7, materials.darkStone, x, explorationGroundLocalY(x, z, height / 2), z);
       spire.rotation.y = random() * TAU;
       spire.scale.x *= 0.7 + random() * 0.45;
+      const footprint = baseRadius * Math.max(1, spire.scale.x);
+      if (isExplorationBlocked(x,z) || overlapsRoad(x,z,footprint)) continue;
       group.add(spire);
-      addExplorationCollider(x, z, 1.15, "rock");
+      addExplorationCollider(x, z, footprint * .93, "rock");
     }
     const nest = new THREE.Group();
     setExplorationLocalGroundPosition(nest, biome.x + 8, biome.z - 6, 0.24);
@@ -11627,24 +11182,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const [ex, ez] of eggSpots) {
       createQuestItem(group, "skyDrake", ex, ez, random, {
         color: 0x7ad9c9,
-        stemMaterial: materials.bone,
-        radius: 0.13,
-        groundOffset: 0.16,
         pickupRadius: 1.6
       });
     }
   }
 
-  function addDesertMarkers(group, biome, random) {
-    for (let i = 0; i < 7; i += 1) {
-      const point = randomPointInBiome(random, "desert", 12);
-      const ribA = makeCylinder(0.035, 0.055, 1.3 + random() * 0.7, 7, materials.bone, point.x, 0.55, point.z);
-      const ribB = makeCylinder(0.035, 0.055, 1.0 + random() * 0.5, 7, materials.bone, point.x + 0.35, 0.45, point.z + 0.12);
-      ribA.rotation.z = 0.65;
-      ribB.rotation.z = -0.65;
-      group.add(ribA, ribB);
-    }
+  function addOasis(group, biome) {
     const oasis = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.045, 42), materials.water.clone());
+    weather.water(oasis);
     setExplorationLocalGroundPosition(oasis, biome.x - 22, biome.z + 18, LAKE_SURFACE_LIFT);
     oasis.scale.set(6.5, 1, 3.4);
     oasis.renderOrder = LAKE_SURFACE_RENDER_ORDER;
@@ -11656,7 +11201,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       rx: 6.5,
       rz: 3.4
     });
+  }
 
+  function addDesertMarkers(group, biome, random) {
+    for (let i = 0; i < 7; i += 1) {
+      const point = randomPointInBiome(random, "desert", 12);
+      const ribA = makeCylinder(0.035, 0.055, 1.3 + random() * 0.7, 7, materials.bone, point.x, explorationGroundLocalY(point.x, point.z, .55), point.z);
+      const ribB = makeCylinder(0.035, 0.055, 1.0 + random() * 0.5, 7, materials.bone, point.x + 0.35, explorationGroundLocalY(point.x + .35, point.z + .12, .45), point.z + 0.12);
+      ribA.rotation.z = 0.65;
+      ribB.rotation.z = -0.65;
+      group.add(ribA, ribB);
+    }
     // Saffa's courser camp at the oasis edge: the Well-Road Courser quest.
     // A well-rider waters her string here; a simple hitch rail marks the pen.
     // Position sits outside the oasis ellipse (rx 6.5 + player margin) so
@@ -11672,14 +11227,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       "duneCourser",
       "desert"
     ));
-    const railY = explorationGroundLocalY(campX + 2.4, campZ + 1.6);
-    const postA = makeCylinder(0.07, 0.09, 1.1, 7, materials.wood, campX + 1.6, railY + 0.55, campZ + 1.6);
-    const postB = makeCylinder(0.07, 0.09, 1.1, 7, materials.wood, campX + 3.2, railY + 0.55, campZ + 1.6);
-    const rail = makeCylinder(0.045, 0.045, 1.78, 7, materials.wood, campX + 2.4, railY + 0.92, campZ + 1.6);
+    const hitch = makeDecorGroup(group, campX + 2.4, campZ + 1.6);
+    for (const dx of [-1.4, 1.4]) {
+      hitch.add(makeCylinder(.115, .15, 2.15, 7, materials.wood, dx, .97, 0));
+    }
+    const rail = makeCylinder(.097, .097, 3.21, 7, materials.wood, 0, 1.83, 0);
     rail.rotation.z = Math.PI / 2;
-    group.add(postA, postB, rail);
-    addExplorationCollider(campX + 1.6, campZ + 1.6, 0.45, "structure");
-    addExplorationCollider(campX + 3.2, campZ + 1.6, 0.45, "structure");
+    hitch.add(rail);
+    addExplorationCollider(...footprint(hitch, 1.58, .15));
 
     // Five waterskin caches scattered across the wider Amber Dunes well-road.
     // randomPointInBiome rejects collider-blocked spots; the separation filter
@@ -11704,9 +11259,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const [cx, cz] of cacheSpots) {
       createQuestItem(group, "duneCourser", cx, cz, random, {
         color: 0xf2b56b,
-        stemMaterial: materials.darkLeather,
-        radius: 0.13,
-        groundOffset: 0.16,
         pickupRadius: 1.6
       });
     }
@@ -11726,8 +11278,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const walkYaw = -0.34;
     const walkDirX = Math.cos(walkYaw);
     const walkDirZ = -Math.sin(walkYaw);
-    const walkX = biome.x - 4;
-    const walkZ = biome.z + 3;
+    const walkX = biome.x - 24;
+    const walkZ = biome.z + 9;
+    const deckWidth = 3.16;
     const walkHalfLength = 9.5;
     const walkGroundAt = (along) => explorationGroundLocalY(walkX + walkDirX * along, walkZ + walkDirZ * along);
     const deckSegments = 7;
@@ -11736,7 +11289,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const along = -walkHalfLength + (i + 0.5) * segmentLength;
       const nearY = walkGroundAt(along - segmentLength * 0.5);
       const farY = walkGroundAt(along + segmentLength * 0.5);
-      const deck = makeBox(segmentLength + 0.1, 0.12, 1.15, materials.swampPlank, walkX + walkDirX * along, (nearY + farY) / 2 + 0.18, walkZ + walkDirZ * along);
+      const deck = makeBox(segmentLength + 0.1, 0.12, deckWidth, materials.swampPlank, walkX + walkDirX * along, (nearY + farY) / 2 + 0.18, walkZ + walkDirZ * along);
       deck.rotation.y = walkYaw;
       deck.rotation.z = Math.atan2(farY - nearY, segmentLength);
       group.add(deck);
@@ -11745,11 +11298,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const offset = -8.4 + i * 2.8;
       const deckY = walkGroundAt(offset) + 0.18;
       for (const side of [-1, 1]) {
-        const postX = walkX + walkDirX * offset - walkDirZ * side * 0.62;
-        const postZ = walkZ + walkDirZ * offset + walkDirX * side * 0.62;
+        const postX = walkX + walkDirX * offset - walkDirZ * side * (deckWidth / 2 - .12);
+        const postZ = walkZ + walkDirZ * offset + walkDirX * side * (deckWidth / 2 - .12);
         const postTop = deckY - 0.05;
         const postBottom = explorationGroundLocalY(postX, postZ) - 1.4;
-        const post = makeCylinder(0.055, 0.08, postTop - postBottom, 6, materials.wood, postX, (postTop + postBottom) / 2, postZ);
+        const post = makeCylinder(.1, .13, postTop - postBottom, 6, materials.wood, postX, (postTop + postBottom) / 2, postZ);
         group.add(post);
       }
     }
@@ -11757,7 +11310,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const end of [-1, 1]) {
       const deckTopY = walkGroundAt(end * walkHalfLength) + 0.24;
       const rampEndY = walkGroundAt(end * (walkHalfLength + rampLength)) + 0.03;
-      const ramp = makeBox(rampLength + 0.12, 0.1, 1.15, materials.swampPlank, walkX + walkDirX * end * (walkHalfLength + rampLength * 0.5), (deckTopY + rampEndY) / 2 - 0.05, walkZ + walkDirZ * end * (walkHalfLength + rampLength * 0.5));
+      const ramp = makeBox(rampLength + 0.12, 0.1, deckWidth, materials.swampPlank, walkX + walkDirX * end * (walkHalfLength + rampLength * 0.5), (deckTopY + rampEndY) / 2 - 0.05, walkZ + walkDirZ * end * (walkHalfLength + rampLength * 0.5));
       ramp.rotation.y = walkYaw;
       ramp.rotation.z = Math.atan2((rampEndY - deckTopY) * end, rampLength);
       group.add(ramp);
@@ -11767,8 +11320,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       addBogPool(group, point.x, point.z, 2.8 + random() * 3.0, 1.8 + random() * 2.0, random);
     }
     const shrine = new THREE.Group();
-    setExplorationLocalGroundPosition(shrine, biome.x + 9, biome.z - 10);
-    const base = makeBox(2.4, 0.18, 1.8, materials.swampPlank, 0, 0.18, 0);
+    setExplorationLocalGroundPosition(shrine, biome.x - 10, biome.z + 14);
+    shrine.scale.set(1.47, 2.19, 1.47);
+    const base = makeBox(2.4, .66, 1.8, materials.swampPlank, 0, -.17, 0);
     const lintel = makeBox(2.0, 0.16, 0.16, materials.reed, 0, 1.72, -0.08);
     const leftPost = makeCylinder(0.07, 0.1, 1.72, 8, materials.wood, -0.78, 0.92, -0.08);
     const rightPost = makeCylinder(0.07, 0.1, 1.72, 8, materials.wood, 0.78, 0.92, -0.08);
@@ -11776,7 +11330,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     shrine.add(base, lintel, leftPost, rightPost, glow);
     shrine.rotation.y = 0.35;
     group.add(shrine);
-    addExplorationCollider(biome.x + 9, biome.z - 10, 1.65, "structure");
+    addExplorationCollider(...footprint(shrine, 1.2, .9));
   }
 
   function addBriarMarkers(group, biome, random) {
@@ -11784,22 +11338,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     const ring = new THREE.Group();
-    setExplorationLocalGroundPosition(ring, biome.x + 12, biome.z - 10, 0.08);
+    setExplorationLocalGroundPosition(ring, biome.x + 22, biome.z - 18, 0.08);
     const rootRing = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.12, 8, 38), materials.rootwood);
     rootRing.rotation.x = Math.PI / 2;
     const standingStoneCount = 6;
     for (let i = 0; i < standingStoneCount; i += 1) {
       const angle = (i / standingStoneCount) * TAU + random() * 0.12;
-      const stone = makeBox(0.46, 1.28 + random() * 0.38, 0.32, materials.stone, Math.cos(angle) * 2.75, 0.68, Math.sin(angle) * 2.75);
+      const height = 3.6 + random() * .96;
+      const stone = makeBox(.83, height, .62, materials.stone, Math.cos(angle) * 2.75, height / 2 - .61, Math.sin(angle) * 2.75);
       stone.rotation.y = -angle + random() * 0.2;
       stone.rotation.z = (random() - 0.5) * 0.18;
       ring.add(stone);
     }
-    const glow = makeSphere(0.18, materials.lampGlow.clone(), 0, 0.7, 0);
+    const glow = makeSphere(.39, materials.lampGlow.clone(), 0, 1.87, 0);
     ring.add(rootRing, glow);
     group.add(ring);
-    addExplorationCollider(biome.x + 12, biome.z - 10, 3.2, "structure");
-    addCharcoalClamp(group, biome.x - 30, biome.z + 18, 0.34, 1.2);
+    addExplorationCollider(biome.x + 22, biome.z - 18, 3.2, "structure");
+    if (!overlapsRoad(biome.x-34,biome.z+2,2)) {
+      addCharcoalClamp(group,biome.x-34,biome.z+2,.34,1.2);
+    }
     for (let i = 0; i < 10; i += 1) {
       const point = randomPointInBiome(random, "briar", 12);
       if (random() > 0.46) {
@@ -11815,7 +11372,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const seed = explorationSeed();
     const random = seededRandom(seed);
     game.exploration.seed = seed;
-    game.exploration.spawn.copy(explorationToWorld(0, -6.8));
+    game.exploration.surveyReady = false;
+    game.exploration.atlas = survey(progression.exploration.survey, seed);
+    game.exploration.atlas.uncover(5.6,-7,36);
+    game.exploration.spawn.copy(explorationToWorld(5.6, -7));
 
     const group = new THREE.Group();
     group.position.copy(game.exploration.origin);
@@ -11829,7 +11389,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const briarBiome = game.exploration.biomes.find(biome => biome.id === "briar");
 
     // T-025 sampler/mesh unification: every flat zone must be registered
-    // BEFORE the ground mesh and biome patches bake below, or the rendered
+    // BEFORE the ground mesh bakes below, or the rendered
     // ground desyncs from the walk-height sampler (characters sink/float).
     // Lake and village positions are drawn from the seeded stream here,
     // their zones registered up front, and the same specs are passed to the
@@ -11843,32 +11403,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const lakeSpecs = [
       { x: -98 - random() * 10, z: -72 - random() * 9, rx: 14, rz: 9 },
       { x: 148 + random() * 12, z: -128 - random() * 10, rx: 16, rz: 8.5 },
-      { x: -202 - random() * 12, z: 84 + random() * 10, rx: 15, rz: 9.5 },
+      { x: -262 - random() * 12, z: 84 + random() * 10, rx: 15, rz: 9.5 },
       { x: 12 + random() * 12, z: -202 - random() * 10, rx: 12, rz: 7.5 },
-      { x: 232 + random() * 12, z: 24 + random() * 10, rx: 13, rz: 7.4 }
+      { x: 152 + random() * 12, z: 10 + random() * 10, rx: 13, rz: 7.4 }
     ];
     const villageSpecs = [
-      { x: 118 + random() * 14, z: -86 - random() * 12, biome: "meadow" },
-      { x: -126 - random() * 14, z: 90 + random() * 12, biome: "meadow" },
-      { x: mountainBiome.x + 18 + random() * 8, z: mountainBiome.z - 24 - random() * 8, biome: "mountain" },
-      { x: desertBiome.x + 10 + random() * 8, z: desertBiome.z + 2 + random() * 8, biome: "desert" },
-      { x: swampBiome.x + 7 + random() * 5, z: swampBiome.z - 7 - random() * 5, biome: "swamp" },
-      { x: briarBiome.x - 8 + random() * 7, z: briarBiome.z + 8 + random() * 7, biome: "briar" }
+      { ...townSite("village-0",118+random()*14,-86-random()*12), biome: "meadow" },
+      { ...townSite("village-1",-126-random()*14,90+random()*12), biome: "meadow" },
+      { x: mountainBiome.x+69+random()*8, z: mountainBiome.z-5-random()*8, biome: "mountain" },
+      { x: desertBiome.x-72+random()*8, z: desertBiome.z-53+random()*8, biome: "desert" },
+      { x: swampBiome.x-74+random()*5, z: swampBiome.z-21-random()*5, biome: "swamp" },
+      { x: briarBiome.x+55+random()*7, z: briarBiome.z+14+random()*7, biome: "briar" }
     ];
     for (const lake of lakeSpecs) {
       registerExplorationFlatZone(lake.x, lake.z, Math.max(lake.rx, lake.rz) + 2.5, 6.5, null, 0.82);
     }
     for (const village of villageSpecs) {
       const flatRadius = village.biome === "desert" ? 24 : village.biome === "swamp" ? 25 : village.biome === "briar" ? 26 : village.biome === "mountain" ? 24 : 23;
-      registerExplorationFlatZone(village.x, village.z, flatRadius, 12, null, 0.94);
+      registerExplorationFlatZone(village.x, village.z, flatRadius+3, 16, null, 1);
     }
-    addBiomePatch(group, desertBiome, seed);
-    addBiomePatch(group, mountainBiome, seed);
-    addBiomePatch(group, swampBiome, seed);
-    addBiomePatch(group, briarBiome, seed);
-
     const groundMaterial = materials.meadow.clone();
-    groundMaterial.map = createExplorationTexture(seed);
+    groundMaterial.vertexColors = true;
+    groundMaterial.color.setHex(0xffffff);
+    groundMaterial.map = createMaterialDetailTexture("valley", "ground", 62, 62);
     const groundGeometry = new THREE.PlaneGeometry(EXPLORATION_TERRAIN_SIZE, EXPLORATION_TERRAIN_SIZE, EXPLORATION_TERRAIN_SEGMENTS, EXPLORATION_TERRAIN_SEGMENTS);
     const pos = groundGeometry.attributes.position;
     for (let i = 0; i < pos.count; i += 1) {
@@ -11876,21 +11433,62 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const y = pos.getY(i);
       pos.setZ(i, explorationTerrainHeight(x, -y, seed));
     }
+    // Round off the sharp shoulder above the mountain pass. Keep the
+    // summit level and leave the sheer outer ridges intact.
+    const summit = beacons.find(mark => mark.id === "pine");
+    const stride = EXPLORATION_TERRAIN_SEGMENTS + 1;
+    for (let pass = 0; pass < 5; pass++) {
+      const field = pos.array.slice();
+      for (let i = stride; i < pos.count - stride; i++) {
+        const distance = Math.hypot(pos.getX(i) - summit.x, -pos.getY(i) - summit.z);
+        if (distance < 7 || distance > 55) continue;
+        const mean = (field[3 * (i - stride) + 2] + field[3 * (i + stride) + 2]
+          + field[3 * (i - 1) + 2] + field[3 * (i + 1) + 2]) / 4;
+        pos.setZ(i, lerp(pos.getZ(i), mean, 0.72 * (1 - smoothstep(40, 55, distance))));
+      }
+    }
+    sculptValley(pos, game.exploration, villageSpecs, lakeSpecs, [...beacons,...windTrails,...windTrails.map(t=>t.chime)]);
+    const roadPlans = planExplorationRoads(villageSpecs,[
+      ...lakeSpecs, {x:desertBiome.x-22,z:desertBiome.z+18,rx:6.5,rz:3.4}
+    ]);
+    // The two small gate plazas cover all seeded gate positions. Continue
+    // the earthworks through them even though the last stones are laid later.
+    gradeRoads(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS,[
+      ...roadPlans,
+      {points:[ringApproach,townSite("crownring",136,32)],width:6},
+      {points:[fordApproach,townSite("crownford",14,98)],width:6}
+    ]);
+    // Freeze the sampled heights for all later placement and movement.
+    game.exploration.groundVertices = pos;
     groundGeometry.computeVertexNormals();
+    paintValley(THREE, groundGeometry, game.exploration.biomes, biomeTerrainInfluence);
     const ground = new THREE.Mesh(groundGeometry, groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     group.add(ground);
+    game.exploration.waterways = buildWaterways(group, {
+      THREE, materials, makeBox, makeCone, architecture, footprint, addCollider: addExplorationCollider
+    });
 
     setupExplorationQuests();
     applySavedExplorationProgress();
     game.exploration.xp = getCharacterProgress().xp;
-    addExplorationHouse(group, 0, 0, 1.05, 0, "meadow");
-    addStable(group, -7.1, -1.8);
-    game.npcs.push(createFriendlyNpc(game.exploration.origin.x + 7.0, game.exploration.origin.z - 4.4, random, 4.5, "Sella", "villages", "meadow"));
+    addExplorationHouse(group, 0, 0, settlement.homestead, 0, "meadow");
+    addStable(group, -10.95, 0);
+    game.exploration.lookouts = beacons.map(mark => {
+      const base = makeDecorGroup(group, mark.x, mark.z, mark.id === "mill" ? 0.19 : 0);
+      if (mark.id === "mill") base.userData.entrance = { id: "mill", depth: 2.23, biome: "meadow" };
+      const art = buildBeacon(mark, {
+        THREE, base, materials, box: makeBox, cone: makeCone, cylinder: makeCylinder, sphere: makeSphere
+      });
+      addExplorationCollider(mark.x, mark.z, 2.6, "structure");
+      const point = explorationToWorld(mark.x, mark.z + (mark.id === "fen" || mark.id === "mill" || mark.id === "pine" ? -4 : 4));
+      return { ...mark, ...art, point };
+    });
+    game.npcs.push(createFriendlyNpc(game.exploration.origin.x + 8.3, game.exploration.origin.z - 5.45, random, 4.5, "Sella", "villages", "meadow"));
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x - 2.4, game.exploration.origin.z - 5.2, random, 4.5, "Mira", "herbs", "meadow"));
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x + 2.4, game.exploration.origin.z - 5.5, random, 4.5, "Torren", "raiders", "meadow"));
-    game.npcs.push(createFriendlyNpc(game.exploration.origin.x - 7.0, game.exploration.origin.z - 4.2, random, 4.5, "Rowan", "horse", "meadow"));
+    game.npcs.push(createFriendlyNpc(game.exploration.origin.x - 10.0, game.exploration.origin.z - 4.85, random, 4.5, "Rowan", "horse", "meadow"));
 
     for (const lake of lakeSpecs) {
       addExplorationLake(group, lake.x, lake.z, lake.rx, lake.rz, random);
@@ -11902,12 +11500,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const village = villageSpecs[i];
       addExplorationVillage(group, village.x, village.z, random, i, village.biome);
     }
-    addCrownfordCity(group, 12 + random() * 5, 132 + random() * 6, random);
-    addCrownringCity(group, 158 + random() * 7, 48 + random() * 6, random);
+    const ford=townSite("crownford",12+random()*5,132+random()*6);
+    addCrownfordCity(group,ford.x,ford.z,random);
+    const ring=townSite("crownring",158+random()*7,48+random()*6);
+    addCrownringCity(group,ring.x,ring.z,random);
+    if (progression.exploration.townLayout===1) {
+      for (const town of game.exploration.villages) {
+        if (game.exploration.discovered.has(town.id)) game.exploration.atlas.uncover(town.localX,town.localZ,town.radius+12);
+      }
+    }
     restoreSavedTownRespawnPoint();
     addRoadwardenTackWaymarks(group, random);
     syncVillageQuestProgress({ silent: true });
     addSwampQuestItems(group, swampBiome, random);
+    // Lay the graded paths and reserve those same winding centrelines for scenery.
+    addOasis(group, desertBiome);
+    addExplorationRoadNetwork(group,roadPlans);
 
     for (let i = 0; i < 64; i += 1) {
       const angle = (i / 64) * TAU + (random() - 0.5) * 0.16;
@@ -11929,19 +11537,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addDesertMarkers(group, desertBiome, random);
     addSwampMarkers(group, swampBiome, random);
     addBriarMarkers(group, briarBiome, random);
-    addExplorationRoadNetwork(group);
     addBellwaterUnderworksPoi(group, random);
     addSiltwellCisternPoi(group, desertBiome, random);
 
     for (let i = 0; i < 260; i += 1) {
-      const point = randomExplorationPoint(random, 16, game.exploration.radius - 28, (x, z) => biomeAt(x, z) === "meadow");
+      const point = randomExplorationPoint(random, 16, HEARTLAND_RADIUS - 28, (x, z) => biomeAt(x, z) === "meadow");
       addExplorationTree(group, point.x, point.z, random);
     }
     // Clustered meadow groves: thicken the woods in dense stands around
     // scattered centers instead of uniformly, so clearings stay open. Points
     // that land on roads, structures, or other trees are simply skipped.
     for (let g = 0; g < 16; g += 1) {
-      const center = randomExplorationPoint(random, 26, game.exploration.radius - 40, (x, z) => biomeAt(x, z) === "meadow");
+      const center = randomExplorationPoint(random, 26, HEARTLAND_RADIUS - 40, (x, z) => biomeAt(x, z) === "meadow");
       const stand = 7 + Math.floor(random() * 6);
       for (let i = 0; i < stand; i += 1) {
         const angle = random() * TAU;
@@ -11949,7 +11556,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const tx = center.x + Math.cos(angle) * dist;
         const tz = center.z + Math.sin(angle) * dist;
         const rim = Math.hypot(tx, tz);
-        if (rim < 16 || rim > game.exploration.radius - 28 || biomeAt(tx, tz) !== "meadow" || isExplorationBlocked(tx, tz)) {
+        if (rim < 16 || rim > HEARTLAND_RADIUS - 28 || biomeAt(tx, tz) !== "meadow" || isExplorationBlocked(tx, tz)) {
           continue;
         }
         addExplorationTree(group, tx, tz, random);
@@ -11992,7 +11599,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     for (let i = 0; i < 152; i += 1) {
-      const point = randomExplorationPoint(random, 13, game.exploration.radius - 24, (x, z) => {
+      const point = randomExplorationPoint(random, 13, HEARTLAND_RADIUS - 24, (x, z) => {
         const biome = biomeAt(x, z);
         return biome !== "desert" && biome !== "swamp" && biome !== "briar";
       });
@@ -12005,7 +11612,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // to ranged Bandit Archers so the region has a close + distance pairing.
     const enemySeedFilter = (x, z) => !isEnemySeedNearRoad(x, z);
     for (let i = 0; i < 26; i += 1) {
-      const point = randomExplorationPoint(random, 35, game.exploration.radius - 32, (x, z) => biomeAt(x, z) === "meadow" && enemySeedFilter(x, z));
+      const point = randomExplorationPoint(random, 35, HEARTLAND_RADIUS - 32, (x, z) => biomeAt(x, z) === "meadow" && enemySeedFilter(x, z));
       const world = explorationToWorld(point.x, point.z);
       const mob = createBarbarian(world.x, world.z, 1 + Math.floor(random() * 3));
       mob.health *= 0.82;
@@ -12013,7 +11620,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       seedExplorationEnemy(mob, world, random, 14 + random() * 8, 9.5);
     }
     for (let i = 0; i < 14; i += 1) {
-      const point = randomExplorationPoint(random, 35, game.exploration.radius - 32, (x, z) => biomeAt(x, z) === "meadow" && enemySeedFilter(x, z));
+      const point = randomExplorationPoint(random, 35, HEARTLAND_RADIUS - 32, (x, z) => biomeAt(x, z) === "meadow" && enemySeedFilter(x, z));
       const world = explorationToWorld(point.x, point.z);
       const archer = createBanditArcher(world.x, world.z, 1 + Math.floor(random() * 3));
       seedExplorationEnemy(archer, world, random, 16 + random() * 8, 11);
@@ -12070,19 +11677,39 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const beast = createBriarBeast(world.x, world.z, 1 + Math.floor(random() * 3));
       seedExplorationEnemy(beast, world, random, 14 + random() * 7, 8.5);
     }
-    const drainage = game.exploration.bellwaterDrainage;
-    game.explorationBatches = buildStaticWorldBatches({
-      THREE, root: group, cellSize: 32,
-      excludeRoots: [
-        ...game.npcs.map(npc => npc.group),
-        ...game.questItems.map(item => item.group),
-        ...game.exploration.herbNodes.map(node => node.group),
-        game.exploration.horse?.group,
-        drainage?.ribbon, drainage?.backSheet, drainage?.foam
-      ]
+    game.exploration.lightGates = dressTrails(group, {
+      THREE, m:materials, group:makeDecorGroup, box:makeBox, post:makeCylinder, cone:makeCone,
+      ground:explorationGroundLocalY, collider:addExplorationCollider, blocked:isExplorationBlocked,
+      pine:addMountainPine, oak:addBriarOak, cactus:addDesertCactus, tree:addExplorationTree, rock:addExplorationRock,
+      autumn, autumnTip
     });
+    game.exploration.woodland = woodland(group,game.exploration,{
+      ...woodlot, height:explorationGroundLocalY, region:biomeAt, blocked:isExplorationBlocked,
+      collider:addExplorationCollider, distance:distanceToRoadSegment
+    });
+    const drainage = game.exploration.bellwaterDrainage;
+    game.exploration.signs = signLocations(group,game.exploration.origin);
+    game.exploration.doors = entrances(group,game.exploration);
+    settleFieldObjects();
+    const excludeRoots = [
+      ...game.exploration.lookouts.flatMap(item => [item.spindle, item.rotor]),
+      ...game.npcs.map(npc => npc.group),
+      ...game.questItems.map(item => item.group),
+      ...game.exploration.herbNodes.map(node => node.group),
+      ...game.exploration.potionBenches.flatMap(bench => [bench.pestle, ...bench.bundles]),
+      game.exploration.horse?.group,
+      game.exploration.waterways.stream, drainage?.ribbon, drainage?.backSheet, drainage?.foam
+    ].filter(Boolean);
+    game.valleyBounds = indexScenery(group, [...excludeRoots, materials.path, laneSurface, materials.reed, materials.dryBrush],
+      game.exploration.woodland.bounds);
+    game.explorationBatches = buildStaticWorldBatches({ THREE, root: group, cellSize: 32, excludeRoots });
+    weather.dressValley(group, [
+      woodlot.canopy, materials.pine, materials.pineDeep, materials.pineSnow, materials.broadleaf, materials.broadleafLight,
+      materials.broadleafDeep, materials.willowLeaf, materials.briarLeaf, autumn, autumnTip
+    ]);
     updateQuestMarkers();
     updateQuestLog();
+    game.exploration.surveyReady = true;
   }
 
   function setupLighting() {
@@ -12149,41 +11776,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function setupSkyDetails() {
-    const sun = new THREE.Mesh(new THREE.SphereGeometry(4.2, 28, 18), materials.sunDisc);
-    sun.position.set(29, 14, -38);
-    addSkyObject(sun);
-
-    const cloudData = [
-      [-20, 8.5, -28, 1.25],
-      [5, 10, -34, 1.5],
-      [31, 8.2, -28, 1.15],
-      [-42, 15, 4, 1.2],
-      [44, 15, 20, 1.0],
-      [0, 17, 34, 1.15]
-    ];
-    for (const [x, y, z, scale] of cloudData) {
-      createCloud(x, y, z, scale);
-    }
-  }
-
-  function createCloud(x, y, z, scale) {
-    const cloud = new THREE.Group();
-    cloud.position.set(x, y, z);
-    const puffPositions = [
-      [-1.2, 0, 0, 1.15],
-      [-0.35, 0.2, 0.05, 1.35],
-      [0.72, 0.08, 0, 1.05],
-      [1.45, -0.03, 0.02, 0.82],
-      [0.12, -0.14, 0.15, 0.95]
-    ];
-    for (const [px, py, pz, puffScale] of puffPositions) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.95 * puffScale * scale, 14, 10), materials.cloud);
-      puff.position.set(px * scale, py * scale, pz * scale);
-      puff.scale.y = 0.55;
-      cloud.add(puff);
-    }
-    cloud.rotation.y = Math.random() * TAU;
-    addSkyObject(cloud);
+    const { horizon, aureole } = cutHorizon(materials.sunDisc);
+    game.ridgeline = addSkyObject(horizon);
+    addSkyObject(aureole);
+    addSkyObject(flock.mesh);
   }
 
   function addArenaObject(object) {
@@ -12207,6 +11803,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function setArenaVisible(visible) {
     if (game.arenaGroup) {
+      if (game.arenaGroup.visible !== visible) brush.clear();
       game.arenaGroup.visible = visible;
     }
     if (game.dungeonGroup && visible) {
@@ -12219,7 +11816,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function setDungeonVisible(visible) {
     if (game.dungeonGroup) {
+      if (game.dungeonGroup.visible !== visible) brush.clear();
       game.dungeonGroup.visible = visible;
+      if (visible) {
+        const activeId = activeDungeonDefinition().id;
+        for (const room of game.dungeonGroup.children) room.visible = room.userData.dungeonId === activeId;
+      }
     }
     if (game.arenaGroup && visible) {
       game.arenaGroup.visible = false;
@@ -12230,116 +11832,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function setupDungeonInterior() {
-    const backdrop = new THREE.Mesh(
-      new THREE.BoxGeometry(DUNGEON_RADIUS * 6.6, 46, DUNGEON_RADIUS * 6.6),
-      new THREE.MeshBasicMaterial({ color: DUNGEON_SKY_COLOR, side: THREE.BackSide, fog: false, depthWrite: false })
-    );
-    backdrop.position.set(0, 18, 0);
-    backdrop.renderOrder = -100;
-    addDungeonObject(backdrop);
-
-    const floorMaterial = materials.darkStone.clone();
-    floorMaterial.roughness = 1;
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(DUNGEON_RADIUS + 2.2, 72), floorMaterial);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.025;
-    floor.receiveShadow = true;
-    addDungeonObject(floor);
-
-    const wetCenter = new THREE.Mesh(new THREE.CircleGeometry(4.8, 48), materials.bogWater.clone());
-    wetCenter.rotation.x = -Math.PI / 2;
-    wetCenter.position.y = 0.005;
-    wetCenter.scale.set(1.35, 0.78, 1);
-    wetCenter.receiveShadow = true;
-    addDungeonObject(wetCenter);
-
-    for (let i = 0; i < 18; i += 1) {
-      const angle = (i / 18) * TAU;
-      const wall = makeBox(
-        3.8,
-        3.0 + (i % 3) * 0.35,
-        0.72,
-        i % 4 === 0 ? materials.rubble : materials.stone,
-        Math.cos(angle) * (DUNGEON_RADIUS + 0.8),
-        1.5,
-        Math.sin(angle) * (DUNGEON_RADIUS + 0.8)
-      );
-      wall.rotation.y = -angle + Math.PI / 2;
-      addDungeonObject(wall);
+    const gates = Array.from({ length: 6 }, (_, index) => {
+      const point = dungeonEntrance(index);
+      return Math.atan2(point.startZ, point.startX);
+    });
+    // Keep the two batch roots separate. A guest can enter either chamber
+    // from a host snapshot and should only draw the active architecture.
+    for (const id of [BELLWATER_DUNGEON_ID, SILTWELL_DUNGEON_ID]) {
+      const room = vaults.chamber({ desert: id === SILTWELL_DUNGEON_ID, radius: DUNGEON_RADIUS, gates });
+      room.userData.dungeonId = id;
+      buildStaticWorldBatches({ THREE, root: room, cellSize: 48 });
+      addDungeonObject(room);
     }
-
-    const grates = [
-      [0, -DUNGEON_RADIUS - 0.2, 0],
-      [DUNGEON_RADIUS * 0.78, 5.5, Math.PI / 2],
-      [-DUNGEON_RADIUS * 0.78, 5.2, -Math.PI / 2]
-    ];
-    for (const [x, z, rotation] of grates) {
-      const frame = makeBox(4.8, 0.18, 1.45, materials.iron, x, 0.1, z);
-      frame.rotation.y = rotation;
-      addDungeonObject(frame);
-      for (let bar = 0; bar < 5; bar += 1) {
-        const rail = makeBox(0.08, 0.78, 1.32, materials.steel.clone(), x - 1.6 + bar * 0.8, 0.46, z);
-        rail.rotation.y = rotation;
-        addDungeonObject(rail);
-      }
-    }
-
-    const columns = [
-      [-8.4, -5.2],
-      [8.0, -5.5],
-      [-7.2, 6.8],
-      [7.8, 6.4]
-    ];
-    for (const [x, z] of columns) {
-      addDungeonObject(makeCylinder(0.55, 0.74, 3.15, 12, materials.rubble, x, 1.56, z));
-      addDungeonObject(makeCylinder(0.82, 0.62, 0.34, 12, materials.cityWall, x, 3.28, z));
-    }
-
-    const torchPositions = [
-      [-12.2, -1.5],
-      [12.2, -1.5],
-      [-9.2, 10.0],
-      [9.2, 10.0]
-    ];
-    for (const [x, z] of torchPositions) {
-      const post = makeCylinder(0.08, 0.1, 1.45, 8, materials.wood, x, 1.12, z);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.44, 10), materials.fireCore.clone());
-      flame.position.set(x, 1.95, z);
-      const light = new THREE.PointLight(0xff9f4a, 0.95, 9, 1.9);
-      light.position.copy(flame.position);
-      addDungeonObject(post);
-      addDungeonObject(flame);
-      addDungeonObject(light);
-    }
-
-    for (let i = 0; i < 10; i += 1) {
-      const angle = (i / 10) * TAU + 0.22;
-      const radius = 7.5 + (i % 3) * 1.8;
-      const debris = i % 2
-        ? makeBox(0.92, 0.32, 1.35, materials.wood, Math.cos(angle) * radius, 0.18, Math.sin(angle) * radius)
-        : makeBox(1.15, 0.46, 0.78, materials.rubble, Math.cos(angle) * radius, 0.24, Math.sin(angle) * radius);
-      debris.rotation.y = -angle + (i % 2 ? 0.7 : -0.35);
-      addDungeonObject(debris);
-    }
-  }
-
-  function createSpectator(x, y, z, angle, material, cheerPhase) {
-    const spectator = new THREE.Group();
-    spectator.position.set(x, y, z);
-    spectator.rotation.y = angle;
-    const body = makeCylinder(0.11, 0.13, 0.34, 8, material, 0, 0.18, 0);
-    const head = makeSphere(0.095, materials.skin, 0, 0.43, 0);
-    const leftArm = makeBox(0.045, 0.24, 0.045, materials.skin, -0.13, 0.28, 0);
-    const rightArm = makeBox(0.045, 0.24, 0.045, materials.skin, 0.13, 0.28, 0);
-    leftArm.rotation.z = -0.35 - Math.sin(cheerPhase) * 0.45;
-    rightArm.rotation.z = 0.35 + Math.cos(cheerPhase) * 0.45;
-    spectator.add(body, head, leftArm, rightArm);
-    addArenaObject(spectator);
   }
 
   function setupGrandstands() {
     const crowdMaterials = [materials.crowdRed, materials.crowdBlue, materials.crowdGreen, materials.crowdGold, materials.leather];
     const sections = 16;
+    const seats = [];
     for (let section = 0; section < sections; section += 1) {
       const angle = (section / sections) * TAU + Math.PI / sections;
       const centerRadius = 41.5;
@@ -12385,18 +11895,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           const lz = -1.72 + row * 0.82;
           const local = new THREE.Vector3(lx, 1.02 + row * 0.45, lz);
           local.applyAxisAngle(up, stand.rotation.y);
-          const material = crowdMaterials[(col + row + section) % crowdMaterials.length];
-          createSpectator(x + local.x, local.y, z + local.z, stand.rotation.y + Math.PI, material, section + col * 0.7 + row);
+          seats.push({
+            x: x + local.x, y: local.y, z: z + local.z, angle: stand.rotation.y,
+            variant: (col + row + section) % crowdMaterials.length, phase: section + col * .7 + row
+          });
         }
       }
 
       addArenaObject(stand);
     }
+    game.crowd = createCrowd(valleyFolk, crowdMaterials, seats);
+    addArenaObject(game.crowd.group);
   }
 
   function setupArenaGates() {
     game.gates.length = 0;
     const gateAngles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+    const recess = new THREE.MeshBasicMaterial({color: 0x0b1528});
     for (let i = 0; i < gateAngles.length; i += 1) {
       const angle = gateAngles[i];
       const gate = new THREE.Group();
@@ -12405,41 +11920,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       gate.position.set(radial.x * centerRadius, 0, radial.z * centerRadius);
       gate.rotation.y = -angle + Math.PI / 2;
 
-      const path = makeBox(4.6, 0.06, 11.8, materials.dirt, 0, 0.035, -2.1);
-      const tunnelFloor = makeBox(5.3, 0.18, 5.4, materials.darkStone, 0, 0.05, 2.35);
-      const leftButtress = makeBox(1.05, 3.65, 5.7, materials.stone, -2.75, 1.84, 1.58);
-      const rightButtress = makeBox(1.05, 3.65, 5.7, materials.stone, 2.75, 1.84, 1.58);
-      const archTop = makeBox(6.4, 1.18, 1.15, materials.stone, 0, 3.28, -0.76);
-      const rearArch = makeBox(6.1, 1.05, 1.0, materials.darkStone, 0, 3.05, 2.98);
-      const shadowMouth = makeBox(3.9, 2.55, 0.08, materials.fur, 0, 1.35, -1.32);
-      const tunnelDark = makeBox(4.15, 2.25, 0.08, materials.fur, 0, 1.2, 3.28);
-
-      for (let bar = 0; bar < 7; bar += 1) {
-        const x = -1.55 + bar * 0.52;
-        const portcullis = makeBox(0.08, 2.45, 0.08, materials.iron, x, 1.36, -1.46);
-        gate.add(portcullis);
+      // The tunnel opens onto the courtyard. The back wall sits behind
+      // the spawning lanes so nobody passes through a closed portcullis.
+      const path = makeBox(4.5, 0.04, 13.8, materials.dirt, 0, -0.011, -1.1);
+      const ceiling = makeBox(5.3, 0.54, 6.6, materials.darkStone, 0, 3.78, 2.3);
+      const tunnelDark = makeBox(5, 3.6, 0.2, recess, 0, 1.8, 5.63);
+      gate.add(path, ceiling, tunnelDark);
+      for (const side of [-1, 1]) {
+        gate.add(makeBox(1.05, 3.65, 6.1, materials.stone, side * 2.92, 1.82, 2.59));
+        for (let i = 0; i < 3; i++) {
+          gate.add(makeBox(0.13, 3.51, 0.27, materials.iron, side * 2.36, 1.755, i * 2.1));
+          gate.add(makeBox(0.16, 0.67, 0.24, materials.fireCore, side * 2.31, 2.25, i * 2.1));
+        }
       }
 
-      for (let block = 0; block < 5; block += 1) {
-        const merlon = makeBox(0.78, 0.7, 0.8, materials.stone, -2.1 + block * 1.05, 4.16, -0.72);
-        gate.add(merlon);
-      }
-
-      const torchLeft = makeCylinder(0.08, 0.1, 1.8, 8, materials.wood, -3.1, 1.65, -1.25);
-      const torchRight = makeCylinder(0.08, 0.1, 1.8, 8, materials.wood, 3.1, 1.65, -1.25);
-      const flameLeft = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 10), materials.fireCore.clone());
-      const flameRight = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 10), materials.fireCore.clone());
-      flameLeft.position.set(-3.1, 2.75, -1.25);
-      flameRight.position.set(3.1, 2.75, -1.25);
-      const lightLeft = new THREE.PointLight(0xff9f4a, 1.2, 8, 1.9);
-      const lightRight = new THREE.PointLight(0xff9f4a, 1.2, 8, 1.9);
-      lightLeft.position.copy(flameLeft.position);
-      lightRight.position.copy(flameRight.position);
-
-      gate.add(
-        path, tunnelFloor, leftButtress, rightButtress, archTop, rearArch,
-        shadowMouth, tunnelDark, torchLeft, torchRight, flameLeft, flameRight, lightLeft, lightRight
-      );
       addArenaObject(gate);
 
       game.gates.push({
@@ -12454,82 +11948,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     setupSkyDetails();
     setupGrandstands();
 
-    const groundMaterial = materials.grass.clone();
-    groundMaterial.map = makeGroundTexture();
-    groundMaterial.roughness = 1;
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(arenaRadius + 20, 128), groundMaterial);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    addArenaObject(ground);
-
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(arenaRadius - 1.4, arenaRadius - 0.4, 96),
-      materials.dirt
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.012;
-    ring.receiveShadow = true;
-    addArenaObject(ring);
-
-    const center = new THREE.Mesh(new THREE.CircleGeometry(6.8, 64), materials.dirt);
-    center.rotation.x = -Math.PI / 2;
-    center.position.y = 0.016;
-    center.receiveShadow = true;
-    addArenaObject(center);
-
+    addArenaObject(courtyard(THREE, 44, seededRandom("crownring-pavers")));
     setupArenaGates();
+    game.gateArt = heraldry({
+      THREE, group: game.arenaGroup, gates: game.gates, materials,
+      box: makeBox, cylinder: makeCylinder, cone: makeCone
+    });
 
-    for (let i = 0; i < 20; i += 1) {
-      const angle = (i / 20) * TAU;
-      const nearGate = game.gates.some(gate => Math.abs(Math.atan2(Math.sin(angle - gate.angle), Math.cos(angle - gate.angle))) < 0.18);
-      if (nearGate) {
-        continue;
-      }
-      const radius = arenaRadius + (i % 2 ? 0.25 : -0.15);
-      const stone = makeBox(
-        1.9 + Math.random() * 0.7,
-        0.7 + Math.random() * 0.8,
-        1.1 + Math.random() * 0.45,
-        i % 3 ? materials.stone : materials.darkStone,
-        Math.cos(angle) * radius,
-        0.35,
-        Math.sin(angle) * radius
-      );
-      stone.rotation.y = -angle + Math.PI / 2 + (Math.random() - 0.5) * 0.3;
-      addArenaObject(stone);
-    }
-
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (i / 8) * TAU + 0.18;
-      const radius = 18 + Math.random() * 4;
-      const prop = i % 3 === 0
-        ? makeCylinder(0.2, 0.3, 1.1 + Math.random() * 0.45, 9, materials.wood)
-        : makeBox(0.72 + Math.random() * 0.36, 0.42 + Math.random() * 0.26, 0.72 + Math.random() * 0.32, i % 2 ? materials.wood : materials.stone);
-      prop.position.set(Math.cos(angle) * radius, prop.geometry.type === "CylinderGeometry" ? 0.7 : 0.35, Math.sin(angle) * radius);
-      prop.rotation.y = Math.random() * TAU;
-      addArenaObject(prop);
-    }
-
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (i / 8) * TAU + 0.2;
-      const pole = makeCylinder(0.08, 0.1, 3.8, 8, materials.wood, Math.cos(angle) * 22, 1.9, Math.sin(angle) * 22);
-      const bannerMesh = makeBox(0.08, 1.3, 0.78, i % 2 ? materials.cloth : materials.blue, 0, 0.4, 0.42);
-      bannerMesh.castShadow = true;
-      pole.add(bannerMesh);
-      pole.rotation.y = -angle;
-      addArenaObject(pole);
-    }
-
-    // Yield bell beside the gate the player faces on entry. Visual anchor for
-    // the Y yield flow only - no new mechanics, and it sits clear of the gate
-    // spawn lanes (lane offsets stay within +-2.3 of the gate centerline).
+    // Hang the bell on the north tower, outside the playable circle.
     const yieldBell = new THREE.Group();
-    yieldBell.position.set(3.8, 0, -(arenaRadius - 2.6));
-    yieldBell.add(makeBox(0.85, 0.3, 0.85, materials.darkStone, 0, 0.15, 0));
-    yieldBell.add(makeCylinder(0.07, 0.09, 1.75, 8, materials.wood, 0, 1.16, 0));
-    yieldBell.add(makeBox(0.8, 0.08, 0.08, materials.wood, -0.3, 2.0, 0));
-    yieldBell.add(makeCylinder(0.15, 0.27, 0.34, 12, materials.gold, -0.52, 1.74, 0));
-    yieldBell.add(makeSphere(0.05, materials.iron, -0.52, 1.55, 0));
+    yieldBell.position.set(3.5, 0, -24.47);
+    yieldBell.add(makeBox(0.14, 0.14, 0.74, materials.wood, 0, 1.83, -0.1));
+    yieldBell.add(makeCylinder(0.16, 0.31, 0.43, 12, materials.gold, 0, 1.56, 0.13));
+    yieldBell.add(makeCylinder(0.31, 0.37, 0.08, 12, materials.gold, 0, 1.35, 0.13));
+    yieldBell.add(makeSphere(0.082, materials.iron, 0, 1.29, 0.13));
     addArenaObject(yieldBell);
   }
 
@@ -12548,6 +11980,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return tip;
   }
 
+  // Raised gold wings and an inset lozenge echo the shield's eight-ray boss.
+  function inlayGuard(weapon, enamel) {
+    const guard = crestRelief(cachedPrimitiveGeometry, [
+      [-0.326, 0.081], [-0.239, -0.037], [-0.08, -0.04], [0, -0.111], [0.08, -0.04], [0.239, -0.037],
+      [0.326, 0.081], [0.218, 0.042], [0.08, 0.034], [0, 0.138], [-0.08, 0.034], [-0.218, 0.042]
+    ], materials.gold, 0.068);
+    guard.rotation.x = -Math.PI / 2;
+    guard.position.z = -0.26;
+    const jewel = addShadow(new THREE.Mesh(cachedPrimitiveGeometry("guard-jewel", [], () => new THREE.OctahedronGeometry(0.082)), enamel));
+    jewel.position.z = -0.26;
+    jewel.scale.set(0.75, 1, 1.36);
+    weapon.add(guard, jewel);
+  }
+
   function buildKnightWeapon(weaponId) {
     const weapon = new THREE.Group();
     if (weaponId === "knight_crownring_maul") {
@@ -12561,6 +12007,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       stud.rotation.y = Math.PI / 4;
       const pommel = makeSphere(0.08, materials.iron, 0, 0, 0.17);
       weapon.add(haft, head, bandFront, bandBack, stud, pommel);
+      for (const side of [-1, 1]) {
+        const cheek = makeCylinder(0.217, 0.166, 0.123, 8, materials.steel, 0, side * 0.184, -1.42);
+        cheek.rotation.x = side < 0 ? Math.PI : 0;
+        weapon.add(cheek);
+      }
       return weapon;
     }
     if (weaponId === "knight_roadwarden_blade") {
@@ -12569,9 +12020,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const blade = makeBox(0.085, 0.085, 1.7, materials.steel, 0, 0, -0.95);
       const fuller = makeBox(0.022, 0.015, 1.2, materials.blue, 0, 0.05, -0.92);
       const tip = buildSwordTip(0.0425, -1.8, materials.steel);
-      const guard = makeBox(0.5, 0.075, 0.075, materials.gold, 0, 0, -0.26);
+      inlayGuard(weapon, materials.wizardTrim);
       const pommel = makeSphere(0.085, materials.gold, 0, 0, 0.17);
-      weapon.add(grip, blade, fuller, tip, guard, pommel);
+      weapon.add(grip, blade, fuller, tip, pommel);
       return weapon;
     }
     if (weaponId === "knight_briarfall_hookblade") {
@@ -12581,9 +12032,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const tip = buildSwordTip(0.04, -1.355, materials.steel);
       const hook = makeBox(0.07, 0.26, 0.09, materials.steel.clone(), 0, 0.14, -1.24);
       hook.rotation.x = -0.55;
-      const guard = makeBox(0.44, 0.075, 0.075, materials.cactus, 0, 0, -0.26);
+      inlayGuard(weapon, materials.cactus);
       const pommel = makeSphere(0.085, materials.cactus, 0, 0, 0.17);
-      weapon.add(grip, blade, tip, hook, guard, pommel);
+      weapon.add(grip, blade, tip, hook, pommel);
       return weapon;
     }
     // knight_arming_sword (default)
@@ -12592,10 +12043,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const blade = makeBox(0.09, 0.09, 1.55, materials.steel, 0, 0, -0.88);
     const fuller = makeBox(0.025, 0.015, 1.04, materials.iron, 0, 0.052, -0.86);
     const tip = buildSwordTip(0.045, -1.655, materials.steel);
-    const guard = makeBox(0.46, 0.08, 0.08, materials.gold, 0, 0, -0.26);
+    inlayGuard(weapon, materials.cloth);
     const pommel = makeSphere(0.09, materials.gold, 0, 0, 0.17);
-    weapon.add(grip, blade, fuller, tip, guard, pommel);
+    weapon.add(grip, blade, fuller, tip, pommel);
     return weapon;
+  }
+
+  function arcaneGem(material, y, radius) {
+    const crystal = addShadow(new THREE.Mesh(
+      cachedPrimitiveGeometry("arcane-gem", [radius], () => new THREE.OctahedronGeometry(radius)),
+      material.clone()
+    ));
+    crystal.position.y = y;
+    crystal.scale.y = 1.36;
+    return crystal;
+  }
+
+  function halo(y, radius, material) {
+    const frame = addShadow(new THREE.Mesh(
+      cachedPrimitiveGeometry("arcane-halo", [radius], () => new THREE.TorusGeometry(radius, 0.023, 5, 8)),
+      material
+    ));
+    frame.position.y = y;
+    return frame;
   }
 
   function buildWizardWeapon(weaponId) {
@@ -12603,7 +12073,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (weaponId === "wizard_stormcall_rod") {
       const shaft = makeCylinder(0.05, 0.06, 1.35, 10, materials.iron, 0, 0.1, 0);
       const cap = makeCylinder(0.13, 0.09, 0.16, 12, materials.gold, 0, 0.82, 0);
-      const orb = makeSphere(0.21, materials.lightningCore.clone(), 0, 1.02, 0);
+      const orb = arcaneGem(materials.lightningCore, 1.02, 0.192);
       for (let i = 0; i < 4; i += 1) {
         const angle = (i / 4) * TAU;
         const spike = makeCylinder(0.0, 0.04, 0.22, 5, materials.iron, Math.cos(angle) * 0.2, 1.06, Math.sin(angle) * 0.2);
@@ -12619,11 +12089,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (weaponId === "wizard_wayfinder_focus") {
       const shaft = makeCylinder(0.042, 0.052, 1.86, 10, materials.paleWood, 0, 0.24, 0);
       const cap = makeCylinder(0.14, 0.09, 0.18, 12, materials.gold, 0, 1.2, 0);
-      const ringA = makeCylinder(0.21, 0.21, 0.03, 18, materials.gold, 0, 1.3, 0);
-      ringA.rotation.x = Math.PI / 2;
-      const ringB = makeCylinder(0.15, 0.15, 0.025, 16, materials.wizardTrim.clone(), 0, 1.42, 0);
-      ringB.rotation.x = Math.PI / 2;
-      const crystal = makeSphere(0.13, materials.lightningCore.clone(), 0, 1.42, 0);
+      const ringA = halo(1.45, 0.252, materials.gold);
+      const ringB = halo(1.45, 0.211, materials.wizardTrim);
+      ringB.rotation.z = Math.PI / 8;
+      const crystal = arcaneGem(materials.fireCore, 1.45, 0.108);
       const glow = new THREE.PointLight(0xffd166, 1.3, 6, 1.8);
       glow.position.set(0, 1.42, 0);
       weapon.add(shaft, cap, ringA, ringB, crystal, glow);
@@ -12631,7 +12100,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (weaponId === "wizard_briar_focus") {
       const shaft = makeCylinder(0.045, 0.058, 1.7, 9, materials.wood, 0, 0.18, 0);
-      const orb = makeSphere(0.16, materials.wisp.clone(), 0, 1.26, 0);
+      const orb = arcaneGem(materials.wisp, 1.26, 0.16);
       const core = makeSphere(0.07, materials.wispCore.clone(), 0, 1.26, 0);
       for (let i = 0; i < 3; i += 1) {
         const angle = (i / 3) * TAU + 0.5;
@@ -12648,9 +12117,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // wizard_oak_staff (default)
     const shaft = makeCylinder(0.045, 0.055, 1.86, 10, materials.wood, 0, 0.24, 0);
     const cap = makeCylinder(0.16, 0.1, 0.2, 12, materials.gold, 0, 1.2, 0);
-    const crystal = makeSphere(0.18, materials.lightningCore.clone(), 0, 1.38, 0);
-    const crystalRing = makeCylinder(0.22, 0.22, 0.035, 18, materials.wizardTrim.clone(), 0, 1.26, 0);
-    crystalRing.rotation.x = Math.PI / 2;
+    const crystal = arcaneGem(materials.lightning, 1.433, 0.137);
+    const core = arcaneGem(materials.lightningCore, 1.433, 0.079);
+    const crystalRing = halo(1.433, 0.235, materials.gold);
+    crystalRing.scale.y = 1.14;
+    weapon.add(core);
     const glow = new THREE.PointLight(0x7ae8ff, 1.35, 6, 1.8);
     glow.position.set(0, 1.38, 0);
     weapon.add(shaft, cap, crystal, crystalRing, glow);
@@ -12673,11 +12144,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const lowerString = makeBox(0.012, 1, 0.012, briar ? materials.rope : materials.bone, 0, -0.24, 0.15);
     upperString.scale.y = 0.48;
     lowerString.scale.y = 0.48;
+    // Nocked shaft stays on the animated string until the projectile takes over.
+    const arrow = new THREE.Group();
+    const shaft = makeCylinder(.014, .018, .88, 6, materials.wood, 0, .44, 0);
+    const point = makeCylinder(0, .068, .176, 4, materials.steel, 0, .935, 0);
+    const vane = makeBox(.026, .148, .085, materials.bone, 0, .122, 0);
+    arrow.add(shaft, point, vane);
+    arrow.visible = false;
+    weapon.add(arrow);
     const stringCenter = new THREE.Vector3(0, 0, 0.15);
     weapon.userData.bowString = {
-      upper: upperString, lower: lowerString, center: stringCenter, drawAmount: 0,
+      upper: upperString, lower: lowerString, center: stringCenter, drawAmount: 0, arrow,
       gripOptions: { side: 1, point: stringCenter }
     };
+    // Gold nocks are attached outside the string endpoints so the animated
+    // draw remains a single uninterrupted V in every pose.
+    for (const side of [-1, 1]) {
+      const leaf = makeCylinder(0, recurve ? 0.078 : 0.054, recurve ? 0.256 : 0.172, 4, tipMaterial, 0, side * 0.549, 0.134);
+      leaf.rotation.x = side > 0 ? -0.32 : Math.PI + 0.32;
+      const ferrule = makeCylinder(0.059, 0.059, 0.046, 8, materials.gold, 0, side * 0.138, -0.084);
+      ferrule.rotation.x = side * 0.24;
+      weapon.add(leaf, ferrule);
+    }
     const upperTip = makeSphere(recurve ? 0.055 : 0.045, tipMaterial, 0, 0.48, 0.15);
     const lowerTip = makeSphere(recurve ? 0.055 : 0.045, tipMaterial, 0, -0.48, 0.15);
     weapon.add(stave, grip, upperString, lowerString, upperTip, lowerTip);
@@ -12704,8 +12192,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     weapon.add(haft, ferrule, collar);
     if (partisan) {
       // Broad parade point with side lugs and a steward's tassel.
-      const point = makeBox(0.085, 0.045, 0.5, materials.steel, 0, 0, -1.66);
-      const tip = buildSwordTip(0.0425, -1.91, materials.steel);
+      const point = crestRelief(cachedPrimitiveGeometry,
+        [[0, 0.74], [0.136, 0.244], [0.078, 0.12], [0.156, 0.014], [0, 0.032], [-0.156, 0.014], [-0.078, 0.12], [-0.136, 0.244]], materials.steel, 0.04);
+      point.rotation.x = -Math.PI / 2;
+      point.position.z = -1.413;
+      const tip = crestRelief(cachedPrimitiveGeometry, [[0, 0.55], [0.044, 0.2], [0, 0.059], [-0.044, 0.2]], materials.gold, 0.072);
+      tip.rotation.x = point.rotation.x;
+      tip.position.z = point.position.z;
       const lugLeft = makeCylinder(0.0, 0.045, 0.2, 5, materials.gold, -0.11, 0, -1.44);
       lugLeft.rotation.z = Math.PI / 2;
       const lugRight = makeCylinder(0.0, 0.045, 0.2, 5, materials.gold, 0.11, 0, -1.44);
@@ -12717,8 +12210,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Ironshod Halberd: spike, axe blade, back hook.
     const spike = makeBox(0.07, 0.04, 0.32, materials.steel, 0, 0, -1.58);
     const tip = buildSwordTip(0.035, -1.74, materials.steel);
-    const blade = makeBox(0.3, 0.026, 0.3, materials.steel.clone(), -0.19, 0, -1.36);
-    const bladeEdge = makeBox(0.08, 0.022, 0.34, materials.iron.clone(), -0.36, 0, -1.36);
+    const blade = crestRelief(cachedPrimitiveGeometry, [
+      [0, 0.102], [-0.139, 0.104], [-0.352, 0.298], [-0.432, 0.098], [-0.424, -0.128],
+      [-0.302, -0.321], [-0.214, -0.139], [-0.116, -0.066], [0, -0.048]
+    ], materials.steel, 0.044);
+    blade.rotation.x = -Math.PI / 2;
+    blade.position.z = -1.36;
+    const bladeEdge = crestRelief(cachedPrimitiveGeometry, [
+      [-0.352, 0.298], [-0.432, 0.098], [-0.424, -0.128], [-0.302, -0.321], [-0.351, -0.11], [-0.357, 0.073]
+    ], materials.gold, 0.061);
+    bladeEdge.rotation.x = blade.rotation.x;
+    bladeEdge.position.z = blade.position.z;
     const backSpike = makeCylinder(0.0, 0.04, 0.22, 5, materials.steel.clone(), 0.15, 0, -1.36);
     backSpike.rotation.z = -Math.PI / 2;
     weapon.add(spike, tip, blade, bladeEdge, backSpike);
@@ -12734,10 +12236,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (character === "ranger") {
       return buildRangerWeapon(weaponId);
     }
-    if (character === "sentinel") {
-      return buildSentinelWeapon(weaponId);
-    }
-    return buildKnightWeapon(weaponId);
+    const model = character === "sentinel" ? buildSentinelWeapon(weaponId) : buildKnightWeapon(weaponId);
+    // Measure once in the unparented model's own coordinates. A short
+    // blade and a long partisan must leave different strokes.
+    model.userData.tipZ = new THREE.Box3().setFromObject(model, true).min.z;
+    return model;
   }
 
   function localWeaponPivot() {
@@ -12756,551 +12259,86 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     pivot.add(player.weaponGroup);
   }
 
-  function createKnight() {
+  // Hero silhouettes, hand targets and effects are identical for previews,
+  // the controlled character and co-op allies. Only the equipment ID and
+  // party trim are supplied by the caller.
+  const SENTINEL_HALBERD_REST = { x: 1.08, y: 0, z: -0.08 };
+
+  function createHeroDetails(group, character, weaponId, palette = null) {
+    const parts = sculptHero(group, character, palette, { materials, cachedPrimitiveGeometry, makeCylinder, makeBox });
+    const knight = character === "knight", wizard = character === "wizard";
+    const ranger = character === "ranger", sentinel = character === "sentinel";
+    const weaponPivot = new THREE.Group();
+    if (knight) {
+      weaponPivot.position.set(0.7, 1.27, -0.05);
+      weaponPivot.rotation.set(-0.22, -0.24, -0.42);
+    } else if (wizard) {
+      weaponPivot.position.set(0.64, 1.02, -0.08);
+      weaponPivot.rotation.set(0.08, 0, -0.16);
+    } else if (ranger) {
+      // Carry the bow clear of the cloak so the silhouette reads from behind.
+      weaponPivot.position.set(-0.7, 1, -0.08);
+      weaponPivot.rotation.set(0, -0.3, -0.06);
+    } else {
+      weaponPivot.position.set(0.66, 1.12, -0.04);
+      weaponPivot.rotation.set(SENTINEL_HALBERD_REST.x, SENTINEL_HALBERD_REST.y, SENTINEL_HALBERD_REST.z);
+    }
+    const weaponGroup = buildWeaponModel(weaponId || defaultWeaponByCharacter[character]);
+    weaponPivot.add(weaponGroup);
+    parts.motion.upper.add(weaponPivot);
+
+    function effect(geometry, material, x, y, z, angle) {
+      const mesh = new THREE.Mesh(geometry, material.clone());
+      mesh.position.set(x, y, z);
+      mesh.rotation.x = angle;
+      mesh.visible = false;
+      group.add(mesh);
+      return mesh;
+    }
+    let resolveAura = null, castGlow = null, burstRing = null;
+    if (knight) {
+      resolveAura = effect(sunSeal(.78, .98, 12), materials.arcane, 0, 0.07, 0, -Math.PI / 2);
+      resolveAura.material.color.setHex(0xffd889);
+    } else if (wizard) {
+      castGlow = effect(new THREE.OctahedronGeometry(0.162), materials.lightningCore, -0.52, 1.05, -0.18, 0);
+      burstRing = effect(sunSeal(.65, .82, 8), materials.arcane, 0, 0.08, 0, Math.PI / 2);
+    }
+    const hitFlash = effect(sunSeal(.42, .5, 7), materials.hit, 0, 1.55, -0.63, Math.PI / 2);
+    const nameTagY = wizard ? 3.36 : knight ? 3.22 : 3.02;
+    return { ...parts, weaponGroup, weaponPivot, resolveAura, castGlow, burstRing, hitFlash, nameTagY };
+  }
+
+  function dressPlayer(character) {
     const group = new THREE.Group();
     group.position.copy(player.position);
-
-    const hips = makeCylinder(0.47, 0.55, 0.72, 16, materials.iron, 0, 0.76, 0);
-    const chest = makeCylinder(0.58, 0.45, 0.95, 16, materials.steel.clone(), 0, 1.42, 0);
-    const tabard = makeBox(0.62, 0.92, 0.07, materials.blue, 0, 1.35, -0.49);
-    const tabardTrim = makeBox(0.08, 0.78, 0.03, materials.gold, 0, 1.34, -0.54);
-    const belt = makeCylinder(0.53, 0.54, 0.12, 16, materials.darkLeather, 0, 1.02, 0);
-    const beltBuckle = makeBox(0.17, 0.12, 0.05, materials.gold, 0, 1.02, -0.49);
-    const cape = makeBox(0.88, 1.22, 0.06, materials.cloth, 0, 1.15, 0.48);
-    cape.rotation.x = -0.1;
-    const capeClaspLeft = makeSphere(0.08, materials.gold, -0.28, 1.86, 0.36);
-    const capeClaspRight = makeSphere(0.08, materials.gold, 0.28, 1.86, 0.36);
-    const head = makeSphere(0.28, materials.steel, 0, 2.1, 0);
-    const visor = makeBox(0.4, 0.08, 0.07, materials.iron, 0, 2.11, -0.25);
-    const visorSlit = makeBox(0.3, 0.025, 0.025, materials.fireCore, 0, 2.12, -0.3);
-    const helmet = makeCylinder(0.13, 0.3, 0.28, 16, materials.steel, 0, 2.34, 0);
-    const helmetBand = makeCylinder(0.31, 0.31, 0.08, 18, materials.gold, 0, 2.25, 0);
-    const crownRidge = makeBox(0.09, 0.44, 0.08, materials.gold, 0, 2.48, 0);
-    crownRidge.rotation.x = 0.25;
-    // Plume: gold finial + three fanned cloth slats instead of a single block.
-    const plumeFinial = makeCone(0.07, 0.16, 8, materials.gold, 0, 2.56, 0.04);
-    const plumeMid = makeBox(0.11, 0.6, 0.09, materials.cloth, 0, 2.69, 0.09);
-    plumeMid.rotation.x = 0.32;
-    const plumeLeft = makeBox(0.09, 0.5, 0.07, materials.cloth.clone(), -0.08, 2.64, 0.08);
-    plumeLeft.rotation.set(0.34, 0, 0.16);
-    const plumeRight = makeBox(0.09, 0.5, 0.07, materials.cloth.clone(), 0.08, 2.64, 0.08);
-    plumeRight.rotation.set(0.34, 0, -0.16);
-    const leftTasset = makeBox(0.26, 0.34, 0.3, materials.steel.clone(), -0.3, 0.62, 0);
-    leftTasset.rotation.z = 0.18;
-    const rightTasset = makeBox(0.26, 0.34, 0.3, materials.steel.clone(), 0.3, 0.62, 0);
-    rightTasset.rotation.z = -0.18;
-    // Second, lower tasset layer deepens the armored hip silhouette.
-    const leftTasset2 = makeBox(0.22, 0.26, 0.28, materials.steel.clone(), -0.27, 0.4, 0.02);
-    leftTasset2.rotation.z = 0.2;
-    const rightTasset2 = makeBox(0.22, 0.26, 0.28, materials.steel.clone(), 0.27, 0.4, 0.02);
-    rightTasset2.rotation.z = -0.2;
-    // Segmented faulds skirt of steel plates fanning out from the belt.
-    const faulds = new THREE.Group();
-    faulds.position.set(0, 1.0, 0);
-    for (let i = 0; i < 4; i += 1) {
-      const angle = (i - 1.5) * 0.46;
-      const plate = makeBox(0.24, 0.32, 0.1, materials.steel.clone(), Math.sin(angle) * 0.44, -0.26, -Math.cos(angle) * 0.44);
-      plate.rotation.set(0.12, angle, 0);
-      faulds.add(plate);
-    }
-    // Gold rivet row across the breastplate.
-    const rivets = new THREE.Group();
-    for (let i = 0; i < 4; i += 1) {
-      rivets.add(makeSphere(0.03, materials.gold, -0.21 + i * 0.14, 1.62, -0.44));
-    }
-
-    // Hip-pivot leg Groups (thigh + knee + shin + boot) so walk/mount rotation.x
-    // swings from the top, not the leg's center.
-    function makeKnightLeg(x) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.7, 0);
-      const thigh = makeCylinder(0.13, 0.14, 0.4, 12, materials.iron, 0, -0.18, 0);
-      const knee = makeSphere(0.13, materials.steel.clone(), 0, -0.36, -0.11);
-      knee.scale.set(1, 0.62, 0.72);
-      const shin = makeCylinder(0.11, 0.12, 0.28, 12, materials.iron.clone(), 0, -0.49, 0.01);
-      const boot = makeBox(0.29, 0.2, 0.35, materials.darkLeather, 0, -0.6, -0.05);
-      leg.add(thigh, knee, shin, boot);
-      return leg;
-    }
-    const leftLeg = makeKnightLeg(-0.22);
-    const rightLeg = makeKnightLeg(0.22);
-
-    // Shoulder-pivot arm Groups (upper + elbow + forearm + gauntlet cuff + fist).
-    function makeKnightArm(x) {
-      const arm = new THREE.Group();
-      arm.position.set(x, 1.72, 0);
-      const upper = makeCylinder(0.11, 0.1, 0.4, 12, materials.iron, 0, -0.2, 0);
-      const elbow = makeSphere(0.1, materials.steel.clone(), 0, -0.4, 0);
-      const forearm = makeCylinder(0.1, 0.11, 0.38, 12, materials.iron.clone(), 0, -0.58, -0.01);
-      const gauntlet = makeCylinder(0.12, 0.13, 0.18, 10, materials.steel.clone(), 0, -0.68, -0.02);
-      const fist = makeSphere(0.12, materials.steel.clone(), 0, -0.8, -0.02);
-      arm.add(upper, elbow, forearm, gauntlet, fist);
-      arm.userData.gripRig = { upper, elbow, forearm, cuff: gauntlet, hand: fist, upperLength: 0.4, lowerLength: 0.4 };
-      return arm;
-    }
-    const leftArm = makeKnightArm(-0.58);
-    const rightArm = makeKnightArm(0.58);
-    const leftPauldron = makeCylinder(0.18, 0.28, 0.2, 14, materials.steel, -0.58, 1.76, 0);
-    const rightPauldron = makeCylinder(0.18, 0.28, 0.2, 14, materials.steel, 0.58, 1.76, 0);
-    leftPauldron.rotation.z = Math.PI / 2;
-    rightPauldron.rotation.z = Math.PI / 2;
-
-    const swordPivot = new THREE.Group();
-    swordPivot.position.set(0.7, 1.27, -0.05);
-    player.weaponGroup = buildWeaponModel(equippedWeapon("knight"));
-    swordPivot.add(player.weaponGroup);
-    swordPivot.rotation.set(-0.22, -0.24, -0.42);
-
-    const shieldPivot = new THREE.Group();
-    shieldPivot.position.set(-0.65, 1.32, -0.08);
-    const shield = makeCylinder(0.42, 0.42, 0.12, 24, materials.blue, 0, 0, -0.12);
-    shield.rotation.x = Math.PI / 2;
-    const shieldBoss = makeCylinder(0.13, 0.13, 0.14, 20, materials.steel, 0, 0, -0.21);
-    shieldBoss.rotation.x = Math.PI / 2;
-    const shieldCrossV = makeBox(0.08, 0.58, 0.035, materials.gold, 0, 0, -0.29);
-    const shieldCrossH = makeBox(0.42, 0.08, 0.035, materials.gold, 0, 0, -0.3);
-    const shieldRim = addShadow(new THREE.Mesh(
-      cachedPrimitiveGeometry("hero-shield-rim", [0.42, 0.025, 6, 24], () => new THREE.TorusGeometry(0.42, 0.025, 6, 24)),
-      materials.gold
-    ));
-    shieldRim.position.z = -0.16;
-    shieldPivot.add(shield, shieldRim, shieldBoss, shieldCrossV, shieldCrossH);
-    shieldPivot.rotation.set(0.1, 0.38, 0.0);
-
-    const slashArc = new THREE.Mesh(
-      new THREE.TorusGeometry(1.1, 0.025, 8, 28, Math.PI * 1.16),
-      materials.slash.clone()
-    );
-    slashArc.position.set(0, 1.24, -0.86);
-    slashArc.rotation.set(1.25, 0, -0.78);
-    slashArc.visible = false;
-
-    // Warden's Resolve aura: built once with the model, toggled while
-    // player.resolveTimer > 0 (no lights, single cloned material).
-    const resolveAura = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.98, 36), materials.arcane.clone());
-    resolveAura.material.color.setHex(0xffd889);
-    resolveAura.rotation.x = -Math.PI / 2;
-    resolveAura.position.y = 0.07;
-    resolveAura.visible = false;
-
-    const hitFlash = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 28), materials.hit.clone());
-    hitFlash.position.set(0, 1.55, -0.63);
-    hitFlash.rotation.x = Math.PI / 2;
-    hitFlash.visible = false;
-
-    group.add(
-      hips, chest, tabard, tabardTrim, belt, beltBuckle, cape, capeClaspLeft, capeClaspRight,
-      head, visor, visorSlit, helmet, helmetBand, crownRidge, plumeFinial, plumeMid, plumeLeft, plumeRight,
-      leftTasset, rightTasset, leftTasset2, rightTasset2, faulds, rivets,
-      leftLeg, rightLeg,
-      leftArm, rightArm, leftPauldron, rightPauldron,
-      swordPivot, shieldPivot, slashArc, resolveAura, hitFlash
-    );
+    const { weaponPivot, nameTagY, ...parts } = createHeroDetails(group, character, equippedWeapon(character));
+    Object.assign(player, parts, {
+      group,
+      swordBlade: null,
+      swordPivot: character === "knight" || character === "sentinel" ? weaponPivot : null,
+      staffPivot: character === "wizard" ? weaponPivot : null,
+      bowPivot: character === "ranger" ? weaponPivot : null
+    });
     scene.add(group);
+  }
 
-    player.group = group;
-    player.body = chest;
-    player.swordPivot = swordPivot;
-    player.shieldPivot = shieldPivot;
-    player.staffPivot = null;
-    player.leftArm = leftArm;
-    player.rightArm = rightArm;
-    player.leftLeg = leftLeg;
-    player.rightLeg = rightLeg;
-    player.swordBlade = null;
-    player.slashArc = slashArc;
-    player.resolveAura = resolveAura;
-    player.burstRing = null;
-    player.castGlow = null;
-    player.hitFlash = hitFlash;
+  function createKnight() {
+    dressPlayer("knight");
   }
 
   function createWizard() {
-    const group = new THREE.Group();
-    group.position.copy(player.position);
-
-    // Traveling battle-caster robe: slim tapered skirt with a raised hem so the
-    // jointed boots read underneath, split front panels, and a riding-coat tail.
-    const robeUpper = makeCylinder(0.36, 0.46, 0.92, 18, materials.wizardRobe.clone(), 0, 1.33, 0);
-    const robeLower = makeCylinder(0.44, 0.53, 0.7, 18, materials.wizardRobe.clone(), 0, 0.72, 0);
-    const hemRing = makeCylinder(0.54, 0.58, 0.12, 18, materials.wizardRobe.clone(), 0, 0.4, 0);
-    const frontPanelLeft = makeBox(0.2, 0.62, 0.06, materials.wizardRobe.clone(), -0.19, 0.66, -0.45);
-    frontPanelLeft.rotation.y = 0.18;
-    frontPanelLeft.rotation.x = -0.06;
-    const frontPanelRight = makeBox(0.2, 0.62, 0.06, materials.wizardRobe.clone(), 0.19, 0.66, -0.45);
-    frontPanelRight.rotation.y = -0.18;
-    frontPanelRight.rotation.x = -0.06;
-    const backPanel = makeBox(0.42, 0.78, 0.06, materials.wizardRobe.clone(), 0, 0.68, 0.42);
-    backPanel.rotation.x = -0.12;
-    // Practical-magic kit: leather belt with buckle, twin pouches, scroll case,
-    // and a satchel strap across the chest.
-    const belt = makeCylinder(0.46, 0.48, 0.12, 18, materials.darkLeather, 0, 1.0, 0);
-    const beltBuckle = makeBox(0.14, 0.1, 0.05, materials.gold, 0, 1.0, -0.46);
-    const sashPouch = makeBox(0.18, 0.2, 0.12, materials.leather, 0.34, 0.86, -0.3);
-    sashPouch.rotation.y = -0.3;
-    const sidePouch = makeBox(0.14, 0.16, 0.1, materials.leather, -0.34, 0.88, -0.28);
-    sidePouch.rotation.y = 0.35;
-    const scrollCase = makeCylinder(0.05, 0.05, 0.34, 8, materials.leather, -0.26, 0.92, 0.36);
-    scrollCase.rotation.z = Math.PI / 2;
-    scrollCase.rotation.y = 0.4;
-    const satchelStrap = makeBox(0.1, 0.96, 0.05, materials.darkLeather, 0, 1.42, -0.42);
-    satchelStrap.rotation.z = -0.62;
-    // Layered shoulder mantle with a slim trim edge and clasp, narrower cape.
-    const mantle = makeCylinder(0.34, 0.54, 0.36, 16, materials.royalBlue, 0, 1.78, 0);
-    const mantleTrim = makeCylinder(0.53, 0.55, 0.06, 16, materials.wizardTrim.clone(), 0, 1.62, 0);
-    const mantleClasp = makeBox(0.1, 0.12, 0.05, materials.gold, 0, 1.84, -0.42);
-    const cape = makeBox(0.72, 1.28, 0.06, materials.royalBlue, 0, 1.1, 0.44);
-    cape.rotation.x = -0.1;
-    // Subtle rune trim down the chest.
-    const frontTrim = makeBox(0.09, 0.7, 0.04, materials.wizardTrim.clone(), 0, 1.3, -0.43);
-    const runeStudTop = makeBox(0.05, 0.05, 0.03, materials.gold, 0, 1.5, -0.45);
-    runeStudTop.rotation.z = Math.PI / 4;
-    const runeStudLow = makeBox(0.05, 0.05, 0.03, materials.gold, 0, 1.22, -0.46);
-    runeStudLow.rotation.z = Math.PI / 4;
-
-    const head = makeSphere(0.26, materials.skin, 0, 2.02, 0);
-    // Two stacked bone beard boxes + nose + brow ridge for a craggier face.
-    const beardTop = makeBox(0.32, 0.22, 0.09, materials.bone, 0, 1.88, -0.22);
-    const beardBottom = makeBox(0.24, 0.22, 0.08, materials.bone.clone(), 0, 1.7, -0.2);
-    const nose = makeBox(0.06, 0.1, 0.08, materials.skin.clone(), 0, 1.98, -0.26);
-    const brow = makeBox(0.3, 0.05, 0.06, materials.skin.clone(), 0, 2.11, -0.24);
-    const leftEye = makeSphere(0.032, materials.lightningCore.clone(), -0.08, 2.06, -0.24);
-    const rightEye = makeSphere(0.032, materials.lightningCore.clone(), 0.08, 2.06, -0.24);
-    // Weathered traveler's hat: drooping brim with a slight asymmetric set,
-    // a leaning crown, and the old bent tip.
-    const hatBrim = makeCylinder(0.3, 0.5, 0.1, 24, materials.wizardHat.clone(), 0, 2.25, 0);
-    hatBrim.rotation.z = 0.07;
-    hatBrim.rotation.x = 0.05;
-    const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.31, 0.78, 24), materials.wizardHat.clone());
-    hatCone.position.set(0.03, 2.66, 0.02);
-    hatCone.rotation.z = -0.14;
-    addShadow(hatCone);
-    // Bent hat tip + gold star emblem on the band.
-    const hatTip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 16), materials.wizardHat.clone());
-    hatTip.position.set(-0.1, 2.98, 0.05);
-    hatTip.rotation.z = 0.7;
-    addShadow(hatTip);
-    const hatBand = makeCylinder(0.26, 0.3, 0.08, 18, materials.gold, 0, 2.34, 0);
-    hatBand.rotation.z = -0.05;
-    const hatStar = makeBox(0.09, 0.09, 0.04, materials.gold, 0, 2.39, -0.28);
-    hatStar.rotation.z = Math.PI / 4;
-
-    // Hip-pivot leg Groups (thigh + shin + boot) under the robe.
-    function makeWizLeg(x) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.5, 0);
-      const thigh = makeCylinder(0.11, 0.12, 0.32, 10, materials.darkLeather, 0, -0.15, 0);
-      const shin = makeCylinder(0.09, 0.1, 0.2, 10, materials.darkLeather, 0, -0.31, 0.01);
-      const boot = makeBox(0.29, 0.18, 0.34, materials.darkLeather, 0, -0.41, -0.05);
-      leg.add(thigh, shin, boot);
-      return leg;
-    }
-    const leftLeg = makeWizLeg(-0.22);
-    const rightLeg = makeWizLeg(0.22);
-
-    // Shoulder-pivot sleeved arm Groups (neutral rotation 0, since the cast pose
-    // lerps back to 0). Flared upper sleeve + forearm, with the hand/cuff/drape
-    // as children so they swing with the arm during casting. The staff hand
-    // (right side) gets a leather grip wrap.
-    function makeWizArm(x, staffHand) {
-      const arm = new THREE.Group();
-      arm.position.set(x, 1.69, 0);
-      const upper = makeCylinder(0.14, 0.16, 0.4, 12, materials.wizardRobe.clone(), 0, -0.2, 0);
-      const forearm = makeCylinder(0.11, 0.12, 0.36, 12, materials.wizardRobe.clone(), 0, -0.56, 0);
-      const cuff = makeCylinder(0.13, 0.14, 0.16, 12, materials.wizardTrim.clone(), 0, -0.67, -0.02);
-      const hand = makeSphere(0.105, materials.skin.clone(), 0, -0.78, -0.03);
-      const drape = makeBox(0.2, 0.32, 0.06, materials.wizardRobe.clone(), 0, -0.22, 0.08);
-      upper.add(drape);
-      arm.add(upper, forearm, cuff, hand);
-      if (staffHand) {
-        const wrap = makeCylinder(0.095, 0.105, 0.1, 10, materials.leather, 0, -0.21, -0.03);
-        forearm.add(wrap);
-      }
-      arm.userData.gripRig = { upper, elbow: null, forearm, cuff, hand, upperLength: 0.4, lowerLength: 0.38 };
-      return arm;
-    }
-    const leftArm = makeWizArm(-0.58, false);
-    const rightArm = makeWizArm(0.58, true);
-
-    const staffPivot = new THREE.Group();
-    staffPivot.position.set(0.64, 1.02, -0.08);
-    player.weaponGroup = buildWeaponModel(equippedWeapon("wizard"));
-    staffPivot.add(player.weaponGroup);
-    staffPivot.rotation.set(0.08, 0, -0.16);
-
-    const castGlow = makeSphere(0.13, materials.lightningCore.clone(), -0.52, 1.05, -0.18);
-    castGlow.visible = false;
-    const burstRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.82, 48), materials.arcane.clone());
-    burstRing.rotation.x = Math.PI / 2;
-    burstRing.position.y = 0.08;
-    burstRing.visible = false;
-
-    const hitFlash = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 28), materials.hit.clone());
-    hitFlash.position.set(0, 1.5, -0.62);
-    hitFlash.rotation.x = Math.PI / 2;
-    hitFlash.visible = false;
-
-    group.add(
-      robeUpper, robeLower, hemRing, frontPanelLeft, frontPanelRight, backPanel,
-      belt, beltBuckle, sashPouch, sidePouch, scrollCase, satchelStrap,
-      mantle, mantleTrim, mantleClasp, cape, frontTrim, runeStudTop, runeStudLow,
-      head, beardTop, beardBottom, nose, brow, leftEye, rightEye, hatBrim, hatCone, hatTip, hatBand, hatStar,
-      leftLeg, rightLeg,
-      leftArm, rightArm,
-      staffPivot, castGlow, burstRing, hitFlash
-    );
-    scene.add(group);
-
-    player.group = group;
-    player.body = robeUpper;
-    player.swordPivot = null;
-    player.shieldPivot = null;
-    player.staffPivot = staffPivot;
-    player.leftArm = leftArm;
-    player.rightArm = rightArm;
-    player.leftLeg = leftLeg;
-    player.rightLeg = rightLeg;
-    player.swordBlade = null;
-    player.slashArc = null;
-    player.resolveAura = null;
-    player.burstRing = burstRing;
-    player.castGlow = castGlow;
-    player.hitFlash = hitFlash;
+    dressPlayer("wizard");
   }
 
   function createRanger() {
-    const group = new THREE.Group();
-    group.position.copy(player.position);
-
-    // Boots and wraps share the hip pivot so walking and riding keep the
-    // complete leg together instead of leaving the feet planted behind it.
-    function makeRangerLeg(x) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.7, 0);
-      const thigh = makeBox(0.21, 0.36, 0.23, materials.rangerJerkin, 0, -0.18, 0);
-      const kneeWrap = makeCylinder(0.13, 0.14, 0.16, 10, materials.leather, 0, -0.36, 0);
-      const shin = makeBox(0.19, 0.26, 0.21, materials.rangerJerkin, 0, -0.49, 0.01);
-      const boot = makeBox(0.27, 0.2, 0.36, materials.darkLeather, 0, -0.6, -0.06);
-      leg.add(thigh, kneeWrap, shin, boot);
-      return leg;
-    }
-    const leftLeg = makeRangerLeg(-0.21);
-    const rightLeg = makeRangerLeg(0.21);
-
-    const hips = makeCylinder(0.44, 0.52, 0.62, 16, materials.rangerJerkin, 0, 0.78, 0);
-    const chest = makeCylinder(0.52, 0.42, 0.9, 16, materials.rangerJerkin.clone(), 0, 1.4, 0);
-    const belt = makeCylinder(0.49, 0.5, 0.11, 16, materials.darkLeather, 0, 1.0, 0);
-    const beltBuckle = makeBox(0.15, 0.1, 0.05, materials.rangerTrim.clone(), 0, 1.0, -0.45);
-    const chestStrap = makeBox(0.14, 1.0, 0.06, materials.darkLeather, 0, 1.42, -0.44);
-    chestStrap.rotation.z = 0.62;
-    const pouch = makeBox(0.22, 0.2, 0.14, materials.leather, -0.36, 0.94, -0.34);
-
-    const cloak = makeBox(0.86, 1.34, 0.06, materials.rangerCloak, 0, 1.08, 0.46);
-    cloak.rotation.x = -0.1;
-    const shoulderMantle = makeCylinder(0.36, 0.62, 0.24, 16, materials.rangerHood, 0, 1.74, 0);
-
-    const head = makeSphere(0.26, materials.skin, 0, 2.04, 0);
-    const leftEye = makeSphere(0.03, materials.emberEye.clone(), -0.08, 2.07, -0.23);
-    const rightEye = makeSphere(0.03, materials.emberEye.clone(), 0.08, 2.07, -0.23);
-    // An open-front shell leaves the face visible. A solid cone/cylinder
-    // around the head previously buried both eyes inside the cloth.
-    const hoodMaterial = materials.rangerHood.clone();
-    hoodMaterial.side = THREE.DoubleSide;
-    const hood = new THREE.Mesh(
-      cachedPrimitiveGeometry("hero-ranger-hood", [0.34, 12, 8], () => new THREE.SphereGeometry(0.34, 12, 8, -Math.PI / 4, Math.PI * 1.5, 0, Math.PI * 0.86)),
-      hoodMaterial
-    );
-    hood.position.set(0, 2.1, 0.02);
-    hood.scale.y = 1.08;
-    addShadow(hood);
-    const hoodRim = addShadow(new THREE.Mesh(
-      cachedPrimitiveGeometry("hero-ranger-hood-rim", [0.27, 0.025, 6, 20], () => new THREE.TorusGeometry(0.27, 0.025, 6, 20, Math.PI * 1.28)),
-      materials.rangerHood
-    ));
-    hoodRim.position.set(0, 2.1, -0.22);
-    hoodRim.rotation.z = -Math.PI * 0.14;
-    hoodRim.scale.y = 1.08;
-
-    function makeRangerArm(x) {
-      const arm = new THREE.Group();
-      arm.position.set(x, 1.7, 0);
-      const upper = makeBox(0.19, 0.38, 0.21, materials.rangerCloak, 0, -0.19, 0);
-      const elbow = makeSphere(0.095, materials.rangerCloak, 0, -0.38, 0);
-      const forearm = makeBox(0.18, 0.33, 0.2, materials.rangerCloak, 0, -0.545, -0.01);
-      const bracer = makeCylinder(0.12, 0.13, 0.18, 10, materials.leather, 0, -0.66, -0.02);
-      const hand = makeSphere(0.1, materials.skin, 0, -0.78, -0.03);
-      arm.add(upper, elbow, forearm, bracer, hand);
-      arm.userData.gripRig = { upper, elbow, forearm, cuff: bracer, hand, upperLength: 0.38, lowerLength: 0.4 };
-      return arm;
-    }
-    const leftArm = makeRangerArm(-0.55);
-    const rightArm = makeRangerArm(0.55);
-
-    // Quiver across the back with arrow shafts poking out.
-    const quiver = new THREE.Group();
-    quiver.position.set(0.3, 1.52, 0.4);
-    quiver.rotation.z = 0.42;
-    const quiverBody = makeCylinder(0.13, 0.11, 0.78, 10, materials.leather, 0, 0, 0);
-    const quiverRim = makeCylinder(0.14, 0.14, 0.06, 10, materials.rangerTrim.clone(), 0, 0.38, 0);
-    quiver.add(quiverBody, quiverRim);
-    for (let i = 0; i < 3; i += 1) {
-      const shaft = makeCylinder(0.018, 0.018, 0.46, 6, materials.wood, -0.05 + i * 0.05, 0.6, (i - 1) * 0.05);
-      const fletch = makeBox(0.01, 0.1, 0.07, materials.cloth, -0.05 + i * 0.05, 0.82, (i - 1) * 0.05);
-      quiver.add(shaft, fletch);
-    }
-
-    // Recurve bow held vertically in the left hand, stave bulging toward -Z.
-    // (Torus arc lives in XY; Rz centers it on +X, then Ry(90deg) maps it into
-    // the Y-Z plane so the limbs sweep up/down and the belly points forward.)
-    const bowPivot = new THREE.Group();
-    bowPivot.position.set(-0.56, 1.0, -0.08);
-    player.weaponGroup = buildWeaponModel(equippedWeapon("ranger"));
-    bowPivot.add(player.weaponGroup);
-    bowPivot.rotation.set(0, -0.3, -0.06);
-
-    const hitFlash = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 28), materials.hit.clone());
-    hitFlash.position.set(0, 1.5, -0.62);
-    hitFlash.rotation.x = Math.PI / 2;
-    hitFlash.visible = false;
-
-    group.add(
-      leftLeg, rightLeg,
-      hips, chest, belt, beltBuckle, chestStrap, pouch, cloak, shoulderMantle,
-      head, leftEye, rightEye, hood, hoodRim,
-      leftArm, rightArm,
-      quiver, bowPivot, hitFlash
-    );
-    scene.add(group);
-
-    player.group = group;
-    player.body = chest;
-    player.swordPivot = null;
-    player.shieldPivot = null;
-    player.staffPivot = null;
-    player.bowPivot = bowPivot;
-    player.quiver = quiver;
-    player.leftArm = leftArm;
-    player.rightArm = rightArm;
-    player.leftLeg = leftLeg;
-    player.rightLeg = rightLeg;
-    player.swordBlade = null;
-    player.slashArc = null;
-    player.resolveAura = null;
-    player.burstRing = null;
-    player.castGlow = null;
-    player.hitFlash = hitFlash;
+    dressPlayer("ranger");
   }
 
-  // Sentinel halberd rest pose: held upright in the right hand, head skyward.
-  const SENTINEL_HALBERD_REST = { x: 1.08, y: 0.0, z: -0.08 };
-
   function createSentinel() {
-    const group = new THREE.Group();
-    group.position.copy(player.position);
-
-    // Hip-pivot legs: padded trousers, steel knee, tall boots.
-    function makeSentinelLeg(x) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.7, 0);
-      const thigh = makeCylinder(0.125, 0.135, 0.4, 12, materials.sentinelSash, 0, -0.18, 0);
-      const knee = makeSphere(0.12, materials.steel.clone(), 0, -0.36, -0.1);
-      knee.scale.set(1, 0.6, 0.7);
-      const shin = makeCylinder(0.105, 0.115, 0.28, 12, materials.darkLeather, 0, -0.49, 0.01);
-      const boot = makeBox(0.28, 0.2, 0.36, materials.darkLeather, 0, -0.6, -0.05);
-      leg.add(thigh, knee, shin, boot);
-      return leg;
-    }
-    const leftLeg = makeSentinelLeg(-0.22);
-    const rightLeg = makeSentinelLeg(0.22);
-
-    const hips = makeCylinder(0.45, 0.53, 0.66, 16, materials.sentinelCoat, 0, 0.76, 0);
-    const chest = makeCylinder(0.54, 0.43, 0.92, 16, materials.sentinelCoat.clone(), 0, 1.41, 0);
-    const breastplate = makeBox(0.62, 0.66, 0.1, materials.steel.clone(), 0, 1.46, -0.46);
-    const belt = makeCylinder(0.5, 0.51, 0.12, 16, materials.darkLeather, 0, 1.02, 0);
-    const beltBuckle = makeBox(0.16, 0.11, 0.05, materials.sentinelTrim, 0, 1.02, -0.47);
-    // Civic surcoat panel: slate sash with a pale bell-stripe down the front.
-    const surcoat = makeBox(0.4, 0.86, 0.06, materials.sentinelSash, 0, 0.78, -0.42);
-    const surcoatStripe = makeBox(0.09, 0.8, 0.03, materials.sentinelTrim, 0, 0.78, -0.46);
-    const backCape = makeBox(0.8, 0.78, 0.06, materials.sentinelSash, 0, 1.5, 0.46);
-    backCape.rotation.x = -0.08;
-
-    const head = makeSphere(0.26, materials.skin, 0, 2.06, 0);
-    const leftEye = makeSphere(0.03, materials.emberEye.clone(), -0.08, 2.09, -0.23);
-    const rightEye = makeSphere(0.03, materials.emberEye.clone(), 0.08, 2.09, -0.23);
-    // Kettle helm: the city-watch silhouette. Wide brim plus a shallow dome.
-    const helmBrim = makeCylinder(0.43, 0.47, 0.07, 16, materials.steel, 0, 2.22, 0);
-    const helmDome = makeSphere(0.28, materials.steel.clone(), 0, 2.25, 0);
-    helmDome.scale.set(1, 0.74, 1);
-    const helmBand = makeCylinder(0.29, 0.3, 0.07, 16, materials.iron, 0, 2.27, 0);
-    const helmCrest = makeBox(0.07, 0.07, 0.07, materials.sentinelTrim, 0, 2.46, 0);
-
-    // Shoulder-pivot arms: padded sleeves, leather bracers, bare hands.
-    function makeSentinelArm(x) {
-      const arm = new THREE.Group();
-      arm.position.set(x, 1.72, 0);
-      const upper = makeCylinder(0.115, 0.105, 0.4, 12, materials.sentinelCoat.clone(), 0, -0.2, 0);
-      const elbow = makeSphere(0.095, materials.sentinelSash.clone(), 0, -0.4, 0);
-      const bracer = makeCylinder(0.1, 0.115, 0.34, 10, materials.leather, 0, -0.58, -0.01);
-      const hand = makeSphere(0.105, materials.skin, 0, -0.8, -0.02);
-      arm.add(upper, elbow, bracer, hand);
-      arm.userData.gripRig = { upper, elbow, forearm: bracer, cuff: null, hand, upperLength: 0.4, lowerLength: 0.4 };
-      return arm;
-    }
-    const leftArm = makeSentinelArm(-0.58);
-    const rightArm = makeSentinelArm(0.58);
-    const leftPauldron = makeCylinder(0.16, 0.26, 0.18, 12, materials.iron.clone(), -0.58, 1.78, 0);
-    const rightPauldron = makeCylinder(0.16, 0.26, 0.18, 12, materials.iron.clone(), 0.58, 1.78, 0);
-    leftPauldron.rotation.z = Math.PI / 2;
-    rightPauldron.rotation.z = Math.PI / 2;
-
-    const halberdPivot = new THREE.Group();
-    halberdPivot.position.set(0.66, 1.12, -0.04);
-    player.weaponGroup = buildWeaponModel(equippedWeapon("sentinel"));
-    halberdPivot.add(player.weaponGroup);
-    halberdPivot.rotation.set(SENTINEL_HALBERD_REST.x, SENTINEL_HALBERD_REST.y, SENTINEL_HALBERD_REST.z);
-
-    // Horizontal sweep ring reused by Moulinet and Haft Shove flourishes.
-    const slashArc = new THREE.Mesh(
-      new THREE.TorusGeometry(1.6, 0.03, 8, 36),
-      materials.slash.clone()
-    );
-    slashArc.position.set(0, 1.18, 0);
-    slashArc.rotation.x = Math.PI / 2;
-    slashArc.visible = false;
-
-    const hitFlash = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 28), materials.hit.clone());
-    hitFlash.position.set(0, 1.55, -0.63);
-    hitFlash.rotation.x = Math.PI / 2;
-    hitFlash.visible = false;
-
-    group.add(
-      leftLeg, rightLeg,
-      hips, chest, breastplate, belt, beltBuckle, surcoat, surcoatStripe, backCape,
-      head, leftEye, rightEye, helmBrim, helmDome, helmBand, helmCrest,
-      leftArm, rightArm, leftPauldron, rightPauldron,
-      halberdPivot, slashArc, hitFlash
-    );
-    scene.add(group);
-
-    player.group = group;
-    player.body = chest;
-    player.swordPivot = halberdPivot;
-    player.shieldPivot = null;
-    player.staffPivot = null;
-    player.bowPivot = null;
-    player.leftArm = leftArm;
-    player.rightArm = rightArm;
-    player.leftLeg = leftLeg;
-    player.rightLeg = rightLeg;
-    player.swordBlade = null;
-    player.slashArc = slashArc;
-    player.burstRing = null;
-    player.castGlow = null;
-    player.hitFlash = hitFlash;
+    dressPlayer("sentinel");
   }
 
   const alignArmGrip = createArmGripSolver({ THREE });
-  const updateRangerBowPose = createRangerBowPoseSystem({ THREE });
   const rightWeaponGrip = { side: 1, point: { x: 0, y: 0, z: -0.1 } };
   const rightShaftGrip = { side: 1 };
   const leftBowGrip = { side: -1, point: { x: 0, y: 0, z: -0.1 } };
@@ -13320,16 +12358,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       alignArmGrip(actor.leftArm, pivot, leftBowGrip);
       for (const weapon of pivot?.children || []) {
         const string = weapon.userData.bowString;
-        if (string?.drawAmount > 0) alignArmGrip(actor.rightArm, weapon, string.gripOptions);
+        if (string?.holding) alignArmGrip(actor.rightArm, weapon, string.gripOptions);
         if (string) break;
       }
     } else {
       alignArmGrip(actor.rightArm, pivot, actor.character === "knight" ? rightWeaponGrip : rightShaftGrip);
       if (actor.character === "knight") alignArmGrip(actor.leftArm, actor.shieldPivot, leftShieldGrip);
+      else if (actor.motion?.offHand) alignArmGrip(actor.leftArm, actor.motion.upper, actor.motion.offHand);
     }
   }
 
   function setPlayerCharacter(character, resetVitals = true) {
+    resetTechnique(player);
     game.selectedCharacter = character;
     player.character = character;
     if (player.group) {
@@ -13414,8 +12454,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function getStartButtonText() {
-    const prefix = online.role === "join" ? "Join" : "Start";
-    return prefix + " Exploration as " + characterDisplayName();
+    if (game.menuPhase === "trialSetup") return "Enter as " + characterDisplayName();
+    const prefix = game.menuPhase === "joinReady" ? "Join as " : "Play as ";
+    return prefix + characterDisplayName();
   }
 
   function updateModeDescription() {
@@ -13445,10 +12486,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     hud.classList.toggle("ranger-mode", ranger);
     hud.classList.toggle("sentinel-mode", sentinel);
     classLabel.textContent = characterDisplayName();
+    statusPanel.dataset.hero = key;
     resourceLabel.textContent = wizard ? "Magica" : ranger ? "Focus" : sentinel ? "Vigor" : "Guard";
     statusPanel.setAttribute("aria-label", characterDisplayName() + " status");
     startButton.textContent = getStartButtonText();
-    blockIcon.innerHTML = abilityMarkup(wizard
+    blockIcon.innerHTML = abilityCooldownMarkup(wizard
       ? '<svg viewBox="0 0 32 32"><path d="M16 4v5M16 23v5M4 16h5M23 16h5M8.5 8.5l3.5 3.5M20 20l3.5 3.5M23.5 8.5L20 12M12 20l-3.5 3.5"/><circle cx="16" cy="16" r="5"/></svg>'
       : ranger
       ? '<svg viewBox="0 0 32 32"><path d="M6 16c4-7 16-7 20 0-4 7-16 7-20 0z"/><path d="M10 16h12M16 10v12"/></svg>'
@@ -13464,7 +12506,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ? '<svg viewBox="0 0 32 32"><path d="M4 28L22 10"/><path d="M21 11l-2-8 8 2z"/><path d="M9 21l2 2"/></svg>'
       : '<svg viewBox="0 0 32 32"><path d="M22 4l6 6M18 8l6 6M4 28l6-2 15-15-4-4L6 22zM6 22l4 4"/></svg>',
       "LMB / Space");
-    potionIcon.innerHTML = abilityMarkup(wizard
+    potionIcon.innerHTML = abilityCooldownMarkup(wizard
       ? '<svg viewBox="0 0 32 32"><path d="M12 3h8M14 3v7l-5 8a7 7 0 0 0 6 11h2a7 7 0 0 0 6-11l-5-8V3"/><path d="M10 21h12"/></svg>'
       : ranger
       ? '<svg viewBox="0 0 32 32"><path d="M5 18h19M24 18l-5-4M24 18l-5 4"/><path d="M9 11c2.7 2.1 0.5 4.5 3 6 1.2-2.4 4.6-3.1 5.7-0.2 1.4 3.6-2 6.2-5.2 6.2-3.1 0-5.4-2-5.4-4.8 0-2.1 1-3.6 1.9-7.2z"/><path d="M10 18h7"/></svg>'
@@ -13503,7 +12545,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const button = touchButtons.find(button => button.dataset.touchAction === slots[i]);
       button.innerHTML = icons[i].querySelector("svg").outerHTML
         + '<span class="touch-label">' + labels[i] + '</span><span class="touch-state"></span>'
-        + (i >= 3 ? '<span class="cooldown-fill"></span><span class="cooldown-time"></span>' : "");
+        + (i >= 1 ? '<span class="cooldown-fill"></span><span class="cooldown-time"></span>' : "");
     }
     const drink = touchButtons.find(button => button.dataset.touchAction === "drink");
     drink.innerHTML = '<svg viewBox="0 0 32 32"><path d="M12 3h8M14 3v7l-5 8a7 7 0 0 0 6 11h2a7 7 0 0 0 6-11l-5-8V3"/><path d="M10 21h12"/></svg><span class="touch-label">Drink</span><span class="touch-state"></span>';
@@ -13628,6 +12670,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     const basics = helpSection("The Game");
     helpParagraph(basics, "Ironhold is an exploration RPG. Walk the valley, discover villages and Crownford, and take quests by talking to named NPCs. Quests reward XP, boons, perks, and weapon kits.");
+    helpParagraph(basics, "Accept work to track its next objective. Villagers can also mark a destination, brew potions, call a mount or help change kits. Questions stay on this device. Find people again in World & Gear under People & services.");
     helpParagraph(basics, "Leveling up unlocks new abilities. Progress saves locally on this browser every few seconds. Online sessions share one world: the host owns the room, friends join with the four digit code, and your character progress travels with you. " + (handheldMode ? "Tap Chat to read and message your party; Send submits and Close returns to play." : "In an online room, press Enter to chat with your party - recent messages appear in the upper left and fade during play."));
     helpParagraph(basics, (handheldMode ? "The map in World & Gear" : "The minimap in the lower right") + " shows discovered terrain, roads, quest areas, and a compass. Your arrow sits at the center of attention; online teammates appear as small colored dots, pinned to the rim when they roam far away.");
     helpParagraph(basics, "The valley moves through daylight, golden dusk, moonlit night, and morning over twelve minutes of play. The time of day appears above the minimap. Stars and fireflies emerge after dusk; the host keeps everyone's sky in step. The cycle pauses with the host, and dungeon interiors keep their own lighting.");
@@ -13640,6 +12683,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       { keys: "Full screen", text: "Tap Full screen in the toolbar or session menu, then Exit full screen to return. If your browser restricts fullscreen, the game explains how to launch it from the Home Screen on iPhone." }
     ]);
     helpList(controls, [
+      { keys: "Hold LMB / Space", text: "Repeat your primary attack. Aim with the camera while strafing. A gold hit marker means the target fell." },
+      { keys: "Guard", text: "Knights can parry a frontal hit in the first 0.24 seconds of a fresh block. A parry restores up to 12 Guard. Wait 1.25 seconds between attempts." },
+      { keys: "Tab / World", text: "Mark the map or track a quest. The gold arrow shows the direction and distance to the next objective. In solo play, dismount at a safe settlement or your homestead to travel to places you’ve discovered." },
       { keys: "W A S D", text: "Move. Click the game once to capture the mouse for camera look." },
       { keys: "Mouse / Q / E", text: "Look around. Vertical mouse-look tilts the camera and angles ranged shots up or down; Q / E turn the camera when the mouse is free." },
       { keys: "E", label: "Talk", text: "speak to the nearest villager or quest giver." },
@@ -13653,10 +12699,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       { keys: "V", text: "Mute or unmute audio." },
       { keys: "Enter", label: "Chat", text: "in an online room, open the one-line chat to message your party. Enter sends, Esc cancels. Movement and attacks are paused while you type." },
       { keys: "Esc", text: "Pause, resume, or close dialogue." },
-      { keys: "Enter / W / S", text: "Choose and move between dialogue options while talking." }
+      { keys: "1–4 / Enter", text: "Pick a lead or confirm the highlighted action. W/S or arrows move focus. Esc goes back." },
+      { keys: "Tab", text: "Find villagers you’ve met or tracked under People & services in the journal." }
     ]);
 
     const classes = helpSection("Classes & Abilities");
+    helpParagraph(classes, "Red ground marks fill to impact. Step outside before the rim flashes, or interrupt a windup with a stun. A missed melee attack or an interrupt leaves a gold diamond for 1.35 seconds. The next direct hit deals 50% extra damage.");
+    helpParagraph(classes, "Two red points close on the reticle when you are inside an incoming strike. They turn ivory in the last quarter second. Face the attacker to parry, or move clear.");
+    helpParagraph(classes, "A Crest guard’s blue shield cuts frontal damage by 70%. Flank, hit during its swing or break the guard with a stun to reveal a gold opening.");
+    helpParagraph(classes, "You can defend as soon as your basic attack connects. Low on Focus or Magica? Primary shots still fire for 55% damage, with no refund or lightning mark.");
     for (const entry of helpClassGuide) {
       helpParagraph(classes, characterDisplayName(entry.character) + " - " + entry.tagline);
       helpList(classes, entry.abilities.map(ability => {
@@ -13720,9 +12771,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       { text: "If your pouch has no free slot and you are wounded, the brew is drunk on the spot instead. At full health with a full pouch, the bench refuses to waste your herbs." }
     ]);
 
+    const roads = helpSection("Roads and houses");
+    helpParagraph(roads, "The map fills as you explore. Read a post by the road to mark a trail. Follow the gold line and compass through the passes and city gates. Bridges keep your speed up. Wading slows you down.");
+    helpParagraph(roads, "Dismount at a door to enter. Walk to a station or select it below. Rest to restore your health and equip one valley boon. Print a chart to reveal a road and earn 5 XP per new house. Three stamps add a metre of sight.");
     const world = helpSection("Dangers Of The Valley");
     helpParagraph(world, "Enemies grow tougher the farther you roam from the homestead. Near spawn they are prowlers; past the midlands they are veterans with amber health bars, and the far reaches hold dread beasts with red health bars - bigger, faster, harder-hitting, and worth far more XP.");
-    helpParagraph(world, "Entering a town sets your ordinary exploration death respawn to that town center. Crownring defeats still recover at the infirmary, and dungeon defeats recover at that dungeon's entrance.");
+    helpParagraph(world, "Golden diamonds mark five beacons. Follow the sails east of the homestead, then take the ridge roads between the outer regions. Each beacon pays 25 XP on discovery and unlocks solo travel from towns, home and other beacons. Dismount and wait for danger to pass first.");
+    helpParagraph(world, "Follow the compass to the gate to enter a walled city. Entering a town sets your respawn on its main street. A trial defeat takes you to the infirmary and a dungeon defeat to its entrance.");
     helpList(world, [
       { label: "White HP bar", text: "prowler. Safe pickings near home." },
       { label: "Amber HP bar", text: "veteran. Tougher, meaner, 1.6x XP." },
@@ -13730,16 +12785,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ]);
 
     const arena = helpSection("The Crownring Arena");
-    helpParagraph(arena, "The Crownring is the wave arena built into Crownford's outer wall. Find the steward by the ring and choose Enter Crownring to start. Enemies attack in waves; each cleared wave pays a shared purse, and every third wave lands a milestone reward.");
+    helpParagraph(arena, "Enter from the title screen or ask Steward Bryn outside Crownford. At each bell, pick one of three sigils for the next two waves. The oldest falls away when you pick a third. Each new wave starts facing north with full class resources and restores 10 HP after the first.");
     helpList(arena, [
-      { keys: handheldMode ? "Menu" : "Y", label: "Yield", text: "leave mid-wave before the next purse is paid. Yielding is respected, not shameful." },
-      { text: "Defeat never ends the game: you wake at the Crownford infirmary and Exploration continues - but like any death, defeat wipes current-level XP progress." },
-      { text: "Online, everyone fights the same waves. Joiners arriving mid-wave wait at the infirmary and enter at the next bell." }
+      { text: "The first, third and fifth valley beacons each unlock one redraw per run. Spend one to replace all three offers at a bell. The host supplies the team’s redraws." },
+      { text: "Magica and Focus regenerate 85% faster in the ring. A perfect guard or a ward can preserve your flawless bonus." },
+      { keys: handheldMode ? "Tap" : "1–3", label: "Choose", text: "start the wave. The compass tracks your nearest foe. A dragon leads every fourth wave." },
+      { text: "Each clear saves base XP. Lose no HP for 10 bonus XP. Take a Blood oath for a rear ambush and faster foes worth another half of the base reward in bonus XP." },
+      { keys: handheldMode ? "Menu" : "Y", label: "Yield", text: "retire at a bell to bank all bonuses. Leaving mid-wave or falling forfeits the bonus. A fall sends you to the Crownford infirmary." },
+      { text: "Online, the host chooses the team’s sigils and oath. Each player earns their own flawless bonus. Late arrivals join at the next bell." }
     ]);
 
     const dungeons = helpSection("Shared Dungeons");
     helpParagraph(dungeons, "Shared dungeons are sealed party chambers opened by local service NPCs. Bellwater Underworks starts from Mason Vale in Crownford or the Bellwater scout at the grate; Siltwell Cistern starts from Ilyas at the desert-fringe wellstone.");
     helpList(dungeons, [
+      { text: "Six enemies enter in pairs when solo and trios in a party. Clear a group early and the compass points to the next gate." },
       { keys: handheldMode ? "Menu" : "Y", label: "Ring out", text: "leave this dungeon without claiming the clear reward." },
       { text: "Online, the host opens the selected entrance for everyone currently in the room. Late joiners wait outside until the return bell." },
       { text: "First clear of each dungeon grants its own small permanent boon once per player, so a veteran host does not consume a new player's first-clear reward." }
@@ -13866,8 +12925,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateSessionMenu() {
+    if (game.state === "playing" && overlay.classList.contains("hidden")) return;
     const phase = game.menuPhase;
     const hostPhase = phase === "hostSetup";
+    const soloPhase = phase === "soloSetup";
+    const trialPhase = phase === "trialSetup";
+    trialsButton.hidden = phase !== "landing";
     const joinPhase = phase === "joinSetup";
     const joinReady = phase === "joinReady";
     const pausePhase = phase === "pause";
@@ -13882,18 +12945,34 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     onlinePanel.classList.toggle("session-management", activeSessionMenu);
     sessionSelect.hidden = phase !== "landing" || activeSessionMenu;
     sessionSelect.classList.toggle("has-resume", !!activeGame);
+    document.getElementById("hostSummary").textContent = activeGame ? "Bring your progress into co-op" : "Invite friends to your world";
     resumeGameButton.hidden = !activeGame;
     if (activeGame) {
       const className = characterDisplayName(activeGame.character);
-      resumeGameSummary.textContent = "Continue Exploration as " + className + ".";
+      const completed = Object.values(progression.exploration.quests).filter(q => q.state === "done").length;
+      resumeGameSummary.textContent = className + "  ·  Level " + getCharacterLevel(activeGame.character) + "  ·  " + completed + " quests complete";
     }
     backMenuButton.hidden = phase === "landing" || pausePhase;
     onlinePanel.hidden = !showOnlinePanel;
-    characterSelect.hidden = activeSessionMenu || !(hostPhase || joinReady);
-    startButton.hidden = activeSessionMenu || !(hostPhase || joinReady);
+    characterSelect.hidden = !(trialPhase || soloPhase || hostPhase || joinReady);
+    startButton.hidden = characterSelect.hidden;
+    document.getElementById("replaceSave").hidden = !soloPhase || !activeGame;
+    startButton.disabled = (soloPhase && !!activeGame && !confirmReplace.checked)
+      || ((hostPhase || joinReady) && !online.connected);
+    const preview = document.getElementById("heroPreview");
+    preview.hidden = characterSelect.hidden;
+    if (!preview.hidden) {
+      const guide = helpClassGuide.find(entry => entry.character === player.character);
+      const level = soloPhase ? 1 : getCharacterLevel();
+      const unlocked = guide.abilities.filter(skill => abilityUnlockLevel(skill.id) <= level || LOCAL_GOD_MODE);
+      preview.textContent = "Level " + level + "  ·  " + unlocked.map(skill => abilityDisplayName(skill.id)).join("  ·  ") + " — " + guide.tagline;
+    }
+    document.getElementById("playSettings").hidden = !pausePhase;
+    document.getElementById("handheldJournalButton").hidden = !pausePhase;
     resumeButton.hidden = !pausePhase;
-    helpButton.hidden = !pausePhase;
-    if (!pausePhase && !helpPanel.hidden) {
+    helpButton.hidden = !pausePhase && phase !== "landing";
+    helpButton.textContent = "How to play";
+    if (phase !== "landing" && !pausePhase && !helpPanel.hidden) {
       closeHelpPanel();
     }
     closeRoomButton.hidden = !((online.role === "host" && (pausePhase || hostPhase)) || (pausePhase && !online.role));
@@ -13906,14 +12985,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     roomCodeCard.hidden = !(online.role === "host" && online.roomCode && (hostPhase || pausePhase));
 
     if (phase === "landing") {
-      overlayCopy.textContent = activeGame
-        ? "Resume your exploration save, start fresh, or join a friend's world."
-        : "Start a new exploration room or join a friend's world.";
+      overlayCopy.textContent = LOCAL_GOD_MODE ? "Sandbox  ·  Separate save" : "The Crownford Valley";
       setSessionNote("");
       updateOnlineStatus(online.lastRoomCode ? "Last room " + online.lastRoomCode + " ready to rejoin" : "Choose start or join");
+    } else if (trialPhase) {
+      overlayCopy.textContent = "Crownring trials  ·  Best wave " + getCharacterProgress().bestWave;
+      const n = unlockedRedraws(new Set(progression.exploration.discovered));
+      setSessionNote(n ? "Beacon redraws per run  ·  " + n : "Draft sigils and earn XP. Discover valley beacons to unlock redraws.");
+    } else if (soloPhase) {
+      overlayCopy.textContent = "Choose your hero for a new solo journey.";
+      setSessionNote("");
     } else if (hostPhase) {
-      overlayCopy.textContent = "Pick your character, then start Exploration. Crownring waves are found in the world.";
-      setSessionNote(online.roomCode ? "Room " + online.roomCode + " - " + roomPhaseText : "Creating room");
+      overlayCopy.textContent = activeGame ? "Host a new valley with your saved progress." : "Choose your hero and share the code with friends.";
+      setSessionNote(online.connected ? "Room " + online.roomCode + " · " + roomPhaseText : "");
       if (!online.connected && online.role === "host") {
         updateOnlineStatus("Opening room");
       }
@@ -13935,7 +13019,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else if (pausePhase) {
       overlayCopy.textContent = online.role === "join"
         ? "Session paused. Leave returns you to the menu and remembers this room code for rejoining."
-        : "Session paused. Closing saves progress and shuts this room for everyone.";
+        : online.role === "host" ? "Closing the room ends the session for everyone."
+        : "Solo journey  ·  " + saveHint.textContent;
       if (online.role === "host" && online.roomCode) {
         setSessionNote("Room " + online.roomCode + " - " + roomPhaseText);
       } else if (online.role === "join" && online.roomCode) {
@@ -13952,19 +13037,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function setMenuPhase(phase) {
     if (phase !== "pause") closeHandheldJournal();
+    startCard.scrollTop = 0;
     game.menuPhase = phase;
     updateSessionMenu();
     updateHandheldHud();
   }
 
+  function startSoloSetup() {
+    confirmReplace.checked = false;
+    setPlayerCharacter("knight", true);
+    setMenuPhase("soloSetup");
+  }
+
   function startHostSessionFlow() {
     syncPlayerName();
-    resetLocalProgression();
-    setPlayerCharacter("knight", true);
-    setGameMode("exploration");
+    setPlayerCharacter(savedActiveGame()?.character || "knight", true);
     setOnlineFlow("host");
     setMenuPhase("hostSetup");
-    hostOnlineGame().catch(error => updateOnlineStatus(error.message || "Host failed"));
+    hostOnlineGame().catch(() => updateOnlineStatus("Room unavailable. Go back to play solo or retry."));
   }
 
   function resumeSavedGameFlow() {
@@ -13977,8 +13067,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     syncPlayerName();
     setGameMode(activeGame.mode);
     setPlayerCharacter(activeGame.character, true);
-    setOnlineFlow("host");
-    hostOnlineGame().catch(error => updateOnlineStatus(error.message || "Host failed"));
     beginPlay();
   }
 
@@ -13997,7 +13085,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function backToSessionLanding() {
-    if (roomIsOpen()) {
+    if (online.client || online.role) {
       if (online.role === "host") {
         sendOnlineMessage({ kind: "roomClosed" });
       }
@@ -14007,15 +13095,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function openSessionMenu() {
+    if (signs.active) signs.close(false);
+    if (visit.active) leaveHouse(false);
     if (game.state !== "playing") {
       return;
     }
-    if (!questDialog.hidden) {
-      closeQuestDialog();
-    }
-    closeBenchDialog();
     saveProgress();
     game.state = "paused";
+    if (!questDialog.hidden) closeQuestDialog();
+    closeBenchDialog();
     game.pausedFromPlay = true;
     keys.clear();
     handheldInput?.reset();
@@ -14044,7 +13132,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     openSessionMenu();
   }
 
-  function resumeSession() {
+  function resumeSession(lockPointer = true) {
     if (handheldIsPortrait()) { syncHandheldOrientation(); return; }
     if (game.state !== "paused") {
       return;
@@ -14056,7 +13144,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     overlay.classList.add("hidden");
     roomRoster.hidden = true;
     setMusicPaused(false);
-    requestGamePointerLock();
+    updateQuestMap();
+    if (lockPointer) requestGamePointerLock();
     sendOnlineMessage({ kind: "state", state: serializePlayerState() });
   }
 
@@ -14083,7 +13172,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       sendOnlineMessage({ kind: "roomClosed" });
     }
     closeOnlineConnection(true, true, false);
-    returnToLanding("Room closed. Start New Session opens a fresh room.");
+    returnToLanding("Room closed. Host a room to invite friends again.");
   }
 
   function leaveRoomToMenu(message = "Left room", preserveCode = true) {
@@ -14093,7 +13182,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       roomCodeInput.value = previousCode;
       online.lastRoomCode = previousCode;
       online.lastRoomMode = game.mode;
-      message += ". Use Join Session to rejoin " + previousCode + ".";
+      message += ". Use Join a room to rejoin " + previousCode + ".";
     }
     returnToLanding(message);
   }
@@ -14133,7 +13222,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function topicForRoom(code) {
-    return "ironhold-waves/rooms/" + code;
+    return "ironhold-waves/v3/rooms/" + code;
+  }
+
+  let mqtt;
+  async function loadRoomLibrary(phase) {
+    updateOnlineStatus("Loading online play…");
+    mqtt ??= (await import("https://cdn.jsdelivr.net/npm/mqtt@5.15.1/dist/mqtt.esm.js")).default;
+    return game.menuPhase === phase && ensureMqttLibrary();
   }
 
   function ensureMqttLibrary() {
@@ -14298,17 +13394,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   async function hostOnlineGame() {
-    if (!ensureMqttLibrary()) {
-      return;
-    }
+    if (!await loadRoomLibrary("hostSetup") || online.client) return;
     setOnlineFlow("host");
     connectRoom(randomRoomCode(), "host");
   }
 
   async function joinOnlineGame() {
-    if (!ensureMqttLibrary()) {
-      return;
-    }
     setOnlineFlow("join");
     const code = normalizeRoomCode(roomCodeInput.value);
     roomCodeInput.value = code;
@@ -14316,7 +13407,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateOnlineStatus("Enter 4 digits");
       return;
     }
-    connectRoom(code, "join");
+    if (await loadRoomLibrary("joinSetup")) connectRoom(code, "join");
   }
 
   function serializePlayerState() {
@@ -14335,6 +13426,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       x: netRound(player.position.x),
       z: netRound(player.position.z),
       yaw: netRound(player.yaw, 3),
+      guarding: player.blocking,
+      parryPose: netRound(player.motion?.parry || 0, 2),
       // Additive field: ranged aim elevation in radians, captured by reticle
       // convergence at attack start (action messages are sent in the same
       // tick). Older clients ignore it and treat missing values as flat aim.
@@ -14342,7 +13435,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       // Remaining dodge invulnerability (s). The host honors this so a joiner
       // who dodged on their screen is not hit by stale host-side resolution.
       iframe: netRound(Math.max(0, player.invulnTimer || 0), 2),
-      // Joiner view staleness estimate (s) for host lag compensation.
+      // Keep the view delay estimate for peers using earlier room clients.
       viewDelay: netRound(online.viewDelaySeconds || 0, 3),
       hasHorse: !!horse,
       mountTackId: currentMountTackId(),
@@ -14368,6 +13461,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.client.publish(online.topic, JSON.stringify(payload), { qos: retain ? 1 : 0, retain });
   }
 
+  function combatKey() {
+    const activity = activeCombatActivity();
+    return activity ? activity.activityId + "/" + (activity.wave || 0) : "";
+  }
+
   function sendOnlineAction(action) {
     if (!online.connected || !online.topic) {
       return;
@@ -14375,7 +13473,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     sendOnlineMessage({
       kind: "action",
       action,
-      state: serializePlayerState()
+      state: { ...serializePlayerState(), technique: techniqueFor(action, player.technique), combatKey: combatKey() }
     });
   }
 
@@ -14666,6 +13764,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function serializeEnemyState(enemy) {
     const groupY = enemy.group ? enemy.group.position.y : 0;
+    const attacking = REMOTE_TELEGRAPH_STATES.has(enemy.state);
     return {
       enemyId: enemy.netId,
       type: enemy.type,
@@ -14688,11 +13787,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       attackDuration: netRound(enemy.attackDuration || 0, 3),
       cooldown: enemy.cooldown || 0,
       stunned: enemy.stunned || 0,
+      // Omit idle timers and target IDs from the many patrolling actors.
+      // Missing fields always clear a previous snapshot's short-lived cues.
       entering: !!enemy.entering,
+      entryDelay: enemy.entryDelay > 0 ? netRound(enemy.entryDelay, 3) : undefined,
+      openTime: enemy.openTime > 0 ? netRound(enemy.openTime, 3) : undefined,
+      sparkTime: enemy.sparkTime > 0 ? netRound(enemy.sparkTime, 3) : undefined,
+      hitGrace: enemy.hitGrace > 0 ? netRound(enemy.hitGrace, 3) : undefined,
+      targetId: attacking ? enemy.targetId : undefined,
+      aimDistance: attacking && enemy.aimDistance > 0 ? netRound(enemy.aimDistance) : undefined,
+      attackHitDone: attacking ? !!enemy.attackHitDone : undefined,
+      volleyCount: enemy.state === "fire" ? enemy.volleyCount : undefined,
+      burn: enemy.burnTicksLeft > 0 ? {
+        left: enemy.burnTicksLeft, next: netRound(enemy.burnTickIn, 3),
+        interval: enemy.burnTickInterval, damage: enemy.burnTickDamage, owner: enemy.burnSourceId
+      } : undefined,
       hoverHeight: enemy.hoverHeight || 0,
       desiredRange: enemy.desiredRange || 0,
       exploration: !!enemy.exploration,
       tier: enemy.tier || 1,
+      vanguard: enemy.vanguard || undefined,
       activityType: enemy.activityType || "",
       activityId: enemy.activityId || ""
     };
@@ -14828,10 +13942,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.cooldown = state.cooldown || 0;
     enemy.stunned = state.stunned || 0;
     enemy.entering = !!state.entering;
+    enemy.entryDelay = state.entryDelay || 0;
+    enemy.openTime = state.openTime || 0;
+    enemy.sparkTime = state.sparkTime || 0;
+    enemy.hitGrace = state.hitGrace || 0;
+    enemy.targetId = state.targetId || "";
+    enemy.aimDistance = state.aimDistance || 0;
+    enemy.attackHitDone = !!state.attackHitDone;
+    enemy.volleyCount = state.volleyCount || 0;
+    enemy.burnTicksLeft = state.burn?.left || 0;
+    enemy.burnTickIn = state.burn?.next || 0;
+    enemy.burnTickInterval = state.burn?.interval || 0;
+    enemy.burnTickDamage = state.burn?.damage || 0;
+    enemy.burnSourceId = state.burn?.owner || "";
     enemy.hoverHeight = state.hoverHeight || enemy.hoverHeight || 0;
     enemy.desiredRange = state.desiredRange || enemy.desiredRange || 0;
     enemy.exploration = !!state.exploration;
     enemy.tier = state.tier || enemy.tier || 1;
+    enemy.vanguard = !!state.vanguard;
     enemy.activityType = state.activityType || "";
     enemy.activityId = state.activityId || "";
     enemy.lastWorldSeen = clock.elapsedTime;
@@ -14904,15 +14032,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       style = { impact: 0xe7d4a6, impactSfx: "fireballImpact" };
     } else {
       style = fireballVariantStyle(variant);
-      shell = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 12), style.shellMat.clone());
-      core = new THREE.Mesh(new THREE.SphereGeometry(0.08, 14, 10), style.coreMat.clone());
+      shell = new THREE.Mesh(new THREE.DodecahedronGeometry(.19), style.shellMat.clone());
+      core = new THREE.Mesh(new THREE.OctahedronGeometry(.12), style.coreMat.clone());
       ownedGeometries.push(shell.geometry, core.geometry);
       ownedMaterials.push(shell.material, core.material);
       const glow = new THREE.PointLight(style.glow, variant === "hex" ? 2.2 : 2.6, 9, 1.7);
       shell.castShadow = true;
       group.add(shell, core, glow);
       if (variant === "hex") {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.02, 8, 22), style.coreMat.clone());
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(.26, .023, 4, 6), style.coreMat.clone());
         ownedGeometries.push(ring.geometry);
         ownedMaterials.push(ring.material);
         ring.rotation.x = Math.PI / 2;
@@ -14931,7 +14059,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       impactSfx: style.impactSfx,
       velocity: new THREE.Vector3(state.vx || 0, state.vy || 0, state.vz || 0),
       speed: state.speed || 5.1,
-      turnRate: state.turnRate || 0.82,
+      turnRate: state.turnRate ?? 0.82,
       life: state.life || 4.2,
       damage: state.damage || 24,
       guardDamage: state.guardDamage || 36,
@@ -14959,7 +14087,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     fireball.velocity.set(state.vx || 0, state.vy || 0, state.vz || 0);
     fireball.networkSnapshotTime = clock.elapsedTime;
     fireball.speed = state.speed || fireball.speed;
-    fireball.turnRate = state.turnRate || fireball.turnRate;
+    fireball.turnRate = state.turnRate ?? fireball.turnRate;
     fireball.life = state.life || fireball.life;
     fireball.damage = state.damage || fireball.damage;
     fireball.guardDamage = state.guardDamage || fireball.guardDamage;
@@ -15059,31 +14187,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const REMOTE_TELEGRAPH_STATES = new Set(["attack", "lunge", "pulse", "draw", "spit", "hex", "fire"]);
   const remoteActorPredict = new THREE.Vector3();
 
-  // Joiner-side enemy windup. The host's per-type attack updaters never run on
-  // a joiner, so drive the telegraph from the replicated attackTimer/duration,
-  // advancing it locally between snapshots. Brightness ramps toward the strike
-  // so the joiner has a smooth, readable "tell" to time a dodge against.
-  function updateRemoteEnemyTelegraph(enemy, dt) {
-    if (!enemy.telegraph) {
-      return;
-    }
-    if (!REMOTE_TELEGRAPH_STATES.has(enemy.state)) {
-      enemy.telegraph.visible = false;
-      if (enemy.floatRoot) {
-        enemy.floatRoot.scale.setScalar(1);
-      }
-      return;
-    }
+  // Predict the same pose clock as the host between replicated states.
+  // The host clears interrupted attacks on its next snapshot.
+  function advanceRemoteAttack(enemy, dt) {
+    // Opportunities and the gate queue run in real time, even during stun.
+    if (enemy.entryDelay > 0) enemy.entryDelay = Math.max(0, enemy.entryDelay - dt);
+    if (enemy.openTime > 0) enemy.openTime = Math.max(0, enemy.openTime - dt);
+    if (enemy.sparkTime > 0) enemy.sparkTime = Math.max(0, enemy.sparkTime - dt);
+    if (enemy.stunned > 0 || !REMOTE_TELEGRAPH_STATES.has(enemy.state)) return;
     if (enemy.attackDuration > 0) {
-      enemy.attackTimer = Math.min(enemy.attackDuration, (enemy.attackTimer || 0) + dt);
-    }
-    const t = enemy.attackDuration > 0 ? clamp(enemy.attackTimer / enemy.attackDuration, 0, 1) : 0;
-    enemy.telegraph.visible = true;
-    if (enemy.telegraph.material) {
-      enemy.telegraph.material.opacity = 0.14 + 0.42 * smoothstep(0, 0.92, t);
-    }
-    if (enemy.floatRoot) {
-      enemy.floatRoot.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.2);
+      enemy.attackTimer = Math.min(enemy.attackDuration, enemy.attackTimer + dt);
     }
   }
 
@@ -15110,39 +14223,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       enemy.position.lerp(remoteActorPredict, 1 - Math.pow(REMOTE_ENEMY_LERP_BASE, dt));
       enemy.velocity.copy(enemy.position).sub(previous).multiplyScalar(1 / Math.max(0.001, dt));
-      enemy.yaw = lerpAngle(enemy.yaw || 0, enemy.networkTargetYaw || 0, 1 - Math.pow(REMOTE_ENEMY_LERP_BASE, dt));
-      updateEnemyHealthBillboard(enemy);
-      updateRemoteEnemyTelegraph(enemy, dt);
+      enemy.yaw = enemyVisualYawShouldSnap(enemy) ? enemy.networkTargetYaw || 0
+        : lerpAngle(enemy.yaw || 0, enemy.networkTargetYaw || 0, 1 - Math.pow(REMOTE_ENEMY_LERP_BASE, dt));
+      advanceRemoteAttack(enemy, dt);
       if (enemy.type === "dragon") {
         const targetY = enemy.networkTargetY || enemy.hoverHeight || 2.2;
         const y = lerp(enemy.group.position.y, targetY, 1 - Math.pow(0.0001, dt));
         enemy.group.position.set(enemy.position.x, y, enemy.position.z);
-        updateDragonAnimation(enemy, dt);
       } else {
         const groundY = enemy.exploration
           ? explorationGroundWorldY(enemy.position.x, enemy.position.z)
           : (enemy.networkTargetY ?? 0);
         enemy.group.position.set(enemy.position.x, groundY, enemy.position.z);
-        if (enemy.type === "spider") {
-          updateSpiderAnimation(enemy, dt);
-        } else if (enemy.type === "wisp") {
-          updateWispAnimation(enemy, dt);
-        } else if (enemy.type === "briarBeast") {
-          updateBriarBeastAnimation(enemy, dt);
-        } else if (enemy.type === "sandViper") {
-          updateViperAnimation(enemy, dt);
-        } else if (enemy.leftLeg && enemy.rightLeg) {
-          enemy.walkTime += enemy.velocity.length() * dt;
-          const legSwing = Math.sin(enemy.walkTime * 6.5) * Math.min(0.38, enemy.velocity.length() * 0.08);
-          enemy.leftLeg.rotation.x = legSwing;
-          enemy.rightLeg.rotation.x = -legSwing;
-          if (enemy.chest) {
-            enemy.chest.rotation.x = enemy.stunned > 0 ? -0.22 : 0;
-          }
-        }
       }
-      applyEnemyVisualYaw(enemy, dt);
-      updateEnemyGrips(enemy);
+      updateEnemyPose(enemy, dt);
       updateEnemyMovementAudio(enemy, dt);
     }
 
@@ -15194,8 +14288,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     if (effect.type === "impact") {
+      if (effect.hitBy === online.localId && (effect.combatKey ?? combatKey()) === combatKey()) {
+        rewardStrike(effect.kill, effect.reward);
+      }
       const position = new THREE.Vector3(effect.x || 0, effect.y || 0, effect.z || 0);
-      spawnImpact(position, effect.color || 0xffffff, effect.count || 10);
+      spawnImpact(position, effect.color || 0xffffff, effect.count || 10, effect.kill ? "kill" : "hit");
       playPositionalSfx(effect.sfx || "remoteImpact", position, effect.sfxIntensity || 0.8, effect.sfxDistance || 42);
       return;
     }
@@ -15237,6 +14334,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (distance > potion.pickupRadius + 1.0) {
       return;
     }
+    gathering.take(potion, remote.rider);
     removePotionById(potion.netId);
     if (!wantsStore) {
       remote.health = potion.fullHeal ? remote.maxHealth : Math.min(remote.maxHealth, remote.health + (potion.healAmount || 0));
@@ -15303,7 +14401,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!message || !message.potionId) {
       return;
     }
-    removePotionById(message.potionId);
+    const potion = removePotionById(message.potionId);
+    gathering.take(potion, message.targetId === online.localId ? player.group : online.remotePlayers.get(message.targetId)?.rider);
     if (message.targetId !== online.localId) {
       return;
     }
@@ -15314,22 +14413,56 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const beforeHeal = player.health;
     player.health = message.fullHeal ? player.maxHealth : Math.min(player.maxHealth, player.health + (message.healAmount || 0));
     const healed = Math.ceil(player.health - beforeHeal);
-    spawnImpact(player.position, 0xff7f96, 18);
+    spawnImpact(player.position, 0xff7f96, 18, "boon");
     playSfx("potion", message.fullHeal ? 1.15 : 0.9);
     showBanner(message.fullHeal ? "Fully recovered" : "Recovered +" + healed);
   }
 
   function handlePlayerDamageMessage(message) {
-    if (!message || message.targetId !== online.localId) {
-      return;
-    }
+    if (!message || message.targetId !== online.localId || atBell()
+        || (game.state !== "playing" && game.state !== "paused")) return;
+    const activity = activeCombatActivity();
+    if (activity && !arenaListIncludes(activity.participants, online.localId)) return;
+    // A delayed hit from the previous wave must not consume a fresh ward.
+    if (message.combatKey !== undefined && message.combatKey !== combatKey()) return;
     const direction = new THREE.Vector3(message.dx || 0, 0, message.dz || 0);
     if (direction.lengthSq() < 0.0001) {
       direction.copy(forwardFromYaw(player.yaw, direction)).multiplyScalar(-1);
     } else {
       direction.normalize();
     }
+    // Only the defender knows whether the impact consumed a parry or ward.
+    // Send their actual vitals immediately instead of guessing raw damage.
+    const { guard, parryWindow, invulnTimer } = player;
+    const ward = activity?.ward;
+    const { x, z } = player.position;
     applyPlayerDamage(message.damage || 0, message.guardDamage || 0, direction, message.extraPush || 0);
+    // Defeat can already have sent a respawn or activity-leave message.
+    if (activity !== activeCombatActivity() || player.position.x !== x || player.position.z !== z) return;
+    const outcome = invulnTimer > 0 ? "evade"
+      : ward && !activity.ward ? "ward"
+      : parryWindow > 0 && !player.parryWindow ? "parry"
+      : player.guard < guard ? "block" : "hit";
+    sendOnlineMessage({
+      kind: "state", state: serializePlayerState(),
+      defense: { outcome, hostId: message.id, combatKey: combatKey() }
+    });
+  }
+
+  function showRemoteDefense(id, defense) {
+    if (defense.hostId !== online.hostId || defense.combatKey !== combatKey() || atBell()) return;
+    const target = combatTargetById(id);
+    if (!target || target.local) return;
+    const outcome = defense.outcome;
+    if (!["parry", "ward", "evade", "block", "hit"].includes(outcome)) return;
+    const color = outcome === "parry" ? 0xffd889 : outcome === "ward" ? 0x8dffd4
+      : outcome === "evade" ? 0xbfe9ff : outcome === "block" ? 0x99ddff : 0xff6350;
+    const impact = target.position.clone();
+    impact.y += 1.05;
+    spawnImpact(impact, color, 12, outcome === "ward" ? "parry" : outcome);
+    const sound = outcome === "parry" ? "parry" : outcome === "evade" ? "roll"
+      : outcome === "hit" ? "remoteImpact" : "block";
+    playPositionalSfx(sound, impact, .8, 36);
   }
 
   function explorationRewardForEnemy(enemy) {
@@ -15424,7 +14557,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (message.kind === "pong") {
       if (message.to === online.localId && typeof message.t === "number") {
         const rtt = performance.now() - message.t;
-        // Smooth the estimate; derive view staleness (~half RTT) for lag comp.
+        // Estimate the age of a guest’s view from half the round-trip time.
         networkDebug.rttMs = networkDebug.rttMs > 0 ? networkDebug.rttMs * 0.6 + rtt * 0.4 : rtt;
         online.viewDelaySeconds = clamp(networkDebug.rttMs / 2000 + 0.02, 0.02, REMOTE_LAG_COMP_MAX);
       }
@@ -15456,10 +14589,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     if (message.kind === "playerDamage") {
-      if (!messageFromKnownHost(message)) {
-        return;
-      }
-      handlePlayerDamageMessage(message);
+      if (online.role === "join" && messageFromKnownHost(message)) handlePlayerDamageMessage(message);
       return;
     }
     if (message.kind === "enemyReward") {
@@ -15576,6 +14706,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (message.state) {
       upsertRemotePlayer(message.state);
+      if (message.kind === "state" && message.defense) showRemoteDefense(message.id, message.defense);
       if (online.role === "host") {
         maybeQueueArenaLateParticipant(message.id, message.state);
         maybeQueueDungeonLateParticipant(message.id, message.state);
@@ -15597,7 +14728,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (message.kind === "action" && message.state) {
       if (online.role === "host") {
-        applyRemoteAction(message.action, message.state, { damageEnemies: true, broadcast: true });
+        applyRemoteAction(message.action, { ...message.state, id: message.id }, { damageEnemies: true, broadcast: true });
         sendWorldSnapshot(true);
       } else if (message.id === online.hostId) {
         applyRemoteAction(message.action, message.state, { damageEnemies: false, broadcast: false });
@@ -15606,440 +14737,32 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function remotePalette(id) {
+    // Keep class colors readable. Only embroidery, clasps and map indicators
+    // identify individual party members.
     const schemes = [
-      { primary: 0x2d5f78, cape: 0x8d3430, trim: 0xd5aa50, robe: 0x273f78, hat: 0x1f2f5f, glow: 0x7ae8ff },
-      { primary: 0x3f7f58, cape: 0x5c2d78, trim: 0xffd166, robe: 0x2d5f50, hat: 0x183d34, glow: 0x9fffd1 },
-      { primary: 0x7a486f, cape: 0x255f73, trim: 0xf4a261, robe: 0x50316f, hat: 0x2b1945, glow: 0xb38cff },
-      { primary: 0x7d5534, cape: 0x334f8a, trim: 0xe9c46a, robe: 0x6d3d2d, hat: 0x3b2418, glow: 0xffd889 },
-      { primary: 0x526370, cape: 0x7a2f2f, trim: 0x9fd3ff, robe: 0x36506a, hat: 0x1f3345, glow: 0x9fd3ff }
+      { trim: 0xffda8a, glow: 0x7ae8ff },
+      { trim: 0xb2efab, glow: 0x9fffd1 },
+      { trim: 0xeebdff, glow: 0xc8abff },
+      { trim: 0xffcd84, glow: 0xffd889 },
+      { trim: 0x9fd3ff, glow: 0x9fd3ff }
     ];
     return schemes[hashString(id || "remote") % schemes.length];
   }
 
-  function paletteMaterial(color, roughness = 0.72, metalness = 0.06) {
-    return new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  }
-
-  function paletteGlow(color) {
-    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
-  }
-
   function createRemoteKnightDetails(group, palette) {
-    const primary = paletteMaterial(palette.primary, 0.72, 0.12);
-    const capeMat = paletteMaterial(palette.cape, 0.82, 0.02);
-    const trim = paletteMaterial(palette.trim, 0.42, 0.48);
-    const glow = paletteGlow(palette.glow);
-
-    const hips = makeCylinder(0.47, 0.55, 0.72, 16, materials.iron, 0, 0.76, 0);
-    const chest = makeCylinder(0.58, 0.45, 0.95, 16, materials.steel.clone(), 0, 1.42, 0);
-    const tabard = makeBox(0.62, 0.92, 0.07, primary, 0, 1.35, -0.49);
-    const tabardTrim = makeBox(0.08, 0.78, 0.03, trim, 0, 1.34, -0.54);
-    const belt = makeCylinder(0.53, 0.54, 0.12, 16, materials.darkLeather, 0, 1.02, 0);
-    const beltBuckle = makeBox(0.17, 0.12, 0.05, trim, 0, 1.02, -0.49);
-    const cape = makeBox(0.88, 1.22, 0.06, capeMat, 0, 1.15, 0.48);
-    cape.rotation.x = -0.1;
-    const capeClaspLeft = makeSphere(0.08, trim, -0.28, 1.86, 0.36);
-    const capeClaspRight = makeSphere(0.08, trim, 0.28, 1.86, 0.36);
-    const head = makeSphere(0.28, materials.steel.clone(), 0, 2.1, 0);
-    const visor = makeBox(0.4, 0.08, 0.07, materials.iron, 0, 2.11, -0.25);
-    const visorSlit = makeBox(0.3, 0.025, 0.025, glow, 0, 2.12, -0.3);
-    const helmet = makeCylinder(0.13, 0.3, 0.28, 16, materials.steel.clone(), 0, 2.34, 0);
-    const helmetBand = makeCylinder(0.31, 0.31, 0.08, 18, trim, 0, 2.25, 0);
-    const crownRidge = makeBox(0.09, 0.44, 0.08, trim, 0, 2.48, 0);
-    crownRidge.rotation.x = 0.25;
-    // Plume: trim finial + three fanned cape-colored slats (mirrors local knight).
-    const plumeFinial = makeCone(0.07, 0.16, 8, trim, 0, 2.56, 0.04);
-    const plumeMid = makeBox(0.11, 0.6, 0.09, capeMat, 0, 2.69, 0.09);
-    plumeMid.rotation.x = 0.32;
-    const plumeLeft = makeBox(0.09, 0.5, 0.07, capeMat, -0.08, 2.64, 0.08);
-    plumeLeft.rotation.set(0.34, 0, 0.16);
-    const plumeRight = makeBox(0.09, 0.5, 0.07, capeMat, 0.08, 2.64, 0.08);
-    plumeRight.rotation.set(0.34, 0, -0.16);
-    const leftTasset = makeBox(0.26, 0.34, 0.3, materials.steel.clone(), -0.3, 0.62, 0);
-    leftTasset.rotation.z = 0.18;
-    const rightTasset = makeBox(0.26, 0.34, 0.3, materials.steel.clone(), 0.3, 0.62, 0);
-    rightTasset.rotation.z = -0.18;
-    const leftTasset2 = makeBox(0.22, 0.26, 0.28, materials.steel.clone(), -0.27, 0.4, 0.02);
-    leftTasset2.rotation.z = 0.2;
-    const rightTasset2 = makeBox(0.22, 0.26, 0.28, materials.steel.clone(), 0.27, 0.4, 0.02);
-    rightTasset2.rotation.z = -0.2;
-    const faulds = new THREE.Group();
-    faulds.position.set(0, 1.0, 0);
-    for (let i = 0; i < 4; i += 1) {
-      const angle = (i - 1.5) * 0.46;
-      const plate = makeBox(0.24, 0.32, 0.1, materials.steel.clone(), Math.sin(angle) * 0.44, -0.26, -Math.cos(angle) * 0.44);
-      plate.rotation.set(0.12, angle, 0);
-      faulds.add(plate);
-    }
-    const rivets = new THREE.Group();
-    for (let i = 0; i < 4; i += 1) {
-      rivets.add(makeSphere(0.03, trim, -0.21 + i * 0.14, 1.62, -0.44));
-    }
-
-    function makeKnightLeg(x) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.7, 0);
-      const thigh = makeCylinder(0.13, 0.14, 0.4, 12, materials.iron, 0, -0.18, 0);
-      const knee = makeSphere(0.13, materials.steel.clone(), 0, -0.36, -0.11);
-      knee.scale.set(1, 0.62, 0.72);
-      const shin = makeCylinder(0.11, 0.12, 0.28, 12, materials.iron.clone(), 0, -0.49, 0.01);
-      const boot = makeBox(0.29, 0.2, 0.35, materials.darkLeather, 0, -0.6, -0.05);
-      leg.add(thigh, knee, shin, boot);
-      return leg;
-    }
-    const leftLeg = makeKnightLeg(-0.22);
-    const rightLeg = makeKnightLeg(0.22);
-
-    function makeKnightArm(x) {
-      const arm = new THREE.Group();
-      arm.position.set(x, 1.72, 0);
-      const upper = makeCylinder(0.11, 0.1, 0.4, 12, materials.iron, 0, -0.2, 0);
-      const elbow = makeSphere(0.1, materials.steel.clone(), 0, -0.4, 0);
-      const forearm = makeCylinder(0.1, 0.11, 0.38, 12, materials.iron.clone(), 0, -0.58, -0.01);
-      const gauntlet = makeCylinder(0.12, 0.13, 0.18, 10, materials.steel.clone(), 0, -0.68, -0.02);
-      const fist = makeSphere(0.12, materials.steel.clone(), 0, -0.8, -0.02);
-      arm.add(upper, elbow, forearm, gauntlet, fist);
-      arm.userData.gripRig = { upper, elbow, forearm, cuff: gauntlet, hand: fist, upperLength: 0.4, lowerLength: 0.4 };
-      return arm;
-    }
-    const leftArm = makeKnightArm(-0.58);
-    const rightArm = makeKnightArm(0.58);
-    const leftPauldron = makeCylinder(0.18, 0.28, 0.2, 14, materials.steel.clone(), -0.58, 1.76, 0);
-    const rightPauldron = makeCylinder(0.18, 0.28, 0.2, 14, materials.steel.clone(), 0.58, 1.76, 0);
-    leftPauldron.rotation.z = Math.PI / 2;
-    rightPauldron.rotation.z = Math.PI / 2;
-
-    const swordPivot = new THREE.Group();
-    swordPivot.position.set(0.7, 1.27, -0.05);
-    swordPivot.add(buildWeaponModel(defaultWeaponByCharacter.knight));
-    swordPivot.rotation.set(-0.22, -0.24, -0.42);
-
-    const shieldPivot = new THREE.Group();
-    shieldPivot.position.set(-0.65, 1.32, -0.08);
-    const shield = makeCylinder(0.42, 0.42, 0.12, 24, primary, 0, 0, -0.12);
-    shield.rotation.x = Math.PI / 2;
-    const shieldBoss = makeCylinder(0.13, 0.13, 0.14, 20, materials.steel.clone(), 0, 0, -0.21);
-    shieldBoss.rotation.x = Math.PI / 2;
-    const shieldCrossV = makeBox(0.08, 0.58, 0.035, trim, 0, 0, -0.29);
-    const shieldCrossH = makeBox(0.42, 0.08, 0.035, trim, 0, 0, -0.3);
-    const shieldRim = addShadow(new THREE.Mesh(
-      cachedPrimitiveGeometry("hero-shield-rim", [0.42, 0.025, 6, 24], () => new THREE.TorusGeometry(0.42, 0.025, 6, 24)),
-      trim
-    ));
-    shieldRim.position.z = -0.16;
-    shieldPivot.add(shield, shieldRim, shieldBoss, shieldCrossV, shieldCrossH);
-    shieldPivot.rotation.set(0.1, 0.38, 0.0);
-
-    // Replicated ability visuals: built once with the model, toggled by the
-    // remote action pose path (mirrors the local knight's slashArc/aura).
-    const slashArc = new THREE.Mesh(
-      new THREE.TorusGeometry(1.1, 0.025, 8, 28, Math.PI * 1.16),
-      materials.slash.clone()
-    );
-    slashArc.position.set(0, 1.24, -0.86);
-    slashArc.rotation.set(1.25, 0, -0.78);
-    slashArc.visible = false;
-    const resolveAura = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.98, 36), materials.arcane.clone());
-    resolveAura.material.color.setHex(0xffd889);
-    resolveAura.rotation.x = -Math.PI / 2;
-    resolveAura.position.y = 0.07;
-    resolveAura.visible = false;
-
-    group.add(
-      hips, chest, tabard, tabardTrim, belt, beltBuckle, cape, capeClaspLeft, capeClaspRight,
-      head, visor, visorSlit, helmet, helmetBand, crownRidge, plumeFinial, plumeMid, plumeLeft, plumeRight,
-      leftTasset, rightTasset, leftTasset2, rightTasset2, faulds, rivets,
-      leftLeg, rightLeg,
-      leftArm, rightArm, leftPauldron, rightPauldron,
-      swordPivot, shieldPivot, slashArc, resolveAura
-    );
-    return { body: chest, leftLeg, rightLeg, leftArm, rightArm, weaponPivot: swordPivot, shieldPivot, slashArc, resolveAura, nameTagY: 3.22 };
-  }
-
-  function createRemoteWizardDetails(group, palette) {
-    const robe = paletteMaterial(palette.robe, 0.78, 0.02);
-    const hatMat = paletteMaterial(palette.hat, 0.76, 0.04);
-    const trim = paletteMaterial(palette.trim, 0.46, 0.14);
-    const capeMat = paletteMaterial(palette.cape, 0.78, 0.04);
-    const glow = paletteGlow(palette.glow);
-
-    // Mirrors the local traveling battle-caster redesign with palette colors.
-    const robeUpper = makeCylinder(0.36, 0.46, 0.92, 18, robe, 0, 1.33, 0);
-    const robeLower = makeCylinder(0.44, 0.53, 0.7, 18, robe.clone(), 0, 0.72, 0);
-    const hemRing = makeCylinder(0.54, 0.58, 0.12, 18, robe.clone(), 0, 0.4, 0);
-    const frontPanelLeft = makeBox(0.2, 0.62, 0.06, robe.clone(), -0.19, 0.66, -0.45);
-    frontPanelLeft.rotation.y = 0.18;
-    frontPanelLeft.rotation.x = -0.06;
-    const frontPanelRight = makeBox(0.2, 0.62, 0.06, robe.clone(), 0.19, 0.66, -0.45);
-    frontPanelRight.rotation.y = -0.18;
-    frontPanelRight.rotation.x = -0.06;
-    const backPanel = makeBox(0.42, 0.78, 0.06, robe.clone(), 0, 0.68, 0.42);
-    backPanel.rotation.x = -0.12;
-    const belt = makeCylinder(0.46, 0.48, 0.12, 18, materials.darkLeather, 0, 1.0, 0);
-    const beltBuckle = makeBox(0.14, 0.1, 0.05, trim, 0, 1.0, -0.46);
-    const sashPouch = makeBox(0.18, 0.2, 0.12, materials.leather, 0.34, 0.86, -0.3);
-    sashPouch.rotation.y = -0.3;
-    const sidePouch = makeBox(0.14, 0.16, 0.1, materials.leather, -0.34, 0.88, -0.28);
-    sidePouch.rotation.y = 0.35;
-    const scrollCase = makeCylinder(0.05, 0.05, 0.34, 8, materials.leather, -0.26, 0.92, 0.36);
-    scrollCase.rotation.z = Math.PI / 2;
-    scrollCase.rotation.y = 0.4;
-    const satchelStrap = makeBox(0.1, 0.96, 0.05, materials.darkLeather, 0, 1.42, -0.42);
-    satchelStrap.rotation.z = -0.62;
-    const mantle = makeCylinder(0.34, 0.54, 0.36, 16, capeMat, 0, 1.78, 0);
-    const mantleTrim = makeCylinder(0.53, 0.55, 0.06, 16, trim, 0, 1.62, 0);
-    const mantleClasp = makeBox(0.1, 0.12, 0.05, trim, 0, 1.84, -0.42);
-    const cape = makeBox(0.72, 1.28, 0.06, capeMat, 0, 1.1, 0.44);
-    cape.rotation.x = -0.1;
-    const frontTrim = makeBox(0.09, 0.7, 0.04, trim, 0, 1.3, -0.43);
-    const runeStudTop = makeBox(0.05, 0.05, 0.03, trim, 0, 1.5, -0.45);
-    runeStudTop.rotation.z = Math.PI / 4;
-    const runeStudLow = makeBox(0.05, 0.05, 0.03, trim, 0, 1.22, -0.46);
-    runeStudLow.rotation.z = Math.PI / 4;
-
-    const head = makeSphere(0.26, materials.skin, 0, 2.02, 0);
-    const beardTop = makeBox(0.32, 0.22, 0.09, materials.bone, 0, 1.88, -0.22);
-    const beardBottom = makeBox(0.24, 0.22, 0.08, materials.bone.clone(), 0, 1.7, -0.2);
-    const nose = makeBox(0.06, 0.1, 0.08, materials.skin, 0, 1.98, -0.26);
-    const brow = makeBox(0.3, 0.05, 0.06, materials.skin, 0, 2.11, -0.24);
-    const leftEye = makeSphere(0.032, glow, -0.08, 2.06, -0.24);
-    const rightEye = makeSphere(0.032, glow.clone(), 0.08, 2.06, -0.24);
-    const hatBrim = makeCylinder(0.3, 0.5, 0.1, 24, hatMat, 0, 2.25, 0);
-    hatBrim.rotation.z = 0.07;
-    hatBrim.rotation.x = 0.05;
-    const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.31, 0.78, 24), hatMat.clone());
-    hatCone.position.set(0.03, 2.66, 0.02);
-    hatCone.rotation.z = -0.14;
-    addShadow(hatCone);
-    const hatTip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 16), hatMat.clone());
-    hatTip.position.set(-0.1, 2.98, 0.05);
-    hatTip.rotation.z = 0.7;
-    addShadow(hatTip);
-    const hatBand = makeCylinder(0.26, 0.3, 0.08, 18, trim, 0, 2.34, 0);
-    hatBand.rotation.z = -0.05;
-    const hatStar = makeBox(0.09, 0.09, 0.04, trim, 0, 2.39, -0.28);
-    hatStar.rotation.z = Math.PI / 4;
-
-    function makeWizLeg(x) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.5, 0);
-      const thigh = makeCylinder(0.11, 0.12, 0.32, 10, materials.darkLeather, 0, -0.15, 0);
-      const shin = makeCylinder(0.09, 0.1, 0.2, 10, materials.darkLeather, 0, -0.31, 0.01);
-      const boot = makeBox(0.29, 0.18, 0.34, materials.darkLeather, 0, -0.41, -0.05);
-      leg.add(thigh, shin, boot);
-      return leg;
-    }
-    const leftLeg = makeWizLeg(-0.22);
-    const rightLeg = makeWizLeg(0.22);
-
-    function makeWizArm(x, staffHand) {
-      const arm = new THREE.Group();
-      arm.position.set(x, 1.69, 0);
-      const upper = makeCylinder(0.14, 0.16, 0.4, 12, robe.clone(), 0, -0.2, 0);
-      const forearm = makeCylinder(0.11, 0.12, 0.36, 12, robe.clone(), 0, -0.56, 0);
-      const cuff = makeCylinder(0.13, 0.14, 0.16, 12, trim, 0, -0.67, -0.02);
-      const hand = makeSphere(0.105, materials.skin, 0, -0.78, -0.03);
-      const drape = makeBox(0.2, 0.32, 0.06, robe.clone(), 0, -0.22, 0.08);
-      upper.add(drape);
-      arm.add(upper, forearm, cuff, hand);
-      if (staffHand) {
-        const wrap = makeCylinder(0.095, 0.105, 0.1, 10, materials.leather, 0, -0.21, -0.03);
-        forearm.add(wrap);
-      }
-      arm.userData.gripRig = { upper, elbow: null, forearm, cuff, hand, upperLength: 0.4, lowerLength: 0.38 };
-      return arm;
-    }
-    const leftArm = makeWizArm(-0.58, false);
-    const rightArm = makeWizArm(0.58, true);
-
-    const staffPivot = new THREE.Group();
-    staffPivot.position.set(0.64, 1.02, -0.08);
-    staffPivot.add(buildWeaponModel(defaultWeaponByCharacter.wizard));
-    staffPivot.rotation.set(0.08, 0, -0.16);
-
-    // Replicated cast visuals (mirrors the local wizard's castGlow/burstRing).
-    const castGlow = makeSphere(0.13, materials.lightningCore.clone(), -0.52, 1.05, -0.18);
-    castGlow.visible = false;
-    const burstRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.82, 48), materials.arcane.clone());
-    burstRing.rotation.x = Math.PI / 2;
-    burstRing.position.y = 0.08;
-    burstRing.visible = false;
-
-    group.add(
-      robeUpper, robeLower, hemRing, frontPanelLeft, frontPanelRight, backPanel,
-      belt, beltBuckle, sashPouch, sidePouch, scrollCase, satchelStrap,
-      mantle, mantleTrim, mantleClasp, cape, frontTrim, runeStudTop, runeStudLow,
-      head, beardTop, beardBottom, nose, brow, leftEye, rightEye, hatBrim, hatCone, hatTip, hatBand, hatStar,
-      leftLeg, rightLeg,
-      leftArm, rightArm,
-      staffPivot, castGlow, burstRing
-    );
-    return { body: robeUpper, leftLeg, rightLeg, leftArm, rightArm, weaponPivot: staffPivot, castGlow, burstRing, nameTagY: 3.36 };
+    return createHeroDetails(group, "knight", defaultWeaponByCharacter.knight, palette);
   }
 
   function createRemoteRangerDetails(group, palette) {
-    const cloakMat = paletteMaterial(palette.cape, 0.86, 0.02);
-    const hoodMat = paletteMaterial(palette.hat, 0.88, 0.02);
-    const jerkin = paletteMaterial(palette.primary, 0.84, 0.04);
-    const trim = paletteMaterial(palette.trim, 0.5, 0.1);
-    const glow = paletteGlow(palette.glow);
+    return createHeroDetails(group, "ranger", defaultWeaponByCharacter.ranger, palette);
+  }
 
-    function makeRangerLeg(x) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.7, 0);
-      const thigh = makeBox(0.21, 0.36, 0.23, jerkin, 0, -0.18, 0);
-      const kneeWrap = makeCylinder(0.13, 0.14, 0.16, 10, materials.leather, 0, -0.36, 0);
-      const shin = makeBox(0.19, 0.26, 0.21, jerkin, 0, -0.49, 0.01);
-      const boot = makeBox(0.27, 0.2, 0.36, materials.darkLeather, 0, -0.6, -0.06);
-      leg.add(thigh, kneeWrap, shin, boot);
-      return leg;
-    }
-    const leftLeg = makeRangerLeg(-0.21);
-    const rightLeg = makeRangerLeg(0.21);
-
-    const hips = makeCylinder(0.44, 0.52, 0.62, 16, jerkin.clone(), 0, 0.78, 0);
-    const chest = makeCylinder(0.52, 0.42, 0.9, 16, jerkin.clone(), 0, 1.4, 0);
-    const belt = makeCylinder(0.49, 0.5, 0.11, 16, materials.darkLeather, 0, 1.0, 0);
-    const beltBuckle = makeBox(0.15, 0.1, 0.05, trim, 0, 1.0, -0.45);
-    const chestStrap = makeBox(0.14, 1.0, 0.06, materials.darkLeather, 0, 1.42, -0.44);
-    chestStrap.rotation.z = 0.62;
-    const cloak = makeBox(0.86, 1.34, 0.06, cloakMat, 0, 1.08, 0.46);
-    cloak.rotation.x = -0.1;
-    const shoulderMantle = makeCylinder(0.36, 0.62, 0.24, 16, hoodMat, 0, 1.74, 0);
-
-    const head = makeSphere(0.26, materials.skin, 0, 2.04, 0);
-    const leftEye = makeSphere(0.03, glow, -0.08, 2.07, -0.23);
-    const rightEye = makeSphere(0.03, glow.clone(), 0.08, 2.07, -0.23);
-    const hoodMaterial = hoodMat.clone();
-    hoodMaterial.side = THREE.DoubleSide;
-    const hood = new THREE.Mesh(
-      cachedPrimitiveGeometry("hero-ranger-hood", [0.34, 12, 8], () => new THREE.SphereGeometry(0.34, 12, 8, -Math.PI / 4, Math.PI * 1.5, 0, Math.PI * 0.86)),
-      hoodMaterial
-    );
-    hood.position.set(0, 2.1, 0.02);
-    hood.scale.y = 1.08;
-    addShadow(hood);
-    const hoodRim = addShadow(new THREE.Mesh(
-      cachedPrimitiveGeometry("hero-ranger-hood-rim", [0.27, 0.025, 6, 20], () => new THREE.TorusGeometry(0.27, 0.025, 6, 20, Math.PI * 1.28)),
-      hoodMat
-    ));
-    hoodRim.position.set(0, 2.1, -0.22);
-    hoodRim.rotation.z = -Math.PI * 0.14;
-    hoodRim.scale.y = 1.08;
-
-    function makeRangerArm(x) {
-      const arm = new THREE.Group();
-      arm.position.set(x, 1.7, 0);
-      const upper = makeBox(0.19, 0.38, 0.21, cloakMat, 0, -0.19, 0);
-      const elbow = makeSphere(0.095, cloakMat, 0, -0.38, 0);
-      const forearm = makeBox(0.18, 0.33, 0.2, cloakMat, 0, -0.545, -0.01);
-      const bracer = makeCylinder(0.12, 0.13, 0.18, 10, materials.leather, 0, -0.66, -0.02);
-      const hand = makeSphere(0.1, materials.skin, 0, -0.78, -0.03);
-      arm.add(upper, elbow, forearm, bracer, hand);
-      arm.userData.gripRig = { upper, elbow, forearm, cuff: bracer, hand, upperLength: 0.38, lowerLength: 0.4 };
-      return arm;
-    }
-    const leftArm = makeRangerArm(-0.55);
-    const rightArm = makeRangerArm(0.55);
-
-    const quiver = new THREE.Group();
-    quiver.position.set(0.3, 1.52, 0.4);
-    quiver.rotation.z = 0.42;
-    const quiverBody = makeCylinder(0.13, 0.11, 0.78, 10, materials.leather, 0, 0, 0);
-    const quiverRim = makeCylinder(0.14, 0.14, 0.06, 10, trim.clone(), 0, 0.38, 0);
-    quiver.add(quiverBody, quiverRim);
-    for (let i = 0; i < 3; i += 1) {
-      const shaft = makeCylinder(0.018, 0.018, 0.46, 6, materials.wood, -0.05 + i * 0.05, 0.6, (i - 1) * 0.05);
-      const fletch = makeBox(0.01, 0.1, 0.07, cloakMat.clone(), -0.05 + i * 0.05, 0.82, (i - 1) * 0.05);
-      quiver.add(shaft, fletch);
-    }
-
-    const bowPivot = new THREE.Group();
-    bowPivot.position.set(-0.56, 1.0, -0.08);
-    bowPivot.add(buildWeaponModel(defaultWeaponByCharacter.ranger));
-    bowPivot.rotation.set(0, -0.3, -0.06);
-
-    group.add(
-      leftLeg, rightLeg,
-      hips, chest, belt, beltBuckle, chestStrap, cloak, shoulderMantle,
-      head, leftEye, rightEye, hood, hoodRim,
-      leftArm, rightArm,
-      quiver, bowPivot
-    );
-
-    return { leftLeg, rightLeg, leftArm, rightArm, body: chest, weaponPivot: bowPivot, nameTagY: 3.0 };
+  function createRemoteWizardDetails(group, palette) {
+    return createHeroDetails(group, "wizard", defaultWeaponByCharacter.wizard, palette);
   }
 
   function createRemoteSentinelDetails(group, palette) {
-    const coat = paletteMaterial(palette.primary, 0.86, 0.04);
-    const sash = paletteMaterial(palette.cape, 0.88, 0.02);
-    const trim = paletteMaterial(palette.trim, 0.45, 0.3);
-    const glow = paletteGlow(palette.glow);
-
-    function makeSentinelLeg(x) {
-      const leg = new THREE.Group();
-      leg.position.set(x, 0.7, 0);
-      const thigh = makeCylinder(0.125, 0.135, 0.4, 12, sash.clone(), 0, -0.18, 0);
-      const knee = makeSphere(0.12, materials.steel.clone(), 0, -0.36, -0.1);
-      knee.scale.set(1, 0.6, 0.7);
-      const shin = makeCylinder(0.105, 0.115, 0.28, 12, materials.darkLeather, 0, -0.49, 0.01);
-      const boot = makeBox(0.28, 0.2, 0.36, materials.darkLeather, 0, -0.6, -0.05);
-      leg.add(thigh, knee, shin, boot);
-      return leg;
-    }
-    const leftLeg = makeSentinelLeg(-0.22);
-    const rightLeg = makeSentinelLeg(0.22);
-
-    const hips = makeCylinder(0.45, 0.53, 0.66, 16, coat, 0, 0.76, 0);
-    const chest = makeCylinder(0.54, 0.43, 0.92, 16, coat.clone(), 0, 1.41, 0);
-    const breastplate = makeBox(0.62, 0.66, 0.1, materials.steel.clone(), 0, 1.46, -0.46);
-    const belt = makeCylinder(0.5, 0.51, 0.12, 16, materials.darkLeather, 0, 1.02, 0);
-    const beltBuckle = makeBox(0.16, 0.11, 0.05, trim, 0, 1.02, -0.47);
-    const surcoat = makeBox(0.4, 0.86, 0.06, sash.clone(), 0, 0.78, -0.42);
-    const surcoatStripe = makeBox(0.09, 0.8, 0.03, trim.clone(), 0, 0.78, -0.46);
-    const backCape = makeBox(0.8, 0.78, 0.06, sash.clone(), 0, 1.5, 0.46);
-    backCape.rotation.x = -0.08;
-
-    const head = makeSphere(0.26, materials.skin, 0, 2.06, 0);
-    const leftEye = makeSphere(0.03, glow, -0.08, 2.09, -0.23);
-    const rightEye = makeSphere(0.03, glow.clone(), 0.08, 2.09, -0.23);
-    const helmBrim = makeCylinder(0.43, 0.47, 0.07, 16, materials.steel, 0, 2.22, 0);
-    const helmDome = makeSphere(0.28, materials.steel.clone(), 0, 2.25, 0);
-    helmDome.scale.set(1, 0.74, 1);
-    const helmBand = makeCylinder(0.29, 0.3, 0.07, 16, materials.iron, 0, 2.27, 0);
-    const helmCrest = makeBox(0.07, 0.07, 0.07, trim.clone(), 0, 2.46, 0);
-
-    function makeSentinelArm(x) {
-      const arm = new THREE.Group();
-      arm.position.set(x, 1.72, 0);
-      const upper = makeCylinder(0.115, 0.105, 0.4, 12, coat.clone(), 0, -0.2, 0);
-      const elbow = makeSphere(0.095, sash.clone(), 0, -0.4, 0);
-      const bracer = makeCylinder(0.1, 0.115, 0.34, 10, materials.leather, 0, -0.58, -0.01);
-      const hand = makeSphere(0.105, materials.skin, 0, -0.8, -0.02);
-      arm.add(upper, elbow, bracer, hand);
-      arm.userData.gripRig = { upper, elbow, forearm: bracer, cuff: null, hand, upperLength: 0.4, lowerLength: 0.4 };
-      return arm;
-    }
-    const leftArm = makeSentinelArm(-0.58);
-    const rightArm = makeSentinelArm(0.58);
-    const leftPauldron = makeCylinder(0.16, 0.26, 0.18, 12, materials.iron.clone(), -0.58, 1.78, 0);
-    const rightPauldron = makeCylinder(0.16, 0.26, 0.18, 12, materials.iron.clone(), 0.58, 1.78, 0);
-    leftPauldron.rotation.z = Math.PI / 2;
-    rightPauldron.rotation.z = Math.PI / 2;
-
-    const halberdPivot = new THREE.Group();
-    halberdPivot.position.set(0.66, 1.12, -0.04);
-    halberdPivot.add(buildWeaponModel(defaultWeaponByCharacter.sentinel));
-    halberdPivot.rotation.set(SENTINEL_HALBERD_REST.x, SENTINEL_HALBERD_REST.y, SENTINEL_HALBERD_REST.z);
-
-    group.add(
-      leftLeg, rightLeg,
-      hips, chest, breastplate, belt, beltBuckle, surcoat, surcoatStripe, backCape,
-      head, leftEye, rightEye, helmBrim, helmDome, helmBand, helmCrest,
-      leftArm, rightArm, leftPauldron, rightPauldron,
-      halberdPivot
-    );
-    return { leftLeg, rightLeg, leftArm, rightArm, body: chest, weaponPivot: halberdPivot, nameTagY: 3.1 };
+    return createHeroDetails(group, "sentinel", defaultWeaponByCharacter.sentinel, palette);
   }
 
   function createRemotePlayerModel(character, id) {
@@ -16080,9 +14803,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       leftArm: details.leftArm,
       rightArm: details.rightArm,
       body: details.body,
+      motion: details.motion,
       weaponPivot: details.weaponPivot,
       shieldPivot: details.shieldPivot || null,
-      slashArc: details.slashArc || null,
       resolveAura: details.resolveAura || null,
       castGlow: details.castGlow || null,
       burstRing: details.burstRing || null,
@@ -16188,15 +14911,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function updateHorseModelLocalAnimation(model, speed, dt) {
-    model.walkTime += dt * (1.4 + speed * 1.5);
-    const motion = mountRideMotion(model, speed);
-    animateMountLimbs(model, motion.moving, dt);
-    model.tail.rotation.z = Math.sin(clock.elapsedTime * 3.2) * 0.12;
-    animateMountWings(model, motion.moving);
-    return motion.lift + motion.bob;
-  }
-
   function upsertRemotePlayer(state) {
     let remote = online.remotePlayers.get(state.id);
     const nextCharacter = state.character || "knight";
@@ -16231,6 +14945,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       remote.walkTime = previousWalk;
     }
     remote.playing = state.playing === true;
+    if (remote.lastSeen && state.health < remote.health) remote.hurtTimer = .42;
+    remote.blocking = !!state.guarding;
+    remote.motion.parry = clamp(numberOrZero(state.parryPose), 0, .28);
     remote.health = state.health ?? remote.health;
     remote.maxHealth = state.maxHealth ?? remote.maxHealth;
     // Honor the joiner's dodge: store when their reported i-frame window ends
@@ -16277,7 +14994,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       remote.renderedMountId = nextMountId;
     }
     setHorseTack(remote.horse, remote.mountTackId);
-    remote.mounted = !!state.mounted && remote.hasHorse;
+    const boarding = !!state.mounted && remote.hasHorse;
+    if (remote.hasHorse && remote.mounted !== undefined && remote.mounted !== boarding) {
+      const from = remote.rider.getWorldPosition(new THREE.Vector3());
+      startVault(remote.horse, from, remote.targetPosition, boarding, quietMotion.checked);
+      if (boarding) remote.group.position.copy(remote.targetPosition);
+    }
+    remote.mounted = boarding;
     if (!remote.horseTargetPosition) {
       remote.horseTargetPosition = new THREE.Vector3();
     }
@@ -16301,48 +15024,55 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       remote.group.rotation.y = lerpAngle(remote.group.rotation.y, remote.targetYaw || 0, 1 - Math.pow(0.00005, dt));
       const moved = remote.group.position.distanceTo(before);
       const remoteSpeed = moved / Math.max(0.001, dt);
-      updateRemoteMovementAudio(remote, id, remoteSpeed, dt);
       remote.walkTime += moved * 2.8;
       const riderEase = 1 - Math.pow(0.0001, dt);
-      if (remote.rider) {
-        // Hovering mounts carry their rider above the ground sample, so the
-        // remote rider seat includes the mount's saddle lift. seatHeight
-        // matches the scaled saddle line of the remote mount model.
-        const remoteSeat = remote.horse && remote.horse.seatHeight ? remote.horse.seatHeight : 1.2;
-        const riderSeat = remote.mounted ? remoteSeat + mountSaddleLift(remote.horse) : 0;
-        remote.rider.position.y = lerp(remote.rider.position.y, riderSeat, riderEase);
-      }
-      const swing = Math.sin(remote.walkTime * 7.2) * Math.min(0.28, moved * 8);
-      if (remote.leftLeg && remote.rightLeg) {
-        if (remote.mounted) {
-          remote.leftLeg.rotation.x = lerp(remote.leftLeg.rotation.x, -0.95, riderEase);
-          remote.rightLeg.rotation.x = lerp(remote.rightLeg.rotation.x, -0.95, riderEase);
-        } else {
-          remote.leftLeg.rotation.x = swing;
-          remote.rightLeg.rotation.x = -swing;
-        }
-      }
+      if (!remote.mounted) poseRiderLegs(remote, false, 0, riderEase);
       updateRemoteActionPose(remote, dt);
+      poseHero(remote, dt, clock.elapsedTime, remote.group.position.x - before.x, remote.group.position.z - before.z, remote.mounted);
+      if (remote.mounted) updateMountedPlayerPose(dt, remote);
       updateCharacterGrips(remote);
+      settleRoll(remote);
       if (remote.horse) {
         remote.horse.group.visible = !!remote.hasHorse;
         if (remote.hasHorse) {
           const previousHorseX = remote.horse.group.position.x;
           const previousHorseZ = remote.horse.group.position.z;
           const horseTarget = remote.horseTargetPosition || remote.targetPosition;
-          remote.horse.group.position.x = lerp(remote.horse.group.position.x, horseTarget.x, 1 - Math.pow(0.0002, dt));
-          remote.horse.group.position.z = lerp(remote.horse.group.position.z, horseTarget.z, 1 - Math.pow(0.0002, dt));
+          // Once mounted, share one smoothed transform. Independently easing
+          // both would slide the rider off the saddle on turns and slopes.
+          const mount = remote.horse.group;
+          if (remote.mounted) {
+            mount.position.x = remote.group.position.x;
+            mount.position.z = remote.group.position.z;
+            mount.rotation.y = remote.group.rotation.y;
+          } else {
+            mount.position.x = lerp(mount.position.x, horseTarget.x, 1 - Math.pow(0.0002, dt));
+            mount.position.z = lerp(mount.position.z, horseTarget.z, 1 - Math.pow(0.0002, dt));
+            mount.rotation.y = lerpAngle(mount.rotation.y, remote.horseTargetYaw || 0, 1 - Math.pow(0.00005, dt));
+          }
           const horseMoved = Math.hypot(remote.horse.group.position.x - previousHorseX, remote.horse.group.position.z - previousHorseZ);
           const horseSpeed = horseMoved / Math.max(0.001, dt);
           remote.horse.group.position.y = explorationGroundWorldY(
             remote.horse.group.position.x,
             remote.horse.group.position.z,
-            updateHorseModelLocalAnimation(remote.horse, horseSpeed, dt)
+            advanceMount(remote.horse, horseSpeed, dt, mount.rotation.y,
+              (mount.position.x - previousHorseX) * Math.sin(mount.rotation.y)
+                + (mount.position.z - previousHorseZ) * Math.cos(mount.rotation.y) > .1 * dt ? -1 : 1)
           );
-          remote.horse.group.rotation.y = lerpAngle(remote.horse.group.rotation.y, remote.horseTargetYaw || 0, 1 - Math.pow(0.00005, dt));
         }
       }
-      remote.marker.rotation.z += dt * 0.9;
+      if (remote.rider) {
+        const offset = remote.mounted
+          ? remote.horse.group.position.y - remote.group.position.y + remote.horse.seatHeight : 0;
+        remote.rider.position.set(0, offset, 0);
+        if (remote.hasHorse && remote.horse.vault) {
+          const landing = remote.group.localToWorld(remote.rider.position);
+          advanceVault(remote.horse, landing, dt);
+          remote.group.worldToLocal(landing);
+        }
+      }
+      movementFeedback(remote, remote.mounted ? remote.horse : null, remoteSpeed, id);
+      if (!quietMotion.checked) remote.marker.rotation.z += dt * 0.9;
       if (clock.elapsedTime - (remote.lastSeen || 0) > 12) {
         removeRemotePlayer(remote);
         online.remotePlayers.delete(id);
@@ -16382,29 +15112,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateRemotePlayers(dt);
   }
 
-  function pointInAttackCone(source, yaw, target, range, minDot) {
-    const forward = forwardFromYaw(yaw, new THREE.Vector3());
-    const toTarget = target.clone().sub(source);
-    // Horizontal check: remote action sources arrive with y=0 while enemies
-    // carry a terrain-height y, so a 3D distance would shrink (or kill) the
-    // range on elevated ground. Local melee/ability checks are horizontal too.
-    // This also makes the host cone tolerant of pitched remote shots: aim
-    // elevation (state.aimPitch) changes the rendered trajectory while hit
-    // approximation stays damage-neutral on the ground plane.
-    toTarget.y = 0;
-    const distance = toTarget.length();
-    if (distance > range || distance < 0.001) {
-      return false;
-    }
-    toTarget.normalize();
-    return forward.dot(toTarget) >= minDot;
-  }
-
   function applyRemoteAction(action, state, options = {}) {
+    if (!Object.hasOwn(remoteDuration, action) && !["resolve", "parting", "roll"].includes(action)) return;
     const source = new THREE.Vector3(state.x || 0, 0, state.z || 0);
-    const forward = forwardFromYaw(state.yaw || 0, new THREE.Vector3());
-    const actionColor = action === "bash" ? 0xffd889 : action === "pierce" ? 0xff7b2e : game.mode === "exploration" ? 0x7ae8ff : 0xff705c;
-    spawnImpact(source, actionColor, action === "burst" ? 18 : action === "bash" ? 14 : 10);
     if (action === "lightning" || action === "frostbind") {
       playPositionalSfx("lightning", source, 0.82, 42);
     } else if (action === "burst" || action === "stormcrown") {
@@ -16422,25 +15132,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else {
       playPositionalSfx("slash", source, 0.78, 30);
     }
-    if (action === "lightning" || action === "frostbind") {
-      spawnRemoteLightningVisual(source, state.yaw || 0);
-    } else if (action === "arrow" || action === "pierce" || action === "heartseeker") {
-      spawnRemoteArrowVisual(source, state.yaw || 0, action === "pierce" ? "flaming" : action === "heartseeker" ? "heartseeker" : "arrow");
-    }
     triggerRemoteActionPose(action, state);
     if (options.broadcast) {
       broadcastOnlineEffect({ type: "action", ownerId: state.id || "", action, state });
     }
 
     if (options.damageEnemies && game.mode === "exploration") {
-      applyRemoteActionToEnemies(action, source, state.yaw || 0, forward, state);
+      applyRemoteActionToEnemies(action, state);
     }
   }
 
-  // Mirror local level 5+ ability poses on the remote player model. Driven
-  // purely from the existing action replication (no new message kinds);
-  // durations match the local attackDuration / pose timers, and resolve uses
-  // the known 4s buff duration for the persistent aura.
+  // Instant abilities can overlap an ongoing attack.
+  const remoteDuration = Object.freeze({
+    slash: .42, sweep: .62, bash: .5, lightning: .46, burst: .58, frostbind: .5, stormcrown: .62,
+    arrow: .34, pierce: .52, heartseeker: .7, thrust: .44, shove: .4, moulinet: .62, hook: .55, skewer: .66
+  });
+
   function triggerRemoteActionPose(action, state) {
     const remote = state && state.id ? online.remotePlayers.get(state.id) : null;
     if (!remote) {
@@ -16448,23 +15155,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (action === "resolve") {
       remote.resolveVisualTimer = 4.0;
-    }
-    const duration = action === "sweep" ? 0.62
-      : action === "frostbind" ? 0.5
-      : action === "stormcrown" ? 0.62
-      : action === "heartseeker" ? 0.7
-      : action === "arrow" ? 0.34
-      : action === "pierce" ? 0.52
-      : action === "parting" ? 0.3
-      : action === "resolve" ? 0.45
-      : action === "thrust" ? 0.44
-      : action === "shove" ? 0.4
-      : action === "moulinet" ? 0.62
-      : action === "hook" ? 0.55
-      : action === "skewer" ? 0.66
-      : 0;
-    if (duration <= 0) {
+      remote.resolveFlourishTimer = .45;
       return;
+    }
+    if (action === "roll" || action === "parting") {
+      remote.rollTimer = action === "roll" ? .38 : .3;
+      remote.partingPoseTimer = action === "parting" ? .3 : 0;
+      return;
+    }
+    if (!Object.hasOwn(remoteDuration, action)) return;
+    const duration = remoteDuration[action];
+    remote.attackAimPitch = clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX);
+    remote.attackAimYaw = numberOrZero(state.yaw);
+    remote.visualShot = null;
+    if (!canSimulateSharedWorld() && ["arrow", "pierce", "heartseeker", "lightning", "frostbind"].includes(action)) {
+      const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks);
+      remote.visualShot = {
+        action, sourceId: state.id, technique: techniqueFor(action, state.technique),
+        tuning: combatTuningFor(profile.character, profile),
+        yaw: remote.attackAimYaw, pitch: remote.attackAimPitch
+      };
     }
     remote.actionAnim = action;
     remote.actionAnimTimer = 0;
@@ -16473,12 +15183,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function endRemoteActionPose(remote) {
+    remote.pendingAttack = remote.visualShot = null;
     remote.actionAnim = "";
-    if (remote.slashArc) {
-      remote.slashArc.visible = false;
-      remote.slashArc.rotation.set(1.25, 0, -0.78);
-      remote.slashArc.scale.set(1, 1, 1);
-    }
     if (remote.castGlow) {
       remote.castGlow.visible = false;
     }
@@ -16500,448 +15206,63 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           * Math.min(1, remote.resolveVisualTimer / 0.6);
       }
     }
-    const ease = 1 - Math.pow(0.00001, dt);
-    if (!remote.actionAnim) {
-      // Relax everything the action poses touch back to the rest pose.
-      if (remote.weaponPivot) {
-        const wizard = remote.character === "wizard";
-        const ranger = remote.character === "ranger";
-        const sentinel = remote.character === "sentinel";
-        remote.weaponPivot.rotation.x = lerp(remote.weaponPivot.rotation.x, wizard ? 0.08 : ranger ? 0 : sentinel ? SENTINEL_HALBERD_REST.x : -0.22, ease);
-        remote.weaponPivot.rotation.y = lerp(remote.weaponPivot.rotation.y, wizard ? 0 : ranger ? -0.3 : sentinel ? SENTINEL_HALBERD_REST.y : -0.24, ease);
-        remote.weaponPivot.rotation.z = lerp(remote.weaponPivot.rotation.z, wizard ? -0.16 : ranger ? -0.06 : sentinel ? SENTINEL_HALBERD_REST.z : -0.42, ease);
-        if (remote.character === "wizard") {
-          remote.weaponPivot.position.y = lerp(remote.weaponPivot.position.y, 1.02, ease);
-        }
-        if (sentinel) {
-          remote.weaponPivot.position.z = lerp(remote.weaponPivot.position.z, -0.04, ease);
-        }
-      }
-      if (remote.shieldPivot) {
-        remote.shieldPivot.rotation.y = lerp(remote.shieldPivot.rotation.y, 0.38, ease);
-        remote.shieldPivot.rotation.z = lerp(remote.shieldPivot.rotation.z, 0, ease);
-        remote.shieldPivot.position.y = lerp(remote.shieldPivot.position.y, 1.32, ease);
-        remote.shieldPivot.position.z = lerp(remote.shieldPivot.position.z, -0.08, ease);
-      }
-      if (remote.leftArm) {
-        remote.leftArm.rotation.x = lerp(remote.leftArm.rotation.x, 0, ease);
-        remote.leftArm.rotation.z = lerp(remote.leftArm.rotation.z, 0, ease);
-      }
-      if (remote.rightArm) {
-        remote.rightArm.rotation.x = lerp(remote.rightArm.rotation.x, 0, ease);
-        remote.rightArm.rotation.z = lerp(remote.rightArm.rotation.z, 0, ease);
-      }
-      if (remote.character === "ranger") updateRangerBowPose(remote, 0, ease);
-      return;
-    }
+    remote.hurtTimer = Math.max(0, (remote.hurtTimer || 0) - dt);
+    remote.resolveFlourishTimer = Math.max(0, (remote.resolveFlourishTimer || 0) - dt);
+    remote.partingPoseTimer = Math.max(0, (remote.partingPoseTimer || 0) - dt);
+    remote.rollTimer = Math.max(0, (remote.rollTimer || 0) - dt);
+    if (!remote.actionAnim) return;
     remote.actionAnimTimer += dt;
     const t = remote.actionAnimTimer / remote.actionAnimDuration;
     if (t >= 1) {
-      if (remote.character === "ranger") updateRangerBowPose(remote, 0, ease);
       endRemoteActionPose(remote);
       return;
     }
     const action = remote.actionAnim;
-    const swing = Math.sin(clamp(t, 0, 1) * Math.PI);
-    if (action === "sweep" && remote.weaponPivot) {
-      const travel = smoothstep(0.14, 0.78, t);
-      remote.weaponPivot.rotation.set(-1.16 - swing * 0.18, 1.45 - travel * 2.95, -1.3 + travel * 0.42);
-      if (remote.slashArc) {
-        remote.slashArc.visible = true;
-        remote.slashArc.rotation.set(1.52, 0, 1.0 - travel * 2.75);
-        remote.slashArc.scale.set(1.55, 1.55, 1);
-        remote.slashArc.material.opacity = Math.max(0, 0.85 * Math.sin(clamp((t - 0.14) / 0.7, 0, 1) * Math.PI));
+    if (remote.character === "wizard") {
+      updateWizardCastLight(remote, action, t, Math.sin(t * Math.PI));
+    }
+    // Host applies a single real contact. Other guests only animate it.
+    if (remote.actionAnimHitDone || t < contactBeat[action]) return;
+    remote.actionAnimHitDone = true;
+    if (remote.pendingAttack) {
+      const attack = remote.pendingAttack;
+      remote.pendingAttack = null;
+      if (attack.action === action && !remote.mounted && combatTargetById(attack.sourceId)
+          && !atBell() && attack.combatKey === combatKey() && canSimulateSharedWorld()) {
+        releaseAttack(attack, remote.targetPosition, attack.yaw);
       }
       return;
     }
-    if (action === "resolve" && remote.shieldPivot) {
-      // Brief shield-raise flourish; the aura above persists independently.
-      remote.shieldPivot.rotation.z = lerp(remote.shieldPivot.rotation.z, -1.9, ease);
-      remote.shieldPivot.position.y = lerp(remote.shieldPivot.position.y, 1.94, ease);
-      return;
-    }
-    if (action === "frostbind") {
-      const raise = Math.sin(clamp(t / 0.32, 0, 1) * Math.PI * 0.5);
-      const thrust = smoothstep(0.26, 0.48, t);
-      const settle = 1 - smoothstep(0.8, 1, t);
-      if (remote.weaponPivot) {
-        remote.weaponPivot.position.y = 1.02;
-        remote.weaponPivot.rotation.x = (0.08 + raise * 0.42 - thrust * 1.85) * settle + 0.08 * (1 - settle);
-        remote.weaponPivot.rotation.y = -thrust * 0.14 * settle;
-        remote.weaponPivot.rotation.z = -0.16 - thrust * 0.08 * settle;
-      }
-      if (remote.leftArm) {
-        remote.leftArm.rotation.x = -raise * 0.5 * settle;
-      }
-      if (remote.rightArm) {
-        remote.rightArm.rotation.x = (-raise * 0.35 - thrust * 1.25) * settle;
-      }
-      if (remote.castGlow) {
-        remote.castGlow.visible = true;
-        remote.castGlow.material.color.setHex(0xbfe9ff);
-        remote.castGlow.position.set(-0.52, 1.05, -0.18);
-        remote.castGlow.scale.setScalar(0.7 + raise * 0.9 + thrust * 0.7);
-        remote.castGlow.material.opacity = (0.3 + raise * 0.4 + thrust * 0.35) * settle;
-      }
-      return;
-    }
-    if (action === "stormcrown") {
-      const charge = smoothstep(0.04, 0.45, t);
-      const settle = 1 - smoothstep(0.78, 1, t);
-      if (remote.weaponPivot) {
-        remote.weaponPivot.position.y = 1.02 + charge * 0.62 * settle;
-        remote.weaponPivot.rotation.x = 0.08 - charge * 0.3 * settle;
-        remote.weaponPivot.rotation.z = -0.16 + charge * 0.28 * settle;
-      }
-      if (remote.leftArm) {
-        remote.leftArm.rotation.x = -charge * 2.55 * settle;
-        remote.leftArm.rotation.z = -charge * 0.34 * settle;
-      }
-      if (remote.rightArm) {
-        remote.rightArm.rotation.x = -charge * 2.55 * settle;
-        remote.rightArm.rotation.z = charge * 0.34 * settle;
-      }
-      if (remote.castGlow) {
-        remote.castGlow.visible = true;
-        remote.castGlow.material.color.setHex(0xf4fdff);
-        remote.castGlow.position.set(0, 1.05 + charge * 1.85, -0.05);
-        remote.castGlow.scale.setScalar(0.7 + charge * 2.6);
-        remote.castGlow.material.opacity = (0.24 + charge * 0.66) * settle;
-      }
-      if (remote.burstRing) {
-        remote.burstRing.visible = true;
-        const scale = 0.75 + smoothstep(0.12, 0.92, t) * 5.8;
-        remote.burstRing.scale.set(scale, scale, scale);
-        remote.burstRing.material.opacity = 0.72 * (1 - smoothstep(0.42, 1, t));
-      }
-      if (!remote.actionAnimHitDone && t > 0.45) {
-        remote.actionAnimHitDone = true;
-        // Crown of sparks above the remote caster at the blast frame.
-        const crown = remote.group.position.clone();
-        crown.y += 1.9;
-        spawnImpact(crown, 0xbfe2ff, 12);
-      }
-      return;
-    }
-    if (action === "heartseeker" || action === "arrow" || action === "pierce") {
-      updateRangerShotPose(remote, t, swing, action);
-      return;
-    }
-    if (action === "parting") {
-      const snap = Math.pow(clamp(1 - t, 0, 1), 0.6);
-      updateRangerPartingPose(remote, snap);
-      return;
-    }
-    if (action === "moulinet") {
-      const level = smoothstep(0.04, 0.3, t);
-      const travel = smoothstep(0.12, 0.88, t);
-      if (remote.weaponPivot) {
-        remote.weaponPivot.rotation.x = SENTINEL_HALBERD_REST.x - level * 1.02;
-        remote.weaponPivot.rotation.y = -travel * TAU;
-        remote.weaponPivot.rotation.z = SENTINEL_HALBERD_REST.z;
-      }
-      if (remote.leftArm) {
-        remote.leftArm.rotation.x = -level * 0.7;
-      }
-      if (remote.rightArm) {
-        remote.rightArm.rotation.x = -level * 0.9;
-      }
-      return;
-    }
-    if (action === "shove") {
-      const push = swing;
-      if (remote.weaponPivot) {
-        remote.weaponPivot.rotation.x = SENTINEL_HALBERD_REST.x - push * 0.4;
-        remote.weaponPivot.rotation.y = push * 0.5;
-        remote.weaponPivot.rotation.z = SENTINEL_HALBERD_REST.z - push * 0.3;
-        remote.weaponPivot.position.z = -0.04 - push * 0.42;
-      }
-      if (remote.leftArm) {
-        remote.leftArm.rotation.x = -push * 1.05;
-      }
-      if (remote.rightArm) {
-        remote.rightArm.rotation.x = -push * 1.05;
-      }
-      return;
-    }
-    if (action === "thrust" || action === "hook" || action === "skewer") {
-      const drive = action === "skewer" ? smoothstep(0.08, 0.4, t) * (1 - smoothstep(0.86, 1, t)) : swing;
-      if (remote.weaponPivot) {
-        remote.weaponPivot.rotation.x = SENTINEL_HALBERD_REST.x - drive * 1.04;
-        remote.weaponPivot.rotation.y = drive * (action === "hook" ? 0.2 : 0.08);
-        remote.weaponPivot.rotation.z = SENTINEL_HALBERD_REST.z - drive * 0.06;
-        remote.weaponPivot.position.z = -0.04 - drive * (action === "skewer" ? 0.62 : 0.5);
-      }
-      if (remote.leftArm) {
-        remote.leftArm.rotation.x = -drive * 0.65;
-      }
-      if (remote.rightArm) {
-        remote.rightArm.rotation.x = -drive * 1.05;
-      }
+    if (!remote.group.visible || atBell()) return;
+    const source = remote.group.position;
+    if (remote.visualShot && !canSimulateSharedWorld()) {
+      launchShot(remote.visualShot, remote.targetPosition || source);
+    } else if (action === "stormcrown") {
+      const crown = source.clone();
+      crown.y += 3.1;
+      spawnImpact(crown, 0xbfe2ff, 12);
     }
   }
 
-  function applyRemoteActionToEnemies(action, source, yaw, forward, state = {}) {
-    const sourceId = state.id || online.localId;
+  function applyRemoteActionToEnemies(action, state) {
+    const remote = online.remotePlayers.get(state.id);
     const activity = activeCombatActivity();
-    if (activity && !arenaListIncludes(activity.participants, sourceId)) {
-      return;
+    if (!remote?.playing || remote.mounted || remote.health <= 0 || atBell()) return;
+    if (activity && !arenaListIncludes(activity.participants, state.id)) return;
+    if (state.combatKey !== undefined && state.combatKey !== combatKey()) return;
+    const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks);
+    const attack = {
+      action, sourceId: state.id, combatKey: combatKey(),
+      technique: techniqueFor(action, state.technique),
+      tuning: combatTuningFor(profile.character, profile),
+      yaw: numberOrZero(state.yaw),
+      pitch: clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX)
+    };
+    if (action === "parting") {
+      releaseAttack(attack, remote.targetPosition, attack.yaw);
+    } else if (Object.hasOwn(remoteDuration, action)) {
+      remote.pendingAttack = attack;
     }
-    const matchesActivity = enemy => !activity || enemy.activityId === activity.activityId;
-    const remote = sourceId !== online.localId ? online.remotePlayers.get(sourceId) : null;
-    const profile = remote && remote.combatProfile
-      ? remote.combatProfile
-      : sanitizedCombatProfile(state.character, state.weaponId, state.perks);
-    const tuning = combatTuningFor(profile.character, {
-      weaponId: profile.weaponId,
-      perks: profile.perks
-    });
-    // Lag compensation for a remote joiner's aimed attack: they aimed at where
-    // they SAW the enemy (~viewDelay ago). Pad the hit range by how far the
-    // enemy could have travelled since, so shots that visually connected still
-    // register. Capped so it never becomes a field-wide auto-hit.
-    const lagSeconds = sourceId !== online.localId
-      ? clamp(numberOrZero(state.viewDelay) || (remote && remote.viewDelay) || 0, 0, REMOTE_LAG_COMP_MAX)
-      : 0;
-    const lagPad = enemy => Math.min((enemy.velocity ? enemy.velocity.length() : 0) * lagSeconds, 2.4);
-    if (action === "burst" || action === "stormcrown") {
-      const crown = action === "stormcrown";
-      const radius = crown ? tuning.stormcrownRadius + 0.1 : 3.45;
-      for (const enemy of game.enemies) {
-        if (!enemy.dead && matchesActivity(enemy) && Math.hypot(enemy.position.x - source.x, enemy.position.z - source.z) < radius + enemy.radius) {
-          const direction = enemy.position.clone().sub(source);
-          direction.y = 0;
-          direction.normalize();
-          const damage = crown ? tuning.stormcrownDamageMin : Math.max(16, tuning.burstDamageMin - 4);
-          damageEnemy(enemy, damage, direction, crown ? 0.6 : 0.55, sourceId);
-          if (crown) {
-            enemy.velocity.addScaledVector(direction, 3.5);
-          }
-        }
-      }
-      return;
-    }
-
-    if (action === "resolve") {
-      return;
-    }
-
-    if (action === "sweep" || action === "parting") {
-      const sweep = action === "sweep";
-      const range = sweep ? tuning.sweepRange : 2.5;
-      const minDot = sweep ? 0.26 : 0.5;
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), range + enemy.radius, minDot)) {
-          continue;
-        }
-        const damage = sweep ? tuning.sweepDamageMin : tuning.partingDamageMin;
-        damageEnemy(enemy, damage, forward, sweep ? tuning.sweepStun : 0.4, sourceId);
-        enemy.velocity.addScaledVector(forward, sweep ? 4.6 : 7.5);
-      }
-      return;
-    }
-
-    if (action === "frostbind") {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), 16 + enemy.radius + lagPad(enemy), 0.86)) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.frostbindDamageMin, forward, tuning.frostbindStun, sourceId);
-      }
-      return;
-    }
-
-    if (action === "bash") {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), 2.55 + enemy.radius, 0.24)) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.bashDamageMin, forward, tuning.bashKnockback, sourceId);
-        enemy.velocity.addScaledVector(forward, tuning.bashVelocity);
-      }
-      return;
-    }
-
-    if (action === "roll") {
-      return;
-    }
-
-    if (action === "moulinet") {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy)) {
-          continue;
-        }
-        const distance = Math.hypot(enemy.position.x - source.x, enemy.position.z - source.z);
-        if (distance > tuning.moulinetRadius + enemy.radius) {
-          continue;
-        }
-        const direction = enemy.position.clone().sub(source);
-        direction.y = 0;
-        direction.normalize();
-        damageEnemy(enemy, tuning.moulinetDamageMin, direction, 0.2, sourceId);
-        enemy.velocity.addScaledVector(direction, 3.2);
-      }
-      return;
-    }
-
-    if (action === "shove") {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), 2.4 + enemy.radius, 0.2)) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.shoveDamageMin, forward, tuning.shoveStun, sourceId);
-        enemy.velocity.addScaledVector(forward, tuning.shoveVelocity);
-      }
-      return;
-    }
-
-    if (action === "thrust") {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), tuning.thrustRange + enemy.radius, 0.82)) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.thrustDamageMin + tuning.thrustDamageBonus, forward, tuning.thrustKnockback, sourceId);
-      }
-      return;
-    }
-
-    if (action === "skewer") {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), tuning.skewerRange + enemy.radius, 0.6)) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.skewerDamageMin, forward, 0.5, sourceId);
-        enemy.velocity.addScaledVector(forward, 5.2);
-      }
-      return;
-    }
-
-    if (action === "hook") {
-      let hooked = null;
-      let hookedDistance = Infinity;
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), tuning.hookRange + enemy.radius, 0.86)) {
-          continue;
-        }
-        const distance = Math.hypot(enemy.position.x - source.x, enemy.position.z - source.z);
-        if (distance < hookedDistance) {
-          hooked = enemy;
-          hookedDistance = distance;
-        }
-      }
-      if (hooked) {
-        const pull = source.clone().sub(hooked.position);
-        pull.y = 0;
-        pull.normalize();
-        damageEnemy(hooked, tuning.hookDamageMin, pull.clone().multiplyScalar(0.1), tuning.hookStun, sourceId);
-        hooked.velocity.addScaledVector(pull, tuning.hookPull);
-        spawnImpact(hooked.position.clone(), 0xd8b06a, 14);
-      }
-      return;
-    }
-
-    if (action === "pierce") {
-      // Flaming Arrow keeps the legacy `pierce` action id for compatibility.
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), 16 + enemy.radius + lagPad(enemy), 0.86)) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.pierceDamageMin, forward, 0.4, sourceId);
-        if (!enemy.dead) {
-          igniteEnemyBurn(enemy, tuning, sourceId);
-        }
-        spawnImpact(enemy.group ? enemy.group.position : enemy.position, 0xff7b2e, 8);
-        playPositionalSfx("flamingArrowImpact", enemy.group ? enemy.group.position : enemy.position, 0.55, 34);
-      }
-      return;
-    }
-
-    let best = null;
-    let bestDistance = Infinity;
-    const range = action === "lightning" ? tuning.remoteLightningRange
-      : action === "arrow" ? 15
-      : action === "heartseeker" ? 18
-      : tuning.slashRange + 0.15;
-    const minDot = action === "lightning" ? 0.34 : action === "arrow" ? 0.6 : action === "heartseeker" ? 0.85 : 0.18;
-    for (const enemy of game.enemies) {
-      if (enemy.dead || !matchesActivity(enemy) || !pointInAttackCone(source, yaw, enemy.position.clone(), range + enemy.radius + lagPad(enemy), minDot)) {
-        continue;
-      }
-      const distance = Math.hypot(enemy.position.x - source.x, enemy.position.z - source.z);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = enemy;
-      }
-    }
-    if (best) {
-      const damage = action === "lightning"
-        ? tuning.lightningDamageMin + tuning.lightningDamageBonus - 1
-        : action === "arrow"
-        ? tuning.arrowDamageMin + tuning.arrowDamageBonus - 2
-        : action === "heartseeker"
-        ? tuning.heartseekerDamageMin
-        : tuning.slashDamageMin + tuning.slashDamageBonus - 4;
-      damageEnemy(best, damage, forward, action === "lightning" ? 0.35 : action === "arrow" ? 0.25 : action === "heartseeker" ? 0.8 : tuning.slashKnockback, sourceId);
-    }
-  }
-
-  function applyRemoteActionToPlayer(action, source, yaw, forward) {
-    if (player.health <= 0) {
-      return;
-    }
-    let hit = false;
-    if (action === "roll" || action === "resolve") {
-      return;
-    }
-    if (action === "burst" || action === "stormcrown" || action === "moulinet") {
-      hit = player.position.distanceTo(source) < (action === "stormcrown" ? 5.2 : action === "moulinet" ? 3.0 : 3.35);
-    } else {
-      const range = action === "lightning" ? 14.0
-        : action === "arrow" ? 13.0
-        : action === "pierce" || action === "frostbind" ? 15.0
-        : action === "heartseeker" ? 16.0
-        : action === "bash" ? 2.55
-        : action === "sweep" ? 3.2
-        : action === "parting" ? 2.5
-        : action === "thrust" ? 3.6
-        : action === "shove" ? 2.4
-        : action === "hook" ? 7.5
-        : action === "skewer" ? 6.0
-        : 2.7;
-      const minDot = action === "lightning" ? 0.55
-        : action === "arrow" || action === "pierce" || action === "frostbind" ? 0.72
-        : action === "heartseeker" ? 0.85
-        : action === "bash" ? 0.24
-        : action === "sweep" ? 0.26
-        : action === "parting" ? 0.5
-        : action === "thrust" ? 0.82
-        : action === "shove" ? 0.2
-        : action === "hook" ? 0.86
-        : action === "skewer" ? 0.6
-        : 0.18;
-      hit = pointInAttackCone(source, yaw, player.position.clone(), range, minDot);
-    }
-    if (!hit) {
-      return;
-    }
-    const damage = action === "lightning" ? 22
-      : action === "burst" ? 18
-      : action === "arrow" ? 17
-      : action === "pierce" ? 24
-      : action === "bash" ? 14
-      : action === "sweep" ? 16
-      : action === "frostbind" ? 10
-      : action === "stormcrown" ? 26
-      : action === "parting" ? 10
-      : action === "heartseeker" ? 32
-      : action === "thrust" ? 20
-      : action === "shove" ? 8
-      : action === "moulinet" ? 14
-      : action === "hook" ? 8
-      : action === "skewer" ? 28
-      : 24;
-    const guardDamage = action === "bash" ? 36 : damage + 12;
-    applyPlayerDamage(damage, guardDamage, forward, action === "bash" ? 0.32 : action === "burst" ? 0.18 : 0.08);
   }
 
   function playerHasNearbyCombatThreat() {
@@ -16966,6 +15287,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updatePlayerHealthRegen(dt) {
+    player.recovering = false;
     if (game.state !== "playing" || player.health <= 0 || player.health >= player.maxHealth || player.maxHealth <= 0) {
       return;
     }
@@ -16981,63 +15303,35 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.combatRegenDelay = Math.max(0, player.combatRegenDelay - dt);
       return;
     }
+    player.recovering = true;
     player.health = Math.min(player.maxHealth, player.health + PLAYER_REGEN_RATE * dt);
   }
 
   function combatTargets() {
     const activity = activeCombatActivity();
-    const activityActive = !!activity;
     const targets = [];
-    if (!activityActive || arenaListIncludes(activity.participants, online.localId)) {
-      targets.push({
-        id: online.localId,
-        local: true,
-        position: player.position,
-        health: player.health,
-        maxHealth: player.maxHealth
-      });
-    }
+    const local = combatTargetById(online.localId, activity);
+    if (local) targets.push(local);
     if (online.role === "host") {
-      for (const [id, remote] of online.remotePlayers) {
-        if (activityActive && !arenaListIncludes(activity.participants, id)) {
-          continue;
-        }
-        targets.push({
-          id,
-          local: false,
-          position: remote.targetPosition || remote.group.position,
-          health: remote.health,
-          maxHealth: remote.maxHealth
-        });
+      for (const id of online.remotePlayers.keys()) {
+        const target = combatTargetById(id, activity);
+        if (target) targets.push(target);
       }
     }
-    return targets.filter(target => target.health > 0);
+    return targets;
   }
 
-  function combatTargetById(id) {
-    const activity = activeCombatActivity();
-    if (activity && !arenaListIncludes(activity.participants, id || online.localId)) {
-      return null;
-    }
-    if (!id || id === online.localId) {
-      return {
-        id: online.localId,
-        local: true,
-        position: player.position,
-        health: player.health,
-        maxHealth: player.maxHealth
-      };
-    }
-    const remote = online.remotePlayers.get(id);
-    if (!remote) {
-      return null;
-    }
+  function combatTargetById(id, activity = activeCombatActivity()) {
+    id = id || online.localId;
+    if (activity && !arenaListIncludes(activity.participants, id)) return null;
+    const local = id === online.localId;
+    const actor = local ? player : online.remotePlayers.get(id);
+    if (!actor || !(actor.health > 0) || (!local && actor.playing !== true)) return null;
     return {
-      id,
-      local: false,
-      position: remote.targetPosition || remote.group.position,
-      health: remote.health,
-      maxHealth: remote.maxHealth
+      id, local,
+      position: local ? actor.position : actor.targetPosition || actor.group.position,
+      health: actor.health,
+      maxHealth: actor.maxHealth
     };
   }
 
@@ -17053,10 +15347,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function nearestCombatTarget(enemy) {
+    // Finish the telegraphed attack on its intended target, even if a
+    // second player crosses closer. A defeated or departed target is invalid.
+    if (enemy.targetId && REMOTE_TELEGRAPH_STATES.has(enemy.state)) {
+      const committed = combatTargetById(enemy.targetId);
+      if (committed) return committed;
+    }
     let best = null;
     let bestDistance = Infinity;
     for (const target of combatTargets()) {
-      const distance = enemy.position.distanceTo(target.position);
+      // Player feet and the enemy's original spawn may have different y.
+      const distance = horizontalDistanceSq(enemy.position, target.position);
       if (distance < bestDistance) {
         bestDistance = distance;
         best = target;
@@ -17089,18 +15390,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     return enemy.health < enemy.maxHealth
       || enemy.state === "chase"
-      || enemy.state === "attack"
-      || enemy.state === "lunge"
-      || enemy.state === "pulse"
-      || enemy.state === "fire"
-      || enemy.state === "draw"
-      || enemy.state === "spit"
-      || enemy.state === "hex";
+      || REMOTE_TELEGRAPH_STATES.has(enemy.state);
   }
 
   function resetAbandonedEnemyCombat(enemy) {
     enemy.health = enemy.maxHealth;
     enemy.stunned = 0;
+    enemy.hitGrace = 0;
+    enemy.lastSwing = null;
+    enemy.openTime = 0;
+    enemy.sparkTime = 0;
+    enemy.burnTicksLeft = 0;
+    enemy.burnTickIn = 0;
+    enemy.burnTickInterval = 0;
+    enemy.burnTickDamage = 0;
+    enemy.burnSourceId = "";
     enemy.cooldown = Math.max(enemy.cooldown || 0, 0.4);
     enemy.attackTimer = 0;
     enemy.attackType = null;
@@ -17122,7 +15426,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function maybeResetAbandonedEnemyCombat(enemy) {
-    if (!enemyIsCombatEngaged(enemy) || enemyHasNearbyLivingCombatTarget(enemy)) {
+    if (!enemyIsCombatEngaged(enemy) || enemy.hitGrace > 0 || enemyHasNearbyLivingCombatTarget(enemy)) {
       return false;
     }
     resetAbandonedEnemyCombat(enemy);
@@ -17141,61 +15445,44 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (remoteTarget && (remoteTarget.iframeExpiresAt || 0) > clock.elapsedTime) {
       // Joiner dodged on their screen; respect it instead of hitting a stale
       // position. Show a whiff so the host player gets feedback.
-      spawnImpact(target.position.clone(), 0xbfe9ff, 6);
+      spawnImpact(target.position.clone(), 0xbfe9ff, 6, "evade");
       return;
     }
     sendOnlineMessage({
       kind: "playerDamage",
       targetId: target.id,
+      combatKey: combatKey(),
       damage,
       guardDamage,
       dx: direction.x,
       dz: direction.z,
       extraPush
     });
-    const remote = online.remotePlayers.get(target.id);
-    if (remote) {
-      remote.health = Math.max(0, remote.health - damage);
-      if (remote.nameTag) {
-        updateNameTag(remote.nameTag, remote.nameTag.text || "Player", remote.health, remote.maxHealth);
-      }
-    }
-    const impact = target.position.clone();
-    spawnImpact(impact, 0xff6350, 12);
-    broadcastOnlineEffect({ type: "impact", x: impact.x, y: 0, z: impact.z, color: 0xff6350, count: 12 });
   }
 
+  const foeArt = createBestiary(THREE, materials);
+
   function createBarbarianModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
     const hips = makeCylinder(0.44, 0.52, 0.62, 14, materials.leather, 0, 0.68, 0);
-    const chest = makeCylinder(0.55, 0.45, 0.92, 14, materials.skin, 0, 1.34, 0);
-    // Defined ab/chest plate sits on the front of the torso for muscle relief.
-    const abPlate = makeBox(0.6, 0.62, 0.16, materials.skin.clone(), 0, 1.2, -0.34);
-    const fur = makeBox(1.12, 0.24, 0.66, materials.fur, 0, 1.84, 0);
-    // Back fur cape flap hangs off the shoulders.
-    const capeFlap = makeBox(0.84, 0.98, 0.1, materials.fur.clone(), 0, 1.4, 0.34);
-    capeFlap.rotation.x = 0.12;
+    const chest = makeCylinder(0.55, 0.45, 0.92, 10, materials.darkLeather, 0, 1.34, 0);
+    const fur = makeCylinder(0.397, 0.598, 0.309, 9, materials.fur, 0, 1.755, 0);
     // Tunic skirt flares under the belt over the hips.
-    const tunicSkirt = makeCylinder(0.5, 0.66, 0.5, 14, materials.leather.clone(), 0, 0.74, 0);
+    const tunicSkirt = makeCylinder(0.5, 0.66, 0.5, 14, materials.leather, 0, 0.74, 0);
 
     const head = makeSphere(0.28, materials.skin, 0, 2.1, 0);
-    const cheekL = makeBox(0.11, 0.11, 0.12, materials.skin.clone(), -0.18, 2.05, -0.18);
-    const cheekR = makeBox(0.11, 0.11, 0.12, materials.skin.clone(), 0.18, 2.05, -0.18);
-    // Braided beard built from three stacked, tapering fur boxes.
-    const beard1 = makeBox(0.38, 0.2, 0.13, materials.fur, 0, 1.98, -0.22);
-    const beard2 = makeBox(0.3, 0.18, 0.11, materials.fur.clone(), 0, 1.82, -0.2);
-    const beard3 = makeBox(0.18, 0.16, 0.09, materials.fur.clone(), 0, 1.67, -0.18);
+    const beard = makeCylinder(0.23, 0.08, 0.42, 7, materials.fur, 0, 1.897, -0.194);
+    beard.rotation.x = 0.39;
     const hair = makeCylinder(0.22, 0.29, 0.24, 12, materials.fur, 0, 2.33, 0);
-    const leftEye = makeSphere(0.035, materials.emberEye, -0.09, 2.14, -0.24);
-    const rightEye = makeSphere(0.035, materials.emberEye, 0.09, 2.14, -0.24);
-    const nose = makeBox(0.06, 0.09, 0.08, materials.skin, 0, 2.07, -0.28);
-    const warPaint = makeBox(0.38, 0.035, 0.025, materials.warPaint, 0, 2.18, -0.27);
-    const warPaint2 = makeBox(0.3, 0.03, 0.025, materials.warPaint.clone(), 0, 2.01, -0.26);
-    const helmetBand = makeCylinder(0.31, 0.31, 0.12, 16, materials.iron, 0, 2.28, 0);
-    const hornLeft = makeCylinder(0.03, 0.11, 0.42, 8, materials.bone, -0.26, 2.34, -0.08);
-    const hornRight = makeCylinder(0.03, 0.11, 0.42, 8, materials.bone, 0.26, 2.34, -0.08);
+    const leftEye = makeSphere(0.045, materials.emberEye, -0.09, 2.14, -0.285);
+    const rightEye = makeSphere(0.045, materials.emberEye, 0.09, 2.14, -0.285);
+    const nose = makeBox(0.083, 0.18, 0.08, materials.iron, 0, 2.071, -0.319);
+    const helmetBand = makeCylinder(0.32, 0.32, 0.116, 10, materials.iron, 0, 2.28, 0);
+    const hornLeft = makeCylinder(0.072, 0.128, 0.42, 7, materials.bone, -0.26, 2.34, -0.08);
+    const hornRight = makeCylinder(0.072, 0.128, 0.42, 7, materials.bone, 0.26, 2.34, -0.08);
     hornLeft.rotation.set(-0.18, -0.34, 1.0);
     hornRight.rotation.set(-0.18, 0.34, -1.0);
 
@@ -17204,10 +15491,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     function makeLeg(x) {
       const leg = new THREE.Group();
       leg.position.set(x, 0.66, 0);
-      const thigh = makeCylinder(0.14, 0.16, 0.42, 10, materials.leather.clone(), 0, -0.21, 0);
-      const loin = makeBox(0.26, 0.28, 0.16, materials.fur.clone(), 0, -0.06, -0.12);
+      const thigh = makeCylinder(0.14, 0.16, 0.42, 10, materials.leather, 0, -0.21, 0);
+      const loin = makeBox(0.26, 0.28, 0.16, materials.fur, 0, -0.06, -0.12);
       const shin = makeCylinder(0.1, 0.12, 0.28, 10, materials.darkLeather, 0, -0.44, 0.01);
-      const boot = makeBox(0.28, 0.18, 0.34, materials.darkLeather, 0, -0.57, -0.04);
+      const boot = makeBox(0.32, 0.18, 0.396, materials.darkLeather, 0, -0.57, -0.04);
       leg.add(thigh, loin, shin, boot);
       return leg;
     }
@@ -17219,9 +15506,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     function makeArm(x) {
       const arm = new THREE.Group();
       arm.position.set(x, 1.6, 0);
-      const upper = makeCylinder(0.12, 0.11, 0.4, 10, materials.skin.clone(), 0, -0.2, 0);
-      const forearm = makeCylinder(0.11, 0.1, 0.38, 10, materials.skin.clone(), 0, -0.56, 0);
-      const fist = makeSphere(0.13, materials.skin.clone(), 0, -0.78, 0);
+      const upper = makeCylinder(0.12, 0.11, 0.4, 10, materials.skin, 0, -0.2, 0);
+      const forearm = makeCylinder(0.11, 0.1, 0.38, 10, materials.skin, 0, -0.56, 0);
+      const fist = makeSphere(0.13, materials.skin, 0, -0.78, 0);
       arm.add(upper, forearm, fist);
       arm.userData.gripRig = { upper, elbow: null, forearm, cuff: null, hand: fist, upperLength: 0.4, lowerLength: 0.38 };
       return arm;
@@ -17230,13 +15517,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const rightArm = makeArm(0.58);
 
     const belt = makeCylinder(0.5, 0.52, 0.12, 14, materials.darkLeather, 0, 0.98, 0);
-    const buckle = makeBox(0.18, 0.12, 0.06, materials.gold, 0, 0.98, -0.44);
+    const buckle = makeBox(0.18, 0.12, 0.06, materials.gold, 0, 0.98, -0.516);
     const leftShoulder = makeCylinder(0.17, 0.24, 0.18, 12, materials.iron, -0.56, 1.68, 0);
     const rightShoulder = makeCylinder(0.17, 0.24, 0.18, 12, materials.iron, 0.56, 1.68, 0);
     leftShoulder.rotation.z = Math.PI / 2;
     rightShoulder.rotation.z = Math.PI / 2;
-    const leftBracer = makeCylinder(0.12, 0.12, 0.18, 10, materials.darkLeather, 0, -0.58, -0.01);
-    const rightBracer = makeCylinder(0.12, 0.12, 0.18, 10, materials.darkLeather, 0, -0.58, -0.01);
+    const leftBracer = makeCylinder(0.129, 0.148, 0.195, 8, materials.gold, 0, -0.58, -0.01);
+    const rightBracer = makeCylinder(0.129, 0.148, 0.195, 8, materials.gold, 0, -0.58, -0.01);
     leftBracer.rotation.z = Math.PI / 2;
     rightBracer.rotation.z = Math.PI / 2;
     leftArm.add(leftBracer);
@@ -17248,34 +15535,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     weaponPivot.position.set(0.63, 1.36, -0.04);
     const haft = makeCylinder(0.045, 0.045, 1.44, 8, materials.wood, 0, 0, -0.52);
     haft.rotation.x = Math.PI / 2;
-    const axe = makeBox(0.56, 0.4, 0.08, materials.iron, 0, 0.18, -1.15);
+    const axe = makeBox(0.56, 0.4, 0.095, materials.iron, 0, 0.18, -1.15);
     axe.rotation.z = 0.26;
+    axe.add(foeArt.axe());
     const axeSpike = makeCylinder(0.025, 0.08, 0.34, 8, materials.iron, 0, 0.42, -1.12);
     const gripWrapTop = makeCylinder(0.052, 0.052, 0.12, 8, materials.darkLeather, 0, 0, -0.2);
     const gripWrapBottom = makeCylinder(0.052, 0.052, 0.12, 8, materials.darkLeather, 0, 0, -0.78);
     gripWrapTop.rotation.x = Math.PI / 2;
     gripWrapBottom.rotation.x = Math.PI / 2;
     // Leather thong dangling from the haft.
-    const haftThong = makeBox(0.012, 0.16, 0.05, materials.darkLeather.clone(), 0, -0.1, -0.46);
+    const haftThong = makeBox(0.012, 0.16, 0.05, materials.darkLeather, 0, -0.1, -0.46);
     weaponPivot.add(haft, axe, axeSpike, gripWrapTop, gripWrapBottom, haftThong);
     weaponPivot.rotation.set(-0.12, -0.3, -0.7);
 
-    const healthRoot = new THREE.Group();
-    healthRoot.position.set(0, 2.7, 0);
-    const hpBack = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.08), new THREE.MeshBasicMaterial({ color: 0x240c0b, transparent: true, opacity: 0.82, side: THREE.DoubleSide }));
-    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.045), new THREE.MeshBasicMaterial({ color: 0xff6a5d, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
-    hpFill.position.z = 0.003;
-    hpFill.position.x = 0;
-    healthRoot.add(hpBack, hpFill);
+    const { healthRoot, hpFill } = foeArt.health(2.93, 0xff7049);
 
-    const telegraph = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.8, 32), materials.danger.clone());
-    telegraph.rotation.x = -Math.PI / 2;
-    telegraph.position.y = 0.025;
-    telegraph.visible = false;
+    const telegraph = foeArt.warning(0.8);
 
     group.add(
-      hips, chest, abPlate, fur, capeFlap, tunicSkirt,
-      head, cheekL, cheekR, beard1, beard2, beard3, hair, leftEye, rightEye, nose, warPaint, warPaint2,
+      hips, chest, fur, foeArt.raider(), tunicSkirt,
+      head, beard, hair, leftEye, rightEye, nose,
       helmetBand, hornLeft, hornRight,
       leftLeg, rightLeg, leftArm, rightArm, belt, buckle, leftShoulder, rightShoulder,
       weaponPivot, healthRoot, telegraph
@@ -17285,44 +15564,45 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function makeWing(side) {
+    const materials = foeArt.palette;
     const wing = new THREE.Group();
-    // Wing keypoints: root at the shoulder, fanning to the wingtip and trailing edge.
     const root = [0, 0.04, 0];
-    const tip = [side * 3.05, 0.26, -0.48];
-    const mid = [side * 1.96, 0.04, -1.18];
-    const trailFar = [side * 1.34, -0.18, -1.98];
-    const trailNear = [side * 0.28, -0.02, -0.82];
-    // Membrane split into three panels for a bat-wing silhouette instead of a flat quad.
-    const geometry = new THREE.BufferGeometry();
-    const vertices = new Float32Array([...root, ...tip, ...mid, ...trailFar, ...trailNear]);
-    geometry.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
-    geometry.setIndex([0, 1, 2, 0, 2, 4, 2, 3, 4]);
-    geometry.computeVertexNormals();
-    const membrane = new THREE.Mesh(geometry, materials.dragonWing);
+    const edge = [
+      [side * 1.29, 0.55, -1.17], [side * 2.04, 0.32, -0.85],
+      [side * 3.15, 0.02, -0.06], [side * 2.05, 0.22, 0.13],
+      [side * 2.18, -0.12, 0.93], [side * 1.19, 0.11, 0.61],
+      [side * 1.29, -0.25, 1.57], [side * 0.19, -0.16, 0.78]
+    ];
+    const membrane = foeArt.membrane(side, root, edge);
     membrane.castShadow = true;
     membrane.receiveShadow = true;
     wing.add(membrane);
 
     // Bone finger-struts fanning out from the root along the membrane ribs.
     const rootV = new THREE.Vector3(root[0], root[1], root[2]);
-    for (const finger of [tip, mid, trailFar]) {
+    for (const finger of [edge[0], edge[2], edge[4], edge[6]]) {
       const dir = new THREE.Vector3(finger[0], finger[1], finger[2]).sub(rootV);
       const len = dir.length();
-      const strut = makeCylinder(0.028, 0.016, len, 6, materials.bone, 0, 0, 0);
+      const strut = makeCylinder(0.018, 0.073, len, 6, materials.bone, 0, 0, 0);
       strut.position.copy(rootV).addScaledVector(dir, 0.5);
       strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
       wing.add(strut);
     }
+    // Bias the sail upward inside the flapping shoulder. Even the longest
+    // tip of a fully grown wild dragon clears the ground on a downstroke.
+    wing.rotation.z = side * 0.71;
     return wing;
   }
 
   function createDragonModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
     const body = makeCylinder(0.54, 0.76, 2.05, 18, materials.dragonScale, 0, 0, 0);
     body.rotation.x = Math.PI / 2;
-    const belly = makeBox(0.64, 0.12, 1.36, materials.dragonBelly, 0, -0.31, -0.12);
+    const belly = makeSphere(0.606, materials.dragonBelly, 0, -0.238, -0.094);
+    belly.scale.set(1.02, 0.935, 1.712);
     // Three tapered, curving neck segments so the head reaches forward to the
     // mouth point (~z -2.0) that launchFireball reads via group.localToWorld.
     const neck1 = makeCylinder(0.3, 0.36, 0.52, 14, materials.dragonScale, 0, 0.16, -0.76);
@@ -17345,8 +15625,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const tooth = makeCone(0.028, 0.13, 5, materials.bone, i * 0.15, 0.07, -0.42);
       lowerJaw.add(tooth);
     }
-    const leftEye = makeSphere(0.06, materials.dragonEye, -0.23, 0.75, -1.98);
-    const rightEye = makeSphere(0.06, materials.dragonEye, 0.23, 0.75, -1.98);
+    const leftEye = makeSphere(0.072, materials.dragonEye, -0.23, 0.75, -1.98);
+    const rightEye = makeSphere(0.072, materials.dragonEye, 0.23, 0.75, -1.98);
     // Brow ridges over the eyes and nostril dots on the snout for a meaner head.
     const browLeft = makeBox(0.18, 0.06, 0.16, materials.dragonScale, -0.23, 0.84, -1.98);
     browLeft.rotation.set(0.1, 0, 0.22);
@@ -17354,8 +15634,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     browRight.rotation.set(0.1, 0, -0.22);
     const nostrilLeft = makeSphere(0.027, materials.charcoal, -0.11, 0.62, -2.425);
     const nostrilRight = makeSphere(0.027, materials.charcoal, 0.11, 0.62, -2.425);
-    const hornLeft = makeCylinder(0.022, 0.085, 0.56, 8, materials.bone || materials.gold, -0.21, 0.98, -1.46);
-    const hornRight = makeCylinder(0.022, 0.085, 0.56, 8, materials.bone || materials.gold, 0.21, 0.98, -1.46);
+    const hornLeft = makeCylinder(0.022, 0.085, 0.56, 8, materials.bone, -0.21, 0.98, -1.46);
+    const hornRight = makeCylinder(0.022, 0.085, 0.56, 8, materials.bone, 0.21, 0.98, -1.46);
     hornLeft.rotation.set(-0.82, -0.22, 0.18);
     hornRight.rotation.set(-0.82, 0.22, -0.18);
 
@@ -17385,12 +15665,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     rightWing.position.set(0.48, 0.3, -0.2);
     rightWing.add(makeWing(1));
 
-    const leftClaw = makeBox(0.2, 0.15, 0.64, materials.dragonScale, -0.38, -0.38, -0.58);
-    const rightClaw = makeBox(0.2, 0.15, 0.64, materials.dragonScale, 0.38, -0.38, -0.58);
+    const leftClaw = makeBox(0.273, 0.203, 0.83, materials.dragonScale, -0.546, -0.531, -0.633);
+    const rightClaw = makeBox(0.273, 0.203, 0.83, materials.dragonScale, 0.546, -0.531, -0.633);
     leftClaw.rotation.x = -0.5;
     rightClaw.rotation.x = -0.5;
-    const rearLeftLeg = makeBox(0.2, 0.56, 0.2, materials.dragonScale, -0.45, -0.46, 0.52);
-    const rearRightLeg = makeBox(0.2, 0.56, 0.2, materials.dragonScale, 0.45, -0.46, 0.52);
+    const rearLeftLeg = makeBox(0.235, 0.674, 0.268, materials.dragonScale, -0.45, -0.46, 0.52);
+    const rearRightLeg = makeBox(0.235, 0.674, 0.268, materials.dragonScale, 0.45, -0.46, 0.52);
     const rearLeftFoot = makeBox(0.28, 0.13, 0.5, materials.dragonBelly, -0.45, -0.78, 0.3);
     const rearRightFoot = makeBox(0.28, 0.13, 0.5, materials.dragonBelly, 0.45, -0.78, 0.3);
     rearLeftLeg.rotation.x = 0.18;
@@ -17420,38 +15700,44 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     mouthGlow.material.transparent = true;
     mouthGlow.visible = false;
 
-    const healthRoot = new THREE.Group();
-    healthRoot.position.set(0, 1.58, 0.16);
-    const hpBack = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.08), new THREE.MeshBasicMaterial({ color: 0x240c0b, transparent: true, opacity: 0.82, side: THREE.DoubleSide }));
-    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(1.01, 0.045), new THREE.MeshBasicMaterial({ color: 0xffa35d, transparent: true, opacity: 0.94, side: THREE.DoubleSide }));
-    hpFill.position.z = 0.003;
-    healthRoot.add(hpBack, hpFill);
+    const { healthRoot, hpFill } = foeArt.health(1.75, 0xff9673, true);
+    const volleyLights = DRAGON_VOLLEY_TIMES.map(() => {
+      const light = foeArt.volleyLight();
+      light.visible = false;
+      healthRoot.add(light);
+      return light;
+    });
 
-    group.add(body, belly, neck1, neck2, neck3, head, snout, upperJaw, lowerJaw, leftEye, rightEye, browLeft, browRight, nostrilLeft, nostrilRight, hornLeft, hornRight, tailSegmentsGroup, tailTip, leftWing, rightWing, leftClaw, rightClaw, rearLeftLeg, rearRightLeg, rearLeftFoot, rearRightFoot, spineSpikes, mouthGlow, healthRoot);
+    group.add(body, neck1, neck2, neck3, head, belly, snout, upperJaw, lowerJaw, leftEye, rightEye, browLeft, browRight, nostrilLeft, nostrilRight, hornLeft, hornRight, tailSegmentsGroup, tailTip, leftWing, rightWing, leftClaw, rightClaw, rearLeftLeg, rearRightLeg, rearLeftFoot, rearRightFoot, spineSpikes, foeArt.drake(), mouthGlow, healthRoot);
 
-    return { group, body, leftWing, rightWing, lowerJaw, mouthGlow, healthRoot, hpFill };
+    return { group, body, leftWing, rightWing, lowerJaw, mouthGlow, healthRoot, hpFill, tailSegmentsGroup, tailTip, spineSpikes, volleyLights };
   }
 
   function createSpiderModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
     const abdomen = makeSphere(0.44, materials.spiderCarapace, 0, 0.54, 0.24);
     abdomen.scale.set(1.18, 0.7, 1.3);
-    const thorax = makeSphere(0.32, materials.spiderCarapace.clone(), 0, 0.55, -0.32);
+    const thorax = makeSphere(0.32, materials.spiderCarapace, 0, 0.55, -0.32);
     thorax.scale.set(1.04, 0.66, 0.92);
-    const head = makeSphere(0.22, materials.spiderCarapace.clone(), 0, 0.52, -0.69);
+    const head = makeSphere(0.22, materials.spiderCarapace, 0, 0.52, -0.69);
     head.scale.set(1.05, 0.78, 0.8);
-    const marking = makeBox(0.34, 0.035, 0.18, materials.spiderMarking, 0, 0.84, 0.3);
-    const leftEye = makeSphere(0.04, materials.emberEye, -0.09, 0.64, -0.83);
-    const rightEye = makeSphere(0.04, materials.emberEye, 0.09, 0.64, -0.83);
-    const leftFang = makeCone(0.045, 0.18, 8, materials.bone, -0.08, 0.36, -0.87);
-    const rightFang = makeCone(0.045, 0.18, 8, materials.bone, 0.08, 0.36, -0.87);
+    abdomen.add(foeArt.carapace());
+    const leftEye = makeSphere(0.058, materials.emberEye, -0.09, 0.62, -0.84);
+    const rightEye = makeSphere(0.058, materials.emberEye, 0.09, 0.62, -0.84);
+    for (const side of [-1,1]) {
+      head.add(makeSphere(0.035, materials.emberEye, 0.178 * side, 0.065, -0.133));
+      head.add(makeSphere(0.029, materials.emberEye, 0.179 * side, -0.028, -0.133));
+    }
+    const leftFang = makeCone(0.056, 0.221, 6, materials.bone, -0.08, 0.36, -0.87);
+    const rightFang = makeCone(0.056, 0.221, 6, materials.bone, 0.08, 0.36, -0.87);
     leftFang.rotation.x = Math.PI;
     rightFang.rotation.x = Math.PI;
 
     const legs = [];
-    const legMaterial = materials.spiderCarapace.clone();
+    const legMaterial = materials.spiderCarapace;
     const jointGeometry = cachedPrimitiveGeometry("spiderJoint", [0.05, 6, 4], () => new THREE.SphereGeometry(0.05, 6, 4));
     const footGeometry = cachedPrimitiveGeometry("spiderFoot", [0.025, 6, 4], () => new THREE.SphereGeometry(0.025, 6, 4));
     for (let side = -1; side <= 1; side += 2) {
@@ -17459,21 +15745,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const z = -0.46 + i * 0.25;
         const leg = new THREE.Group();
         leg.position.set(side * 0.24, 0.52, z);
-        const elbow = new THREE.Vector3(side * 0.49, 0.17, (i - 1.5) * 0.14);
+        const elbow = new THREE.Vector3(side * 0.5, 0.33, (i - 1.5) * 0.14);
         const toe = new THREE.Vector3(side * 0.82, -0.495, (i - 1.5) * 0.27);
         const up = new THREE.Vector3(0, 1, 0);
         const upperLength = elbow.length();
         const lowerDirection = elbow.clone().sub(toe);
         const lowerLength = lowerDirection.length();
-        const upper = makeCylinder(0.032, 0.045, upperLength, 7, legMaterial);
+        const upper = makeCylinder(0.049, 0.068, upperLength, 7, legMaterial);
         upper.position.copy(elbow).multiplyScalar(0.5);
         upper.quaternion.setFromUnitVectors(up, elbow.clone().normalize());
         const knee = new THREE.Group();
         knee.position.copy(elbow);
-        const shin = makeCylinder(0.028, 0.022, lowerLength, 7, legMaterial);
+        const shin = makeCylinder(0.052, 0.018, lowerLength, 7, legMaterial);
         shin.position.copy(toe).sub(elbow).multiplyScalar(0.5);
         shin.quaternion.setFromUnitVectors(up, lowerDirection.normalize());
-        const kneeCap = addShadow(new THREE.Mesh(jointGeometry, legMaterial));
+        const kneeCap = addShadow(new THREE.Mesh(jointGeometry, materials.gold));
+        kneeCap.scale.set(1.4, 2.1, 1.4);
         const foot = addShadow(new THREE.Mesh(footGeometry, legMaterial));
         foot.position.copy(toe).sub(elbow);
         knee.add(shin, kneeCap, foot);
@@ -17486,23 +15773,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
 
-    const healthRoot = new THREE.Group();
-    healthRoot.position.set(0, 1.26, 0);
-    const hpBack = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.08), new THREE.MeshBasicMaterial({ color: 0x240c0b, transparent: true, opacity: 0.82, side: THREE.DoubleSide }));
-    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.045), new THREE.MeshBasicMaterial({ color: 0xd9a648, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
-    hpFill.position.z = 0.003;
-    healthRoot.add(hpBack, hpFill);
+    const { healthRoot, hpFill } = foeArt.health(1.24, 0xff6754);
 
-    const telegraph = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.73, 32), materials.danger.clone());
-    telegraph.rotation.x = -Math.PI / 2;
-    telegraph.position.y = 0.025;
-    telegraph.visible = false;
+    const telegraph = foeArt.warning(0.73);
 
-    group.add(abdomen, thorax, head, marking, leftEye, rightEye, leftFang, rightFang, healthRoot, telegraph);
+    group.add(abdomen, thorax, head, leftEye, rightEye, leftFang, rightFang, healthRoot, telegraph);
     return { group, body: abdomen, legs, healthRoot, hpFill, telegraph };
   }
 
   function createWispModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
@@ -17510,19 +15790,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     floatRoot.position.y = 0.98;
     // Nested translucent shells produce a layered glow falloff (outer -> core).
     const outerShell = makeSphere(0.58, materials.wisp.clone(), 0, 0, 0);
-    outerShell.material.opacity = 0.16;
+    outerShell.material.opacity = 0.095;
     outerShell.scale.set(1.0, 1.14, 1.0);
     const shell = makeSphere(0.42, materials.wisp.clone(), 0, 0, 0);
-    shell.scale.set(1.0, 1.18, 1.0);
+    shell.material.opacity = 0.32;
     const midHalo = makeSphere(0.27, materials.wisp.clone(), 0, 0, 0);
     midHalo.material.opacity = 0.3;
     const core = makeSphere(0.16, materials.wispCore.clone(), 0, 0, 0);
-    const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.014, 8, 28), materials.wispCore.clone());
+    const ringA = foeArt.halo(0.511, materials.gold, 8);
+    ringA.position.y = -0.169;
     ringA.rotation.x = Math.PI / 2;
-    const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.012, 8, 24), materials.wisp.clone());
+    const ringB = foeArt.halo(0.36, materials.wisp, 4);
     ringB.rotation.y = Math.PI / 2;
-    const ringC = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.01, 8, 26), materials.wispCore.clone());
+    const ringC = foeArt.halo(0.48, materials.wispCore, 6);
     ringC.rotation.set(Math.PI / 3, 0, Math.PI / 4);
+    floatRoot.add(foeArt.spirit());
     const sparks = [];
     for (let i = 0; i < 4; i += 1) {
       const spark = makeSphere(0.055, materials.wispCore.clone(), 0, 0, 0);
@@ -17547,50 +15829,30 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const glow = new THREE.PointLight(0x8affd2, 1.25, 5.5, 1.9);
     floatRoot.add(outerShell, shell, midHalo, core, ringA, ringB, ringC, glow);
 
-    const healthRoot = new THREE.Group();
-    healthRoot.position.set(0, 1.72, 0);
-    const hpBack = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.08), new THREE.MeshBasicMaterial({ color: 0x081713, transparent: true, opacity: 0.82, side: THREE.DoubleSide }));
-    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.045), new THREE.MeshBasicMaterial({ color: 0x8affd2, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
-    hpFill.position.z = 0.003;
-    healthRoot.add(hpBack, hpFill);
+    const { healthRoot, hpFill } = foeArt.health(1.98, 0x6de6c6);
 
-    const telegraph = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.04, 34), materials.danger.clone());
-    telegraph.rotation.x = -Math.PI / 2;
-    telegraph.position.y = 0.026;
-    telegraph.visible = false;
+    const telegraph = foeArt.warning(1.04);
 
     group.add(floatRoot, healthRoot, telegraph);
     return { group, floatRoot, shell, core, ringA, ringB, ringC, sparks, trail, embers, healthRoot, hpFill, telegraph };
-  }
-
-  function makeCreatureHealthBar(yOffset, fillColor, backColor = 0x1c150a, width = 0.86) {
-    const healthRoot = new THREE.Group();
-    healthRoot.position.set(0, yOffset, 0);
-    const hpBack = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.08), new THREE.MeshBasicMaterial({ color: backColor, transparent: true, opacity: 0.82, side: THREE.DoubleSide }));
-    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.045), new THREE.MeshBasicMaterial({ color: fillColor, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
-    hpFill.position.z = 0.003;
-    healthRoot.add(hpBack, hpFill);
-    return { healthRoot, hpFill };
   }
 
   // Meadow Bandit Archer: a lean hooded road-raider that looses arrows from a
   // distance. Quality target is the horse model: jointed limbs, layered cloth,
   // and shared procedural textures.
   function createBanditArcherModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
-    const hips = makeCylinder(0.28, 0.34, 0.46, 12, materials.leather, 0, 0.84, 0);
-    const chest = makeCylinder(0.38, 0.3, 0.78, 12, materials.banditTunic, 0, 1.42, 0);
-    const jerkin = makeCylinder(0.4, 0.32, 0.5, 12, materials.leather.clone(), 0, 1.3, 0);
+    const hips = makeCylinder(0.301, 0.37, 0.391, 10, materials.banditHood, 0, 0.84, 0);
+    const chest = makeCylinder(0.366, 0.3, 0.678, 10, materials.banditTunic, 0, 1.42, 0);
+    const jerkin = makeCylinder(0.4, 0.32, 0.5, 12, materials.leather, 0, 1.3, 0);
     jerkin.scale.set(1.02, 1, 0.86);
     const belt = makeCylinder(0.34, 0.36, 0.12, 12, materials.darkLeather, 0, 1.02, 0);
     const buckle = makeBox(0.12, 0.1, 0.05, materials.gold, 0, 1.02, -0.34);
-    const cloak = makeBox(0.66, 0.86, 0.12, materials.banditHood.clone(), 0, 1.42, 0.26);
-    cloak.rotation.x = 0.08;
-
     const neck = makeCylinder(0.1, 0.12, 0.16, 8, materials.skin, 0, 1.86, 0);
-    const head = makeSphere(0.2, materials.skin, 0, 2.0, -0.02);
+    const head = makeSphere(0.2, materials.banditMask, 0, 2.0, -0.02);
     // Open the front quarter of the shell so the hood frames the eyes instead
     // of enclosing the entire face inside an opaque sphere.
     const hoodMaterial = materials.banditHood.clone();
@@ -17608,6 +15870,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const leftEye = makeSphere(0.028, materials.emberEye, -0.07, 2.0, -0.22);
     const rightEye = makeSphere(0.028, materials.emberEye, 0.07, 2.0, -0.22);
 
+    leftEye.scale.set(1.57, 1, 1);
+    rightEye.scale.copy(leftEye.scale);
+
     const quiver = makeCylinder(0.08, 0.1, 0.5, 8, materials.darkLeather, 0.16, 1.5, 0.3);
     quiver.rotation.set(0.3, 0, -0.4);
     const arrowsInQuiver = new THREE.Group();
@@ -17621,7 +15886,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     function makeLeg(x) {
       const leg = new THREE.Group();
       leg.position.set(x, 0.84, 0);
-      const thigh = makeCylinder(0.1, 0.12, 0.46, 8, materials.banditTunic.clone(), 0, -0.22, 0);
+      const thigh = makeCylinder(0.1, 0.12, 0.46, 8, materials.banditTunic, 0, -0.22, 0);
       const shin = makeCylinder(0.07, 0.09, 0.42, 8, materials.darkLeather, 0, -0.6, 0.015);
       const boot = makeBox(0.18, 0.14, 0.3, materials.darkLeather, 0, -0.77, -0.05);
       leg.add(thigh, shin, boot);
@@ -17633,48 +15898,60 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const bowArmL = new THREE.Group();
     bowArmL.position.set(-0.4, 1.62, 0);
     bowArmL.add(
-      makeCylinder(0.07, 0.08, 0.4, 8, materials.banditTunic.clone(), 0, -0.18, 0),
-      makeCylinder(0.055, 0.065, 0.4, 8, materials.skin.clone(), 0, -0.5, 0),
-      makeSphere(0.07, materials.skin.clone(), 0, -0.66, 0)
+      makeCylinder(0.07, 0.08, 0.4, 8, materials.banditTunic, 0, -0.18, 0),
+      makeCylinder(0.055, 0.065, 0.4, 8, materials.skin, 0, -0.5, 0),
+      makeSphere(0.07, materials.skin, 0, -0.66, 0)
     );
-    bowArmL.rotation.x = -0.9;
+    // Attack pitch is negative. Turn the shoulder frame so the hands reach forward.
+    bowArmL.rotation.set(-0.9, Math.PI - 0.224, 0, "YXZ");
 
     const bowArmR = new THREE.Group();
     bowArmR.position.set(0.4, 1.62, 0);
     bowArmR.add(
-      makeCylinder(0.07, 0.08, 0.4, 8, materials.banditTunic.clone(), 0, -0.18, 0),
-      makeCylinder(0.055, 0.065, 0.4, 8, materials.skin.clone(), 0, -0.5, 0),
-      makeSphere(0.07, materials.skin.clone(), 0, -0.7, 0)
+      makeCylinder(0.07, 0.08, 0.4, 8, materials.banditTunic, 0, -0.18, 0),
+      makeCylinder(0.055, 0.065, 0.4, 8, materials.skin, 0, -0.5, 0),
+      makeSphere(0.07, materials.skin, 0, -0.7, 0)
     );
-    bowArmR.rotation.x = -0.55;
+    bowArmR.rotation.set(-0.55, Math.PI + 0.865, 0, "YXZ");
 
     const bowPivot = new THREE.Group();
     bowPivot.position.set(0, -0.66, 0);
     const grip = makeCylinder(0.035, 0.035, 0.22, 7, materials.darkLeather, 0, 0, 0);
-    const upperLimb = makeCylinder(0.016, 0.03, 0.5, 6, materials.bowWood, 0, 0.32, 0.06);
+    const upperLimb = makeCylinder(0.021, 0.043, 0.58, 6, materials.bowWood, 0, 0.36, -0.104);
     upperLimb.rotation.x = -0.4;
-    const lowerLimb = makeCylinder(0.03, 0.016, 0.5, 6, materials.bowWood.clone(), 0, -0.32, 0.06);
+    const lowerLimb = makeCylinder(0.043, 0.021, 0.58, 6, materials.bowWood, 0, -0.36, -0.104);
     lowerLimb.rotation.x = 0.4;
-    const string = makeCylinder(0.005, 0.005, 0.92, 4, materials.bone, 0, 0, -0.14);
-    bowPivot.add(grip, upperLimb, lowerLimb, string);
+    const string = makeCylinder(0.008, 0.008, 1.25, 4, materials.bone, 0, 0, -0.214);
+    bowPivot.rotation.set(1.43, 0, -0.226);
+    const arrow = new THREE.Group();
+    arrow.add(makeCylinder(.016,.016,.856,5,materials.bone,0,.428,0),
+      makeCone(.047,.16,4,materials.gold,0,.898,0));
+    arrow.visible = false;
+    const bow = { hand: bowArmR.children[2], bowPivot, string, arrow };
+    bowPivot.add(grip, upperLimb, lowerLimb, string, arrow);
     bowArmL.add(bowPivot);
+    // Rest offsets live in the limbs' local coordinates. The authored X
+    // rotations can lift the string hand while the grip stays out in front.
+    for (const [arm, pitch] of [[bowArmL,-0.53],[bowArmR,-0.46]]) {
+      const lift = new THREE.Matrix4().makeRotationX(pitch);
+      for (const link of arm.children) link.applyMatrix4(lift);
+      arm.scale.setScalar(1.214);
+    }
 
-    const bars = makeCreatureHealthBar(2.42, 0xe0c06a);
-    const telegraph = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.74, 32), materials.danger.clone());
-    telegraph.rotation.x = -Math.PI / 2;
-    telegraph.position.y = 0.025;
-    telegraph.visible = false;
+    const bars = foeArt.health(2.57, 0xed9166);
+    const telegraph = foeArt.warning(0.74);
 
     group.add(
-      hips, chest, jerkin, belt, buckle, cloak, neck, head, hood, hoodPeak, mask, leftEye, rightEye,
+      hips, chest, jerkin, belt, buckle, foeArt.archer(), neck, head, hood, hoodPeak, mask, leftEye, rightEye,
       quiver, arrowsInQuiver, leftLeg, rightLeg, bowArmL, bowArmR, bars.healthRoot, telegraph
     );
-    return { group, leftLeg, rightLeg, chest, bowArmL, bowArmR, weaponPivot: bowArmR, healthRoot: bars.healthRoot, hpFill: bars.hpFill, telegraph };
+    return { group, leftLeg, rightLeg, chest, bow, bowArmL, bowArmR, weaponPivot: bowArmR, healthRoot: bars.healthRoot, hpFill: bars.hpFill, telegraph };
   }
 
   // Desert Sand Viper: a low serpentine creature that rears up and spits a
   // venom orb from range. The body slithers via segment undulation.
   function createSandViperModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
@@ -17688,12 +15965,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       [-0.32, 0.18]
     ];
     for (const [z, r] of segData) {
-      const seg = makeSphere(r, materials.viperScale.clone(), 0, r * 0.78, z);
+      const seg = makeSphere(r, materials.viperScale, 0, r * 0.78, z);
       // Consecutive beads need overlap even at the widest slither offset.
       // The tapered rear bead needs extra length to join its larger neighbor.
-      seg.scale.set(1.0, 0.78, segments.length === 0 ? 1.8 : 1.35);
+      seg.scale.set(1.04, 0.78, segments.length === 0 ? 2.08 : 1.6);
       const belly = makeBox(r * 1.1, 0.04, r * 1.6, materials.viperBelly, 0, -r * 0.7, 0);
-      seg.add(belly);
+      const stripe = makeCylinder(0.024, r * 0.912, 0.108, 4, segments.length % 2 ? materials.viperHood : materials.gold, 0, r * 0.967 - 0.007, 0);
+      seg.add(belly, stripe);
       segments.push(seg);
       group.add(seg);
     }
@@ -17703,22 +15981,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const tailRoot = new THREE.Group();
     tailRoot.position.set(0, (0.1 - rear.position.y) / rear.scale.y, (1.9 - rear.position.z) / rear.scale.z);
     tailRoot.scale.set(1 / rear.scale.x, 1 / rear.scale.y, 1 / rear.scale.z);
-    const tailTip = makeCone(0.08, 0.5, 7, materials.viperScale.clone(), 0, 0, 0);
+    const tailTip = makeCone(0.08, 0.5, 7, materials.viperScale, 0, 0, 0);
     tailTip.rotation.x = Math.PI / 2;
     tailRoot.add(tailTip);
     rear.add(tailRoot);
 
     const neckPivot = new THREE.Group();
+    // Connect the planted neck to the moving coils at either slither extreme.
+    const collar = makeSphere(0.19, materials.viperScale, 0, 0.149, -0.475);
+    collar.scale.set(1.66, 0.771, 1.62);
     neckPivot.position.set(0, 0.16, -0.5);
-    const neck = makeCylinder(0.12, 0.16, 0.6, 10, materials.viperScale.clone(), 0, 0.26, -0.04);
+    const neck = makeCylinder(0.12, 0.16, 0.6, 10, materials.viperScale, 0, 0.26, -0.04);
     neck.rotation.x = -0.5;
-    const hoodL = makeBox(0.04, 0.34, 0.3, materials.viperHood, -0.16, 0.5, -0.16);
-    hoodL.rotation.z = 0.5;
-    const hoodR = makeBox(0.04, 0.34, 0.3, materials.viperHood.clone(), 0.16, 0.5, -0.16);
-    hoodR.rotation.z = -0.5;
-    const head = makeSphere(0.18, materials.viperScale.clone(), 0, 0.62, -0.3);
+    const head = makeSphere(0.18, materials.viperScale, 0, 0.62, -0.3);
     head.scale.set(1.1, 0.8, 1.3);
-    const snout = makeBox(0.16, 0.1, 0.2, materials.viperScale.clone(), 0, 0.58, -0.46);
+    const snout = makeBox(0.16, 0.1, 0.2, materials.viperScale, 0, 0.58, -0.46);
     const leftEye = makeSphere(0.035, materials.emberEye, -0.13, 0.68, -0.455);
     const rightEye = makeSphere(0.035, materials.emberEye, 0.13, 0.68, -0.455);
     const leftFang = makeCone(0.02, 0.1, 5, materials.bone, -0.05, 0.5, -0.5);
@@ -17729,23 +16006,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     tongue.visible = false;
     const mouthGlow = makeSphere(0.08, materials.venomGlow.clone(), 0, 0.55, -0.48);
     mouthGlow.visible = false;
-    neckPivot.add(neck, hoodL, hoodR, head, snout, leftEye, rightEye, leftFang, rightFang, tongue, mouthGlow);
+    neckPivot.add(neck, foeArt.cobra(), head, snout, leftEye, rightEye, leftFang, rightFang, tongue, mouthGlow);
     neckPivot.rotation.x = -0.2;
+    // Keep the lowest point of the hood and fangs clear of the ground when
+    // the spit animation bends the neck forward.
+    const neckBase = new THREE.Group();
+    neckBase.position.copy(neckPivot.position);
+    neckBase.rotation.x = 0.42;
+    neckPivot.position.set(0, 0, 0);
+    neckBase.add(neckPivot);
 
-    const bars = makeCreatureHealthBar(1.2, 0xc9b06a, 0x2a2410);
+    const bars = foeArt.health(1.38, 0xf3864e);
     bars.healthRoot.position.z = -0.3;
-    const telegraph = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 30), materials.danger.clone());
-    telegraph.rotation.x = -Math.PI / 2;
-    telegraph.position.y = 0.02;
-    telegraph.visible = false;
+    const telegraph = foeArt.warning(0.7);
 
-    group.add(neckPivot, bars.healthRoot, telegraph);
+    group.add(neckBase, collar, bars.healthRoot, telegraph);
     return { group, segments, neckPivot, mouthGlow, tongue, healthRoot: bars.healthRoot, hpFill: bars.hpFill, telegraph };
   }
 
   // Mountain Bonewarden: a reanimated bone soldier with a notched falchion. It
   // reuses the humanoid melee state machine (weaponPivot + leg swing).
   function createBonewardenModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
@@ -17754,43 +16036,40 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const neck = makeCylinder(0.055, 0.06, 0.25, 7, materials.bone, 0, 1.655, -0.02);
     const ribCage = makeCylinder(0.26, 0.2, 0.5, 10, materials.boneArmor, 0, 1.34, 0);
     ribCage.scale.set(1.0, 1, 0.72);
-    const ribs = new THREE.Group();
-    for (let i = 0; i < 3; i += 1) {
-      const rib = new THREE.Mesh(new THREE.TorusGeometry(0.23 - i * 0.024, 0.022, 6, 16, Math.PI), materials.bone.clone());
-      rib.position.set(0, 1.2 + i * 0.16, -0.04);
-      rib.rotation.x = Math.PI / 2;
-      ribs.add(rib);
-    }
-    const breastplate = makeBox(0.42, 0.46, 0.18, materials.darkStone, 0, 1.34, -0.16);
+    const breastplate = makeBox(0.267, 0.46, 0.145, materials.darkStone, 0, 1.34, -0.16);
     breastplate.scale.set(1, 1, 0.7);
-    const plateRune = makeBox(0.14, 0.2, 0.02, materials.necroticGlow, 0, 1.36, -0.27);
+    const plateRune = makeBox(0.126, 0.126, 0.037, materials.necroticGlow, 0, 1.36, -0.263);
+    plateRune.rotation.z = Math.PI / 4;
 
     // Oversized skull with shadowed sockets so the undead head reads at
     // gameplay distance; the glow eyes sit inside dark recesses.
-    const skull = makeSphere(0.2, materials.bone.clone(), 0, 1.93, -0.02);
+    const skull = makeSphere(0.2, materials.bone, 0, 1.93, -0.02);
     skull.scale.set(1, 1.12, 1.05);
-    const jaw = makeBox(0.21, 0.11, 0.18, materials.bone.clone(), 0, 1.79, -0.07);
+    const jaw = makeBox(0.21, 0.11, 0.18, materials.bone, 0, 1.79, -0.07);
     const helm = makeCylinder(0.22, 0.23, 0.17, 10, materials.iron, 0, 2.08, 0);
-    const nasal = makeBox(0.05, 0.2, 0.05, materials.iron.clone(), 0, 1.94, -0.2);
-    const socketL = makeSphere(0.06, materials.darkStone.clone(), -0.08, 1.95, -0.17);
-    const socketR = makeSphere(0.06, materials.darkStone.clone(), 0.08, 1.95, -0.17);
+    const nasal = makeBox(0.05, 0.2, 0.05, materials.iron, 0, 1.94, -0.2);
+    const socketL = makeSphere(0.06, materials.darkStone, -0.08, 1.95, -0.17);
+    const socketR = makeSphere(0.06, materials.darkStone, 0.08, 1.95, -0.17);
     const leftEye = makeSphere(0.042, materials.necroticGlow, -0.08, 1.95, -0.2);
     const rightEye = makeSphere(0.042, materials.necroticGlow, 0.08, 1.95, -0.2);
 
-    const leftShoulder = makeCylinder(0.14, 0.2, 0.18, 10, materials.darkStone.clone(), -0.4, 1.66, 0);
-    const rightShoulder = makeCylinder(0.14, 0.2, 0.18, 10, materials.darkStone.clone(), 0.4, 1.66, 0);
+    const leftShoulder = makeCylinder(0.14, 0.2, 0.18, 10, materials.darkStone, -0.4, 1.66, 0);
+    const rightShoulder = makeCylinder(0.14, 0.2, 0.18, 10, materials.darkStone, 0.4, 1.66, 0);
     leftShoulder.rotation.z = Math.PI / 2;
     rightShoulder.rotation.z = Math.PI / 2;
 
-    const leftArm = makeBox(0.1, 0.62, 0.1, materials.bone.clone(), -0.44, 1.32, 0);
+    const leftArm = makeCylinder(0.054, 0.063, 0.65, 7, materials.bone, -0.44, 1.32, 0);
+    leftArm.rotation.set(0.37, 0, -0.184);
+    leftArm.add(makeCylinder(0.076, 0.087, 0.145, 8, materials.iron, 0, -0.226, 0),
+      makeBox(0.125, 0.123, 0.133, materials.bone, 0, -0.365, -0.021));
 
     // The sword keeps its attack pivot; a fixed shoulder owns the bones that
     // reach its leather grip instead of carrying a loose bone with the blade.
     const rightArm = new THREE.Group();
     rightArm.position.set(0.4, 1.66, 0);
-    const armBone = makeCylinder(0.05, 0.06, 0.5, 7, materials.bone.clone(), 0, -0.25, 0);
-    const forearmBone = makeCylinder(0.045, 0.05, 0.38, 7, materials.bone.clone(), 0, -0.69, 0);
-    const knuckles = makeBox(0.12, 0.11, 0.12, materials.bone.clone(), 0, -0.88, 0);
+    const armBone = makeCylinder(0.05, 0.06, 0.5, 7, materials.bone, 0, -0.25, 0);
+    const forearmBone = makeCylinder(0.045, 0.05, 0.38, 7, materials.bone, 0, -0.69, 0);
+    const knuckles = makeBox(0.12, 0.11, 0.12, materials.bone, 0, -0.88, 0);
     rightArm.add(armBone, forearmBone, knuckles);
     rightArm.userData.gripRig = { upper: armBone, elbow: null, forearm: forearmBone, cuff: null,
       hand: knuckles, upperLength: 0.5, lowerLength: 0.38 };
@@ -17799,46 +16078,43 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     weaponPivot.position.set(0.46, 1.5, -0.02);
     const grip = makeCylinder(0.04, 0.04, 0.5, 7, materials.darkLeather, 0, 0, -0.4);
     grip.rotation.x = Math.PI / 2;
-    const guard = makeBox(0.34, 0.06, 0.1, materials.iron.clone(), 0, 0.02, -0.62);
-    const blade = makeBox(0.12, 0.05, 1.0, materials.steel.clone(), 0, 0.04, -1.16);
-    const bladeTip = makeCone(0.085, 0.26, 4, materials.steel.clone(), 0, 0.04, -1.78);
+    const guard = makeBox(0.34, 0.06, 0.1, materials.iron, 0, 0.02, -0.62);
+    const blade = makeBox(0.12, 0.05, 1.0, materials.steel, 0, 0.04, -1.16);
+    const bladeTip = makeCone(0.085, 0.26, 4, materials.steel, 0, 0.04, -1.78);
     bladeTip.rotation.set(-Math.PI / 2, Math.PI / 4, 0);
-    const notch = makeBox(0.06, 0.06, 0.18, materials.iron.clone(), 0.05, 0.04, -1.4);
+    const notch = makeBox(0.06, 0.06, 0.18, materials.iron, 0.05, 0.04, -1.4);
     weaponPivot.add(grip, guard, blade, bladeTip, notch);
     weaponPivot.rotation.set(-0.12, -0.3, -0.7);
 
     function makeLeg(x) {
       const leg = new THREE.Group();
       leg.position.set(x, 0.9, 0);
-      const femur = makeCylinder(0.06, 0.07, 0.46, 7, materials.bone.clone(), 0, -0.24, 0);
-      const tibia = makeCylinder(0.045, 0.055, 0.44, 7, materials.bone.clone(), 0, -0.62, 0.01);
-      const foot = makeBox(0.16, 0.1, 0.3, materials.darkStone.clone(), 0, -0.85, -0.05);
+      const femur = makeCylinder(0.06, 0.07, 0.46, 7, materials.bone, 0, -0.24, 0);
+      const tibia = makeCylinder(0.045, 0.055, 0.44, 7, materials.bone, 0, -0.62, 0.01);
+      const foot = makeBox(0.16, 0.1, 0.3, materials.darkStone, 0, -0.85, -0.05);
       leg.add(femur, tibia, foot);
       return leg;
     }
     const leftLeg = makeLeg(-0.16);
     const rightLeg = makeLeg(0.16);
 
-    const bars = makeCreatureHealthBar(2.5, 0xbfeccd, 0x12211a);
-    const telegraph = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.8, 32), materials.danger.clone());
-    telegraph.rotation.x = -Math.PI / 2;
-    telegraph.position.y = 0.025;
-    telegraph.visible = false;
+    const bars = foeArt.health(2.63, 0xff7362);
+    const telegraph = foeArt.warning(0.8);
 
     group.add(
-      pelvis, spine, neck, ribCage, ribs, breastplate, plateRune, skull, jaw, helm, nasal, socketL, socketR, leftEye, rightEye,
+      pelvis, spine, neck, ribCage, foeArt.warden(), breastplate, plateRune, skull, jaw, helm, nasal, socketL, socketR, leftEye, rightEye,
       leftShoulder, rightShoulder, leftArm, rightArm, weaponPivot, leftLeg, rightLeg, bars.healthRoot, telegraph
     );
-    return { group, weaponPivot, leftLeg, rightLeg, rightArm, chest: ribCage, healthRoot: bars.healthRoot, hpFill: bars.hpFill, telegraph };
+    return { group, weaponPivot, leftLeg, rightLeg, leftArm, rightArm, chest: ribCage, healthRoot: bars.healthRoot, hpFill: bars.hpFill, telegraph };
   }
 
   // Swamp Bog Lurker: a hunched swamp troll whose silhouette is built around a
   // massive shoulder hump, a low jutting head under a heavy brow, and long
-  // dangling arms with oversized bone claws. Moss drapes and weed strands hang
-  // off the hump. Reuses the humanoid melee state machine: hip-pivot legs,
+  // dangling arms with oversized bone claws. Reeds fan out around the mossy hump. Reuses the humanoid melee state machine: hip-pivot legs,
   // rotatable chest for the stun lean, and a clawed weaponPivot arm whose rest
   // rotation matches what updateEnemyAttack restores after a swing.
   function createBogLurkerModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
@@ -17846,8 +16122,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     function makeLeg(x) {
       const leg = new THREE.Group();
       leg.position.set(x, 0.66, 0.14);
-      const thigh = makeCylinder(0.15, 0.18, 0.36, 8, materials.bogHide.clone(), 0, -0.16, 0);
-      const shin = makeCylinder(0.11, 0.14, 0.32, 8, materials.bogHide.clone(), 0, -0.44, -0.05);
+      const thigh = makeCylinder(0.15, 0.18, 0.36, 8, materials.bogHide, 0, -0.16, 0);
+      const shin = makeCylinder(0.11, 0.14, 0.32, 8, materials.bogHide, 0, -0.44, -0.05);
       const foot = makeBox(0.34, 0.12, 0.44, materials.bogMuck, 0, -0.6, -0.13);
       leg.add(thigh, shin, foot);
       return leg;
@@ -17856,9 +16132,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const rightLeg = makeLeg(0.3);
 
     // Hunched mass: belly low, chest leaning forward, hump towering at the rear.
-    const belly = makeSphere(0.5, materials.bogMuck.clone(), 0, 0.82, -0.08);
+    const belly = makeSphere(0.5, materials.bogMuck, 0, 0.82, -0.08);
     belly.scale.set(1.15, 0.85, 1.0);
-    const chest = makeSphere(0.5, materials.bogHide.clone(), 0, 1.08, -0.28);
+    const chest = makeSphere(0.5, materials.bogHide, 0, 1.08, -0.28);
     chest.scale.set(1.25, 0.9, 1.05);
     const hump = makeSphere(0.58, materials.bogHide, 0, 1.46, 0.2);
     hump.scale.set(1.3, 0.95, 1.3);
@@ -17870,43 +16146,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       spineNubs.add(nub);
     }
 
-    // Moss growth over the hump: rounded patches sunk into the hide (spheres
-    // read organic at distance; a flat box looked like a carried slab) plus
-    // moss curtains hanging down both flanks.
     const mossMantle = makeSphere(0.52, materials.bogMoss, 0, 1.62, 0.2);
     mossMantle.scale.set(1.32, 0.55, 1.32);
-    const mossPatch = makeSphere(0.3, materials.bogMoss.clone(), 0.22, 1.58, -0.22);
+    const mossPatch = makeSphere(0.3, materials.bogMoss, 0.22, 1.58, -0.22);
     mossPatch.scale.set(1.2, 0.5, 1.1);
     mossPatch.rotation.z = -0.2;
-    const drapeL = makeBox(0.16, 0.62, 0.9, materials.bogMoss.clone(), -0.64, 1.42, 0.22);
-    drapeL.rotation.z = 0.3;
-    const drapeR = makeBox(0.16, 0.62, 0.9, materials.bogMoss.clone(), 0.64, 1.42, 0.22);
-    drapeR.rotation.z = -0.3;
-    // Dripping weed strands swinging off the mantle edges (fixed dims so the
-    // geometry cache shares them; variation comes from rotation/position).
-    const weeds = new THREE.Group();
-    const weedSpots = [
-      [-0.5, 1.6, -0.34, 0.3], [0.52, 1.62, -0.3, -0.26],
-      [-0.34, 1.7, 0.62, 0.18], [0.38, 1.68, 0.6, -0.2]
-    ];
-    for (const [wx, wy, wz, tilt] of weedSpots) {
-      const strand = makeCylinder(0.014, 0.03, 0.46, 5, materials.reed, wx, wy - 0.2, wz);
-      strand.rotation.set((Math.random() - 0.5) * 0.2, 0, tilt + (Math.random() - 0.5) * 0.15);
-      weeds.add(strand);
-    }
-
     // Low head jutting forward from under the hump: heavy brow, ember eyes in
     // its shadow, wide underbite jaw with upward tusks.
-    const neck = makeCylinder(0.18, 0.24, 0.4, 8, materials.bogHide.clone(), 0, 1.06, -0.62);
+    const neck = makeCylinder(0.18, 0.24, 0.4, 8, materials.bogHide, 0, 1.06, -0.62);
     neck.rotation.x = 1.12;
-    const head = makeSphere(0.3, materials.bogHide.clone(), 0, 1.02, -0.86);
+    const head = makeSphere(0.3, materials.bogHide, 0, 1.02, -0.86);
     head.scale.set(1.2, 0.85, 1.15);
-    const brow = makeBox(0.6, 0.16, 0.34, materials.bogMuck.clone(), 0, 1.18, -1.06);
+    const brow = makeBox(0.6, 0.16, 0.34, materials.bogMuck, 0, 1.18, -1.06);
     brow.rotation.x = -0.18;
     // Eyes sit on the scaled head surface, beneath the projecting brow.
     const leftEye = makeSphere(0.06, materials.emberEye, -0.16, 1.06, -1.19);
     const rightEye = makeSphere(0.06, materials.emberEye, 0.16, 1.06, -1.19);
-    const jaw = makeBox(0.5, 0.15, 0.42, materials.bogMuck.clone(), 0, 0.84, -0.92);
+    const jaw = makeBox(0.5, 0.15, 0.42, materials.bogMuck, 0, 0.84, -0.92);
     const tuskL = makeCone(0.05, 0.24, 6, materials.bone, -0.18, 0.96, -1.08);
     tuskL.rotation.set(-0.35, 0, 0.18);
     const tuskR = makeCone(0.05, 0.24, 6, materials.bone, 0.18, 0.96, -1.08);
@@ -17916,12 +16172,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // hands with bone claws reaching to knee height. Both arms share dims.
     function buildArmMeshes(target, clawTiltX) {
       target.add(
-        makeCylinder(0.15, 0.17, 0.54, 8, materials.bogHide.clone(), 0, -0.25, -0.02),
-        makeCylinder(0.11, 0.14, 0.52, 8, materials.bogHide.clone(), 0, -0.7, -0.06),
-        makeSphere(0.19, materials.bogMuck.clone(), 0, -1.0, -0.1)
+        makeCylinder(0.214, 0.19, 0.54, 8, materials.bogHide, 0, -0.25, -0.02),
+        makeCylinder(0.156, 0.191, 0.52, 8, materials.bogHide, 0, -0.7, -0.06),
+        makeSphere(0.23, materials.bogMuck, 0, -1.0, -0.1)
       );
       for (const cx of [-0.11, 0, 0.11]) {
-        const claw = makeCone(0.04, 0.3, 6, materials.bone.clone(), cx, -1.08, -0.24);
+        const claw = makeCone(0.04, 0.3, 6, materials.bone, cx, -1.08, -0.24);
         claw.rotation.x = clawTiltX;
         target.add(claw);
       }
@@ -17929,25 +16185,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const leftArm = new THREE.Group();
     leftArm.position.set(-0.68, 1.34, -0.06);
     buildArmMeshes(leftArm, -2.6);
-    leftArm.rotation.set(0.16, 0, 0.14);
+    leftArm.rotation.set(0.16, 0, -0.284);
 
     const weaponPivot = new THREE.Group();
     weaponPivot.position.set(0.68, 1.34, -0.06);
     buildArmMeshes(weaponPivot, -2.2);
+    // Keep the outward sweep of the hanging arm in the common melee pose.
+    const elbowOffset = new THREE.Matrix4().makeRotationZ(0.95);
+    for (const link of weaponPivot.children) link.applyMatrix4(elbowOffset);
     weaponPivot.rotation.set(-0.12, -0.3, -0.7);
 
-    const bars = makeCreatureHealthBar(2.45, 0x8fcf6a, 0x132011);
-    const telegraph = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.92, 32), materials.danger.clone());
-    telegraph.rotation.x = -Math.PI / 2;
-    telegraph.position.y = 0.025;
-    telegraph.visible = false;
+    const bars = foeArt.health(2.63, 0x7ddaab);
+    const telegraph = foeArt.warning(0.92);
 
     group.add(
-      leftLeg, rightLeg, belly, chest, hump, spineNubs, mossMantle, mossPatch, drapeL, drapeR, weeds,
+      leftLeg, rightLeg, belly, chest, hump, spineNubs, mossMantle, mossPatch, foeArt.bog(),
       neck, head, brow, leftEye, rightEye, jaw, tuskL, tuskR,
       leftArm, weaponPivot, bars.healthRoot, telegraph
     );
-    return { group, weaponPivot, leftLeg, rightLeg, chest, healthRoot: bars.healthRoot, hpFill: bars.hpFill, telegraph };
+    return { group, weaponPivot, leftLeg, rightLeg, leftArm, chest, healthRoot: bars.healthRoot, hpFill: bars.hpFill, telegraph };
   }
 
   function createBanditArcher(x, z, wave) {
@@ -18108,6 +16364,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function createBriarBeastModel(scale) {
+    const materials = foeArt.palette;
     const group = new THREE.Group();
     group.scale.setScalar(scale);
 
@@ -18127,19 +16384,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     headPivot.position.set(0, 0.92, -1.0);
     const skull = makeSphere(0.34, materials.rootwood, 0, 0.0, -0.12);
     skull.scale.set(1.02, 0.72, 1.02);
-    const snout = makeBox(0.48, 0.22, 0.48, materials.rootwood, 0, -0.03, -0.45);
-    const lowerJaw = makeBox(0.42, 0.09, 0.36, materials.briarThorn, 0, -0.18, -0.48);
-    const leftEye = makeSphere(0.045, materials.emberEye, -0.14, 0.11, -0.44);
-    const rightEye = makeSphere(0.045, materials.emberEye, 0.14, 0.11, -0.44);
-    const leftFang = makeCone(0.045, 0.18, 7, materials.bone, -0.12, -0.22, -0.62);
-    const rightFang = makeCone(0.045, 0.18, 7, materials.bone, 0.12, -0.22, -0.62);
+    const snout = makeBox(0.367, 0.174, 0.429, materials.rootwood, 0, -0.03, -0.45);
+    const lowerJaw = makeBox(0.348, 0.09, 0.355, materials.darkLeather, 0, -0.18, -0.48);
+    const leftEye = makeSphere(0.053, materials.emberEye, -0.14, 0.11, -0.465);
+    const rightEye = makeSphere(0.053, materials.emberEye, 0.14, 0.11, -0.465);
+    const leftFang = makeCone(0.045, 0.246, 7, materials.bone, -0.078, -0.213, -0.611);
+    const rightFang = makeCone(0.045, 0.246, 7, materials.bone, 0.078, -0.213, -0.611);
     leftFang.rotation.x = Math.PI;
     rightFang.rotation.x = Math.PI;
     const leftHorn = makeCone(0.065, 0.36, 7, materials.briarThorn, -0.21, 0.24, -0.12);
     const rightHorn = makeCone(0.065, 0.36, 7, materials.briarThorn, 0.21, 0.24, -0.12);
     leftHorn.rotation.set(-0.72, -0.24, 0.32);
     rightHorn.rotation.set(-0.72, 0.24, -0.32);
-    headPivot.add(skull, snout, lowerJaw, leftEye, rightEye, leftFang, rightFang, leftHorn, rightHorn);
+    headPivot.add(foeArt.briar(), skull, snout, lowerJaw, leftEye, rightEye, leftFang, rightFang, leftHorn, rightHorn);
 
     const legs = [];
     function makeBriarLeg(x, z, front) {
@@ -18181,23 +16438,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       spine.add(spike);
     }
 
-    const healthRoot = new THREE.Group();
-    healthRoot.position.set(0, 1.72, -0.05);
-    const hpBack = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.08), new THREE.MeshBasicMaterial({ color: 0x13200f, transparent: true, opacity: 0.82, side: THREE.DoubleSide }));
-    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.045), new THREE.MeshBasicMaterial({ color: 0xb9d678, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
-    hpFill.position.z = 0.003;
-    healthRoot.add(hpBack, hpFill);
+    const { healthRoot, hpFill } = foeArt.health(1.96, 0xff9964);
 
-    const telegraph = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.88, 32), materials.danger.clone());
-    telegraph.rotation.x = -Math.PI / 2;
-    telegraph.position.y = 0.025;
-    telegraph.visible = false;
+    const telegraph = foeArt.warning(0.88);
 
     group.add(body, chest, haunch, mossBack, tail, headPivot, frontLeft, frontRight, rearLeft, rearRight, spine, healthRoot, telegraph);
     return {
       group,
       weaponPivot: headPivot,
-      headPivot,
+      headPivot, tail, jaw: lowerJaw,
       body,
       chest,
       healthRoot,
@@ -18346,9 +16595,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     const gate = game.gates[index % game.gates.length];
     const lane = Math.floor(index / game.gates.length);
-    const laneOffset = ((lane % 4) - 1.5) * (type === "dragon" ? 0.9 : 0.72);
+    const laneOffset = type === "dragon" ? 0 : ((lane % 4) - 1.5) * 0.62;
     const tangent = tmpVec.set(Math.cos(gate.angle + Math.PI / 2), 0, Math.sin(gate.angle + Math.PI / 2));
-    const startRadius = gate.startRadius + (type === "dragon" ? 1.2 : 0) + Math.floor(lane / 4) * 1.1;
+    const startRadius = gate.startRadius;
     const targetRadius = gate.targetRadius - (type === "dragon" ? 0.8 : 0) - Math.floor(lane / 4) * 0.55;
     return {
       startX: Math.cos(gate.angle) * startRadius + tangent.x * laneOffset,
@@ -18361,6 +16610,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function setEnemyEntrance(enemy, entrance, delay) {
     enemy.entering = true;
     enemy.entryDelay = delay;
+    if (enemy.type === "dragon" && enemy.activityType === "arena") {
+      enemy.group.position.y = enemy.hoverHeight + gateFlight(Math.hypot(enemy.position.x, enemy.position.z));
+    }
     enemy.entryTarget = new THREE.Vector3(entrance.targetX, 0, entrance.targetZ);
     enemy.state = "entering";
     enemy.cooldown = Math.max(enemy.cooldown, delay + 0.8);
@@ -18374,13 +16626,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function spawnWave() {
     game.wave += 1;
     game.nextWaveIn = 0;
-    if (arenaActivityActive()) {
-      const activity = game.exploration.arenaActivity;
-      activity.phase = "wave";
-      activity.wave = game.wave;
-      activity.nextWaveIn = 0;
-      activity.exitOpen = false;
-    }
     const count = Math.min(5 + Math.floor(game.wave * 1.6), 18);
     const dragonCount = Math.min(Math.max(1, Math.floor(game.wave / 2)), Math.floor(count * 0.38));
     for (let i = 0; i < count; i += 1) {
@@ -18399,19 +16644,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         game.enemies.push(barbarian);
       }
     }
-    if (arenaActivityActive() && game.wave > 1) {
-      playSfx("waveStart", 1);
-    }
-    showBanner(arenaActivityActive() ? "Crownring wave " + game.wave + " entering" : "Wave " + game.wave + " entering");
+    showBanner("Wave " + game.wave + " entering");
   }
 
   function updateEnemyEntrance(enemy, dt) {
     enemy.entryDelay = Math.max(0, enemy.entryDelay - dt);
-    if (enemy.telegraph) {
-      enemy.telegraph.visible = false;
-    }
 
-    if (enemy.entryDelay > 0) {
+    enemy.group.visible = enemy.entryDelay <= 0;
+    if (enemy.entryDelay > 0 || enemy.stunned > 0) {
       enemy.velocity.multiplyScalar(Math.pow(0.05, dt));
       return;
     }
@@ -18432,9 +16672,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.yaw = yawFromDirection(direction);
     enemy.velocity.x = lerp(enemy.velocity.x, direction.x * speed, 1 - Math.pow(0.01, dt));
     enemy.velocity.z = lerp(enemy.velocity.z, direction.z * speed, 1 - Math.pow(0.01, dt));
-    if (enemy.type === "barbarian") {
-      enemy.walkTime += dt * speed;
-    }
   }
 
   function resetGame() {
@@ -18455,14 +16692,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const potion of game.potions) {
       scene.remove(potion.group);
     }
-    for (const particle of game.particles) {
-      recycleImpactParticle(particle);
-    }
+    brush.clear();
     game.enemies.length = 0;
     game.fireballs.length = 0;
     game.playerProjectiles.length = 0;
     game.potions.length = 0;
-    game.particles.length = 0;
     game.nextEnemyId = 1;
     game.nextFireballId = 1;
     game.nextPotionId = 1;
@@ -18480,17 +16714,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.mode === "exploration") {
       setArenaVisible(false);
       setDungeonVisible(false);
-      applyOutdoorAtmosphere(0.0065);
+      applyOutdoorAtmosphere();
       setupExplorationWorld();
       if (isJoinedClient()) {
         clearSharedWorldActors({ enemies: true, fireballs: true, potions: true });
       }
       player.position.copy(savedExplorationWorldPosition() || game.exploration.spawn);
-      game.cameraYaw = Math.PI;
+      const atHome = horizontalDistanceSq(player.position, game.exploration.spawn) < 4;
+      game.cameraYaw = atHome ? Math.PI + 0.36 : Math.PI;
+      game.cameraPitch = atHome ? HOME_PITCH : VALLEY_PITCH;
     } else {
       setArenaVisible(true);
       setDungeonVisible(false);
-      applyOutdoorAtmosphere(0.018);
+      applyOutdoorAtmosphere(0.008);
       clearExplorationWorld();
       player.position.set(0, 0, 0);
     }
@@ -18499,18 +16735,31 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     setPlayerCharacter(game.selectedCharacter, true);
     if (game.mode === "exploration") {
       restoreSavedResources();
+      constrainExplorationPlayer();
       if (localGodModeEnabled() || progression.exploration.horseUnlocked || progression.exploration.drakeUnlocked || progression.exploration.courserUnlocked) {
         spawnHorseNearPlayer(false);
       }
     }
     player.hurtTimer = 0;
+    player.invulnTimer = player.parryWindow = player.parryRecovery = player.combatRegenDelay = 0;
+    player.recovering = false;
+    player.yaw = game.cameraYaw;
     player.group.position.copy(player.position);
-    player.group.rotation.y = 0;
+    player.group.rotation.y = player.yaw;
+    updateCamera(1);
+    camera.updateMatrixWorld();
     overlay.classList.add("hidden");
     roomRoster.hidden = true;
     startButton.hidden = true;
     restartButton.hidden = true;
     if (game.mode === "exploration") {
+      resetRoute();
+      const { trackedPerson, trackedQuest } = progression.exploration;
+      const savedQuest = getQuest(trackedQuest);
+      if (trackedPerson && resident(trackedPerson)) route = { person: trackedPerson };
+      else if (savedQuest && savedQuest.state !== "done") route = { questId: trackedQuest };
+      updateQuestMarkers();
+      updateQuestLog();
       showBanner(explorationGuidanceText(), 3.2);
       progression.exploration.guidanceSeen = true;
       saveProgress();
@@ -18588,6 +16837,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     game.exploration.allQuestsCelebrated = true;
     saveProgress();
+    closeQuestDialog(false);
     showCompletionScreen();
   }
 
@@ -18651,33 +16901,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  const IMPACT_PARTICLE_LIMIT = 256;
-  const impactParticleGeometry = new THREE.SphereGeometry(1, 8, 6);
-  const impactParticlePool = [];
-
-  function recycleImpactParticle(particle) {
-    scene.remove(particle.mesh);
-    impactParticlePool.push(particle);
-  }
-
-  function spawnImpact(position, color, count) {
-    const available = Math.min(count, IMPACT_PARTICLE_LIMIT - game.particles.length);
-    for (let i = 0; i < available; i += 1) {
-      const particle = impactParticlePool.pop() || {
-        mesh: new THREE.Mesh(impactParticleGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })),
-        velocity: new THREE.Vector3(), life: 0, maxLife: 0.8
-      };
-      const mesh = particle.mesh;
-      mesh.material.color.setHex(color);
-      mesh.material.opacity = 1;
-      mesh.scale.setScalar(0.045 + Math.random() * 0.045);
-      mesh.position.copy(position);
-      mesh.position.y += 0.8 + Math.random() * 0.8;
-      scene.add(mesh);
-      particle.velocity.set((Math.random() - 0.5) * 3.8, 1.3 + Math.random() * 2.2, (Math.random() - 0.5) * 3.8);
-      particle.life = 0.45 + Math.random() * 0.35;
-      game.particles.push(particle);
+  function spawnImpact(position, color, count, kind = "spark") {
+    // Simulation positions may be at y=0 even on a hillside. Explicit
+    // contacts (including replicated hits) already have a world elevation.
+    if (kind === "hit" || kind === "kill") {
+      brush.burst(position, color, count, kind);
+      return;
     }
+    const p = new THREE.Vector3().copy(position);
+    const ground = game.mode === "exploration" ? explorationGroundWorldY(p.x, p.z) : 0;
+    if (!p.y || p.y <= ground + .15) p.y = ground + (kind === "boon" ? .28 : .92);
+    brush.burst(p, color, count, kind);
   }
 
   function createHealthPotion(x, z, options) {
@@ -18687,32 +16921,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const healAmount = fullHeal ? player.maxHealth : options.healAmount;
     const groundY = explorationGroundWorldY(x, z);
     const group = new THREE.Group();
-    group.position.set(x, groundY + 0.1, z);
+    group.position.set(x, groundY, z);
     group.scale.setScalar(scale);
-
-    const bottle = makeCylinder(0.18, 0.24, 0.42, 14, materials.potionGlass.clone(), 0, 0.28, 0);
-    const liquidMaterial = fullHeal
-      ? materials.fullPotionLiquid.clone()
-      : wizardPotion ? materials.wizardPotionLiquid.clone() : materials.potionLiquid.clone();
-    const liquid = makeCylinder(0.15, 0.2, 0.25, 14, liquidMaterial, 0, 0.2, 0);
-    const neck = makeCylinder(0.08, 0.1, 0.22, 12, materials.potionGlass.clone(), 0, 0.6, 0);
-    const cork = makeCylinder(0.065, 0.075, 0.1, 10, materials.wood, 0, 0.77, 0);
+    const bottle = new THREE.Group();
+    fieldGoods.flask(bottle, options.kind);
+    group.add(bottle);
     const potionColor = fullHeal ? 0xffd56a : wizardPotion ? 0x7ae8ff : 0xff5d78;
     const glow = new THREE.PointLight(potionColor, fullHeal ? 1.7 : 0.95, fullHeal ? 6.5 : 3.6, 1.8);
     glow.position.set(0, 0.34, 0);
 
-    const marker = new THREE.Mesh(
-      new THREE.TorusGeometry(fullHeal ? 0.52 : 0.36, 0.018, 8, 28),
-      new THREE.MeshBasicMaterial({ color: potionColor, transparent: true, opacity: 0.5, depthWrite: false })
-    );
-    marker.rotation.x = Math.PI / 2;
-    marker.position.y = 0.025;
-
-    group.add(marker, bottle, liquid, neck, cork, glow);
+    const marker = fieldGoods.marker(group, potionColor, fullHeal ? .441 : .388);
+    fieldGoods.layMarker(marker, group, group.position, explorationGroundWorldY);
+    group.add(glow);
     scene.add(group);
 
     return assignPotionId({
       group,
+      bottle,
       glow,
       marker,
       position: new THREE.Vector3(x, groundY, z),
@@ -18866,6 +17091,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // behind the character's back and would produce backward launches.
     const minT = Math.max(2, origin.distanceTo(player.group.position) - 1);
     let bestT = Infinity;
+    let candidate = null;
     for (const enemy of game.enemies) {
       if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
         continue;
@@ -18878,6 +17104,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const slack = enemy.radius + 0.9;
       if (aimRayTmp.lengthSq() - t * t <= slack * slack) {
         bestT = t;
+        candidate = enemy;
       }
     }
     const groundLimit = Math.min(bestT, maxRange);
@@ -18908,6 +17135,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         bestT = Math.min(bestT, t);
       }
     }
+    // Converge on the body if the reticle caught it and terrain did not
+    // intervene. Previously only depth changed, leaving the arrow off-axis.
+    if (candidate && bestT === groundLimit) return getEnemyAimPosition(candidate, out);
     const t = Number.isFinite(bestT) ? bestT : maxRange;
     return out.copy(dir).multiplyScalar(t).add(origin);
   }
@@ -18919,6 +17149,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // the replicated action state (yaw + additive aimPitch) describe the same
   // trajectory. Melee and movement stay yaw-driven on the ground plane.
   function captureRangedAim() {
+    // A shot can interrupt the visual step down. Converge on the same
+    // reticle from the actual firing position, clear of the saddle.
+    const horse = game.exploration.horse;
+    if (horse?.vault && !horse.mounted) {
+      horse.vault = null;
+      player.group.position.copy(player.position);
+      player.group.position.y = explorationGroundWorldY(player.position.x, player.position.z);
+    }
     aimRayOrigin.copy(camera.position);
     // Ray through the reticle's actual screen position (slightly above
     // center), not the camera axis.
@@ -18981,13 +17219,27 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       || enemy.state === "hex";
   }
 
-  function applyEnemyVisualYaw(enemy, dt) {
+  function updateEnemyPose(enemy, dt) {
     applyActorVisualYaw(enemy.group, enemy.yaw || 0, dt, { snap: enemyVisualYawShouldSnap(enemy) });
+    foeArt.pose(enemy, dt, enemy.exploration ? explorationGroundWorldY : null);
+    if (enemy.vanguard || enemy.crest) {
+      if (!enemy.crest) {
+        enemy.crest = foeArt.crestGuard();
+        enemy.group.add(enemy.crest);
+      }
+      const raised = crestRaised(enemy);
+      const crest = enemy.crest;
+      const scale = lerp(crest.scale.x, raised ? 1 : .001, 1 - Math.exp(-dt * 30));
+      crest.scale.set(scale, .5 + scale * .5, 1);
+      crest.visible = scale > .04;
+    }
+    updateEnemyGrips(enemy);
   }
 
   function updateEnemyHealthBillboard(enemy) {
     if (enemy.healthRoot) {
       enemy.healthRoot.lookAt(camera.position);
+      foeArt.updateInlays(enemy);
     }
     if (enemy.hpFill) {
       enemy.hpFill.scale.x = clamp(enemy.health / enemy.maxHealth, 0, 1);
@@ -18996,13 +17248,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateEnemyHealthBillboards() {
+    let contact = Infinity;
     const activityId = localPlayerInSharedActivity() ? activeCombatActivity()?.activityId : "";
     for (const enemy of game.enemies) {
       const distanceSq = horizontalDistanceSq(enemy.position, player.position);
       // This controls only the local view. The host still simulates enemies
       // near other players and replicates their complete combat state.
       const sameWorld = activityId ? enemy.activityId === activityId : !enemy.activityId;
-      enemy.group.visible = !enemy.dead && sameWorld
+      enemy.group.visible = !enemy.dead && !(enemy.entryDelay > 0) && sameWorld
         && distanceSq < EXPLORATION_NPC_VISIBLE_DISTANCE_SQ;
       if (enemy.healthRoot) {
         enemy.healthRoot.visible = enemy.group.visible
@@ -19010,9 +17263,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       if (!enemy.dead && enemy.group.visible && enemy.healthRoot?.visible) {
         updateEnemyHealthBillboard(enemy);
+        // A close swing can be hidden behind the hero. Echo the earliest
+        // real threat at the reticle, even if the attacker is off camera.
+        const move = enemyMove(enemy);
+        if (!move || move.ranged || enemy.stunned || enemy.attackHitDone) continue;
+        if (move.arc !== Math.PI && enemy.targetId !== online.localId) continue;
+        const remaining = enemy.attackDuration * STRIKE_AT[move.kind] - enemy.attackTimer;
+        if (remaining > 0 && remaining < contact && inStrikeZone(enemy, move, player.position)) contact = remaining;
       }
     }
+    dangerCue.hidden = !Number.isFinite(contact) || atBell();
+    if (!dangerCue.hidden) {
+      dangerCue.classList.toggle("imminent", contact <= PARRY_WINDOW);
+      dangerCue.style.setProperty("--gap", (Math.min(.85, contact) * 41).toFixed(1) + "px");
+    }
   }
+
+  const wallNormal = { x: 0, z: 0 };
 
   function resolveExplorationPosition(position, velocity, radius) {
     if (!game.exploration.colliders.length) {
@@ -19027,11 +17294,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (distanceSq >= minDistance * minDistance) {
           continue;
         }
-        const distance = Math.sqrt(Math.max(0.0001, distanceSq));
-        const nx = distance > 0.001 ? dx / distance : 1;
-        const nz = distance > 0.001 ? dz / distance : 0;
-        position.x = collider.x + nx * minDistance;
-        position.z = collider.z + nz * minDistance;
+        let nx, nz;
+        if (collider.box) {
+          const gap = wallDistance(collider, position.x, position.z, wallNormal);
+          if (gap >= radius) continue;
+          nx = wallNormal.x;
+          nz = wallNormal.z;
+          position.x += nx * (radius - gap);
+          position.z += nz * (radius - gap);
+        } else {
+          const distance = Math.sqrt(distanceSq);
+          nx = distance > 0.001 ? dx / distance : 1;
+          nz = distance > 0.001 ? dz / distance : 0;
+          position.x = collider.x + nx * minDistance;
+          position.z = collider.z + nz * minDistance;
+        }
         const inwardSpeed = velocity.x * nx + velocity.z * nz;
         if (inwardSpeed < 0) {
           velocity.x -= nx * inwardSpeed;
@@ -19089,23 +17366,30 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updatePlayer(dt) {
     const mounted = isPlayerMounted();
+    advanceTechnique(player, dt);
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
-    player.secondaryCooldown = Math.max(0, player.secondaryCooldown - dt);
+    const gale = hasSigil("wind");
+    player.secondaryCooldown = Math.max(0, player.secondaryCooldown - dt * (gale ? 2 : 1));
     player.utilityCooldown = Math.max(0, player.utilityCooldown - dt);
     player.payoffCooldown = Math.max(0, player.payoffCooldown - dt);
     player.resolveTimer = Math.max(0, player.resolveTimer - dt);
     player.resolveFlourishTimer = Math.max(0, (player.resolveFlourishTimer || 0) - dt);
     player.partingPoseTimer = Math.max(0, (player.partingPoseTimer || 0) - dt);
     player.hurtTimer = Math.max(0, player.hurtTimer - dt);
+    player.parryWindow = Math.max(0, player.parryWindow - dt);
+    player.parryRecovery = Math.max(0, player.parryRecovery - dt * (gale ? 2 : 1));
     player.rollTimer = Math.max(0, player.rollTimer - dt);
     player.invulnTimer = Math.max(0, (player.invulnTimer || 0) - dt);
     if (player.character === "wizard" || player.character === "ranger" || player.character === "sentinel") {
-      player.mana = Math.min(player.maxMana, player.mana + dt * player.manaRegen);
+      const tempo = localPlayerInArenaActivity() && player.character !== "sentinel" ? 1.1 : 1;
+      player.mana = Math.min(player.maxMana, player.mana + dt * player.manaRegen * tempo);
       player.potionCooldown = Math.max(0, player.potionCooldown - dt);
       player.blocking = false;
     } else {
       const wantsBlock = !mounted && (player.blockHeld || keys.has("KeyK") || handheldInput?.state.secondaryHeld);
       player.blocking = wantsBlock && player.guard > 2 && !player.attacking;
+      if (player.blocking) player.yaw = game.cameraYaw;
+      else player.parryWindow = 0;
       if (player.blocking && player.resolveTimer <= 0) {
         player.guard = Math.max(0, player.guard - dt * 8);
       } else if (player.resolveTimer > 0 || !(player.attacking && player.attackKind === "bash")) {
@@ -19137,10 +17421,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         : player.character === "sentinel"
         ? (player.attacking ? 4.3 : 6.25)
         : (player.blocking ? 3.1 : player.attacking ? 3.8 : 5.8);
-      const speed = (mounted ? baseSpeed : baseSpeed * (player.kitMoveSpeedMul || 1)) * Math.min(1, Math.hypot(inputX, inputZ));
+      const waterSpeed = game.mode === "exploration" && !localPlayerInSharedActivity()
+        ? crossingSpeed(player.position.x-game.exploration.origin.x,player.position.z-game.exploration.origin.z,
+          mounted && game.exploration.horse.locomotion==="hover") : 1;
+      const world=game.exploration;
+      const bonus=!mounted && game.mode==="exploration" && !localPlayerInSharedActivity() && world.roadBonus;
+      const roadSpeed=bonus && overlapsRoad(player.position.x-world.origin.x,player.position.z-world.origin.z,.4)
+        ? 1+bonus/100 : 1;
+      const tailwind = world.windRun?.boost>0 ? (mounted ? 1.28 : 1.72) : 1;
+      const speed = waterSpeed * roadSpeed * tailwind * (fieldBoon("hearth") ? 1.18 : 1) * (gale ? 1.25 : 1) * (mounted ? baseSpeed : baseSpeed * (player.kitMoveSpeedMul || 1)) * Math.min(1, Math.hypot(inputX, inputZ));
       player.velocity.x = lerp(player.velocity.x, tmpVec.x * speed, 1 - Math.pow(0.001, dt));
       player.velocity.z = lerp(player.velocity.z, tmpVec.z * speed, 1 - Math.pow(0.001, dt));
-      player.yaw = yawFromDirection(tmpVec);
+      // Strafing changes travel direction without turning a committed
+      // strike, ranged cast or raised shield away from the target.
+      if (!player.attacking && !player.blocking) player.yaw = yawFromDirection(tmpVec);
       player.walkTime += dt * speed * (mounted ? 0.4 : 1);
     } else {
       player.velocity.x = lerp(player.velocity.x, 0, 1 - Math.pow(0.0001, dt));
@@ -19152,6 +17446,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.velocity.addScaledVector(forward, dt * (player.character === "wizard" ? 2.0 : player.character === "ranger" ? 0.6 : player.character === "sentinel" ? 3.0 : 4.8));
     }
 
+    const beforeX = player.position.x, beforeZ = player.position.z;
     player.position.addScaledVector(player.velocity, dt);
     if (localPlayerInSharedActivity()) {
       constrainArenaPlayer();
@@ -19170,89 +17465,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const swing = Math.sin(clamp(t, 0, 1) * Math.PI);
 
       if (player.character === "wizard") {
-        updateWizardCastAnimation(t, swing);
-      } else if (player.character === "ranger") {
-        updateRangerDrawAnimation(t, swing);
-      } else if (player.character === "sentinel") {
-        updateSentinelPolearmAnimation(t, swing);
-      } else if (player.attackKind === "sweep") {
-        // Sweeping Cut: heavy horizontal arc. Slow shoulder-high windup, then
-        // the blade travels ~150 degrees flat across (matching the hit cone)
-        // with the slash arc widened and laid almost level so the area reads.
-        const travel = smoothstep(0.14, 0.78, t);
-        player.swordPivot.rotation.set(
-          -1.16 - swing * 0.18,
-          1.45 - travel * 2.95,
-          -1.3 + travel * 0.42
-        );
-        player.slashArc.visible = true;
-        player.slashArc.rotation.set(1.52, 0, 1.0 - travel * 2.75);
-        player.slashArc.scale.set(1.55, 1.55, 1);
-        player.slashArc.material.opacity = Math.max(0, 0.85 * Math.sin(clamp((t - 0.14) / 0.7, 0, 1) * Math.PI));
-      } else if (player.attackKind === "bash") {
-        player.swordPivot.rotation.set(-0.28 + swing * 0.2, -0.58 + swing * 0.22, -0.86 + swing * 0.28);
-        player.slashArc.visible = false;
-      } else {
-        player.swordPivot.rotation.set(-0.48 + swing * 1.0, -0.95 + swing * 1.85, -0.85 + swing * 1.2);
-        player.slashArc.visible = true;
-        player.slashArc.material.opacity = Math.max(0, 0.72 * Math.sin(clamp((t - 0.1) / 0.6, 0, 1) * Math.PI));
-        player.slashArc.rotation.z = -1.3 + swing * 1.9;
+        updateWizardCastLight(player, player.attackKind, t, swing);
       }
-
-      const hitFrame = player.attackKind === "lightning" ? t > 0.28
-        : player.attackKind === "burst" ? t > 0.36
-        : player.attackKind === "bash" ? t > 0.26
-        : player.attackKind === "arrow" ? t > 0.3
-        : player.attackKind === "pierce" ? t > 0.42
-        : player.attackKind === "frostbind" ? t > 0.32
-        : player.attackKind === "stormcrown" ? t > 0.45
-        : player.attackKind === "heartseeker" ? t > 0.6
-        : player.attackKind === "sweep" ? t > 0.4
-        : player.attackKind === "thrust" ? t > 0.3
-        : player.attackKind === "shove" ? t > 0.24
-        : player.attackKind === "moulinet" ? t > 0.42
-        : player.attackKind === "hook" ? t > 0.36
-        : player.attackKind === "skewer" ? t > 0.34
-        : t > 0.34 && t < 0.68;
+      const hitFrame = t > contactBeat[player.attackKind] && (player.attackKind !== "slash" || t < .68);
       if (!player.attackHitDone && hitFrame) {
         player.attackHitDone = true;
-        if (player.attackKind === "lightning") {
-          launchLightningBall();
-        } else if (player.attackKind === "burst") {
-          performWizardBurst();
-        } else if (player.attackKind === "bash") {
-          performShieldBash();
-        } else if (player.attackKind === "frostbind") {
-          launchFrostbindBolt();
-        } else if (player.attackKind === "stormcrown") {
-          performCrownOfStorms();
-        } else if (player.attackKind === "sweep") {
-          performSweepingCut();
-        } else if (player.attackKind === "thrust") {
-          performSentinelThrust();
-        } else if (player.attackKind === "shove") {
-          performSentinelShove();
-        } else if (player.attackKind === "moulinet") {
-          performSentinelMoulinet();
-        } else if (player.attackKind === "hook") {
-          performSentinelHook();
-        } else if (player.attackKind === "skewer") {
-          performSentinelSkewer();
-        } else if (player.attackKind === "arrow" || player.attackKind === "pierce" || player.attackKind === "heartseeker") {
-          launchArrow(player.attackKind);
-        } else {
-          performPlayerAttack();
-        }
+        releaseAttack(localAttack(player.attackKind), player.position, player.yaw);
       }
 
       if (player.attackTimer >= player.attackDuration) {
         player.attacking = false;
-        if (player.slashArc) {
-          player.slashArc.visible = false;
-          // Sweep widens/flattens the arc; restore the regular slash framing.
-          player.slashArc.rotation.set(1.25, 0, -0.78);
-          player.slashArc.scale.set(1, 1, 1);
-        }
         if (player.burstRing) {
           player.burstRing.visible = false;
         }
@@ -19261,34 +17483,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       }
     } else if (player.character === "wizard") {
-      resetWizardCastPose(dt);
-    } else if (player.character === "ranger") {
-      if (player.partingPoseTimer > 0) {
-        updatePartingShotPose();
-      } else {
-        resetRangerDrawPose(dt);
-      }
-    } else if (player.character === "sentinel") {
-      resetSentinelPose(dt);
-    } else {
-      player.swordPivot.rotation.x = lerp(player.swordPivot.rotation.x, -0.22, 1 - Math.pow(0.00001, dt));
-      player.swordPivot.rotation.y = lerp(player.swordPivot.rotation.y, -0.24, 1 - Math.pow(0.00001, dt));
-      player.swordPivot.rotation.z = lerp(player.swordPivot.rotation.z, -0.42, 1 - Math.pow(0.00001, dt));
+      player.castGlow.visible = false;
+      player.burstRing.visible = false;
     }
 
     if (player.character === "knight") {
-      const bashing = player.attacking && player.attackKind === "bash";
-      const sweeping = player.attacking && player.attackKind === "sweep";
-      // Warden's Resolve cast flourish: shield thrust skyward for a beat.
-      const flourishing = player.resolveFlourishTimer > 0;
-      const shieldTargetY = flourishing ? -0.1 : bashing ? -0.42 : sweeping ? 0.66 : player.blocking ? -0.15 : 0.38;
-      const shieldTargetZ = flourishing ? -1.9 : bashing ? -0.78 : player.blocking ? -0.42 : 0;
-      const shieldTargetPosZ = flourishing ? -0.16 : bashing ? -0.58 : player.blocking ? -0.42 : -0.08;
-      const shieldTargetPosY = flourishing ? 1.94 : 1.32;
-      player.shieldPivot.rotation.y = lerp(player.shieldPivot.rotation.y, shieldTargetY, 1 - Math.pow(0.00001, dt));
-      player.shieldPivot.rotation.z = lerp(player.shieldPivot.rotation.z, shieldTargetZ, 1 - Math.pow(0.00001, dt));
-      player.shieldPivot.position.z = lerp(player.shieldPivot.position.z, shieldTargetPosZ, 1 - Math.pow(0.00001, dt));
-      player.shieldPivot.position.y = lerp(player.shieldPivot.position.y, shieldTargetPosY, 1 - Math.pow(0.00001, dt));
       if (player.resolveAura) {
         const resolveActive = player.resolveTimer > 0;
         player.resolveAura.visible = resolveActive;
@@ -19301,358 +17500,67 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
 
-    const walkBob = Math.sin(player.walkTime * 8) * Math.min(0.05, player.velocity.length() * 0.009);
     const playerGroundY = game.mode === "exploration" && !localPlayerInSharedActivity()
       ? explorationGroundWorldY(player.position.x, player.position.z)
       : 0;
     if (mounted) {
-      // Rider follows the mount's ride motion: hover lift keeps the player
-      // on the drake's saddle, and the bob matches the mount body exactly.
       const horse = game.exploration.horse;
-      const rideMotion = horse ? mountRideMotion(horse, horse.velocity.length()) : { lift: 0, bob: 0 };
-      const seat = horse && horse.seatHeight ? horse.seatHeight : 1.2;
-      player.group.position.set(player.position.x, playerGroundY + seat + rideMotion.lift + rideMotion.bob, player.position.z);
+      const seat = horse.seatHeight + (horse.hoverLift || 0) + (horse.motion?.bob || 0);
+      player.group.position.set(player.position.x, playerGroundY + seat, player.position.z);
     } else {
-      player.group.position.set(player.position.x, playerGroundY + walkBob, player.position.z);
+      player.group.position.set(player.position.x, playerGroundY, player.position.z);
     }
     player.group.rotation.y = player.yaw;
-    if (mounted) {
-      updateMountedPlayerPose(dt);
-    } else {
-      animatePlayerWalk(dt);
-    }
+    if (!mounted) poseRiderLegs(player, false, 0, 1 - Math.pow(.0001, dt));
+    poseHero(player, dt, clock.elapsedTime, player.position.x - beforeX, player.position.z - beforeZ, mounted);
+    if (mounted) updateMountedPlayerPose(dt);
     updateCharacterGrips(player);
-    const hurt = player.hurtTimer > 0 ? 1 : 0;
+    settleRoll(player);
+    const hurt = Math.min(1, player.hurtTimer * 5);
     player.body.material.emissive = player.body.material.emissive || new THREE.Color(0x000000);
     player.body.material.emissive.setRGB(0.4 * hurt, 0.02 * hurt, 0.02 * hurt);
 
     player.hitFlash.visible = player.hurtTimer > 0;
-    player.hitFlash.material.opacity = player.hurtTimer > 0 ? player.hurtTimer * 1.3 : 0;
+    player.hitFlash.scale.setScalar(1.53 - .62 * hurt);
+    player.hitFlash.material.opacity = .48 * hurt;
   }
 
-  function updateWizardCastAnimation(t, swing) {
-    const kind = player.attackKind;
-    if (kind === "frostbind") {
-      // Frostbind Bolt: short gather, then the staff punches straight forward
-      // at the release frame — a thrust, not the generic wave.
-      const raise = Math.sin(clamp(t / 0.32, 0, 1) * Math.PI * 0.5);
-      const thrust = smoothstep(0.26, 0.48, t);
-      const settle = 1 - smoothstep(0.8, 1, t);
-      if (player.staffPivot) {
-        player.staffPivot.position.y = 1.02;
-        player.staffPivot.rotation.x = (0.08 + raise * 0.42 - thrust * 1.85) * settle + 0.08 * (1 - settle);
-        player.staffPivot.rotation.y = -thrust * 0.14 * settle;
-        player.staffPivot.rotation.z = -0.16 - thrust * 0.08 * settle;
-      }
-      if (player.leftArm) {
-        player.leftArm.rotation.x = -raise * 0.5 * settle;
-        player.leftArm.rotation.z = -raise * 0.2 * settle;
-      }
-      if (player.rightArm) {
-        player.rightArm.rotation.x = (-raise * 0.35 - thrust * 1.25) * settle;
-        player.rightArm.rotation.z = thrust * 0.22 * settle;
-      }
-      if (player.castGlow) {
-        player.castGlow.visible = true;
-        player.castGlow.material.color.setHex(0xbfe9ff);
-        player.castGlow.position.set(-0.52, 1.05, -0.18);
-        player.castGlow.scale.setScalar(0.7 + raise * 0.9 + thrust * 0.7);
-        player.castGlow.material.opacity = (0.3 + raise * 0.4 + thrust * 0.35) * settle;
-      }
-      if (player.burstRing) {
-        player.burstRing.visible = false;
-      }
-      return;
+  function updateWizardCastLight(actor, kind, t, swing) {
+    const crown = kind === "stormcrown", frost = kind === "frostbind";
+    const beat = contactBeat[kind] || .3;
+    const charge = smoothstep(0, beat, t);
+    const fade = 1 - smoothstep(beat + .09, 1, t);
+    const glow = actor.castGlow;
+    if (glow) {
+      glow.visible = true;
+      glow.material.color.setHex(frost ? 0xbfe9ff : 0xf4fdff);
+      glow.rotation.set(t * 2.4, t * Math.PI, t * 1.8);
+      // The off-hand light follows the solved palm in brush.hero. The
+      // storm crown rises above the hat as both arms come up.
+      if (crown) glow.position.set(0, 1.32 + charge * 1.78, -.14);
+      glow.scale.setScalar(.36 + fade * charge * (crown ? 2.29 : frost ? 1.41 : 1.25) + .2 * swing);
+      glow.material.opacity = (.24 + charge * .71) * fade;
     }
-    if (kind === "stormcrown") {
-      // Crown of Storms: both arms and the staff climb overhead while the cast
-      // glow swells into a charge above the hat, then the ring blast lands.
-      const charge = smoothstep(0.04, 0.45, t);
-      const settle = 1 - smoothstep(0.78, 1, t);
-      if (player.staffPivot) {
-        player.staffPivot.position.y = 1.02 + charge * 0.62 * settle;
-        player.staffPivot.rotation.x = 0.08 - charge * 0.3 * settle;
-        player.staffPivot.rotation.y = 0;
-        player.staffPivot.rotation.z = -0.16 + charge * 0.28 * settle;
-      }
-      if (player.leftArm) {
-        player.leftArm.rotation.x = -charge * 2.55 * settle;
-        player.leftArm.rotation.z = -charge * 0.34 * settle;
-      }
-      if (player.rightArm) {
-        player.rightArm.rotation.x = -charge * 2.55 * settle;
-        player.rightArm.rotation.z = charge * 0.34 * settle;
-      }
-      if (player.castGlow) {
-        player.castGlow.visible = true;
-        player.castGlow.material.color.setHex(0xf4fdff);
-        player.castGlow.position.set(0, 1.05 + charge * 1.85, -0.05);
-        player.castGlow.scale.setScalar(0.7 + charge * 2.6);
-        player.castGlow.material.opacity = (0.24 + charge * 0.66) * settle;
-      }
-      if (player.burstRing) {
-        player.burstRing.visible = true;
-        const scale = 0.75 + smoothstep(0.12, 0.92, t) * 5.8;
-        player.burstRing.scale.set(scale, scale, scale);
-        player.burstRing.material.opacity = 0.72 * (1 - smoothstep(0.42, 1, t));
-      }
-      return;
-    }
-    if (player.staffPivot) {
-      player.staffPivot.position.y = 1.02;
-      player.staffPivot.rotation.x = 0.08 - swing * 0.34;
-      player.staffPivot.rotation.y = swing * 0.2;
-      player.staffPivot.rotation.z = -0.16 - swing * 0.2;
-    }
-    if (player.leftArm) {
-      player.leftArm.rotation.x = -swing * 0.78;
-      player.leftArm.rotation.z = -swing * 0.36;
-    }
-    if (player.rightArm) {
-      player.rightArm.rotation.x = -swing * 0.42;
-      player.rightArm.rotation.z = swing * 0.28;
-    }
-    if (player.castGlow) {
-      player.castGlow.visible = true;
-      player.castGlow.material.color.setHex(0xf4fdff);
-      player.castGlow.position.set(-0.52, 1.05, -0.18);
-      player.castGlow.scale.setScalar(0.7 + swing * (player.attackKind === "burst" ? 2.2 : 1.35));
-      player.castGlow.material.opacity = 0.28 + swing * 0.7;
-    }
-    if (player.burstRing) {
-      const burst = player.attackKind === "burst";
-      player.burstRing.visible = burst;
-      if (burst) {
-        const scale = 0.75 + smoothstep(0.12, 0.92, t) * 3.45;
-        player.burstRing.scale.set(scale, scale, scale);
-        player.burstRing.material.opacity = 0.72 * (1 - smoothstep(0.42, 1, t));
-      }
-    }
+    const seal = actor.burstRing;
+    if (!seal) return;
+    seal.visible = crown || kind === "burst";
+    if (!seal.visible) return;
+    // The long rays reach the damage radius on the exact contact beat.
+    const radius = crown ? combatTuningFor("wizard").stormcrownRadius : burstRadius;
+    const extent = .54 + (radius - .54) * smoothstep(.055, beat, t);
+    seal.scale.setScalar(extent / (.82 * 1.24));
+    seal.rotation.z = .39 * (1 - charge);
+    seal.material.opacity = (.36 + .45 * charge) * fade;
   }
 
-  function updateRangerShotPose(actor, t, swing, kind) {
-    const pivot = actor.weaponPivot || actor.bowPivot;
-    if (kind === "heartseeker") {
-      // Heartseeker: deliberate 0.7s draw — ease to a full anchor, hold almost
-      // perfectly still at aim through the hit frame, then a clean follow-through.
-      const draw = smoothstep(0, 0.52, t);
-      const anchor = smoothstep(0.4, 0.56, t);
-      const pose = draw * (1 - smoothstep(0.62, 0.95, t));
-      if (pivot) {
-        pivot.rotation.y = -0.3 - pose * 1.06;
-        pivot.rotation.z = -0.06 - pose * 0.18;
-      }
-      if (actor.leftArm) {
-        actor.leftArm.rotation.x = -pose * 1.34;
-        actor.leftArm.rotation.z = pose * 0.16;
-      }
-      if (actor.rightArm) {
-        actor.rightArm.rotation.x = -pose * (1.12 + anchor * 0.14);
-        actor.rightArm.rotation.z = -pose * 0.52;
-      }
-      updateRangerBowPose(actor, pose);
-      return;
-    }
-    if (pivot) {
-      pivot.rotation.y = lerp(pivot.rotation.y, -1.25, swing);
-      pivot.rotation.z = -0.06 - swing * 0.1;
-    }
-    if (actor.leftArm) {
-      actor.leftArm.rotation.x = -swing * 1.25;
-      actor.leftArm.rotation.z = swing * 0.2;
-    }
-    if (actor.rightArm) {
-      actor.rightArm.rotation.x = -swing * 1.1;
-      actor.rightArm.rotation.z = -swing * 0.45;
-    }
-    updateRangerBowPose(actor, swing);
-  }
-
-  function updateRangerDrawAnimation(t, swing) {
-    updateRangerShotPose(player, t, swing, player.attackKind);
-  }
-
-  function updatePartingShotPose() {
-    // Parting Shot: instant point-blank snap — bow whipped across low while
-    // the body springs backward (rollTimer drives the spring), easing out
-    // over the 0.3s pose timer back to the rest pose.
-    const snap = Math.pow(clamp(player.partingPoseTimer / 0.3, 0, 1), 0.6);
-    updateRangerPartingPose(player, snap);
-  }
-
-  function updateRangerPartingPose(actor, snap) {
-    const pivot = actor.weaponPivot || actor.bowPivot;
-    if (pivot) {
-      pivot.rotation.y = -0.3 - snap * 1.05;
-      pivot.rotation.z = -0.06 + snap * 0.72;
-    }
-    if (actor.leftArm) {
-      actor.leftArm.rotation.x = -snap * 1.5;
-      actor.leftArm.rotation.z = snap * 0.3;
-    }
-    if (actor.rightArm) {
-      actor.rightArm.rotation.x = snap * 0.85;
-      actor.rightArm.rotation.z = -snap * 0.22;
-    }
-    updateRangerBowPose(actor, snap);
-  }
-
-  function resetRangerDrawPose(dt) {
-    const ease = 1 - Math.pow(0.00001, dt);
-    if (player.bowPivot) {
-      player.bowPivot.rotation.y = lerp(player.bowPivot.rotation.y, -0.3, ease);
-      player.bowPivot.rotation.z = lerp(player.bowPivot.rotation.z, -0.06, ease);
-    }
-    for (let i = 0; i < 2; i++) {
-      const arm = i === 0 ? player.leftArm : player.rightArm;
-      if (!arm) continue;
-      arm.rotation.x = lerp(arm.rotation.x, 0, ease);
-      arm.rotation.z = lerp(arm.rotation.z, 0, ease);
-    }
-    updateRangerBowPose(player, 0, ease);
-  }
-
-  // Sentinel polearm choreography. The halberd rests upright (swordPivot
-  // rotation.x ~ 1.08, head skyward); thrusting levels it toward -Z.
-  function updateSentinelPolearmAnimation(t, swing) {
-    const pivot = player.swordPivot;
-    if (!pivot) {
-      return;
-    }
-    const kind = player.attackKind;
-    if (kind === "moulinet") {
-      // Level the haft and carry it one full horizontal turn around the body.
-      const level = smoothstep(0.04, 0.3, t);
-      const travel = smoothstep(0.12, 0.88, t);
-      pivot.rotation.x = SENTINEL_HALBERD_REST.x - level * 1.02;
-      pivot.rotation.y = -travel * TAU;
-      pivot.rotation.z = SENTINEL_HALBERD_REST.z;
-      if (player.leftArm) {
-        player.leftArm.rotation.x = -level * 0.7;
-        player.leftArm.rotation.z = -level * 0.3;
-      }
-      if (player.rightArm) {
-        player.rightArm.rotation.x = -level * 0.9;
-        player.rightArm.rotation.z = level * 0.25;
-      }
-      if (player.slashArc) {
-        player.slashArc.visible = true;
-        player.slashArc.position.set(0, 1.18, 0);
-        player.slashArc.rotation.set(Math.PI / 2, 0, -travel * TAU);
-        player.slashArc.scale.set(1.15, 1.15, 1);
-        player.slashArc.material.opacity = Math.max(0, 0.8 * Math.sin(clamp((t - 0.1) / 0.8, 0, 1) * Math.PI));
-      }
-      return;
-    }
-    if (kind === "shove") {
-      // Haft held crosswise and punched forward: a guardsman's push, no blade.
-      const push = Math.sin(clamp(t, 0, 1) * Math.PI);
-      pivot.rotation.x = SENTINEL_HALBERD_REST.x - push * 0.4;
-      pivot.rotation.y = push * 0.5;
-      pivot.rotation.z = SENTINEL_HALBERD_REST.z - push * 0.3;
-      pivot.position.z = -0.04 - push * 0.42;
-      if (player.leftArm) {
-        player.leftArm.rotation.x = -push * 1.05;
-        player.leftArm.rotation.z = push * 0.15;
-      }
-      if (player.rightArm) {
-        player.rightArm.rotation.x = -push * 1.05;
-        player.rightArm.rotation.z = -push * 0.15;
-      }
-      if (player.slashArc) {
-        player.slashArc.visible = false;
-      }
-      return;
-    }
-    // thrust / hook / skewer: level the point and drive it forward. The hook
-    // recovers with a backward drag; the skewer holds the lunge longer.
-    const drive = kind === "skewer" ? smoothstep(0.08, 0.4, t) * (1 - smoothstep(0.86, 1, t)) : swing;
-    pivot.rotation.x = SENTINEL_HALBERD_REST.x - drive * 1.04;
-    pivot.rotation.y = drive * (kind === "hook" ? 0.2 : 0.08);
-    pivot.rotation.z = SENTINEL_HALBERD_REST.z - drive * 0.06;
-    pivot.position.z = -0.04 - drive * (kind === "skewer" ? 0.62 : 0.5);
-    if (player.leftArm) {
-      player.leftArm.rotation.x = -drive * 0.65;
-      player.leftArm.rotation.z = -drive * 0.18;
-    }
-    if (player.rightArm) {
-      player.rightArm.rotation.x = -drive * 1.05;
-      player.rightArm.rotation.z = drive * 0.2;
-    }
-    if (player.slashArc) {
-      player.slashArc.visible = false;
-    }
-  }
-
-  function resetSentinelPose(dt) {
-    const ease = 1 - Math.pow(0.00001, dt);
-    const pivot = player.swordPivot;
-    if (pivot) {
-      pivot.rotation.x = lerp(pivot.rotation.x, SENTINEL_HALBERD_REST.x, ease);
-      pivot.rotation.y = lerpAngle(pivot.rotation.y, SENTINEL_HALBERD_REST.y, ease);
-      pivot.rotation.z = lerp(pivot.rotation.z, SENTINEL_HALBERD_REST.z, ease);
-      pivot.position.z = lerp(pivot.position.z, -0.04, ease);
-    }
-    if (player.leftArm) {
-      player.leftArm.rotation.x = lerp(player.leftArm.rotation.x, 0, ease);
-      player.leftArm.rotation.z = lerp(player.leftArm.rotation.z, 0, ease);
-    }
-    if (player.rightArm) {
-      player.rightArm.rotation.x = lerp(player.rightArm.rotation.x, 0, ease);
-      player.rightArm.rotation.z = lerp(player.rightArm.rotation.z, 0, ease);
-    }
-  }
-
-  function resetWizardCastPose(dt) {
-    if (player.staffPivot) {
-      player.staffPivot.position.y = lerp(player.staffPivot.position.y, 1.02, 1 - Math.pow(0.00001, dt));
-      player.staffPivot.rotation.x = lerp(player.staffPivot.rotation.x, 0.08, 1 - Math.pow(0.00001, dt));
-      player.staffPivot.rotation.y = lerp(player.staffPivot.rotation.y, 0, 1 - Math.pow(0.00001, dt));
-      player.staffPivot.rotation.z = lerp(player.staffPivot.rotation.z, -0.16, 1 - Math.pow(0.00001, dt));
-    }
-    if (player.leftArm) {
-      player.leftArm.rotation.x = lerp(player.leftArm.rotation.x, 0, 1 - Math.pow(0.00001, dt));
-      player.leftArm.rotation.z = lerp(player.leftArm.rotation.z, 0, 1 - Math.pow(0.00001, dt));
-    }
-    if (player.rightArm) {
-      player.rightArm.rotation.x = lerp(player.rightArm.rotation.x, 0, 1 - Math.pow(0.00001, dt));
-      player.rightArm.rotation.z = lerp(player.rightArm.rotation.z, 0, 1 - Math.pow(0.00001, dt));
-    }
-    if (player.castGlow) {
-      player.castGlow.visible = false;
-    }
-    if (player.burstRing) {
-      player.burstRing.visible = false;
-    }
-  }
-
-  function animatePlayerWalk(dt) {
-    if (!player.leftLeg || !player.rightLeg) {
-      return;
-    }
-    const swing = Math.sin(player.walkTime * 7.2) * Math.min(0.32, player.velocity.length() * 0.055);
-    player.leftLeg.rotation.x = lerp(player.leftLeg.rotation.x, swing, 1 - Math.pow(0.0001, dt));
-    player.rightLeg.rotation.x = lerp(player.rightLeg.rotation.x, -swing, 1 - Math.pow(0.0001, dt));
-  }
-
-  function updateMountedPlayerPose(dt) {
-    if (!player.leftLeg || !player.rightLeg) {
-      return;
-    }
-    const ease = 1 - Math.pow(0.0001, dt);
-    player.leftLeg.rotation.x = lerp(player.leftLeg.rotation.x, -0.95, ease);
-    player.rightLeg.rotation.x = lerp(player.rightLeg.rotation.x, -0.95, ease);
-    if (player.leftArm) {
-      player.leftArm.rotation.x = lerp(player.leftArm.rotation.x, -0.18, ease);
-      player.leftArm.rotation.z = lerp(player.leftArm.rotation.z, -0.08, ease);
-    }
-    if (player.rightArm) {
-      player.rightArm.rotation.x = lerp(player.rightArm.rotation.x, -0.18, ease);
-      player.rightArm.rotation.z = lerp(player.rightArm.rotation.z, 0.08, ease);
-    }
+  function updateMountedPlayerPose(dt, actor = player) {
+    const mount = actor === player ? game.exploration.horse : actor.horse;
+    poseRiderLegs(actor, true, 0, 1 - Math.exp(-14 * dt));
+    ridePosture(actor, mount, dt);
   }
 
   function startAttack() {
+    if (player.rollTimer > 0 || player.secondaryBuffer > 0) return;
     if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted() || player.attacking || player.attackCooldown > 0 || player.blocking) {
       return;
     }
@@ -19661,30 +17569,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         showAbilityLocked("lightning");
         return;
       }
-      const cost = combatTuningFor().lightningManaCost;
-      if (player.mana < cost) {
-        showBanner("Not enough magica");
-        return;
-      }
-      player.mana -= cost;
       player.attackKind = "lightning";
       player.attackDuration = 0.46;
-      player.attackCooldown = 0.52;
+      player.attackCooldown = 0.60;
       playSfx("lightning", 0.95);
     } else if (player.character === "ranger") {
       if (!hasAbility("arrow")) {
         showAbilityLocked("arrow");
         return;
       }
-      const cost = combatTuningFor().arrowFocusCost;
-      if (player.mana < cost) {
-        showBanner("Not enough focus");
-        return;
-      }
-      player.mana -= cost;
       player.attackKind = "arrow";
       player.attackDuration = 0.34;
-      player.attackCooldown = 0.65;
+      player.attackCooldown = 0.53;
       playSfx("arrow", 0.95);
     } else if (player.character === "sentinel") {
       if (!hasAbility("thrust")) {
@@ -19692,11 +17588,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         return;
       }
       // Thrust costs no vigor: the sentinel's bread-and-butter poke.
+      player.yaw = game.cameraYaw;
       player.attackKind = "thrust";
       player.attackDuration = 0.44;
       player.attackCooldown = 0.6;
       playSfx("thrust", 0.95);
     } else {
+      player.yaw = game.cameraYaw;
       player.attackKind = "slash";
       player.attackDuration = 0.42;
       player.attackCooldown = 0.54;
@@ -19708,14 +17606,30 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (player.attackKind === "lightning" || player.attackKind === "arrow") {
       captureRangedAim();
     }
+    player.technique = commitPrimary(player, combatTuningFor());
     sendOnlineAction(player.attackKind);
   }
 
   function startSecondaryAbility() {
-    if (!questDialog.hidden || isPlayerMounted()) {
-      return;
+    if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted()) return;
+    // Buffer a defensive input during the short windup, then let it
+    // cut the recovery of a basic attack. It never erases a contact.
+    if (player.attacking && ["slash", "arrow", "lightning", "thrust"].includes(player.attackKind)) {
+      if (!player.attackHitDone) {
+        player.secondaryBuffer = .22;
+        return;
+      }
+      player.attacking = false;
     }
     if (player.character === "knight") {
+      if (!player.blockHeld && !player.blocking && !player.attacking && player.guard > 2) {
+        player.yaw = game.cameraYaw;
+        player.blocking = true;
+        if (player.parryRecovery <= 0) {
+          player.parryWindow = PARRY_WINDOW;
+          player.parryRecovery = PARRY_RECOVERY;
+        }
+      }
       player.blockHeld = true;
       return;
     }
@@ -19768,6 +17682,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.blockHeld = false;
     player.blocking = false;
     player.attacking = true;
+    player.yaw = game.cameraYaw;
     player.attackKind = "bash";
     player.attackTimer = 0;
     player.attackDuration = 0.5;
@@ -19776,6 +17691,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     playSfx("bash", 1.05);
     sendOnlineAction("bash");
     return true;
+  }
+
+  function releaseGuard() {
+    player.blockHeld = false;
+    if (player.character === "knight") {
+      player.secondaryBuffer = 0;
+      player.blocking = false;
+      player.parryWindow = 0;
+    }
   }
 
   function startRangerRoll() {
@@ -19793,6 +17717,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     player.mana -= cost;
     player.rollTimer = 0.38;
+    player.drawTime = 0;
     player.invulnTimer = DODGE_IFRAME_SECONDS;
     player.secondaryCooldown = 0.95;
     // Roll toward current input direction, falling back to facing.
@@ -19856,6 +17781,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     player.mana -= tuning.shoveVigorCost;
     player.attacking = true;
+    player.yaw = game.cameraYaw;
     player.attackKind = "shove";
     player.attackTimer = 0;
     player.attackDuration = 0.4;
@@ -19882,6 +17808,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     player.mana -= tuning.moulinetVigorCost;
     player.attacking = true;
+    player.yaw = game.cameraYaw;
     player.attackKind = "moulinet";
     player.attackTimer = 0;
     player.attackDuration = 0.62;
@@ -19910,7 +17837,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.resolveTimer = tuning.resolveDuration;
       player.resolveFlourishTimer = 0.45;
       player.utilityCooldown = tuning.resolveCooldown;
-      spawnImpact(player.position, 0xffd889, 18);
+      spawnImpact(player.position, 0xffd889, 18, "boon");
       showBanner("Warden's Resolve", 1.6);
       playSfx("block", 1.15);
       sendOnlineAction("resolve");
@@ -19952,6 +17879,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       player.mana -= tuning.partingFocusCost;
       player.utilityCooldown = tuning.partingCooldown;
+      player.yaw = game.cameraYaw;
       performPartingShot(tuning);
       return true;
     }
@@ -19973,6 +17901,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.mana -= tuning.hookVigorCost;
       player.utilityCooldown = tuning.hookCooldown;
       player.attacking = true;
+      player.yaw = game.cameraYaw;
       player.attackKind = "hook";
       player.attackTimer = 0;
       player.attackDuration = 0.55;
@@ -20005,6 +17934,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.blockHeld = false;
       player.blocking = false;
       player.attacking = true;
+      player.yaw = game.cameraYaw;
       player.attackKind = "sweep";
       player.attackTimer = 0;
       player.attackDuration = 0.62;
@@ -20069,6 +17999,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.mana -= tuning.skewerVigorCost;
       player.payoffCooldown = tuning.skewerCooldown;
       player.attacking = true;
+      player.yaw = game.cameraYaw;
       player.attackKind = "skewer";
       player.attackTimer = 0;
       player.attackDuration = 0.66;
@@ -20084,332 +18015,78 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return false;
   }
 
-  function performPartingShot(tuning = combatTuningFor("ranger")) {
-    const forward = forwardFromYaw(player.yaw, tmpVec);
-    if (canSimulateSharedWorld()) {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
-        }
-        tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(tmpVec2.x, tmpVec2.z));
-        if (distance > 2.5 + enemy.radius) {
-          continue;
-        }
-        tmpVec2.y = 0;
-        tmpVec2.multiplyScalar(1 / distance);
-        if (forward.dot(tmpVec2) < 0.5) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.partingDamageMin + Math.floor(Math.random() * tuning.partingDamageSpread), forward, 0.4);
-        enemy.velocity.addScaledVector(forward, 7.5);
-      }
-    }
-    spawnImpact(player.position.clone().addScaledVector(forward, 1.2), 0xd6c08a, 14);
-    // Spring backward, away from facing.
+  function localAttack(action, tuning = combatTuningFor()) {
+    return {
+      action, tuning, technique: techniqueFor(action, player.technique),
+      sourceId: online.localId, yaw: player.attackAimYaw ?? player.yaw,
+      pitch: player.attackAimPitch ?? playerAimPitch()
+    };
+  }
+
+  function performPartingShot(tuning) {
+    const forward = forwardFromYaw(player.yaw, new THREE.Vector3());
+    releaseAttack(localAttack("parting", tuning), player.position, player.yaw);
+    spawnImpact(player.group.position, 0xd6c08a, 8, "evade");
     player.velocity.addScaledVector(forward, -10);
     player.rollTimer = Math.max(player.rollTimer, 0.3);
     player.invulnTimer = Math.max(player.invulnTimer || 0, DODGE_IFRAME_SECONDS);
-    // Snap-shot pose, decayed in updatePlayer (parting bypasses player.attacking).
     player.partingPoseTimer = 0.3;
+    player.drawTime = 0;
     playSfx("arrow", 1.05);
     sendOnlineAction("parting");
   }
 
-  function performSweepingCut() {
-    const forward = forwardFromYaw(player.yaw, tmpVec);
-    const tuning = combatTuningFor("knight");
-    let hitAny = false;
-    if (canSimulateSharedWorld()) {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
-        }
-        tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(tmpVec2.x, tmpVec2.z));
-        if (distance > tuning.sweepRange + enemy.radius) {
-          continue;
-        }
-        tmpVec2.y = 0;
-        tmpVec2.multiplyScalar(1 / distance);
-        // Wide ~150 degree arc.
-        if (forward.dot(tmpVec2) < 0.26) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.sweepDamageMin + Math.floor(Math.random() * tuning.sweepDamageSpread), tmpVec2.clone(), tuning.sweepStun);
-        enemy.velocity.addScaledVector(tmpVec2, 4.6);
-        hitAny = true;
-      }
-    }
-    spawnImpact(player.position.clone().addScaledVector(forward, 1.1), hitAny ? 0xffd889 : 0xc7d3d3, hitAny ? 18 : 10);
-  }
-
-  function performCrownOfStorms() {
-    const tuning = combatTuningFor("wizard");
-    let hitAny = false;
-    if (canSimulateSharedWorld()) {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
-        }
-        const direction = tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(direction.x, direction.z));
-        if (distance > tuning.stormcrownRadius + enemy.radius) {
-          continue;
-        }
-        direction.y = 0;
-        direction.multiplyScalar(1 / distance);
-        damageEnemy(enemy, tuning.stormcrownDamageMin + Math.floor(Math.random() * tuning.stormcrownDamageSpread), direction.clone(), 0.6);
-        enemy.velocity.addScaledVector(direction, 3.5);
-        hitAny = true;
-      }
-    }
-    spawnImpact(player.position, hitAny ? 0x7ae8ff : 0xbff8ff, hitAny ? 34 : 20);
-    // Crown of sparks above the caster at the blast frame.
-    const crown = player.group.position.clone();
-    crown.y += 1.9;
-    spawnImpact(crown, 0xbfe2ff, 12);
-  }
-
-  function launchFrostbindBolt() {
-    const source = player.group.localToWorld(new THREE.Vector3(0.55, 1.55, -0.72));
-    const direction = aimDirectionFromYawPitch(
-      player.attackAimYaw ?? player.yaw,
-      player.attackAimPitch ?? playerAimPitch(),
-      new THREE.Vector3());
-    const tuning = combatTuningFor("wizard");
-    const projectile = createLightningProjectile(source, direction.multiplyScalar(22), {
-      life: 1.6,
-      damage: tuning.frostbindDamageMin + Math.floor(Math.random() * tuning.frostbindDamageSpread),
-      stun: tuning.frostbindStun,
-      turnRate: 0
-    });
-    projectile.pierce = true;
-    projectile.hitIds = new Set();
-    // Icy tint to read differently from lightning.
-    if (projectile.shell) {
-      projectile.shell.material.copy(materials.wisp);
-      projectile.core.material.copy(materials.wispCore);
-    }
-    game.playerProjectiles.push(tagActiveCombatActor(projectile));
-  }
-
-  function performPlayerAttack() {
-    const forward = forwardFromYaw(player.yaw, tmpVec);
-    const tuning = combatTuningFor("knight");
-    let hitAny = false;
-    if (!canSimulateSharedWorld()) {
+  // Local and guest attacks reach the same resolver on the contact beat.
+  // Direct hits use horizontal range. Projectiles keep their aim and owner.
+  function releaseAttack(attack, origin, yaw) {
+    const { action, tuning, technique, sourceId } = attack;
+    const profile = sweepProfile(action, tuning, technique);
+    if (!profile) {
+      launchShot(attack, origin);
       return;
     }
-    for (const enemy of game.enemies) {
-      if (enemy.dead || enemy.stunned > 0.2 || !enemyMatchesActiveCombat(enemy)) {
-        continue;
-      }
-      tmpVec2.copy(enemy.position).sub(player.position);
-      // Horizontal range: player.position.y stays 0 while exploration enemies
-      // keep a terrain-height y, so a 3D distance breaks melee on high ground.
-      tmpVec2.y = 0;
-      const distance = tmpVec2.length();
-      if (distance > tuning.slashRange) {
-        continue;
-      }
-      tmpVec2.normalize();
-      const dot = forward.dot(tmpVec2);
-      if (dot < 0.18) {
-        continue;
-      }
-      const damage = tuning.slashDamageMin + tuning.slashDamageBonus + Math.floor(Math.random() * tuning.slashDamageSpread);
-      damageEnemy(enemy, damage, forward, tuning.slashKnockback);
-      hitAny = true;
-    }
-    if (hitAny) {
-      player.guard = Math.min(player.maxGuard, player.guard + tuning.guardOnSlashHit);
-    }
-  }
-
-  function performShieldBash() {
-    const forward = forwardFromYaw(player.yaw, tmpVec);
-    const tuning = combatTuningFor("knight");
-    const impactPosition = player.position.clone().addScaledVector(forward, 1.25);
-    let hitAny = false;
-    if (!canSimulateSharedWorld()) {
-      spawnImpact(impactPosition, 0xc7d3d3, 8);
-      return;
-    }
-    for (const enemy of game.enemies) {
-      if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-        continue;
-      }
-      tmpVec2.copy(enemy.position).sub(player.position);
-      const distance = Math.max(0.001, Math.hypot(tmpVec2.x, tmpVec2.z));
-      if (distance > 2.35 + enemy.radius) {
-        continue;
-      }
-      tmpVec2.y = 0;
-      tmpVec2.multiplyScalar(1 / distance);
-      if (forward.dot(tmpVec2) < 0.26) {
-        continue;
-      }
-      damageEnemy(enemy, tuning.bashDamageMin + Math.floor(Math.random() * tuning.bashDamageSpread), forward, tuning.bashKnockback);
-      enemy.velocity.addScaledVector(forward, tuning.bashVelocity);
-      hitAny = true;
-    }
-    spawnImpact(impactPosition, hitAny ? 0xffd889 : 0xc7d3d3, hitAny ? 16 : 8);
-  }
-
-  // Sentinel halberd resolutions. All host-authoritative: joiners broadcast
-  // the action and the host applies it via applyRemoteActionToEnemies.
-  function performSentinelThrust() {
-    const forward = forwardFromYaw(player.yaw, tmpVec);
-    const tuning = combatTuningFor("sentinel");
-    let hitAny = false;
+    const forward = forwardFromYaw(yaw, new THREE.Vector3());
+    const targets = [];
     if (canSimulateSharedWorld()) {
       for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
+        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) continue;
+        const dx = enemy.position.x - origin.x, dz = enemy.position.z - origin.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > profile.reach + enemy.radius) continue;
+        const direction = new THREE.Vector3(dx, 0, dz);
+        if (distance < .001) direction.copy(forward);
+        else direction.multiplyScalar(1 / distance);
+        if (!inSweep(profile, distance, forward.dot(direction), enemy.radius)) continue;
+        if (profile.nearest && targets.length) {
+          if (targets[0].distance <= distance) continue;
+          targets.pop();
         }
-        tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(tmpVec2.x, tmpVec2.z));
-        if (distance > tuning.thrustRange + enemy.radius) {
-          continue;
-        }
-        tmpVec2.y = 0;
-        tmpVec2.multiplyScalar(1 / distance);
-        // Narrow jab corridor: reach beats the knight, width does not.
-        if (forward.dot(tmpVec2) < 0.82) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.thrustDamageMin + tuning.thrustDamageBonus + Math.floor(Math.random() * tuning.thrustDamageSpread), forward, tuning.thrustKnockback);
-        hitAny = true;
+        targets.push({ enemy, direction, distance });
+      }
+      for (const { enemy, direction, distance } of targets) {
+        damageEnemy(enemy, rollDamage(action, tuning), direction, profile.stun || 0,
+          sourceId, attack, distance, profile.push);
+        if (profile.nearest) spawnImpact(enemy.group.position, 0xd8b06a, 14);
       }
     }
-    spawnImpact(player.position.clone().addScaledVector(forward, 2.2), hitAny ? 0xbfd2dd : 0xc7d3d3, hitAny ? 12 : 6);
-  }
-
-  function performSentinelShove() {
-    const forward = forwardFromYaw(player.yaw, tmpVec);
-    const tuning = combatTuningFor("sentinel");
-    let hitAny = false;
-    if (canSimulateSharedWorld()) {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
-        }
-        tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(tmpVec2.x, tmpVec2.z));
-        if (distance > 2.4 + enemy.radius) {
-          continue;
-        }
-        tmpVec2.y = 0;
-        tmpVec2.multiplyScalar(1 / distance);
-        if (forward.dot(tmpVec2) < 0.2) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.shoveDamageMin + Math.floor(Math.random() * tuning.shoveDamageSpread), forward, tuning.shoveStun);
-        enemy.velocity.addScaledVector(forward, tuning.shoveVelocity);
-        hitAny = true;
+    if (action === "burst" || action === "stormcrown") {
+      const centre = origin.clone();
+      centre.y = activeCombatActivity() ? 0 : explorationGroundWorldY(centre.x, centre.z);
+      spawnImpact(centre, targets.length ? 0x7ae8ff : 0xbff8ff, targets.length ? 26 : 16);
+      if (action === "stormcrown") {
+        centre.y += 3.1;
+        spawnImpact(centre, 0xbfe2ff, 12);
       }
     }
-    spawnImpact(player.position.clone().addScaledVector(forward, 1.3), hitAny ? 0xd8e2e8 : 0xc7d3d3, hitAny ? 14 : 8);
-  }
-
-  function performSentinelMoulinet() {
-    const tuning = combatTuningFor("sentinel");
-    let hitAny = false;
-    if (canSimulateSharedWorld()) {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
-        }
-        const direction = tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(direction.x, direction.z));
-        if (distance > tuning.moulinetRadius + enemy.radius) {
-          continue;
-        }
-        direction.y = 0;
-        direction.multiplyScalar(1 / distance);
-        damageEnemy(enemy, tuning.moulinetDamageMin + Math.floor(Math.random() * tuning.moulinetDamageSpread), direction.clone(), 0.2);
-        enemy.velocity.addScaledVector(direction, 3.2);
-        hitAny = true;
-      }
-    }
-    spawnImpact(player.position.clone(), hitAny ? 0xbfd2dd : 0xc7d3d3, hitAny ? 20 : 10);
-  }
-
-  function performSentinelHook() {
-    const forward = forwardFromYaw(player.yaw, tmpVec);
-    const tuning = combatTuningFor("sentinel");
-    let hooked = null;
-    let hookedDistance = Infinity;
-    if (canSimulateSharedWorld()) {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
-        }
-        tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(tmpVec2.x, tmpVec2.z));
-        if (distance > tuning.hookRange + enemy.radius) {
-          continue;
-        }
-        tmpVec2.y = 0;
-        tmpVec2.multiplyScalar(1 / distance);
-        if (forward.dot(tmpVec2) < 0.86) {
-          continue;
-        }
-        if (distance < hookedDistance) {
-          hooked = enemy;
-          hookedDistance = distance;
-        }
-      }
-    }
-    if (hooked) {
-      // Pull is the payload: drag the target toward the sentinel's spear-line.
-      const pull = tmpVec2.copy(player.position).sub(hooked.position);
-      pull.y = 0;
-      pull.normalize();
-      damageEnemy(hooked, tuning.hookDamageMin + Math.floor(Math.random() * tuning.hookDamageSpread), pull.clone().multiplyScalar(0.1), tuning.hookStun);
-      hooked.velocity.addScaledVector(pull, tuning.hookPull);
-      spawnImpact(hooked.position.clone(), 0xd8b06a, 14);
-    } else {
-      spawnImpact(player.position.clone().addScaledVector(forward, 3.0), 0xc7d3d3, 6);
-    }
-  }
-
-  function performSentinelSkewer() {
-    const forward = forwardFromYaw(player.yaw, tmpVec);
-    const tuning = combatTuningFor("sentinel");
-    let hitAny = false;
-    if (canSimulateSharedWorld()) {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
-        }
-        tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(tmpVec2.x, tmpVec2.z));
-        if (distance > tuning.skewerRange + enemy.radius) {
-          continue;
-        }
-        tmpVec2.y = 0;
-        tmpVec2.multiplyScalar(1 / distance);
-        // Lance corridor along the charge line.
-        if (forward.dot(tmpVec2) < 0.6) {
-          continue;
-        }
-        damageEnemy(enemy, tuning.skewerDamageMin + Math.floor(Math.random() * tuning.skewerDamageSpread), forward, 0.5);
-        enemy.velocity.addScaledVector(forward, 5.2);
-        hitAny = true;
-      }
-    }
-    spawnImpact(player.position.clone().addScaledVector(forward, 2.4), hitAny ? 0xe8d9a8 : 0xc7d3d3, hitAny ? 20 : 8);
   }
 
   function createLightningProjectile(source, velocity, options = {}) {
     const group = new THREE.Group();
     group.position.copy(source);
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 12), materials.lightning.clone());
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), materials.lightningCore.clone());
-    const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.015, 8, 22), materials.lightning.clone());
-    const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.012, 8, 20), materials.lightningCore.clone());
+    const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(.225), materials.lightning.clone());
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(.14), materials.lightningCore.clone());
+    const ringA = new THREE.Mesh(new THREE.TorusGeometry(.29, .021, 4, 8), materials.lightning.clone());
+    const ringB = new THREE.Mesh(new THREE.TorusGeometry(.25, .019, 4, 4), materials.lightningCore.clone());
     ringA.rotation.x = Math.PI / 2;
     ringB.rotation.y = Math.PI / 2;
     const glow = new THREE.PointLight(0x7ae8ff, 2.4, 10, 1.7);
@@ -20501,104 +18178,47 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     };
   }
 
-  function launchArrow(kind = "arrow") {
-    const source = player.group.localToWorld(new THREE.Vector3(0.32, 1.5, -0.62));
-    const direction = aimDirectionFromYawPitch(
-      player.attackAimYaw ?? player.yaw,
-      player.attackAimPitch ?? playerAimPitch(),
-      new THREE.Vector3());
-    const tuning = combatTuningFor("ranger");
-    const pierce = kind === "pierce";
-    const heartseeker = kind === "heartseeker";
-    const speedMul = heartseeker ? 1.23 : pierce ? 1.15 : 1;
-    const velocity = direction.clone().multiplyScalar(tuning.arrowSpeed * speedMul);
-    const damage = heartseeker
-      ? tuning.heartseekerDamageMin + Math.floor(Math.random() * tuning.heartseekerDamageSpread)
-      : pierce
-      ? tuning.pierceDamageMin + Math.floor(Math.random() * tuning.pierceDamageSpread)
-      : tuning.arrowDamageMin + tuning.arrowDamageBonus + Math.floor(Math.random() * tuning.arrowDamageSpread);
-    game.playerProjectiles.push(tagActiveCombatActor(createArrowProjectile(source, velocity, {
-      damage,
-      pierce,
-      flaming: pierce,
-      impactColor: pierce ? 0xff7b2e : undefined,
-      impactCount: pierce ? 14 : 16,
-      expireImpactCount: pierce ? 6 : undefined,
-      impactSfx: pierce ? "flamingArrowImpact" : "",
-      stun: heartseeker ? 0.8 : pierce ? 0.4 : 0.22,
-      life: heartseeker ? 1.9 : pierce ? 1.7 : tuning.arrowLife
-    })));
-  }
-
-  function launchLightningBall() {
-    const source = player.group.localToWorld(new THREE.Vector3(0.55, 1.55, -0.72));
-    const direction = aimDirectionFromYawPitch(
-      player.attackAimYaw ?? player.yaw,
-      player.attackAimPitch ?? playerAimPitch(),
-      new THREE.Vector3());
-    const velocity = direction.clone().multiplyScalar(12.8);
-    const tuning = combatTuningFor("wizard");
-    game.playerProjectiles.push(tagActiveCombatActor(createLightningProjectile(source, velocity, {
-      damage: tuning.lightningDamageMin + tuning.lightningDamageBonus + Math.floor(Math.random() * tuning.lightningDamageSpread),
-      turnRate: tuning.lightningTurnRate,
-      life: tuning.lightningLife,
+  function launchShot(attack, origin) {
+    const { action, tuning, yaw, pitch, technique } = attack;
+    const frost = action === "frostbind";
+    const spell = frost || action === "lightning";
+    const pierce = action === "pierce";
+    const heavy = action === "heartseeker";
+    const offset = spell ? new THREE.Vector3(.55, 1.55, -.72) : new THREE.Vector3(.32, 1.5, -.62);
+    const source = offset.applyAxisAngle(up, yaw);
+    source.x += origin.x;
+    source.z += origin.z;
+    if (!activeCombatActivity()) source.y += explorationGroundWorldY(origin.x, origin.z);
+    const speed = frost ? 22 : spell ? 12.8 : tuning.arrowSpeed * (heavy ? 1.23 : pierce ? 1.15 : 1);
+    const velocity = aimDirectionFromYawPitch(yaw, pitch, new THREE.Vector3()).multiplyScalar(speed);
+    const options = {
+      damage: rollDamage(action, tuning),
+      stun: frost ? tuning.frostbindStun : heavy ? .8 : 0,
       visualOnly: !canSimulateSharedWorld()
-    })));
-  }
-
-  function spawnRemoteLightningVisual(source, yaw, aimPitch = 0) {
-    const start = source.clone();
-    const direction = aimDirectionFromYawPitch(yaw, aimPitch, new THREE.Vector3());
-    start.y = (game.mode === "exploration" ? explorationGroundWorldY(start.x, start.z) : 0) + 1.45;
-    start.addScaledVector(direction, 0.72);
-    game.playerProjectiles.push(createLightningProjectile(start, direction.multiplyScalar(12.8), {
-      visualOnly: true,
-      life: 1.35,
-      damage: 0,
-      stun: 0
-    }));
-  }
-
-  function spawnRemoteArrowVisual(source, yaw, variant = "arrow", aimPitch = 0) {
-    const start = source.clone();
-    const direction = aimDirectionFromYawPitch(yaw, aimPitch, new THREE.Vector3());
-    const flaming = variant === "flaming";
-    const heavy = flaming || variant === "heartseeker";
-    start.y = (game.mode === "exploration" ? explorationGroundWorldY(start.x, start.z) : 0) + 1.5;
-    start.addScaledVector(direction, 0.62);
-    game.playerProjectiles.push(createArrowProjectile(start, direction.multiplyScalar(26 * (heavy ? 1.15 : 1)), {
-      visualOnly: true,
-      flaming,
-      impactColor: flaming ? 0xff7b2e : undefined,
-      impactSfx: flaming ? "flamingArrowImpact" : "",
-      life: heavy ? 1.0 : 0.85,
-      damage: 0,
-      stun: 0
-    }));
-  }
-
-  function performWizardBurst() {
-    const radius = 3.35;
-    const tuning = combatTuningFor("wizard");
-    let hitAny = false;
-    if (canSimulateSharedWorld()) {
-      for (const enemy of game.enemies) {
-        if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
-          continue;
-        }
-        const direction = tmpVec2.copy(enemy.position).sub(player.position);
-        const distance = Math.max(0.001, Math.hypot(direction.x, direction.z));
-        if (distance > radius + enemy.radius) {
-          continue;
-        }
-        direction.y = 0;
-        direction.multiplyScalar(1 / distance);
-        damageEnemy(enemy, tuning.burstDamageMin + Math.floor(Math.random() * tuning.burstDamageSpread), direction, 0.78);
-        enemy.velocity.addScaledVector(direction, 2.4);
-        hitAny = true;
+    };
+    let shot;
+    if (spell) {
+      shot = createLightningProjectile(source, velocity, {
+        ...options, life: frost ? 1.6 : tuning.lightningLife, turnRate: frost ? 0 : tuning.lightningTurnRate
+      });
+      if (frost) {
+        shot.pierce = true;
+        shot.hitIds = new Set();
+        shot.shell.material.copy(materials.wisp);
+        shot.core.material.copy(materials.wispCore);
+      }
+    } else {
+      shot = createArrowProjectile(source, velocity, {
+        ...options, pierce, flaming: pierce, life: heavy ? 1.9 : pierce ? 1.7 : tuning.arrowLife
+      });
+      if (technique === "draw") {
+        shot.ownedMaterials[0].emissive.setHex(0xffb834);
+        shot.impactColor = 0xffcc55;
       }
     }
-    spawnImpact(player.position, hitAny ? 0x7ae8ff : 0xbff8ff, hitAny ? 26 : 16);
+    if (technique === "spent") shot.group.scale.setScalar(.72);
+    shot.attack = attack;
+    game.playerProjectiles.push(tagActiveCombatActor(shot));
   }
 
   function getEnemyAimPosition(enemy, out) {
@@ -20727,7 +18347,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const projectile = game.playerProjectiles[i];
       projectile.life -= dt;
 
-      const target = projectile.visualOnly || projectile.turnRate <= 0 ? null : findLightningTarget(projectile);
+      const target = projectile.turnRate <= 0 ? null : findLightningTarget(projectile);
       if (target) {
         const desired = target.sub(projectile.group.position);
         if (desired.lengthSq() > 0.0001) {
@@ -20747,7 +18367,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         projectile.shell.rotation.x += dt * 7.4;
         projectile.ringA.rotation.z += dt * 8.5;
         projectile.ringB.rotation.x -= dt * 7.2;
-        const pulse = 1 + Math.sin(clock.elapsedTime * 20 + i) * 0.12;
+        const pulse = 1 + Math.sin(clock.elapsedTime * 16 + i) * .12;
+        projectile.ringA.scale.setScalar(pulse);
+        projectile.ringB.scale.setScalar(2 - pulse);
         projectile.core.scale.setScalar(1.08 + Math.sin(clock.elapsedTime * 28 + i) * 0.18);
         projectile.shell.scale.setScalar(pulse);
       }
@@ -20782,11 +18404,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           } else {
             hitDirection.copy(forwardFromYaw(player.yaw, hitDirection));
           }
-          damageEnemy(enemy, projectile.damage, hitDirection, projectile.stun);
+          const attack = projectile.attack;
+          damageEnemy(enemy, projectile.damage, hitDirection, projectile.stun, attack.sourceId, attack, 0, projectile.stun ? 3 : .6);
           if (projectile.flaming && !enemy.dead) {
-            igniteEnemyBurn(enemy, combatTuningFor("ranger"));
+            igniteEnemyBurn(enemy, attack.tuning, attack.sourceId);
           }
-          spawnImpact(projectile.group.position, impactColor, projectile.impactCount ?? 16);
+          spawnImpact(projectile.group.position, impactColor, projectile.impactCount ?? 16, "hit");
           if (projectile.impactSfx) {
             playPositionalSfx(projectile.impactSfx, projectile.group.position, 0.62, 34);
           }
@@ -20822,7 +18445,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         : Math.hypot(projectile.group.position.x, projectile.group.position.z);
       const maxProjectileDistance = game.mode === "exploration" ? game.exploration.radius + 28 : arenaRadius + 14;
       if (groundHit || projectile.life <= 0 || dist > maxProjectileDistance) {
-        spawnImpact(projectile.group.position, impactColor, projectile.expireImpactCount ?? (projectile.type === "arrow" ? 6 : 10));
+        spawnImpact(projectile.group.position, impactColor, projectile.expireImpactCount ?? (projectile.type === "arrow" ? 6 : 10), "hit");
         if (projectile.impactSfx && projectile.flaming) {
           playPositionalSfx(projectile.impactSfx, projectile.group.position, 0.4, 30);
         }
@@ -20859,20 +18482,55 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     damageEnemy(enemy, enemy.burnTickDamage || 0, burnTickDirection.set(0, 0, 0), 0, enemy.burnSourceId || online.localId);
   }
 
-  function damageEnemy(enemy, damage, direction, stun, sourceId = online.localId) {
-    if (!canSimulateSharedWorld()) {
-      return;
+  function rewardStrike(kill, reward) {
+    confirmHit(kill);
+    if (!reward) return;
+    if (reward.mana) player.mana = Math.min(player.maxMana, player.mana + reward.mana);
+    if (reward.guard) player.guard = Math.min(player.maxGuard, player.guard + reward.guard);
+    if (reward.label) showDefense(reward.label + "  ·  " + reward.damage);
+  }
+
+  function damageEnemy(enemy, damage, direction, stun, sourceId, attack = null, distance = 0, push = 0) {
+    if (enemy.dead || !canSimulateSharedWorld() || !enemyMatchesActiveCombat(enemy)) return;
+    // An ember tick can finish a foe, but never advances Thunder, spends a
+    // punish, jolts a target or refunds the same attack a second time.
+    const ring = attack && arenaActivityActive() ? game.exploration.arenaActivity : null;
+    const origin = sourceId === online.localId ? player.position : online.remotePlayers.get(sourceId)?.targetPosition;
+    if (ring && (!origin || ring.phase !== "wave")) return;
+    const reward = attack && resolveStrike(enemy, attack, distance, damage);
+    if (reward) stun = Math.max(stun, reward.stun);
+    if (ring) {
+      const hits = (ring.strikes.get(sourceId) || 0) + 1;
+      ring.strikes.set(sourceId, hits);
+      const strike = sigilStrike(ring.sigils, reward.damage, horizontalDistanceSq(origin, enemy.position), hits, !enemy.struck);
+      enemy.struck = true;
+      reward.damage = strike.damage;
+      stun = Math.max(stun, strike.stun);
+      if (strike.effect) {
+        spawnImpact(enemy.group.position, 0x83ddff, 12);
+        if (!reward.label) reward.label = strike.effect;
+      }
     }
-    const activity = activeCombatActivity();
-    if (activity && enemy.activityId !== activity.activityId) {
-      return;
+    if (reward) resolveCrest(enemy, direction, stun, reward);
+    enemy.health -= reward ? reward.damage : damage;
+    enemy.hitGrace = 5;
+    if (enemy.state === "patrol") enemy.state = "chase";
+    if (reward) {
+      if (enemy.health > 0 && interrupt(enemy, stun) && !reward.label) reward.label = "Interrupt";
+      // A basic attack does not move a committed telegraph.
+      if (stun || (enemy.state === "chase" && !crestRaised(enemy))) enemy.velocity.addScaledVector(direction, push);
     }
-    enemy.health -= damage;
-    enemy.stunned = Math.max(enemy.stunned, stun);
-    enemy.velocity.addScaledVector(direction, 4.3);
-    const impactPosition = enemy.type === "dragon" ? enemy.group.position : enemy.type === "wisp" ? tmpVec.set(enemy.position.x, 1.05, enemy.position.z) : enemy.type === "briarBeast" ? tmpVec.set(enemy.position.x, 0.85, enemy.position.z) : enemy.type === "sandViper" ? tmpVec.set(enemy.position.x, 0.6, enemy.position.z) : enemy.position;
+    const impactPosition = enemy.group.position.clone();
+    if (enemy.type !== "dragon") impactPosition.y += enemy.type === "sandViper" ? 0.5 : 0.9;
+    if (sourceId === online.localId) rewardStrike(enemy.health <= 0, reward);
     const impactColor = enemy.type === "dragon" ? 0xffb15d : enemy.type === "spider" ? 0xd9a648 : enemy.type === "wisp" ? 0x8affd2 : enemy.type === "briarBeast" ? 0xb9d678 : enemy.type === "banditArcher" ? 0xd9c08a : enemy.type === "sandViper" ? 0xc9b06a : enemy.type === "bonewarden" ? 0xe6e0c8 : enemy.type === "bogLurker" ? 0x86b06a : 0xffd19b;
-    spawnImpact(impactPosition, impactColor, enemy.type === "dragon" ? 14 : 10);
+    if (reward?.label === "Guarded") {
+      brush.burst(impactPosition, 0x7fcaff, 8, "block");
+      playPositionalSfx("block", impactPosition, .64, 24);
+    } else if (reward?.label) {
+      brush.burst(impactPosition, reward.label === "Overload" ? 0x67ffff : 0xffdc77, 14, "parry");
+    }
+    spawnImpact(impactPosition, impactColor, enemy.type === "dragon" ? 14 : 10, enemy.health <= 0 ? "kill" : "hit");
     playSfx("enemyHit", enemy.type === "dragon" ? 1.2 : 0.9);
     broadcastOnlineEffect({
       type: "impact",
@@ -20880,6 +18538,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       y: impactPosition.y || 0,
       z: impactPosition.z,
       color: impactColor,
+      hitBy: sourceId, reward, combatKey: combatKey(),
+      kill: enemy.health <= 0,
       count: enemy.type === "dragon" ? 14 : 10
     });
     if (enemy.health <= 0) {
@@ -20890,6 +18550,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         game.potions.push(createHealthPotion(enemy.position.x, enemy.position.z, { kind: "small", healAmount: 14 }));
         trimPotionDrops();
       }
+      brush.scatter(enemy);
       scene.remove(enemy.group);
       game.kills += 1;
       if (game.mode === "exploration" && enemy.exploration) {
@@ -20912,7 +18573,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // Tier band a respawn at this world position would land in (mirrors the
   // distance-from-origin banding in applyEnemyTier).
   function wildsTierAt(worldX, worldZ) {
-    const radius = Math.max(1, game.exploration.radius);
+    const radius = HEARTLAND_RADIUS;
     const danger = Math.hypot(worldX - game.exploration.origin.x, worldZ - game.exploration.origin.z) / radius;
     if (danger < 0.25) {
       return 1;
@@ -21141,653 +18802,289 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function updateExplorationDragonEnemy(enemy, dt, playerDistance, playerDirection) {
-    if (enemy.stunned > 0) {
-      enemy.velocity.multiplyScalar(Math.pow(0.08, dt));
-      enemy.position.addScaledVector(enemy.velocity, dt);
-      enemy.velocity.multiplyScalar(Math.pow(0.24, dt));
-      constrainExplorationEnemy(enemy);
-      enemy.group.position.set(
-        enemy.position.x,
-        explorationGroundWorldY(enemy.position.x, enemy.position.z, enemy.hoverHeight),
-        enemy.position.z
-      );
-      applyEnemyVisualYaw(enemy, dt);
-      updateDragonAnimation(enemy, dt);
-      updateEnemyMovementAudio(enemy, dt);
+  // One movement and commitment rule for the wilds, the ring and both vaults.
+  // Only roaming enemies can drop back to patrol.
+  function approachEnemyTarget(enemy, dt, direction, distance) {
+    const dragon = enemy.type === "dragon";
+    const wisp = enemy.type === "wisp";
+    const preferred = wisp ? 4.8 : enemy.desiredRange;
+    const desired = tmpVec2.copy(direction);
+    if (!preferred) {
+      const pace = enemy.type === "spider" ? 1.02 : enemy.exploration ? .86 : 1;
+      desired.multiplyScalar(distance < enemy.radius + .8 ? 0 : enemy.speed * pace);
+    } else if (distance > preferred + 1.3) {
+      desired.multiplyScalar(enemy.speed);
+    } else {
+      // Step off the line when crowded. Backpedalling straight into a wall
+      // used to leave archers powerless until the player backed away.
+      const close = distance < preferred - 1.5;
+      const side = (enemy.bobSeed ?? enemy.walkTime ?? 0) % 2 < 1 ? 1 : -1;
+      desired.set(-direction.z, 0, direction.x).multiplyScalar(side * (close ? .62 : dragon ? .34 : .44));
+      if (close) desired.addScaledVector(direction, -.72);
+      desired.multiplyScalar(enemy.speed);
+    }
+    const ease = 1 - Math.pow(.015, dt);
+    enemy.velocity.x = lerp(enemy.velocity.x, desired.x, ease);
+    enemy.velocity.z = lerp(enemy.velocity.z, desired.z, ease);
+  }
+
+  function explorationPatrolStep(enemy, dt) {
+    const dragon = enemy.type === "dragon";
+    if (patrolTargetReached(enemy, dragon ? 1.2 : .7)) chooseExplorationPatrolTarget(enemy);
+    const desired = tmpVec2.copy(enemy.patrolTarget).sub(enemy.position);
+    desired.y = 0;
+    desired.normalize();
+    enemy.yaw = yawFromDirection(desired);
+    desired.multiplyScalar(enemy.speed * (dragon ? .5 : enemy.type === "wisp" ? .32 : .4));
+    enemy.velocity.lerp(desired, 1 - Math.pow(.02, dt));
+  }
+
+  function prepareEnemyShot(enemy, target, move, distance) {
+    // A player rushing under the muzzle should cross the line safely.
+    // Never turn a bolt backwards out of the attacker's chest.
+    enemy.aimDistance = Math.max(distance, -move.muzzle[2] * enemy.group.scale.x + 1.1);
+    enemy.aimHeight = combatTargetGroundY(target) + move.aimHeight;
+  }
+
+  function updateEnemyIntent(enemy, target, dt) {
+    if (!target || enemy.stunned > 0) {
+      enemy.velocity.multiplyScalar(Math.pow(.06, dt));
       return;
     }
-    const active = playerDistance < enemy.awareness || ((enemy.state === "chase" || enemy.state === "fire") && playerDistance < enemy.awareness * 2.1);
-    if (active) {
-      if (enemy.state === "patrol") {
-        enemy.state = "chase";
+
+    const direction = tmpVec.copy(target.position).sub(enemy.position);
+    // Wild actors retain their spawn elevation in the simulation. All
+    // pursuit, reach and turning decisions are made on the horizontal plane.
+    direction.y = 0;
+    const distance = Math.max(.001, direction.length());
+    direction.multiplyScalar(1 / distance);
+
+    const attack = enemyMove(enemy);
+    if (attack) {
+      if (canTrackShot(attack, enemy.attackTimer + dt)) {
+        const delta = yawFromDirection(direction) - enemy.yaw;
+        enemy.yaw += clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -dt * 2.6, dt * 2.6);
+        prepareEnemyShot(enemy, target, attack, distance);
       }
-      enemy.yaw = yawFromDirection(playerDirection);
-      updateDragonEnemy(enemy, dt, playerDistance, playerDirection);
-    } else {
+      updateEnemyAttack(enemy, dt, attack, target);
+      return;
+    }
+
+    if (enemy.openTime > .4) {
+      enemy.velocity.multiplyScalar(Math.pow(.002, dt));
+      return;
+    }
+    if (enemy.exploration && !(enemy.hitGrace > 0) && distance > enemy.awareness * (enemy.state === "chase" ? 2 : 1)) {
       enemy.state = "patrol";
-      if (patrolTargetReached(enemy, 1.2)) {
-        chooseExplorationPatrolTarget(enemy);
-      }
-      const toPatrol = tmpVec2.copy(enemy.patrolTarget).sub(enemy.position);
-      const patrolDistance = Math.max(0.001, Math.hypot(toPatrol.x, toPatrol.z));
-      toPatrol.multiplyScalar(1 / patrolDistance);
-      enemy.yaw = yawFromDirection(toPatrol);
-      const desired = toPatrol.multiplyScalar(enemy.speed * 0.5);
-      enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.018, dt));
-      enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.018, dt));
+      explorationPatrolStep(enemy, dt);
+      return;
     }
-
-    enemy.position.addScaledVector(enemy.velocity, dt);
-    enemy.velocity.multiplyScalar(Math.pow(0.24, dt));
-    constrainExplorationEnemy(enemy);
-    const hover = enemy.hoverHeight + Math.sin(clock.elapsedTime * 3.4 + enemy.bobSeed) * 0.28;
-    enemy.group.position.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z, hover), enemy.position.z);
-    applyEnemyVisualYaw(enemy, dt);
-    updateDragonAnimation(enemy, dt);
-    updateEnemyMovementAudio(enemy, dt);
-  }
-
-  function beginSpiderAttack(enemy) {
-    enemy.state = "lunge";
-    enemy.attackTimer = 0;
-    enemy.attackHitDone = false;
-    enemy.attackDuration = 0.58;
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = 0.42;
-    playPositionalSfx("spiderLunge", enemy.position, 0.95, 38);
-  }
-
-  function updateSpiderAttack(enemy, dt, playerDistance, playerDirection) {
-    enemy.attackTimer += dt;
-    const t = enemy.attackTimer / enemy.attackDuration;
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = 0.42 * (1 - smoothstep(0.45, 1, t));
-    if (t < 0.64) {
-      enemy.velocity.addScaledVector(playerDirection, dt * enemy.speed * 3.2);
-    }
-    if (!enemy.attackHitDone && t > 0.38) {
-      enemy.attackHitDone = true;
-      if (playerDistance < 1.3 + enemy.radius) {
-        const hitDirection = forwardFromYaw(enemy.yaw, tmpVec2);
-        const mul = enemy.damageMul || 1;
-        applyCombatTargetDamage(combatTargetById(enemy.targetId) || nearestCombatTarget(enemy), Math.round(19 * mul), Math.round(25 * mul), hitDirection, 0.18);
-      }
-    }
-    if (enemy.attackTimer >= enemy.attackDuration) {
-      enemy.state = "chase";
-      enemy.cooldown = 0.6 + Math.random() * 0.45;
-      enemy.telegraph.visible = false;
-    }
-  }
-
-  function updateSpiderAnimation(enemy, dt) {
-    const speed = Math.min(1, enemy.velocity.length() / Math.max(0.001, enemy.speed));
-    enemy.walkTime += dt * enemy.speed * (0.8 + speed * 1.4);
-    for (let i = 0; i < enemy.legs.length; i += 2) {
-      const leg = enemy.legs[i];
-      const rig = leg.userData.spiderRig;
-      const phase = enemy.walkTime * 5.4 + rig.index * Math.PI * 0.65 + (rig.side > 0 ? Math.PI : 0);
-      const stride = Math.sin(phase) * 0.11 * speed;
-      const lift = Math.max(0, Math.cos(phase)) * 0.1 * speed;
-      rig.knee.position.set(rig.elbow.x, rig.elbow.y + lift * 0.35, rig.elbow.z + stride * 0.45);
-      rig.foot.position.set(rig.toe.x, rig.toe.y + lift, rig.toe.z + stride).sub(rig.knee.position);
-      rig.upper.position.copy(rig.knee.position).multiplyScalar(0.5);
-      tmpVec.copy(rig.knee.position);
-      rig.upper.scale.y = tmpVec.length() / rig.upperLength;
-      rig.upper.quaternion.setFromUnitVectors(rig.up, tmpVec.normalize());
-      rig.shin.position.copy(rig.foot.position).multiplyScalar(0.5);
-      tmpVec.copy(rig.foot.position).multiplyScalar(-1);
-      rig.shin.scale.y = tmpVec.length() / rig.lowerLength;
-      rig.shin.quaternion.setFromUnitVectors(rig.up, tmpVec.normalize());
-    }
-    enemy.body.rotation.x = enemy.stunned > 0 ? -0.18 : Math.sin(enemy.walkTime * 2.8) * 0.035;
-  }
-
-  function updateBriarBeastAnimation(enemy, dt) {
-    const speed = Math.min(1, enemy.velocity.length() / Math.max(0.001, enemy.speed || 1));
-    enemy.walkTime += dt * (enemy.speed || 2.3) * (0.75 + speed * 1.25);
-    const legs = enemy.quadrupedLegs || [];
-    for (let i = 0; i < legs.length; i += 1) {
-      const leg = legs[i];
-      const phase = Math.sin(enemy.walkTime * 5.9 + i * Math.PI * 0.92) * 0.34 * speed;
-      leg.rotation.x = phase;
-    }
-    if (enemy.body) {
-      enemy.body.rotation.x = enemy.stunned > 0 ? -0.12 : Math.sin(enemy.walkTime * 2.6) * 0.035 * speed;
-    }
-    if (enemy.chest) {
-      enemy.chest.rotation.x = enemy.stunned > 0 ? -0.18 : Math.sin(enemy.walkTime * 3.0) * 0.04 * speed;
-    }
-    if (enemy.headPivot && enemy.state !== "attack") {
-      const settle = 1 - Math.pow(0.0002, dt);
-      enemy.headPivot.rotation.x = lerp(enemy.headPivot.rotation.x, Math.sin(enemy.walkTime * 2.4) * 0.05, settle);
-      enemy.headPivot.rotation.y = lerp(enemy.headPivot.rotation.y, 0, settle);
-      enemy.headPivot.rotation.z = lerp(enemy.headPivot.rotation.z, 0, settle);
-    }
-  }
-
-  function updateExplorationSpiderEnemy(enemy, dt, playerDistance, playerDirection) {
-    if (enemy.stunned > 0) {
-      enemy.velocity.multiplyScalar(Math.pow(0.06, dt));
-      enemy.telegraph.visible = false;
-    } else if (enemy.state === "lunge") {
-      enemy.yaw = yawFromDirection(playerDirection);
-      updateSpiderAttack(enemy, dt, playerDistance, playerDirection);
+    enemy.state = "chase";
+    enemy.yaw = yawFromDirection(direction);
+    const next = nextEnemyMove(enemy, distance);
+    if (next) {
+      beginEnemyAttack(enemy, next);
+      if (next.ranged) prepareEnemyShot(enemy, target, next, distance);
     } else {
-      const shouldChase = playerDistance < enemy.awareness || (enemy.state === "chase" && playerDistance < enemy.awareness * 1.9);
-      if (shouldChase) {
-        enemy.state = "chase";
-        enemy.yaw = yawFromDirection(playerDirection);
-        // Pounce from arm's length; the lunge itself closes the remaining gap.
-        if (playerDistance < 1.45 + enemy.radius && enemy.cooldown <= 0) {
-          beginSpiderAttack(enemy);
-        } else {
-          const desired = playerDirection.multiplyScalar(enemy.speed * 1.02);
-          enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.018, dt));
-          enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.018, dt));
-        }
-      } else {
-        enemy.state = "patrol";
-        if (patrolTargetReached(enemy, 0.65)) {
-          chooseExplorationPatrolTarget(enemy);
-        }
-        const toPatrol = tmpVec2.copy(enemy.patrolTarget).sub(enemy.position);
-        const patrolDistance = Math.max(0.001, Math.hypot(toPatrol.x, toPatrol.z));
-        toPatrol.multiplyScalar(1 / patrolDistance);
-        enemy.yaw = yawFromDirection(toPatrol);
-        const desired = toPatrol.multiplyScalar(enemy.speed * 0.36);
-        enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.02, dt));
-        enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.02, dt));
-        enemy.telegraph.visible = false;
+      approachEnemyTarget(enemy, dt, direction, distance);
+    }
+  }
+
+  function walkFriendlyNpc(npc, dt) {
+    npc.retarget -= dt;
+    const targetDx = npc.group.position.x - npc.target.x;
+    const targetDz = npc.group.position.z - npc.target.z;
+    if (npc.retarget <= 0 || targetDx * targetDx + targetDz * targetDz < 0.45 * 0.45) {
+      const angle = Math.random() * TAU;
+      const radius = Math.random() * npc.homeRadius;
+      const targetX = npc.home.x + Math.cos(angle) * radius;
+      const targetZ = npc.home.z + Math.sin(angle) * radius;
+      npc.target.set(targetX, explorationGroundWorldY(targetX, targetZ), targetZ);
+      npc.retarget = 2 + Math.random() * 3.5;
+    }
+    const toTarget = tmpVec.copy(npc.target).sub(npc.group.position);
+    const distance = Math.hypot(toTarget.x, toTarget.z);
+    if (distance > 0.08) {
+      toTarget.multiplyScalar(1 / Math.max(0.001, distance));
+      const x = npc.group.position.x + toTarget.x * dt * 1.05;
+      const z = npc.group.position.z + toTarget.z * dt * 1.05;
+      const crowded = game.npcs.some(other => other !== npc &&
+        (x - other.group.position.x) ** 2 + (z - other.group.position.z) ** 2 < 1.21);
+      if (crowded || !clearFooting(x, z, .67)) {
+        npc.retarget = 0;
+        return false;
       }
+      npc.group.position.set(x, explorationGroundWorldY(x, z), z);
+      applyActorVisualYaw(npc.group, yawFromDirection(toTarget), dt, { settle: 0.0003 });
+      return true;
     }
-
-    enemy.position.addScaledVector(enemy.velocity, dt);
-    enemy.velocity.multiplyScalar(Math.pow(0.22, dt));
-    constrainExplorationEnemy(enemy);
-    enemy.group.position.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z), enemy.position.z);
-    applyEnemyVisualYaw(enemy, dt);
-    updateSpiderAnimation(enemy, dt);
-    updateEnemyMovementAudio(enemy, dt);
-  }
-
-  function beginWispAttack(enemy) {
-    enemy.state = "pulse";
-    enemy.attackTimer = 0;
-    enemy.attackHitDone = false;
-    enemy.attackDuration = 0.76;
-    enemy.velocity.multiplyScalar(0.25);
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = 0.38;
-    enemy.telegraph.scale.setScalar(0.82);
-    playPositionalSfx("wispPulse", enemy.position, 0.9, 42);
-  }
-
-  function updateWispAttack(enemy, dt, playerDistance, playerDirection) {
-    enemy.attackTimer += dt;
-    const t = enemy.attackTimer / enemy.attackDuration;
-    enemy.telegraph.visible = true;
-    enemy.telegraph.scale.setScalar(0.82 + smoothstep(0, 0.72, t) * 1.15);
-    enemy.telegraph.material.opacity = 0.4 * (1 - smoothstep(0.45, 1, t));
-    enemy.floatRoot.scale.setScalar(1 + Math.sin(clamp(t, 0, 1) * Math.PI) * 0.22);
-    if (!enemy.attackHitDone && t > 0.5) {
-      enemy.attackHitDone = true;
-      if (playerDistance < 2.65) {
-        const hitDirection = forwardFromYaw(enemy.yaw, tmpVec2);
-        const mul = enemy.damageMul || 1;
-        applyCombatTargetDamage(combatTargetById(enemy.targetId) || nearestCombatTarget(enemy), Math.round(18 * mul), Math.round(27 * mul), hitDirection, 0.16);
-        spawnImpact(tmpVec.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z, 1.0), enemy.position.z), 0x8affd2, 16);
-      }
-    }
-    if (enemy.attackTimer >= enemy.attackDuration) {
-      enemy.state = "chase";
-      enemy.cooldown = 0.8 + Math.random() * 0.55;
-      enemy.telegraph.visible = false;
-      enemy.floatRoot.scale.setScalar(1);
-    }
-  }
-
-  function updateWispAnimation(enemy, dt) {
-    const time = clock.elapsedTime + enemy.bobSeed;
-    const bob = Math.sin(time * 3.2) * 0.16;
-    enemy.floatRoot.position.y = 0.98 + bob;
-    enemy.shell.scale.setScalar(1.02 + Math.sin(time * 5.1) * 0.08);
-    enemy.core.scale.setScalar(1.0 + Math.sin(time * 7.2) * 0.16);
-    enemy.core.material.opacity = 0.82 + Math.sin(time * 9.4) * 0.14;
-    enemy.ringA.rotation.z += dt * 2.7;
-    enemy.ringB.rotation.x -= dt * 3.6;
-    if (enemy.ringC) {
-      enemy.ringC.rotation.y += dt * 1.8;
-    }
-    for (let i = 0; i < enemy.sparks.length; i += 1) {
-      const angle = time * (1.2 + i * 0.18) + i * TAU / enemy.sparks.length;
-      const radius = 0.42 + Math.sin(time * 2.1 + i) * 0.06;
-      enemy.sparks[i].position.set(Math.cos(angle) * radius, Math.sin(time * 3.8 + i) * 0.12, Math.sin(angle) * radius);
-    }
-    if (enemy.trail && enemy.trail.length) {
-      // Trail in floatRoot-local space: convert world velocity into the group's
-      // local frame so the wake streams out directly behind the direction of travel.
-      const back = tmpVec.copy(enemy.velocity);
-      back.y = 0;
-      const sp = back.length();
-      if (sp > 0.001 && enemy.group) {
-        back.normalize().applyQuaternion(enemy.group.quaternion.clone().invert());
-      } else {
-        back.set(0, 0, 0);
-      }
-      for (let i = 0; i < enemy.trail.length; i += 1) {
-        const dist = (i + 1) * 0.24;
-        enemy.trail[i].position.set(
-          -back.x * dist,
-          Math.sin(time * 4.0 + i) * 0.05 - i * 0.015,
-          -back.z * dist
-        );
-        enemy.trail[i].scale.setScalar(Math.max(0.22, 1 - i * 0.16));
-      }
-    }
-    if (enemy.embers && enemy.embers.length) {
-      for (let i = 0; i < enemy.embers.length; i += 1) {
-        const rise = (time * 0.6 + i * 0.4) % 1;
-        const angle = time * 0.8 + i * TAU / enemy.embers.length;
-        enemy.embers[i].position.set(Math.cos(angle) * 0.18, -0.2 + rise * 0.7, Math.sin(angle) * 0.18);
-        enemy.embers[i].material.opacity = 0.7 * (1 - rise);
-      }
-    }
-  }
-
-  function updateExplorationWispEnemy(enemy, dt, playerDistance, playerDirection) {
-    if (enemy.stunned > 0) {
-      enemy.velocity.multiplyScalar(Math.pow(0.07, dt));
-      enemy.telegraph.visible = false;
-      enemy.floatRoot.scale.setScalar(1);
-    } else if (enemy.state === "pulse") {
-      enemy.yaw = yawFromDirection(playerDirection);
-      updateWispAttack(enemy, dt, playerDistance, playerDirection);
-    } else if (enemy.state === "hex") {
-      enemy.yaw = yawFromDirection(playerDirection);
-      updateWispHexAttack(enemy, dt);
-    } else {
-      const shouldChase = playerDistance < enemy.awareness || ((enemy.state === "chase" || enemy.state === "hex") && playerDistance < enemy.awareness * 2.0);
-      if (shouldChase) {
-        enemy.state = "chase";
-        enemy.yaw = yawFromDirection(playerDirection);
-        if (playerDistance < 2.7 && enemy.cooldown <= 0) {
-          beginWispAttack(enemy);
-        } else if (playerDistance >= 4.2 && playerDistance < 16 && enemy.cooldown <= 0) {
-          beginWispHexAttack(enemy);
-        } else {
-          const desired = tmpVec2.set(0, 0, 0);
-          if (playerDistance > 4.8) {
-            desired.copy(playerDirection).multiplyScalar(enemy.speed);
-          } else if (playerDistance < 3.2) {
-            desired.copy(playerDirection).multiplyScalar(-enemy.speed * 0.78);
-          } else {
-            desired.set(-playerDirection.z, 0, playerDirection.x).multiplyScalar(enemy.speed * 0.5);
-          }
-          enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.017, dt));
-          enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.017, dt));
-          enemy.telegraph.visible = false;
-        }
-      } else {
-        enemy.state = "patrol";
-        if (patrolTargetReached(enemy, 0.75)) {
-          chooseExplorationPatrolTarget(enemy);
-        }
-        const toPatrol = tmpVec2.copy(enemy.patrolTarget).sub(enemy.position);
-        const patrolDistance = Math.max(0.001, Math.hypot(toPatrol.x, toPatrol.z));
-        toPatrol.multiplyScalar(1 / patrolDistance);
-        enemy.yaw = yawFromDirection(toPatrol);
-        const desired = toPatrol.multiplyScalar(enemy.speed * 0.32);
-        enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.022, dt));
-        enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.022, dt));
-        enemy.telegraph.visible = false;
-      }
-    }
-
-    enemy.position.addScaledVector(enemy.velocity, dt);
-    enemy.velocity.multiplyScalar(Math.pow(0.25, dt));
-    constrainExplorationEnemy(enemy);
-    enemy.group.position.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z), enemy.position.z);
-    applyEnemyVisualYaw(enemy, dt);
-    updateWispAnimation(enemy, dt);
-    updateEnemyMovementAudio(enemy, dt);
-  }
-
-  // Shared patrol wander used by the ground/serpent ranged attackers.
-  function explorationPatrolStep(enemy, dt, speedMul, settle = 0.02) {
-    if (patrolTargetReached(enemy, 0.7)) {
-      chooseExplorationPatrolTarget(enemy);
-    }
-    const toPatrol = tmpVec2.copy(enemy.patrolTarget).sub(enemy.position);
-    const distance = Math.max(0.001, Math.hypot(toPatrol.x, toPatrol.z));
-    toPatrol.multiplyScalar(1 / distance);
-    enemy.yaw = yawFromDirection(toPatrol);
-    const desired = toPatrol.multiplyScalar(enemy.speed * speedMul);
-    enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(settle, dt));
-    enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(settle, dt));
-  }
-
-  // Kiting movement: hold a preferred firing range, back off when crowded, and
-  // strafe when in the pocket. Mirrors the drake's range-keeping logic.
-  function rangedKiterMove(enemy, dt, distance, direction, strafeMul = 0.4) {
-    const range = enemy.desiredRange || 9;
-    const desired = tmpVec2.set(0, 0, 0);
-    if (distance > range + 1.6) {
-      desired.copy(direction).multiplyScalar(enemy.speed);
-    } else if (distance < range - 1.8) {
-      desired.copy(direction).multiplyScalar(-enemy.speed * 0.82);
-    } else {
-      desired.set(-direction.z, 0, direction.x).multiplyScalar(enemy.speed * strafeMul);
-    }
-    enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.016, dt));
-    enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.016, dt));
-  }
-
-  function beginBanditAttack(enemy) {
-    enemy.state = "draw";
-    enemy.attackTimer = 0;
-    enemy.attackHitDone = false;
-    enemy.attackDuration = 0.92;
-    enemy.velocity.multiplyScalar(0.3);
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = 0.34;
-    enemy.telegraph.scale.setScalar(0.9);
-  }
-
-  function updateBanditAttack(enemy, dt) {
-    enemy.attackTimer += dt;
-    const t = enemy.attackTimer / enemy.attackDuration;
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = 0.34 * (1 - smoothstep(0.6, 1, t));
-    const draw = clamp(t / 0.62, 0, 1);
-    if (enemy.bowArmR) {
-      enemy.bowArmR.rotation.x = -0.55 - draw * 0.55;
-    }
-    if (enemy.bowArmL) {
-      enemy.bowArmL.rotation.x = -0.9 - draw * 0.06;
-    }
-    if (!enemy.attackHitDone && t > 0.62) {
-      enemy.attackHitDone = true;
-      launchEnemyOrb(enemy, {
-        variant: "arrow",
-        speed: 20,
-        turnRate: 0,
-        life: 1.7,
-        damage: 16,
-        guardDamage: 22,
-        aimHeight: 1.0,
-        sourceLocal: new THREE.Vector3(-0.5, 1.55, -0.5),
-        launchSfx: "arrow",
-        launchVolume: 0.7,
-        launchDistance: 46
-      });
-    }
-    if (enemy.attackTimer >= enemy.attackDuration) {
-      enemy.state = "chase";
-      enemy.cooldown = 1.25 + Math.random() * 0.7;
-      enemy.telegraph.visible = false;
-      if (enemy.bowArmR) {
-        enemy.bowArmR.rotation.x = -0.55;
-      }
-      if (enemy.bowArmL) {
-        enemy.bowArmL.rotation.x = -0.9;
-      }
-    }
-  }
-
-  function updateExplorationBanditEnemy(enemy, dt, playerDistance, playerDirection) {
-    if (enemy.stunned > 0) {
-      enemy.velocity.multiplyScalar(Math.pow(0.07, dt));
-      enemy.telegraph.visible = false;
-    } else if (enemy.state === "draw") {
-      enemy.yaw = yawFromDirection(playerDirection);
-      updateBanditAttack(enemy, dt);
-    } else {
-      const shouldChase = playerDistance < enemy.awareness || (enemy.state === "chase" && playerDistance < enemy.awareness * 2.0);
-      if (shouldChase) {
-        enemy.state = "chase";
-        enemy.yaw = yawFromDirection(playerDirection);
-        if (playerDistance < 16 && playerDistance > 3.2 && enemy.cooldown <= 0) {
-          beginBanditAttack(enemy);
-        } else {
-          rangedKiterMove(enemy, dt, playerDistance, playerDirection, 0.36);
-          enemy.walkTime += dt * enemy.speed * (enemy.velocity.length() > 0.3 ? 1 : 0.4);
-          enemy.telegraph.visible = false;
-        }
-      } else {
-        enemy.state = "patrol";
-        explorationPatrolStep(enemy, dt, 0.42);
-        enemy.walkTime += dt * enemy.speed * 0.45;
-        enemy.telegraph.visible = false;
-      }
-    }
-
-    enemy.position.addScaledVector(enemy.velocity, dt);
-    enemy.velocity.multiplyScalar(Math.pow(0.24, dt));
-    constrainExplorationEnemy(enemy);
-    enemy.group.position.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z), enemy.position.z);
-    applyEnemyVisualYaw(enemy, dt);
-    const legSwing = Math.sin(enemy.walkTime * 6.5) * Math.min(0.4, enemy.velocity.length() * 0.09);
-    enemy.leftLeg.rotation.x = legSwing;
-    enemy.rightLeg.rotation.x = -legSwing;
-    updateEnemyMovementAudio(enemy, dt);
-  }
-
-  function updateViperAnimation(enemy, dt) {
-    const speed = Math.min(1, enemy.velocity.length() / Math.max(0.001, enemy.speed));
-    enemy.walkTime += dt * (1.6 + speed * 4);
-    const segments = enemy.segments || [];
-    for (let i = 0; i < segments.length; i += 1) {
-      segments[i].position.x = Math.sin(enemy.walkTime - i * 0.6) * (0.16 + i * 0.02) * (0.4 + speed);
-    }
-    if (enemy.tongue) {
-      enemy.tongue.visible = enemy.state !== "spit" && Math.sin(enemy.walkTime * 3) > 0.7;
-    }
-    if (enemy.neckPivot && enemy.state !== "spit") {
-      enemy.neckPivot.rotation.x = lerp(enemy.neckPivot.rotation.x, -0.2 + Math.sin(enemy.walkTime * 0.8) * 0.05, 1 - Math.pow(0.002, dt));
-    }
-  }
-
-  function beginViperAttack(enemy) {
-    enemy.state = "spit";
-    enemy.attackTimer = 0;
-    enemy.attackHitDone = false;
-    enemy.attackDuration = 0.86;
-    enemy.velocity.multiplyScalar(0.25);
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = 0.4;
-    enemy.telegraph.scale.setScalar(0.85);
-    playPositionalSfx("spiderLunge", enemy.position, 0.7, 40);
-  }
-
-  function updateViperAttack(enemy, dt) {
-    enemy.attackTimer += dt;
-    const t = enemy.attackTimer / enemy.attackDuration;
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = 0.4 * (1 - smoothstep(0.5, 1, t));
-    const rear = Math.sin(clamp(t, 0, 1) * Math.PI);
-    if (enemy.neckPivot) {
-      enemy.neckPivot.rotation.x = -0.2 - rear * 0.55;
-    }
-    if (enemy.mouthGlow) {
-      enemy.mouthGlow.visible = t > 0.3 && t < 0.85;
-      enemy.mouthGlow.scale.setScalar(0.7 + rear * 1.4);
-    }
-    if (!enemy.attackHitDone && t > 0.55) {
-      enemy.attackHitDone = true;
-      launchEnemyOrb(enemy, {
-        variant: "venom",
-        speed: 11,
-        turnRate: 0.5,
-        life: 2.8,
-        damage: 18,
-        guardDamage: 24,
-        aimHeight: 0.9,
-        sourceLocal: new THREE.Vector3(0, 0.75, -0.85),
-        launchSfx: "wispPulse",
-        launchVolume: 0.7,
-        launchDistance: 44
-      });
-    }
-    if (enemy.attackTimer >= enemy.attackDuration) {
-      enemy.state = "chase";
-      enemy.cooldown = 1.0 + Math.random() * 0.6;
-      enemy.telegraph.visible = false;
-      if (enemy.mouthGlow) {
-        enemy.mouthGlow.visible = false;
-      }
-    }
-  }
-
-  function updateExplorationViperEnemy(enemy, dt, playerDistance, playerDirection) {
-    if (enemy.stunned > 0) {
-      enemy.velocity.multiplyScalar(Math.pow(0.07, dt));
-      enemy.telegraph.visible = false;
-    } else if (enemy.state === "spit") {
-      enemy.yaw = yawFromDirection(playerDirection);
-      updateViperAttack(enemy, dt);
-    } else {
-      const shouldChase = playerDistance < enemy.awareness || (enemy.state === "chase" && playerDistance < enemy.awareness * 1.9);
-      if (shouldChase) {
-        enemy.state = "chase";
-        enemy.yaw = yawFromDirection(playerDirection);
-        if (playerDistance < 14 && playerDistance > 2.6 && enemy.cooldown <= 0) {
-          beginViperAttack(enemy);
-        } else {
-          rangedKiterMove(enemy, dt, playerDistance, playerDirection, 0.46);
-          enemy.telegraph.visible = false;
-        }
-      } else {
-        enemy.state = "patrol";
-        explorationPatrolStep(enemy, dt, 0.4);
-        enemy.telegraph.visible = false;
-      }
-    }
-
-    enemy.position.addScaledVector(enemy.velocity, dt);
-    enemy.velocity.multiplyScalar(Math.pow(0.22, dt));
-    constrainExplorationEnemy(enemy);
-    enemy.group.position.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z), enemy.position.z);
-    applyEnemyVisualYaw(enemy, dt);
-    updateViperAnimation(enemy, dt);
-    updateEnemyMovementAudio(enemy, dt);
-  }
-
-  function beginWispHexAttack(enemy) {
-    enemy.state = "hex";
-    enemy.attackTimer = 0;
-    enemy.attackHitDone = false;
-    enemy.attackDuration = 0.82;
-    enemy.velocity.multiplyScalar(0.3);
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = 0.42;
-    enemy.telegraph.scale.setScalar(0.95);
-    playPositionalSfx("wispPulse", enemy.position, 0.8, 44);
-  }
-
-  function updateWispHexAttack(enemy, dt) {
-    enemy.attackTimer += dt;
-    const t = enemy.attackTimer / enemy.attackDuration;
-    enemy.telegraph.visible = true;
-    enemy.telegraph.scale.setScalar(0.95 + smoothstep(0, 0.7, t) * 0.6);
-    enemy.telegraph.material.opacity = 0.42 * (1 - smoothstep(0.5, 1, t));
-    enemy.floatRoot.scale.setScalar(1 + Math.sin(clamp(t, 0, 1) * Math.PI) * 0.2);
-    if (!enemy.attackHitDone && t > 0.5) {
-      enemy.attackHitDone = true;
-      launchEnemyOrb(enemy, {
-        variant: "hex",
-        speed: 8.5,
-        turnRate: 1.1,
-        life: 3.4,
-        damage: 16,
-        guardDamage: 24,
-        aimHeight: 0.95,
-        sourceLocal: new THREE.Vector3(0, 1.0, 0),
-        launchSfx: "wispPulse",
-        launchVolume: 0.85,
-        launchDistance: 46
-      });
-    }
-    if (enemy.attackTimer >= enemy.attackDuration) {
-      enemy.state = "chase";
-      enemy.cooldown = 1.15 + Math.random() * 0.7;
-      enemy.telegraph.visible = false;
-      enemy.floatRoot.scale.setScalar(1);
-    }
-  }
-
-  function settleFriendlyNpcPose(npc, dt) {
-    const ease = 1 - Math.pow(0.0004, dt);
-    npc.leftLeg.rotation.x = lerp(npc.leftLeg.rotation.x, 0, ease);
-    npc.rightLeg.rotation.x = lerp(npc.rightLeg.rotation.x, 0, ease);
-    npc.leftArm.rotation.z = lerp(npc.leftArm.rotation.z, 0, ease);
-    npc.rightArm.rotation.z = lerp(npc.rightArm.rotation.z, 0, ease);
+    return false;
   }
 
   function updateExplorationNpcs(dt) {
+    // Hold the person named in the talk prompt still long enough to answer.
+    // This never locks the player or adds a collider to the road.
+    const speaker = game.dialogNpc || (!isPlayerMounted() && nearestNpc());
     for (const npc of game.npcs) {
       const dx = player.position.x - npc.group.position.x;
       const dz = player.position.z - npc.group.position.z;
       const playerDistanceSq = dx * dx + dz * dz;
       npc.group.visible = playerDistanceSq < EXPLORATION_NPC_VISIBLE_DISTANCE_SQ;
-      npc.healCooldown = Math.max(0, npc.healCooldown - dt);
-      if (playerDistanceSq > EXPLORATION_NPC_UPDATE_DISTANCE_SQ) {
-        settleFriendlyNpcPose(npc, dt);
-        continue;
-      }
-      npc.retarget -= dt;
-      const targetDx = npc.group.position.x - npc.target.x;
-      const targetDz = npc.group.position.z - npc.target.z;
-      if (npc.retarget <= 0 || targetDx * targetDx + targetDz * targetDz < 0.45 * 0.45) {
-        const angle = Math.random() * TAU;
-        const radius = Math.random() * npc.homeRadius;
-        const targetX = npc.home.x + Math.cos(angle) * radius;
-        const targetZ = npc.home.z + Math.sin(angle) * radius;
-        npc.target.set(targetX, explorationGroundWorldY(targetX, targetZ), targetZ);
-        npc.retarget = 2 + Math.random() * 3.5;
-      }
-      const toTarget = tmpVec.copy(npc.target).sub(npc.group.position);
-      const distance = Math.hypot(toTarget.x, toTarget.z);
-      if (distance > 0.08) {
-        toTarget.multiplyScalar(1 / Math.max(0.001, distance));
-        npc.group.position.addScaledVector(toTarget, dt * 1.05);
-        npc.group.position.y = explorationGroundWorldY(npc.group.position.x, npc.group.position.z);
-        applyActorVisualYaw(npc.group, yawFromDirection(toTarget), dt, { settle: 0.0003 });
-        npc.walkTime += dt * 2.8;
-      }
-      if (distance > 0.08) {
-        const swing = Math.sin(npc.walkTime * 5.8) * 0.18;
-        npc.leftLeg.rotation.x = swing;
-        npc.rightLeg.rotation.x = -swing;
+      const nearby = playerDistanceSq <= EXPLORATION_NPC_UPDATE_DISTANCE_SQ;
+      let walking = false;
+      if (npc === speaker) {
+        if (playerDistanceSq > .04) applyActorVisualYaw(npc.group, Math.atan2(-dx, -dz), dt);
+        npc.greeting = Math.min(1.32, npc.greeting + dt);
       } else {
-        settleFriendlyNpcPose(npc, dt);
+        npc.greeting = 0;
+        // A tracked contact waits when the player is a few steps away.
+        if (nearby && !(playerDistanceSq < 64 && awaitsPlayer(npc))) walking = walkFriendlyNpc(npc, dt);
       }
-      if (playerDistanceSq < 3.0 * 3.0 && npc.healCooldown <= 0 && player.health < player.maxHealth) {
+      if (npc.group.visible && npc.questMarker?.visible) {
+        const tracked = tracksNpc(npc);
+        const quest = npc.questId && getQuest(npc.questId);
+        const state = quest && quest.state !== "done" ? quest.state : "service";
+        valleyFolk.updateSign(npc, state, tracked, camera, sceneryTime, playerDistanceSq);
+      }
+      npc.healCooldown = Math.max(0, npc.healCooldown - dt);
+      if (npc !== game.dialogNpc && playerDistanceSq < 3 * 3
+          && npc.healCooldown <= 0 && player.health < player.maxHealth) {
         player.health = Math.min(player.maxHealth, player.health + 10);
         npc.healCooldown = 16;
-        npc.leftArm.rotation.z = -1.2;
-        npc.rightArm.rotation.z = 1.2;
-        spawnImpact(player.position, 0xffd889, 12);
+        spawnImpact(player.position, 0xffd889, 12, "boon");
         showBanner("Villager aid");
-      } else {
-        npc.leftArm.rotation.z = lerp(npc.leftArm.rotation.z, 0, 1 - Math.pow(0.0003, dt));
-        npc.rightArm.rotation.z = lerp(npc.rightArm.rotation.z, 0, 1 - Math.pow(0.0003, dt));
+      }
+      if (npc.group.visible) {
+        poseVillager(npc, dt, walking, npc === speaker,
+          npc === game.dialogNpc ? game.dialogVoiceKey || "talk" : "");
       }
     }
+  }
+
+  function nearStart() {
+    const world=game.exploration;
+    if (world.windRun || game.mode!=="exploration" || localPlayerInSharedActivity()) return;
+    const x=player.position.x-world.origin.x, z=player.position.z-world.origin.z;
+    return windTrails.find(t=>Math.hypot(x-t.gates[0].x,z-t.gates[0].z)<5);
+  }
+
+  function startTrail(t) {
+    const world=game.exploration, next=t.gates[1];
+    if (route?.trail===t.id) route=null;
+    world.windRun=beginRun(t);
+    game.cameraYaw=player.yaw=Math.atan2(player.position.x-world.origin.x-next.x,player.position.z-world.origin.z-next.z);
+    game.cameraPitch=VALLEY_PITCH;
+    game.bannerTime=0;
+    banner.classList.remove("visible");
+    playSfx("beacon",.8);
+    updateQuestMap();
+    updateTalkPrompt();
+  }
+
+  function updateTrails(dt) {
+    const world=game.exploration, run=world.windRun;
+    const x=player.position.x-world.origin.x, z=player.position.z-world.origin.z;
+    let result=null;
+    if (run) {
+      const event=advanceRun(run,dt,x,z);
+      if (event==="left") {
+        world.windRun=null;
+        showBanner("Left the trail",1.4);
+        updateQuestMap();
+      } else if (event==="finish") {
+        result=finishRun(run,progression.exploration.records);
+        world.windRun=null;
+      } else if (event) {
+        const full=event==="centre";
+        spawnImpact(player.group.position,full?0x72ffd6:0xffc65e,full?17:7,"boon");
+        playSfx(full?"beacon":"ui",.55);
+        updateQuestMap();
+      }
+    }
+    if (Math.abs(z)<100) return;
+    for (const t of windTrails) {
+      const bell=t.chime;
+      if (!world.discovered.has(bell.id) && Math.hypot(x-bell.x,z-bell.z)<6) {
+        world.discovered.add(bell.id);
+        world.roadBonus=roadBonus(world.discovered);
+        world.atlas.uncover(bell.x,bell.z,68);
+        playSfx("beacon",1);
+        spawnImpact(player.group.position,0x72ffd6,22,"boon");
+        showBanner("Wind chime · +"+roadBonus(world.discovered)+"% road speed on foot",4);
+        saveProgress();
+        updateQuestMap();
+      }
+      if (Math.hypot(x-t.x,z-t.z)>16) continue;
+      if (world.windRun?.trail===t) continue;
+      const fresh=!world.discovered.has(t.id);
+      if (!fresh && !result) continue;
+      const rewards=[];
+      if (fresh) {
+        world.discovered.add(t.id);
+        world.atlas.uncover(t.x,t.z,98);
+        rewards.push(online.role?"Mapped":"Travel");
+        if (!world.discovered.has(t.chime.id)) rewards.push("Chime clue in journal");
+      }
+      if (result) {
+        rewards.unshift((result.time<=t.gold?"★ ":"")+result.time.toFixed(1)+"s"+(result.best?" best":""));
+        if (result.first) rewards.push("+3 m sight");
+      }
+      const xp=(fresh?60:0)+(result?.star?40:0);
+      if (xp) { rewards.push("+"+fieldXp(xp)+" XP"); awardExplorationXp(xp); }
+      else saveProgress();
+      playSfx("beacon",1);
+      spawnImpact(player.group.position,t.hue,26,"boon");
+      showBanner(t.name+" · "+rewards.join(" · "),4);
+      updateQuestLog();
+    }
+  }
+
+  function followRoad(destination,label=destination.name,trail=null) {
+    const world=game.exploration;
+    const path=roadGuide(world,player.position)(destination);
+    const road=path.map(p=>explorationToWorld(p.x,p.z));
+    chooseRoute({label,trail,point:road.at(-1),road});
+  }
+
+  function markStart(t) {
+    const gate=t.gates[0];
+    followRoad(explorationToWorld(gate.x,gate.z),t.name+" start",t.id);
   }
 
   function updateExplorationGoals() {
     if (localPlayerInSharedActivity()) {
       return;
     }
+    const world = game.exploration;
+    if (route?.road && horizontalDistanceSq(route.point,player.position)<4**2) {
+      showBanner(route.label+" · Arrived", 1.5);
+      route=null;
+      updateQuestLog();
+    }
+    const mark = beaconAt(player.position.x - world.origin.x, player.position.z - world.origin.z, 7);
+    if (mark && !world.discovered.has(mark.id)) {
+      world.discovered.add(mark.id);
+      if (route?.label === mark.name) route = null;
+      awardExplorationXp(25);
+      playSfx("beacon", 1);
+      spawnImpact(player.group.position, mark.hue, 22, "boon");
+      const count = beacons.filter(entry => world.discovered.has(entry.id)).length;
+      const unlock = count % 2 ? "  ·  +1 Crownring redraw" : online.role ? "" : "  ·  Travel unlocked";
+      const trail=windTrails.find(t=>t.from===mark.id);
+      const hint=trail ? " · "+trail.name+" start "+Math.round(Math.hypot(trail.gates[0].x-mark.x,trail.gates[0].z-mark.z))+" m" : "";
+      showBanner(mark.name+" · Beacon "+count+"/"+beacons.length+" · +"+fieldXp(25)+" XP"+unlock+hint, 4);
+      updateQuestLog();
+    }
     for (const village of game.exploration.villages) {
-      const distance = Math.hypot(player.position.x - village.x, player.position.z - village.z);
-      if (distance >= village.radius) {
+      if (!inSettlement(player.position, village)) {
         continue;
       }
       const alreadyDiscovered = game.exploration.discovered.has(village.id);
       const respawnChanged = setExplorationRespawnTown(village);
+      if (route?.label === villageDisplayName(village)) {
+        route = null;
+        updateQuestMap();
+      }
       if (!alreadyDiscovered) {
         game.exploration.discovered.add(village.id);
         spawnImpact(new THREE.Vector3(village.x, explorationGroundWorldY(village.x, village.z), village.z), 0xffd889, 24);
@@ -21812,252 +19109,49 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   const enemySeparationGrid = new EnemySeparationGrid();
 
+  function dragonHover(enemy, dt) {
+    // Keep the dip smooth even if a hit consumes the opening immediately.
+    const tired = enemy.openTime > 0 || enemy.stunned > 0;
+    enemy.dip = lerp(enemy.dip || 0, tired ? .77 : 0, 1 - Math.exp(-dt * (tired ? 7 : 3)));
+    return enemy.hoverHeight - enemy.dip + Math.sin(clock.elapsedTime * 3.4 + enemy.bobSeed) * .28;
+  }
+
   function updateExplorationEnemies(dt) {
     updateExplorationNpcs(dt);
     let separationReady = false;
     for (const enemy of game.enemies) {
-      if (enemy.dead) {
-        continue;
-      }
-
+      if (enemy.dead) continue;
       enemy.cooldown = Math.max(0, enemy.cooldown - dt);
       enemy.stunned = Math.max(0, enemy.stunned - dt);
+      tickEnemyCombat(enemy, dt);
       updateEnemyBurn(enemy, dt);
-      if (enemy.dead) {
-        if (separationReady) enemySeparationGrid.update(enemy);
-        continue;
-      }
-      if (maybeResetAbandonedEnemyCombat(enemy)) {
+      if (enemy.dead || maybeResetAbandonedEnemyCombat(enemy)) {
         if (separationReady) enemySeparationGrid.update(enemy);
         continue;
       }
 
       const target = nearestCombatTarget(enemy);
-      enemy.targetId = target.id;
-      const toPlayer = tmpVec.copy(target.position).sub(enemy.position);
-      // Horizontal plane only: the local player's logical y stays 0 while
-      // seeded exploration enemies keep their spawn terrain-height y, so a 3D
-      // distance never drops below melee initiation range on high ground
-      // (mountain Bonewardens could never attack) and the stale y component
-      // also bleeds chase speed out of the x/z axes.
-      toPlayer.y = 0;
-      const playerDistance = Math.max(0.001, toPlayer.length());
-      const playerDirection = toPlayer.multiplyScalar(1 / playerDistance);
-      if (enemy.type === "dragon") {
-        updateExplorationDragonEnemy(enemy, dt, playerDistance, playerDirection);
-        if (separationReady) enemySeparationGrid.update(enemy);
-        continue;
-      }
-      if (enemy.type === "spider") {
-        updateExplorationSpiderEnemy(enemy, dt, playerDistance, playerDirection);
-        if (separationReady) enemySeparationGrid.update(enemy);
-        continue;
-      }
-      if (enemy.type === "wisp") {
-        updateExplorationWispEnemy(enemy, dt, playerDistance, playerDirection);
-        if (separationReady) enemySeparationGrid.update(enemy);
-        continue;
-      }
-      if (enemy.type === "banditArcher") {
-        updateExplorationBanditEnemy(enemy, dt, playerDistance, playerDirection);
-        if (separationReady) enemySeparationGrid.update(enemy);
-        continue;
-      }
-      if (enemy.type === "sandViper") {
-        updateExplorationViperEnemy(enemy, dt, playerDistance, playerDirection);
-        if (separationReady) enemySeparationGrid.update(enemy);
-        continue;
-      }
-
-      if (enemy.stunned > 0) {
-        enemy.velocity.multiplyScalar(Math.pow(0.06, dt));
-        enemy.telegraph.visible = false;
-      } else if (enemy.state === "attack") {
-        enemy.yaw = yawFromDirection(playerDirection);
-        updateEnemyAttack(enemy, dt, playerDistance, playerDirection);
-      } else {
-        const shouldChase = playerDistance < enemy.awareness || (enemy.state === "chase" && playerDistance < enemy.awareness * 2.0);
-        if (shouldChase) {
-          enemy.state = "chase";
-          enemy.yaw = yawFromDirection(playerDirection);
-          // Engage at arm's length, scaled by body size, instead of walking
-          // into the player first (bigger types like briarBeast swing sooner).
-          if (playerDistance < 1.6 + enemy.radius && enemy.cooldown <= 0) {
-            beginEnemyAttack(enemy, Math.random() < 0.24 ? "heavy" : "slash");
-          } else {
-            const desired = playerDirection.multiplyScalar(enemy.speed * 0.86);
-            enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.015, dt));
-            enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.015, dt));
-            if (enemy.type !== "briarBeast") {
-              enemy.walkTime += dt * enemy.speed;
-            }
-          }
-        } else {
-          enemy.state = "patrol";
-          if (patrolTargetReached(enemy, 0.65)) {
-            chooseExplorationPatrolTarget(enemy);
-          }
-          const toPatrol = tmpVec2.copy(enemy.patrolTarget).sub(enemy.position);
-          const patrolDistance = Math.max(0.001, Math.hypot(toPatrol.x, toPatrol.z));
-          toPatrol.multiplyScalar(1 / patrolDistance);
-          enemy.yaw = yawFromDirection(toPatrol);
-          const desired = toPatrol.multiplyScalar(enemy.speed * 0.42);
-          enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.02, dt));
-          enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.02, dt));
-          if (enemy.type !== "briarBeast") {
-            enemy.walkTime += dt * enemy.speed * 0.45;
-          }
-          enemy.telegraph.visible = false;
-        }
-      }
-
-      if (playerDistance < EXPLORATION_ENEMY_SEPARATION_DISTANCE || enemy.state !== "patrol") {
+      enemy.targetId = target?.id || "";
+      updateEnemyIntent(enemy, target, dt);
+      const near = target && horizontalDistanceSq(enemy.position, target.position) < EXPLORATION_ENEMY_SEPARATION_DISTANCE ** 2;
+      if (enemy.type !== "dragon" && (near || enemy.state !== "patrol")) {
         if (!separationReady) {
           enemySeparationGrid.rebuild(game.enemies);
           separationReady = true;
         }
-        enemySeparationGrid.apply(enemy, 0.2, 0.45, 2.4);
+        if (!enemyMove(enemy)) enemySeparationGrid.apply(enemy, .2, .45, 2.4 * dt * 60);
       }
-
       enemy.position.addScaledVector(enemy.velocity, dt);
-      enemy.velocity.multiplyScalar(Math.pow(0.24, dt));
+      enemy.velocity.multiplyScalar(Math.pow(.24, dt));
       constrainExplorationEnemy(enemy);
       if (separationReady) enemySeparationGrid.update(enemy);
-      enemy.group.position.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z), enemy.position.z);
-      applyEnemyVisualYaw(enemy, dt);
-      if (enemy.type === "briarBeast") {
-        updateBriarBeastAnimation(enemy, dt);
-      } else {
-        const legSwing = Math.sin(enemy.walkTime * 6.5) * Math.min(0.38, enemy.velocity.length() * 0.08);
-        enemy.leftLeg.rotation.x = legSwing;
-        enemy.rightLeg.rotation.x = -legSwing;
-        enemy.chest.rotation.x = enemy.stunned > 0 ? -0.22 : 0;
-      }
-      updateEnemyGrips(enemy);
+      const hover = enemy.type === "dragon" ? dragonHover(enemy, dt) : 0;
+      enemy.group.position.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z, hover), enemy.position.z);
+      updateEnemyPose(enemy, dt);
       updateEnemyMovementAudio(enemy, dt);
     }
-
     game.enemies = game.enemies.filter(enemy => !enemy.dead);
     updateWildsDirector(dt);
-  }
-
-  function updateSpecialActivityEnemy(enemy, dt, distance, direction) {
-    if (enemy.type === "spider") {
-      if (enemy.stunned > 0) {
-        enemy.velocity.multiplyScalar(Math.pow(0.06, dt));
-        enemy.telegraph.visible = false;
-      } else if (enemy.state === "lunge") {
-        enemy.yaw = yawFromDirection(direction);
-        updateSpiderAttack(enemy, dt, distance, direction);
-      } else {
-        enemy.state = "chase";
-        enemy.yaw = yawFromDirection(direction);
-        if (distance < 1.45 + enemy.radius && enemy.cooldown <= 0) {
-          beginSpiderAttack(enemy);
-        } else {
-          const desired = tmpVec2.copy(direction).multiplyScalar(enemy.speed * 1.02);
-          enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.018, dt));
-          enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.018, dt));
-          enemy.telegraph.visible = false;
-        }
-      }
-      return true;
-    }
-    if (enemy.type === "wisp") {
-      if (enemy.stunned > 0) {
-        enemy.velocity.multiplyScalar(Math.pow(0.07, dt));
-        enemy.telegraph.visible = false;
-        enemy.floatRoot.scale.setScalar(1);
-      } else if (enemy.state === "pulse") {
-        enemy.yaw = yawFromDirection(direction);
-        updateWispAttack(enemy, dt, distance, direction);
-      } else if (enemy.state === "hex") {
-        enemy.yaw = yawFromDirection(direction);
-        updateWispHexAttack(enemy, dt);
-      } else {
-        enemy.state = "chase";
-        enemy.yaw = yawFromDirection(direction);
-        if (distance < 2.7 && enemy.cooldown <= 0) {
-          beginWispAttack(enemy);
-        } else if (distance >= 4.2 && distance < 16 && enemy.cooldown <= 0) {
-          beginWispHexAttack(enemy);
-        } else {
-          const desired = tmpVec2.set(0, 0, 0);
-          if (distance > 4.8) {
-            desired.copy(direction).multiplyScalar(enemy.speed);
-          } else if (distance < 3.2) {
-            desired.copy(direction).multiplyScalar(-enemy.speed * 0.78);
-          } else {
-            desired.set(-direction.z, 0, direction.x).multiplyScalar(enemy.speed * 0.5);
-          }
-          enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.017, dt));
-          enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.017, dt));
-          enemy.telegraph.visible = false;
-        }
-      }
-      return true;
-    }
-    if (enemy.type === "banditArcher") {
-      if (enemy.stunned > 0) {
-        enemy.velocity.multiplyScalar(Math.pow(0.07, dt));
-        enemy.telegraph.visible = false;
-      } else if (enemy.state === "draw") {
-        enemy.yaw = yawFromDirection(direction);
-        updateBanditAttack(enemy, dt);
-      } else {
-        enemy.state = "chase";
-        enemy.yaw = yawFromDirection(direction);
-        if (distance < 16 && distance > 3.2 && enemy.cooldown <= 0) {
-          beginBanditAttack(enemy);
-        } else {
-          rangedKiterMove(enemy, dt, distance, direction, 0.36);
-          enemy.walkTime += dt * enemy.speed * (enemy.velocity.length() > 0.3 ? 1 : 0.4);
-          enemy.telegraph.visible = false;
-        }
-      }
-      return true;
-    }
-    if (enemy.type === "sandViper") {
-      if (enemy.stunned > 0) {
-        enemy.velocity.multiplyScalar(Math.pow(0.07, dt));
-        enemy.telegraph.visible = false;
-      } else if (enemy.state === "spit") {
-        enemy.yaw = yawFromDirection(direction);
-        updateViperAttack(enemy, dt);
-      } else {
-        enemy.state = "chase";
-        enemy.yaw = yawFromDirection(direction);
-        if (distance < 14 && distance > 2.6 && enemy.cooldown <= 0) {
-          beginViperAttack(enemy);
-        } else {
-          rangedKiterMove(enemy, dt, distance, direction, 0.46);
-          enemy.telegraph.visible = false;
-        }
-      }
-      return true;
-    }
-    return false;
-  }
-
-  function updateActivityEnemyAnimation(enemy, dt) {
-    if (enemy.type === "dragon") {
-      updateDragonAnimation(enemy, dt);
-    } else if (enemy.type === "spider") {
-      updateSpiderAnimation(enemy, dt);
-    } else if (enemy.type === "wisp") {
-      updateWispAnimation(enemy, dt);
-    } else if (enemy.type === "briarBeast") {
-      updateBriarBeastAnimation(enemy, dt);
-    } else if (enemy.type === "sandViper") {
-      updateViperAnimation(enemy, dt);
-    } else if (enemy.leftLeg && enemy.rightLeg) {
-      const legSwing = Math.sin(enemy.walkTime * 6.5) * Math.min(0.38, enemy.velocity.length() * 0.08);
-      enemy.leftLeg.rotation.x = legSwing;
-      enemy.rightLeg.rotation.x = -legSwing;
-      if (enemy.chest) {
-        enemy.chest.rotation.x = enemy.stunned > 0 ? -0.22 : 0;
-      }
-    }
   }
 
   function updateEnemies(dt) {
@@ -22078,44 +19172,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
       enemy.cooldown = Math.max(0, enemy.cooldown - dt);
       enemy.stunned = Math.max(0, enemy.stunned - dt);
+      tickEnemyCombat(enemy, dt);
       updateEnemyBurn(enemy, dt);
       if (enemy.dead) {
         continue;
       }
 
       const target = nearestCombatTarget(enemy);
-      enemy.targetId = target.id;
-      const toPlayer = tmpVec.copy(target.position).sub(enemy.position);
-      const distance = Math.max(0.001, toPlayer.length());
-      const direction = toPlayer.multiplyScalar(1 / distance);
-      enemy.yaw = yawFromDirection(direction);
+      enemy.targetId = target?.id || "";
+      if (enemy.entering) updateEnemyEntrance(enemy, dt);
+      else updateEnemyIntent(enemy, target, dt);
 
-      if (enemy.entering) {
-        updateEnemyEntrance(enemy, dt);
-      } else if (enemy.type === "dragon") {
-        updateDragonEnemy(enemy, dt, distance, direction);
-      } else if (!updateSpecialActivityEnemy(enemy, dt, distance, direction)) {
-        if (enemy.stunned > 0) {
-          enemy.velocity.multiplyScalar(Math.pow(0.06, dt));
-          enemy.telegraph.visible = false;
-        } else if (enemy.state === "chase") {
-          if (distance < 1.6 + enemy.radius && enemy.cooldown <= 0) {
-            beginEnemyAttack(enemy, Math.random() < 0.37 ? "heavy" : "slash");
-          } else {
-            const desired = tmpVec2.copy(direction).multiplyScalar(enemy.speed);
-            enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.01, dt));
-            enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.01, dt));
-            if (enemy.type !== "briarBeast") {
-              enemy.walkTime += dt * enemy.speed;
-            }
-          }
-        } else {
-          updateEnemyAttack(enemy, dt, distance, direction);
-        }
-      }
-
-      if (!(enemy.entering && enemy.entryDelay > 0)) {
-        enemySeparationGrid.apply(enemy, 0.18, 0.5, 3.2);
+      if (activity && activity !== activeCombatActivity()) return;
+      if (!(enemy.entering && enemy.entryDelay > 0) && !enemyMove(enemy)) {
+        enemySeparationGrid.apply(enemy, 0.18, 0.5, 3.2 * dt * 60);
       }
 
       enemy.position.addScaledVector(enemy.velocity, dt);
@@ -22128,14 +19198,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       enemySeparationGrid.update(enemy);
       if (enemy.type === "dragon") {
-        const hover = enemy.hoverHeight + Math.sin(clock.elapsedTime * 3.4 + enemy.bobSeed) * 0.28;
-        enemy.group.position.set(enemy.position.x, hover, enemy.position.z);
+        const hover = dragonHover(enemy, dt);
+        const flight = enemy.entering && enemy.activityType === "arena" ? gateFlight(dist) : 0;
+        enemy.group.position.set(enemy.position.x, hover + flight, enemy.position.z);
       } else {
         enemy.group.position.copy(enemy.position);
       }
-      applyEnemyVisualYaw(enemy, dt);
-      updateActivityEnemyAnimation(enemy, dt);
-      updateEnemyGrips(enemy);
+      updateEnemyPose(enemy, dt);
       updateEnemyMovementAudio(enemy, dt);
     }
 
@@ -22148,284 +19217,157 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         completeDungeonActivity();
         return;
       }
+      if (arenaActivityActive()) {
+        finishTrialWave();
+        return;
+      }
       if (game.nextWaveIn <= 0) {
         dropWaveHealthPotion();
-        game.nextWaveIn = arenaActivityActive() ? 4.5 : 4.0;
-        if (arenaActivityActive()) {
-          const activity = game.exploration.arenaActivity;
-          activity.phase = "intermission";
-          activity.nextWaveIn = game.nextWaveIn;
-          activity.exitOpen = true;
-          const xp = grantCrownringWaveReward(game.wave);
-          const joinedAtBell = promotePendingArenaParticipants();
-          playSfx(game.wave % 3 === 0 ? "arenaMilestone" : "waveClear", 1.1);
-          showBanner("Crownring wave " + game.wave + " cleared +" + xp + " XP" + (joinedAtBell ? " - allies joined" : handheldMode ? " - Menu to yield" : " - press Y to yield"), 3);
-          sendWorldSnapshot(true);
-        } else {
-          showBanner("Wave " + game.wave + " cleared");
-        }
+        game.nextWaveIn = 4;
+        showBanner("Wave " + game.wave + " cleared");
       } else {
         game.nextWaveIn -= dt;
-        if (arenaActivityActive()) {
-          game.exploration.arenaActivity.nextWaveIn = game.nextWaveIn;
-        }
-        if (game.nextWaveIn <= 0) {
-          spawnWave();
-        }
+        if (game.nextWaveIn <= 0) spawnWave();
       }
     }
   }
 
-  function updateDragonEnemy(enemy, dt, distance, direction) {
-    if (enemy.stunned > 0) {
-      enemy.state = "chase";
-      enemy.attackHitDone = false;
-      enemy.velocity.multiplyScalar(Math.pow(0.08, dt));
-      return;
-    }
-
-    if (enemy.state === "chase") {
-      const desired = tmpVec2.set(0, 0, 0);
-      if (distance > enemy.desiredRange + 1.2) {
-        desired.copy(direction).multiplyScalar(enemy.speed);
-      } else if (distance < enemy.desiredRange - 1.4) {
-        desired.copy(direction).multiplyScalar(-enemy.speed * 0.74);
-      } else {
-        desired.set(-direction.z, 0, direction.x).multiplyScalar(enemy.speed * 0.34);
-      }
-      enemy.velocity.x = lerp(enemy.velocity.x, desired.x, 1 - Math.pow(0.012, dt));
-      enemy.velocity.z = lerp(enemy.velocity.z, desired.z, 1 - Math.pow(0.012, dt));
-      if (distance < 14 && distance > 3.8 && enemy.cooldown <= 0) {
-        beginDragonAttack(enemy);
-      }
-    } else {
-      updateDragonAttack(enemy, dt, distance, direction);
-    }
-  }
-
-  function updateDragonAnimation(enemy, dt) {
-    const moving = Math.min(1, enemy.velocity.length() / Math.max(0.001, enemy.speed));
-    const attackT = enemy.state === "fire" ? clamp(enemy.attackTimer / enemy.attackDuration, 0, 1) : 0;
-    enemy.wingTime += dt * (enemy.state === "fire" ? 13 : 8 + moving * 5);
-    const flap = Math.sin(enemy.wingTime) * (0.42 + moving * 0.24);
-    enemy.leftWing.rotation.set(0.16, 0.08, 0.52 + flap);
-    enemy.rightWing.rotation.set(0.16, -0.08, -0.52 - flap);
-    enemy.body.rotation.z = lerp(enemy.body.rotation.z, clamp(-enemy.velocity.x * 0.035, -0.26, 0.26), 1 - Math.pow(0.0004, dt));
-
-    const mouthOpen = enemy.state === "fire" ? Math.sin(attackT * Math.PI) : 0;
-    enemy.lowerJaw.rotation.x = lerp(enemy.lowerJaw.rotation.x, -mouthOpen * 0.82, 1 - Math.pow(0.0001, dt));
-    enemy.mouthGlow.visible = mouthOpen > 0.08;
-    enemy.mouthGlow.scale.setScalar(0.8 + mouthOpen * 1.8);
-    enemy.mouthGlow.material.opacity = 0.35 + mouthOpen * 0.65;
-  }
-
-  function beginDragonAttack(enemy) {
-    enemy.state = "fire";
+  function beginEnemyAttack(enemy, move) {
+    const melee = move.kind === "slash" || move.kind === "heavy";
+    enemy.state = melee ? "attack" : move.kind;
+    enemy.attackType = melee ? move.kind : null;
+    if (melee) enemy.lastSwing = move.kind;
     enemy.attackTimer = 0;
+    enemy.attackDuration = move.duration;
     enemy.attackHitDone = false;
     enemy.volleyCount = 0;
-    enemy.attackDuration = 1.18;
-    enemy.velocity.multiplyScalar(0.22);
-    playPositionalSfx("dragonRoar", enemy.group ? enemy.group.position : enemy.position, 1.0, 72);
+    enemy.velocity.set(0, 0, 0);
+    if (melee) playPositionalSfx(move.kind === "heavy" ? "barbarianHeavy" : "barbarianAttack", enemy.position, .9, 36);
+    if (move.kind === "lunge" || move.kind === "spit") playPositionalSfx("spiderLunge", enemy.position, .87, 38);
+    if (move.kind === "hex" || move.kind === "pulse") playPositionalSfx("wispPulse", enemy.position, .88, 42);
+    if (move.kind === "fire") playPositionalSfx("dragonRoar", enemy.group.position, 1, 72);
   }
 
-  // Center orb first (full homing), then two flanking orbs with a horizontal
-  // spread and gentle tracking. The roar/mouth-glow telegraph still leads the
-  // first launch, so the burst stays readable and dodgeable by moving lateral.
-  const DRAGON_VOLLEY_TIMES = [0.5, 0.68, 0.86];
-  const DRAGON_VOLLEY_SPREAD = [0, 0.2, -0.2];
-
-  function updateDragonAttack(enemy, dt, distance, direction) {
-    enemy.attackTimer += dt;
-    const volleyCount = enemy.volleyCount ?? (enemy.attackHitDone ? DRAGON_VOLLEY_TIMES.length : 0);
-    enemy.volleyCount = volleyCount;
-    while (enemy.volleyCount < DRAGON_VOLLEY_TIMES.length
-      && enemy.attackTimer > enemy.attackDuration * DRAGON_VOLLEY_TIMES[enemy.volleyCount]) {
-      launchFireball(enemy, DRAGON_VOLLEY_SPREAD[enemy.volleyCount]);
-      enemy.volleyCount += 1;
-      enemy.attackHitDone = true;
-    }
-    if (enemy.attackTimer >= enemy.attackDuration) {
-      enemy.state = "chase";
-      enemy.cooldown = 1.1 + Math.random() * 0.75;
-    }
-    if (distance > enemy.desiredRange + 2.5) {
-      enemy.velocity.addScaledVector(direction, dt * enemy.speed * 0.55);
-    }
-  }
-
-  function launchFireball(enemy, spreadAngle = 0) {
-    const source = enemy.group.localToWorld(new THREE.Vector3(0, 0.28, -2.02));
-    const targetInfo = combatTargetById(enemy.targetId) || nearestCombatTarget(enemy);
-    const target = tmpVec.copy(targetInfo.position);
-    // Aim at the target's torso on the terrain they actually stand on, not an
-    // absolute world height (dragons hover ~2.7u above ground and shoot down).
-    target.y = combatTargetGroundY(targetInfo) + 0.86;
-    const speed = 5.1 + Math.min(game.wave * 0.12, 1.1);
-    const velocity = target.sub(source).normalize().multiplyScalar(speed);
-    if (spreadAngle) {
-      velocity.applyAxisAngle(up, spreadAngle);
-    }
-
-    const fireball = createFireballVisual({
-      x: source.x,
-      y: source.y,
-      z: source.z,
-      vx: velocity.x,
-      vy: velocity.y,
-      vz: velocity.z,
-      speed,
-      // Side orbs of a volley track gently so the spread stays sidesteppable.
-      turnRate: spreadAngle ? 0.3 : 0.82,
-      life: 4.2,
-      damage: Math.round((34 + Math.min(game.wave * 2, 12)) * (enemy.damageMul || 1)),
-      guardDamage: Math.round((48 + Math.min(game.wave * 2, 14)) * (enemy.damageMul || 1)),
-      targetId: targetInfo.id
-    });
-    if (enemy.activityType) {
-      fireball.activityType = enemy.activityType;
-      fireball.activityId = enemy.activityId || (activeCombatActivity() ? activeCombatActivity().activityId : "");
-    }
-    fireball.remoteControlled = false;
-    game.fireballs.push(fireball);
-    playPositionalSfx("dragonFire", source, 1.0, 70);
-  }
-
-  // Shared launcher for ground/serpent/wisp distance attackers. Reuses the same
-  // host-authoritative, replicated fireball pipeline as the drake's fire orb so
-  // arrows, venom orbs, and hex orbs all sync in MQTT co-op.
-  function launchEnemyOrb(enemy, config) {
-    const sourceLocal = config.sourceLocal || new THREE.Vector3(0, 1.1, -0.6);
-    const source = enemy.group.localToWorld(sourceLocal.clone());
-    const targetInfo = combatTargetById(enemy.targetId) || nearestCombatTarget(enemy);
-    const target = tmpVec.copy(targetInfo.position);
-    target.y = combatTargetGroundY(targetInfo) + (config.aimHeight ?? 0.95);
-    const speed = config.speed || 9;
-    const velocity = target.sub(source).normalize().multiplyScalar(speed);
+  // The shot converges from its muzzle onto the committed line. Never read
+  // the target's live position on release or between breaths in a volley.
+  function launchEnemyOrb(enemy, move, angle = 0) {
+    const source = enemy.group.localToWorld(new THREE.Vector3(...move.muzzle));
+    const dragon = move.kind === "fire";
+    const speed = move.speed + (dragon ? Math.min(game.wave * .12, 1.1) : 0);
+    const velocity = forwardFromYaw(enemy.yaw, new THREE.Vector3()).multiplyScalar(enemy.aimDistance);
+    velocity.add(enemy.position);
+    velocity.y = enemy.aimHeight;
+    velocity.sub(source).normalize().multiplyScalar(speed);
+    if (angle) velocity.applyAxisAngle(up, angle);
     const mul = enemy.damageMul || 1;
+    // The outer lanes punish a late sidestep without hitting as hard as
+    // the centre. Surviving a glancing pair keeps a recovery play possible.
+    const lane = dragon && angle ? .6 : 1;
+    const bonus = dragon && enemy.activityType === "arena" ? Math.min(game.wave * .5, 6) : 0;
     const projectile = createFireballVisual({
-      variant: config.variant || "fire",
-      x: source.x,
-      y: source.y,
-      z: source.z,
-      vx: velocity.x,
-      vy: velocity.y,
-      vz: velocity.z,
-      speed,
-      turnRate: config.turnRate ?? 0,
-      life: config.life || 3.0,
-      damage: Math.round((config.damage || 20) * mul),
-      guardDamage: Math.round((config.guardDamage || 26) * mul),
-      targetId: targetInfo.id
+      variant: move.variant, x: source.x, y: source.y, z: source.z,
+      vx: velocity.x, vy: velocity.y, vz: velocity.z, speed, turnRate: 0, life: move.life,
+      damage: Math.round((move.damage + bonus) * mul * lane),
+      guardDamage: Math.round((move.guard + bonus) * mul * lane),
+      targetId: enemy.targetId
     });
-    if (enemy.activityType) {
-      projectile.activityType = enemy.activityType;
-      projectile.activityId = enemy.activityId || (activeCombatActivity() ? activeCombatActivity().activityId : "");
-    }
+    projectile.activityType = enemy.activityType || "";
+    projectile.activityId = enemy.activityId || "";
     projectile.remoteControlled = false;
     game.fireballs.push(projectile);
-    if (config.launchSfx) {
-      playPositionalSfx(config.launchSfx, source, config.launchVolume || 0.9, config.launchDistance || 48);
-    }
-    return projectile;
+    playPositionalSfx(move.sound, source, dragon ? 1 : .79, dragon ? 70 : 46);
   }
 
-  function beginEnemyAttack(enemy, type) {
-    enemy.state = "attack";
-    enemy.attackType = type;
-    enemy.attackTimer = 0;
-    enemy.attackHitDone = false;
-    enemy.velocity.set(0, 0, 0);
-    enemy.attackDuration = type === "heavy" ? 1.38 : 0.82;
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.copy(type === "heavy" ? materials.heavyDanger : materials.danger);
-    enemy.telegraph.scale.setScalar(type === "heavy" ? 1.45 : 1.05);
-    playPositionalSfx(type === "heavy" ? "barbarianHeavy" : "barbarianAttack", enemy.position, 0.9, 36);
-  }
-
-  function updateEnemyAttack(enemy, dt, distance, direction) {
+  function updateEnemyAttack(enemy, dt, move, target) {
     enemy.attackTimer += dt;
-    const t = enemy.attackTimer / enemy.attackDuration;
-    const heavy = enemy.attackType === "heavy";
-    // Hit reach tracks the radius-scaled initiation range (1.6 + radius) with
-    // a small cushion so a swing that starts in range still lands.
-    const reach = 1.6 + (enemy.radius || 0.65);
-    enemy.telegraph.visible = true;
-    enemy.telegraph.material.opacity = heavy ? 0.46 * (1 - smoothstep(0.58, 1, t)) : 0.34 * (1 - smoothstep(0.55, 1, t));
-
-    if (heavy) {
-      const wind = clamp(t / 0.58, 0, 1);
-      const strike = smoothstep(0.58, 0.76, t);
-      enemy.weaponPivot.rotation.set(-1.25 + strike * 2.25, -0.18, -0.62 + wind * 0.74);
-      if (!enemy.attackHitDone && t > 0.58) {
+    const progress = enemy.attackTimer / enemy.attackDuration;
+    if (move.kind === "fire") {
+      while (enemy.volleyCount < DRAGON_VOLLEY_TIMES.length && progress >= DRAGON_VOLLEY_TIMES[enemy.volleyCount]) {
+        launchEnemyOrb(enemy, move, DRAGON_VOLLEY_SPREAD[enemy.volleyCount++]);
         enemy.attackHitDone = true;
-        const mul = enemy.damageMul || 1;
-        tryHitPlayer(enemy, Math.round(38 * mul), Math.round(52 * mul), reach + 0.55, 0.22);
       }
-    } else {
-      const wind = clamp(t / 0.36, 0, 1);
-      const strike = Math.sin(clamp((t - 0.24) / 0.32, 0, 1) * Math.PI);
-      enemy.weaponPivot.rotation.set(-0.18 + strike * 0.7, -0.45 + strike * 1.65, -0.72 + wind * 0.38);
-      if (!enemy.attackHitDone && t > 0.34) {
-        enemy.attackHitDone = true;
-        const mul = enemy.damageMul || 1;
-        tryHitPlayer(enemy, Math.round(20 * mul), Math.round(26 * mul), reach + 0.25, 0.0);
-      }
+    } else if (!enemy.attackHitDone && progress >= STRIKE_AT[move.kind]) {
+      enemy.attackHitDone = true;
+      if (move.ranged) launchEnemyOrb(enemy, move);
+      else tryHitPlayer(enemy, move, target);
     }
-
     if (enemy.attackTimer >= enemy.attackDuration) {
       enemy.state = "chase";
       enemy.attackType = null;
-      enemy.cooldown = heavy ? 0.75 + Math.random() * 0.42 : 0.42 + Math.random() * 0.35;
-      enemy.telegraph.visible = false;
-      if (enemy.type === "briarBeast") {
-        enemy.weaponPivot.rotation.set(0, 0, 0);
-      } else {
-        enemy.weaponPivot.rotation.set(-0.12, -0.3, -0.7);
-      }
-    }
-
-    if (distance > 3.0) {
-      enemy.velocity.addScaledVector(direction, dt * 1.1);
+      enemy.cooldown = move.cooldown + Math.random() * .39;
+      if (move.kind === "fire") openEnemy(enemy);
     }
   }
 
-  function tryHitPlayer(enemy, damage, guardDamage, range, extraPush) {
-    const target = combatTargetById(enemy.targetId) || nearestCombatTarget(enemy);
-    const toPlayer = tmpVec.copy(target.position).sub(enemy.position);
-    // Horizontal range, matching the initiation check: exploration enemies
-    // carry a terrain-height y while the local player's logical y stays 0.
-    toPlayer.y = 0;
-    const distance = toPlayer.length();
-    if (distance > range) {
-      return;
+  function tryHitPlayer(enemy, move, target) {
+    const radial = move.arc === Math.PI;
+    const activity = activeCombatActivity();
+    const targets = radial ? combatTargets() : [target];
+    const mul = enemy.damageMul || 1;
+    let connected = false;
+    for (const victim of targets) {
+      if (!inStrikeZone(enemy, move, victim.position)) continue;
+      connected = true;
+      const direction = tmpVec2.copy(victim.position).sub(enemy.position);
+      direction.y = 0;
+      if (direction.lengthSq() < .00001) forwardFromYaw(enemy.yaw, direction);
+      else direction.normalize();
+      applyCombatTargetDamage(victim, Math.round(move.damage * mul), Math.round(move.guard * mul), direction, move.push);
+      if (activity && activity !== activeCombatActivity()) return;
     }
-    toPlayer.normalize();
-    const enemyForward = forwardFromYaw(enemy.yaw, tmpVec2);
-    if (enemyForward.dot(toPlayer) < 0.2) {
-      return;
+    if (radial) {
+      const colour = move.kind === "pulse" ? 0x8affd2 : 0xd88654;
+      spawnImpact(enemy.group.position, colour, 16);
     }
-    applyCombatTargetDamage(target, damage, guardDamage, enemyForward, extraPush);
+    if (!connected) openEnemy(enemy);
   }
 
   function applyPlayerDamage(damage, guardDamage, direction, extraPush) {
+    if (atBell()) return;
     // Dodge i-frames: a well-timed roll fully evades. This is a time window
     // (not a position test), so it stays fair under latency and is what the
     // host honors for joiners who dodged on their own screen.
     if ((player.invulnTimer || 0) > 0) {
-      spawnImpact(player.position, 0xbfe9ff, 8);
+      spawnImpact(player.position, 0xbfe9ff, 8, "evade");
       playSfx("roll", 0.7);
+      showDefense("Evaded");
       return;
     }
     const playerForward = forwardFromYaw(player.yaw, new THREE.Vector3());
     const attackerInFront = playerForward.dot(direction.clone().multiplyScalar(-1)) > -0.08;
+    const ring = game.exploration.arenaActivity;
+    const guarding = player.blocking && attackerInFront && player.guard > 0;
+    if (localPlayerInArenaActivity() && ring.ward && !(guarding && player.parryWindow > 0)) {
+      ring.ward = false;
+      showDefense("Ward absorbed");
+      spawnImpact(player.group.position, 0x8dffd4, 15, "parry");
+      playSfx("block", 1.2);
+      return;
+    }
     let finalDamage = damage;
-    if (player.blocking && attackerInFront && player.guard > 0) {
+    if (guarding) {
+      if (player.parryWindow > 0) {
+        player.parryWindow = 0;
+        player.motion.parry = .28;
+        player.riposteTime = RIPOSTE_TIME;
+        player.attackCooldown = 0;
+        player.guard = Math.min(player.maxGuard, player.guard + PARRY_GUARD_GAIN);
+        const contact = player.group.position.clone().addScaledVector(playerForward, .87);
+        contact.y += 1.23;
+        brush.burst(contact, 0xffd889, 16, "parry");
+        playSfx("parry", 1);
+        showDefense("Perfect guard · Riposte ready");
+        return;
+      }
       player.guard = Math.max(0, player.guard - guardDamage);
+      showDefense(player.guard > 0 ? "Blocked" : "Guard broken");
       finalDamage = Math.ceil(damage * (player.guard <= 0 ? 0.55 : 0.18));
-      spawnImpact(player.position, 0x99ddff, 8);
+      spawnImpact(player.position, 0x99ddff, 8, "block");
       playSfx("block", 1);
     } else {
+      const angle = Math.atan2(-direction.x, direction.z) + game.cameraYaw;
+      incomingHit.style.transform = "translate(-50%, -50%) rotate(" + angle + "rad)";
+      flashFeedback(incomingHit, 550);
       spawnImpact(player.position, 0xff6350, 12);
       playSfx("hit", 1);
     }
@@ -22434,8 +19376,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       finalDamage = Math.ceil(finalDamage * combatTuningFor("knight").resolveDamageTaken);
     }
     player.combatRegenDelay = PLAYER_REGEN_DELAY;
+    if (localPlayerInArenaActivity() && finalDamage > 0) {
+      ring.untouched = false;
+      if (hasSigil("glass")) finalDamage = Math.ceil(finalDamage * 1.5);
+    }
+    if (fieldBoon("chapel")) finalDamage = Math.ceil(finalDamage*.8);
+    if (signs.active && finalDamage > 0) signs.close(false);
+    if (visit.active && finalDamage > 0) leaveHouse(false);
+    if (game.dialogNpc && finalDamage > 0) closeQuestDialog();
     player.health = Math.max(0, player.health - finalDamage);
     player.hurtTimer = 0.42;
+    player.motion.recoil = clamp(direction.x * Math.cos(player.yaw) - direction.z * Math.sin(player.yaw), -1, 1);
     player.velocity.addScaledVector(direction, 4.4 + extraPush * 7);
     if (player.health <= 0) {
       handlePlayerDefeat();
@@ -22443,14 +19394,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function handlePlayerDefeat() {
-    // Apply XP progress loss before the recovery flows below restore vitals.
-    const penalty = applyDeathLevelPenalty();
+    resetTechnique(player);
+    game.exploration.windRun=null;
+    // The Crownring stakes only the unbanked purse.
     if (localPlayerInArenaActivity()) {
-      // The outcome overlay shown by exitLocalArenaActivity reports the loss.
-      pendingActivityDeathPenalty = penalty;
       endCrownringArenaActivity("defeat");
       return;
     }
+    const penalty = applyDeathLevelPenalty();
     if (localPlayerInDungeonActivity()) {
       pendingActivityDeathPenalty = penalty;
       endDungeonActivity("defeat");
@@ -22472,7 +19423,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.velocity.set(0, 0, 0);
       player.hurtTimer = 0;
       player.group.position.copy(player.position);
-      spawnImpact(player.position, 0xf7df9a, 22);
+      brush.clear();
+      spawnImpact(player.position, 0xf7df9a, 22, "boon");
       showBanner(penalty
         ? "Respawned - level " + penalty.level + " progress lost"
         : "Respawned", penalty ? 3 : 1.8);
@@ -22581,7 +19533,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           hitDirection.copy(forwardFromYaw(player.yaw, hitDirection)).multiplyScalar(-1);
         }
         applyCombatTargetDamage(targetInfo, fireball.damage, fireball.guardDamage, hitDirection, 0.16);
-        spawnImpact(fireball.group.position, impactColor, 18);
+        // A fatal hit can already have disposed the full volley.
+        if (activity && activity !== activeCombatActivity()) return;
+        spawnImpact(fireball.group.position, impactColor, 18, "hit");
         playPositionalSfx(impactSfx, fireball.group.position, 1.0, 70);
         broadcastOnlineEffect({ type: "impact", x: fireball.group.position.x, y: fireball.group.position.y, z: fireball.group.position.z, color: impactColor, count: 18, sfx: impactSfx, sfxIntensity: 1.0, sfxDistance: 70 });
         removeProjectile(fireball);
@@ -22592,7 +19546,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       // Ground expiry against the terrain under the projectile, not absolute
       // y = 0 (which let shots fly invisibly beneath elevated landforms).
       if (fireball.life <= 0 || fireball.group.position.y < explorationGroundWorldY(fireball.group.position.x, fireball.group.position.z) + 0.16) {
-        spawnImpact(fireball.group.position, impactColor, 10);
+        spawnImpact(fireball.group.position, impactColor, 10, "hit");
         playPositionalSfx(impactSfx, fireball.group.position, 0.7, 58);
         broadcastOnlineEffect({ type: "impact", x: fireball.group.position.x, y: fireball.group.position.y, z: fireball.group.position.z, color: impactColor, count: 10, sfx: impactSfx, sfxIntensity: 0.7, sfxDistance: 58 });
         removeProjectile(fireball);
@@ -22608,14 +19562,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (activity && potion.activityId !== activity.activityId) {
         continue;
       }
-      const bob = Math.sin(clock.elapsedTime * 4.2 + potion.bobSeed) * 0.08;
       potion.position.y = explorationGroundWorldY(potion.position.x, potion.position.z);
-      potion.group.position.y = potion.position.y + 0.1 + bob;
-      potion.group.rotation.y += dt * 1.4;
-      potion.marker.material.opacity = 0.36 + Math.sin(clock.elapsedTime * 5.3 + potion.bobSeed) * 0.12;
-      potion.glow.intensity = 0.85 + Math.sin(clock.elapsedTime * 6.1 + potion.bobSeed) * 0.18;
-
+      potion.group.position.y = potion.position.y;
       const distance = Math.hypot(player.position.x - potion.position.x, player.position.z - potion.position.z);
+      animateBottle(potion, clock.elapsedTime, dt, distance, quietMotion.checked);
       if (distance < potion.pickupRadius) {
         const wantsStore = player.health >= player.maxHealth
           && !!storedPotionFromDrop(potion)
@@ -22651,7 +19601,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           if (!storePotionItem(item)) {
             continue;
           }
-          spawnImpact(potion.position, potionPickupColor(potion), 12);
+          spawnImpact(potion.position, potionPickupColor(potion), 12, "boon");
+          gathering.take(potion, player.group);
           scene.remove(potion.group);
           game.potions.splice(i, 1);
           continue;
@@ -22659,10 +19610,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const beforeHeal = player.health;
         player.health = potion.fullHeal ? player.maxHealth : Math.min(player.maxHealth, player.health + potion.healAmount);
         const healed = Math.ceil(player.health - beforeHeal);
-        spawnImpact(player.position, potionPickupColor(potion), 18);
+        spawnImpact(player.position, potionPickupColor(potion), 18, "boon");
         playSfx("potion", potion.fullHeal ? 1.25 : 0.95);
         broadcastOnlineEffect({ type: "impact", x: player.position.x, y: 0, z: player.position.z, color: potionPickupColor(potion), count: 18 });
         showBanner(potion.fullHeal ? "Fully recovered" : "Recovered +" + healed);
+        gathering.take(potion, player.group);
         scene.remove(potion.group);
         game.potions.splice(i, 1);
       } else if (isJoinedClient()) {
@@ -22681,42 +19633,38 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateQuestMap();
   }
 
-  function updateParticles(dt) {
-    for (let i = game.particles.length - 1; i >= 0; i -= 1) {
-      const particle = game.particles[i];
-      particle.life -= dt;
-      particle.velocity.y -= dt * 5;
-      particle.mesh.position.addScaledVector(particle.velocity, dt);
-      particle.mesh.material.opacity = clamp(particle.life / particle.maxLife, 0, 1);
-      if (particle.life <= 0) {
-        recycleImpactParticle(particle);
-        game.particles.splice(i, 1);
-      }
+  const followCamera = shoulderRig();
+  let nearView = false;
+  const foreground = [];
+  function clearLens(group, radius, height) {
+    if (group?.visible && blocksLens(camera.position, player.group.position, group.position, radius, height)) {
+      foreground.push(group);
+      group.visible = false;
     }
   }
-
   function updateCamera(dt) {
     if (!game.pointerActive) {
       if (keys.has("KeyQ")) game.cameraYaw += dt * 1.8;
       if (keys.has("KeyE")) game.cameraYaw -= dt * 1.8;
     }
     const mounted = isPlayerMounted();
-    // Clamp at use so dismounting restores the full pitch range without
-    // snapping the stored value.
-    const pitch = mounted
-      ? clamp(game.cameraPitch, CAMERA_PITCH_MOUNTED_MIN, CAMERA_PITCH_MOUNTED_MAX)
-      : clamp(game.cameraPitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
-    const headHeight = mounted ? 1.85 : 1.35;
-    // Orbit distances reproduce the legacy shoulder offsets (0.95, 4.1, 7.7)
-    // and (0.95, 4.9, 9.2) at the default pitch.
-    const orbitDistance = mounted ? 9.69 : 8.18;
-    const shoulderX = mounted ? CAMERA_SHOULDER_X_MOUNTED : CAMERA_SHOULDER_X;
+    // Ease the shoulder, pitch limits and camera boom with the rider.
+    // Outside a vault the anchor remains the simulation position.
+    const vault = game.exploration.horse?.vault;
+    const anchor = vault ? player.group.position : player.position;
+    const progress = vault ? THREE.MathUtils.smoothstep(vault.elapsed, 0, vault.duration) : 1;
+    const seat = mounted ? progress : 1 - progress;
+    const pitch = lerp(clamp(game.cameraPitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX),
+      clamp(game.cameraPitch, CAMERA_PITCH_MOUNTED_MIN, CAMERA_PITCH_MOUNTED_MAX), seat);
+    const headHeight = lerp(1.35, 1.85, seat);
+    const orbitDistance = lerp(8.18, 9.69, seat);
+    const shoulderX = lerp(CAMERA_SHOULDER_X, CAMERA_SHOULDER_X_MOUNTED, seat);
     cameraShoulderVec.set(shoulderX, headHeight - Math.sin(pitch) * orbitDistance, Math.cos(pitch) * orbitDistance);
     cameraShoulderVec.applyAxisAngle(up, game.cameraYaw);
     const anchorY = game.mode === "exploration"
-      ? explorationGroundWorldY(player.position.x, player.position.z)
+      ? explorationGroundWorldY(anchor.x, anchor.z)
       : 0;
-    const desired = tmpVec.set(player.position.x, anchorY, player.position.z).add(cameraShoulderVec);
+    const desired = tmpVec.set(anchor.x, anchorY, anchor.z).add(cameraShoulderVec);
     // Terrain clearance: keep the camera above the ground both at the player's
     // anchor and at the camera's own footprint (slopes can rise behind the
     // player). When the clamp lifts the camera, lift the look target by the
@@ -22732,10 +19680,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       lookLift = minCameraY - desired.y;
       desired.y = minCameraY;
     }
-    camera.position.lerp(desired, 1 - Math.pow(0.00004, dt));
-    const look = tmpVec2.copy(player.position);
+    const look = tmpVec2.copy(anchor);
     if (game.mode === "exploration") {
-      look.y = explorationGroundWorldY(player.position.x, player.position.z);
+      look.y = explorationGroundWorldY(anchor.x, anchor.z);
     }
     look.y += headHeight + lookLift;
     // Shift the look target by the same lateral shoulder offset (rotated into
@@ -22743,7 +19690,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // shoulder instead of re-centering the character under the reticle.
     look.x += shoulderX * Math.cos(game.cameraYaw);
     look.z -= shoulderX * Math.sin(game.cameraYaw);
-    camera.lookAt(look);
+    const inValley = game.mode === "exploration" && !localPlayerInSharedActivity();
+    const bounds = inValley ? game.valleyBounds : game.arenaGroup.visible ? game.ringBounds : null;
+    const eye = lerp(anchorY + headHeight, Math.max(anchorY + headHeight, player.group.position.y + 1.5), seat);
+    const reach = followCamera(camera, look, desired, anchor, eye, bounds,
+      inValley ? explorationGroundWorldY : null, dt);
+    nearView = reach < lerp(1.73, 3.1, seat) + (nearView ? .25 : 0);
   }
 
   function updateLights(dt, elapsed) {
@@ -22757,10 +19709,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       sun.position.set(x - 44, y + 68, z - 32);
       sun.target.updateMatrixWorld();
     }
+    if (game.arenaGroup.visible) game.gateArt.update(elapsed, game.enemies);
+    if (game.explorationGroup?.visible) {
+      game.exploration.waterways?.update(sceneryTime);
+      game.exploration.lightGates?.(game.exploration.windRun,game.exploration.discovered);
+      game.exploration.verge?.focus(player.position);
+      game.exploration.woodland?.focus(player.position,economyMode.checked);
+      for (const mark of game.exploration.lookouts) {
+        if (mark.rotor) mark.rotor.rotation.z = elapsed * .42 + .18 * Math.sin(elapsed * .83);
+        mark.spindle.position.y = mark.y + 0.16 * Math.sin(elapsed * 1.6);
+        mark.spindle.rotation.y = elapsed;
+        mark.lit.color.setHex(game.exploration.discovered.has(mark.id) ? 0x70ffe0 : mark.hue);
+      }
+    }
     for (const torch of game.torches) {
       const flicker = 0.85 + Math.sin(elapsed * 7.5 + torch.seed) * 0.11 + Math.sin(elapsed * 15.7 + torch.seed * 1.8) * 0.05;
       torch.light.intensity = 1.8 * flicker;
-      torch.flame.scale.set(1 + (flicker - 1) * 0.6, 0.82 + flicker * 0.18, 1 + (flicker - 1) * 0.6);
+      // Keep the root of the flame seated in the bowl during a gust.
+      const height = 1 + (flicker - .85) * 1.46;
+      const lean = .16 * Math.sin(elapsed * 5.8 + torch.seed) + .12 * Math.sin(elapsed * 2.3);
+      torch.flame.rotation.z = lean;
+      torch.flame.scale.set(1.47 - height * .47, height, 1);
+      torch.flame.position.x = torch.light.position.x - .275 * height * Math.sin(lean);
+      torch.flame.position.y = 2.805 + .275 * height * Math.cos(lean);
     }
   }
 
@@ -22779,20 +19750,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function renderDayNightAtmosphere() {
     if (!dayNightSystem) return;
     const outdoor = !game.dungeonGroup?.visible;
-    const groundY = outdoor ? explorationGroundWorldY(player.position.x, player.position.z) : 0;
+    const groundY = outdoor && !game.arenaGroup.visible ? explorationGroundWorldY(player.position.x, player.position.z) : 0;
     // A player-centered sky cannot be left behind while crossing the valley.
     game.skyGroup.position.set(player.position.x, groundY + 4, player.position.z);
     const biome = biomeAt(player.position.x - game.exploration.origin.x, player.position.z - game.exploration.origin.z);
+    // The stadium holds a warm late-afternoon sky while the valley clock
+    // continues to run. A brighter horizon keeps projectiles legible.
+    const night = dayClock.phase >= .60 && dayClock.phase < .94;
+    flock.update(sceneryTime, outdoor && !game.arenaGroup.visible && !night && !quietMotion.checked);
     dayNightSystem.update({
-      phase: dayClock.phase,
+      phase: game.arenaGroup.visible ? 0.456 : dayClock.phase,
       position: player.position,
       outdoor,
       elapsed: clock.elapsedTime,
-      animate: game.state === "playing",
+      animate: game.state === "playing" && !quietMotion.checked,
       fireflyStrength: game.mode === "exploration" && !localPlayerInSharedActivity()
         ? biome === "swamp" || biome === "briar" ? 1 : biome === "meadow" ? 0.65 : 0
         : 0
     });
+    game.ridgeline.material.color.copy(materials.cloud.color);
     if (daylightReadout && dayPhaseLabel) {
       daylightReadout.hidden = !outdoor || game.mode !== "exploration" || !sessionIsActive();
       const phase = describeDayPhase(dayClock.phase);
@@ -22804,8 +19780,78 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  // Use the same ground-plane ranges as the hit resolver. The cue only
+  // appears in a fight, so the exploration HUD stays quiet.
+  function updateCombatCue(tuning) {
+    let nearest = Infinity, tip = false, mark = 0, inBurst = false, opening = 0;
+    const key = player.character;
+    const thrust = key === "sentinel" && sweepProfile("thrust", tuning);
+    const f = forwardFromYaw(game.cameraYaw, tmpVec);
+    for (const enemy of game.enemies) {
+      if (enemy.dead || !enemyMatchesActiveCombat(enemy)) continue;
+      const dx = enemy.position.x - player.position.x, dz = enemy.position.z - player.position.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 22 * 22) continue;
+      const d = Math.sqrt(d2);
+      nearest = Math.min(nearest, d);
+      if (key === "wizard" && enemy.sparkTime > 0) {
+        const close = d <= burstRadius + enemy.radius;
+        if (close && !inBurst) mark = 0;
+        inBurst ||= close;
+        if (close === inBurst) mark = Math.max(mark, enemy.sparkTime);
+      }
+      const dot = (dx * f.x + dz * f.z) / Math.max(.001, d);
+      if (thrust && d >= TIP_DISTANCE && inSweep(thrust, d, dot, enemy.radius)) tip = true;
+      if (dot > 0 && enemy.openTime > 0) opening = Math.max(opening, enemy.openTime);
+    }
+    const fighting = !atBell() && !isPlayerMounted() && (localPlayerInSharedActivity() || nearest < 15 || player.riposteTime > 0);
+    combatCue.hidden = !fighting;
+    const charged = key === "knight" ? player.riposteTime > 0
+      : key === "ranger" ? !player.drawTime : key === "sentinel" && tip;
+    const overload = key === "wizard" && inBurst && player.mana >= tuning.burstManaCost && !player.secondaryCooldown;
+    attackIcon.classList.toggle("empowered", fighting && charged);
+    blockIcon.classList.toggle("empowered", player.parryWindow > 0 || overload);
+    if (!fighting) return;
+
+    let label, fill = 1, tone = "ready";
+    if (key === "knight" && charged) {
+      label = "Riposte · Strike now";
+      fill = player.riposteTime / RIPOSTE_TIME;
+    } else if (overload) {
+      label = "Burst now · +30";
+      fill = mark / SPARK_TIME;
+      tone = "spark";
+    } else if (opening) {
+      label = "Opening · +50%";
+      fill = opening / OPEN_TIME;
+    } else if (key === "knight") {
+      label = player.parryWindow > 0 ? "Parrying" : player.parryRecovery > 0 ? "Parry recovering" : player.blocking ? "Guard up" : "Parry ready";
+      fill = player.parryWindow > 0 ? player.parryWindow / PARRY_WINDOW : 1 - player.parryRecovery / PARRY_RECOVERY;
+      if (!player.parryWindow) tone = "base";
+    } else if (key === "sentinel") {
+      label = tip ? "Long reach · +65%" : nearest < TIP_DISTANCE ? "Shove for reach" : "Line up a thrust";
+      if (!tip) tone = "base";
+    } else if (key === "ranger") {
+      label = charged ? "Full draw · Free" : player.mana < tuning.arrowFocusCost ? "Weak shot" : "Drawing";
+      fill = 1 - player.drawTime / DRAW_TIME;
+      if (!charged) tone = "base";
+    } else if (mark) {
+      label = !inBurst ? "Close in to burst" : player.mana < tuning.burstManaCost ? "Need Magica" : "Burst recovering";
+      fill = mark / SPARK_TIME;
+      tone = "spark";
+    } else {
+      label = player.mana < tuning.lightningManaCost ? "Weak bolt" : "Bolt to mark";
+      tone = "base";
+    }
+    if (cueLabel.textContent !== label) cueLabel.textContent = label;
+    combatCue.dataset.tone = tone;
+    cueFill.style.transform = "scaleX(" + clamp(fill, 0, 1).toFixed(3) + ")";
+  }
+
   function updateHud() {
     const hpPct = clamp(player.health / player.maxHealth, 0, 1);
+    hud.classList.toggle("low-health", hpPct <= 0.25);
+    hud.classList.toggle("recovering", player.recovering && hpPct < 1);
     const key = characterKey(player.character);
     const wizard = key === "wizard";
     const ranger = key === "ranger";
@@ -22815,9 +19861,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const resourceMax = usesMana ? player.maxMana : player.maxGuard;
     const guardPct = clamp(resourceValue / resourceMax, 0, 1);
     healthFill.style.transform = "scaleX(" + hpPct.toFixed(3) + ")";
+    healthFill.parentElement.style.setProperty("--remaining", hpPct.toFixed(3));
     guardFill.style.transform = "scaleX(" + guardPct.toFixed(3) + ")";
     healthText.textContent = Math.ceil(player.health);
     guardText.textContent = Math.ceil(resourceValue);
+    trialReadout.hidden = !localPlayerInArenaActivity();
+    if (!trialReadout.hidden) {
+      const ring = game.exploration.arenaActivity;
+      const names = ring.sigils.map(id => {
+        if (id === "ward" && !ring.ward) return "Ward spent";
+        if (id === "echo" && !isJoinedClient()) return "Thunder " + ((ring.strikes.get(online.localId) || 0) % 3) + "/3";
+        return sigils[id].name;
+      });
+      if (ring.oath) names.push("Oath");
+      if (ring.untouched) names.push("Flawless");
+      trialReadout.textContent = names.join("  ·  ");
+    }
     waveLabel.textContent = localPlayerInArenaActivity()
       ? "Crownring " + Math.max(1, game.wave)
       : localPlayerInDungeonActivity()
@@ -22871,6 +19930,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       : sentinel
       ? hasAbility("moulinet") && !player.attacking && player.attackCooldown <= 0 && player.mana >= tuning.moulinetVigorCost
       : hasAbility("bash") && !player.attacking && player.attackCooldown <= 0 && player.guard >= tuning.bashGuardCost);
+    updateCombatCue(tuning);
+    updateCooldownOverlay(blockIcon.querySelector(".cooldown-fill"), blockIcon.querySelector(".cooldown-time"),
+      key === "knight" ? 0 : player.secondaryCooldown, wizard ? 1.15 : ranger ? 0.95 : 0.9);
+    updateCooldownOverlay(potionIcon.querySelector(".cooldown-fill"), potionIcon.querySelector(".cooldown-time"),
+      wizard ? player.potionCooldown : 0, player.potionCooldownMax);
     const resolveActive = !wizard && !ranger && !sentinel && player.resolveTimer > 0;
     const utilityAffordable = wizard ? player.mana >= tuning.frostbindManaCost : ranger ? player.mana >= tuning.partingFocusCost : sentinel ? player.mana >= tuning.hookVigorCost : true;
     const payoffAffordable = wizard ? player.mana >= tuning.stormcrownManaCost : ranger ? player.mana >= tuning.heartseekerFocusCost : sentinel ? player.mana >= tuning.skewerVigorCost : player.guard >= tuning.sweepGuardCost;
@@ -22891,38 +19955,85 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   let hudUpdateIn = 0;
 
+  function simulateCombat(dt) {
+    brush.advance(dt);
+    if (player.secondaryBuffer > 0 && (!player.attacking || player.attackHitDone)) {
+      player.secondaryBuffer = 0;
+      if (canUseHandheldControls()) startSecondaryAbility();
+    }
+    if ((handheldInput?.state.attackHeld || keys.has("MousePrimary") || keys.has("Space"))
+        && canUseHandheldControls() && !player.attacking && player.attackCooldown <= 0) {
+      startAttack();
+    }
+    const joinedWorld = isJoinedClient();
+    updatePlayer(dt);
+    if (game.mode==="exploration" && !localPlayerInSharedActivity()) updateTrails(dt);
+    if (!nearView) brush.hero(player, isPlayerMounted());
+    if (joinedWorld) {
+      if (game.mode === "exploration") {
+        updateExplorationNpcs(dt);
+      }
+      updateRemoteWorldActors(dt);
+    } else {
+      updateEnemies(dt);
+    }
+    updatePlayerProjectiles(dt);
+    if (!joinedWorld) {
+      updateFireballs(dt);
+    }
+    for (const shot of game.playerProjectiles) brush.projectile(shot);
+    for (const shot of game.fireballs) brush.projectile(shot);
+    for (const enemy of game.enemies) {
+      if (enemy.state === "attack" && !enemy.stunned && !enemy.dead && enemy.group.visible) {
+        brush.enemy(enemy, STRIKE_AT[enemy.attackType]);
+      }
+    }
+    updatePotions(dt);
+  }
+
   function tick() {
     const frameStartedAt = networkDebug.visible ? performance.now() : 0;
     requestAnimationFrame(tick);
-    const dt = Math.min(clock.getDelta(), 0.034);
-    const elapsed = clock.elapsedTime;
+    // Use bounded substeps to keep attacks responsive at low frame rates.
+    // Bound catch-up to avoid skipping telegraphs after a suspended tab.
+    const dt = Math.min(clock.getDelta(), 0.1);
+    // The title screen completely covers the canvas. Avoid drawing the
+    // world (and rebuilding its shadows) while the player is in setup.
+    if (game.state === "menu") { updateAmbienceAndMusic(); return; }
+    if (game.state === "playing" && !quietMotion.checked) sceneryTime += dt;
+    weather.update(sceneryTime);
     updateDayNightClock();
     handheldInput?.update();
     updateHandheldVisibility();
 
+    syncBell();
     if (game.state === "playing") {
-      if (handheldInput?.state.attackHeld && canUseHandheldControls()) startAttack();
-      const joinedWorld = isJoinedClient();
-      updatePlayer(dt);
-      if (joinedWorld) {
-        if (game.mode === "exploration") {
-          updateExplorationNpcs(dt);
-        }
-        updateRemoteWorldActors(dt);
-      } else {
-        updateEnemies(dt);
+      if (game.arenaGroup.visible && !quietMotion.checked) game.crowd.update(dt, game.kills, game.wave);
+      gathering.update(dt);
+    }
+    // Solo players can read safely. A shared valley continues in real time.
+    if (game.state === "playing" && (atBell() || ((signs.active || visit.active || game.dialogNpc) && !online.role))) {
+      if (game.dialogNpc) poseVillager(game.dialogNpc, dt, false, true, game.dialogVoiceKey);
+      brush.advance(dt);
+      updateOnline(dt);
+      updateAudio();
+      updateCamera(dt);
+      updateEnemyHealthBillboards();
+    } else if (game.state === "playing") {
+      const steps = Math.max(1, Math.ceil(dt * 30));
+      for (let i = 0; i < steps && !atBell() && game.state === "playing"; i++) {
+        simulateCombat(dt / steps);
       }
-      updatePlayerProjectiles(dt);
-      if (!joinedWorld) {
-        updateFireballs(dt);
-      }
-      updatePotions(dt);
+      updateCompass();
       if (game.mode === "exploration") {
         updateBellwaterDrainage();
         if (!localPlayerInSharedActivity()) {
           updateExplorationGoals();
           updateQuestItems(dt);
           updateHerbNodes(dt);
+          for (const bench of game.exploration.potionBenches) {
+            animateBench(bench, sceneryTime, dt, game.activeBench === bench);
+          }
           updateHorse(dt);
           updateTalkPrompt();
         } else {
@@ -22939,9 +20050,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           saveProgress();
         }
       }
-      updateParticles(dt);
+      movementFeedback(player, isPlayerMounted() ? game.exploration.horse : null,
+        Math.hypot(player.velocity.x, player.velocity.z));
       updateOnline(dt);
-      updateAudio(dt);
+      for (const remote of online.remotePlayers.values()) {
+        if (remote.playing) brush.hero(remote, remote.mounted);
+      }
+      updateAudio();
       updateCamera(dt);
       updateEnemyHealthBillboards();
       hudUpdateIn -= dt;
@@ -22959,20 +20074,41 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateActivityResult(dt);
     } else {
       talkPrompt.hidden = true;
-      updateParticles(dt);
-      updateAudio(dt);
+      updateAudio();
       updateCamera(dt);
       renderNetworkDebugPanel();
     }
-    updateLights(dt, elapsed);
+    updateLights(dt, sceneryTime);
     renderDayNightAtmosphere();
+    if (signs.active && localPlayerInSharedActivity()) signs.close(false);
+    if (visit.active && localPlayerInSharedActivity()) leaveHouse(false);
+    if (visit.active) {
+      visit.tick(dt, camera.aspect, quietMotion.checked);
+      return;
+    }
     const renderStartedAt = frameStartedAt ? performance.now() : 0;
-    renderer.render(scene, camera);
+    const mount = isPlayerMounted() && game.exploration.horse.group;
+    const riderVisible = player.group.visible, mountVisible = mount && mount.visible;
+    if (nearView) {
+      player.group.visible = false;
+      if (mount) mount.visible = false;
+    }
+    if (game.explorationGroup?.visible) {
+      for (const npc of game.npcs) clearLens(npc.group, .78, 2.9);
+      if (!mount) clearLens(game.exploration.horse?.group, 1.1, 3.5);
+    }
+    stampShadows(game,player,online,game.explorationGroup?.visible ? explorationGroundWorldY : null);
+    brush.draw(camera);
+    printScene(scene, camera, economyMode.checked);
+    for (const group of foreground) group.visible = true;
+    foreground.length = 0;
+    player.group.visible = riderVisible;
+    if (mount) mount.visible = mountVisible;
     if (frameStartedAt) recordFramePerformance(frameStartedAt, performance.now() - renderStartedAt);
   }
 
   function canUseHandheldControls() {
-    return !handheldIsPortrait() && game.state === "playing" && questDialog.hidden && benchDialog.hidden
+    return !signs.active && !visit.active && !handheldIsPortrait() && game.state === "playing" && !atBell() && questDialog.hidden && benchDialog.hidden
       && !chat.open && completionScreen.hidden && handheldJournal.hidden;
   }
 
@@ -23089,8 +20225,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     else if (action === "payoff") startPayoffAbility();
     else if (action === "drink") handlePotionHotkey();
     else if (action === "interact") {
-      if (isPlayerMounted()) toggleHorseMount();
+      const start=nearStart();
+      if (start) { startTrail(start); return; }
+      const sign = signs.near();
+      if (sign) signs.read(sign);
+      else if (isPlayerMounted()) toggleHorseMount();
       else {
+        const door = atDoor(game.exploration.doors,player.position);
+        if (door) { enterHouse(door); return; }
         const npc = nearestNpc(), bench = nearestPotionBench();
         if (npc) openNpcDialog(npc);
         else if (bench) openBenchDialog(bench);
@@ -23119,7 +20261,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const activity = document.getElementById("handheldActivity");
     setUiHidden(activity, !localPlayerInSharedActivity());
     activity.textContent = waveLabel.textContent;
-    document.getElementById("handheldProgress").textContent = "Level " + getCharacterLevel() + " · " + xpReadout.title;
     if (!touchInteractButton.hidden) {
       const label = talkAction.textContent + (talkTarget.textContent ? " · " + talkTarget.textContent : "");
       if (touchInteractButton.textContent !== label) touchInteractButton.textContent = label;
@@ -23129,7 +20270,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     setUiHidden(document.getElementById("handheldKitButton"), !paused || availableEquipmentForCharacter(player.character).length < 2);
     setUiHidden(document.getElementById("handheldMountButton"), !paused || ownedMountIds().length < 2);
     setUiHidden(document.getElementById("handheldYieldButton"), !paused || !localPlayerInSharedActivity());
-    document.getElementById("handheldMuteButton").textContent = audio.muted ? "Unmute audio" : "Mute audio";
     const icons = { attack: attackIcon, secondary: blockIcon, special: potionIcon, utility: utilityIcon, payoff: payoffIcon };
     for (const button of touchButtons) {
       const source = icons[button.dataset.touchAction];
@@ -23158,8 +20298,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     closeHelpPanel();
     updateHud();
     updateQuestLog();
-    for (const node of journalNodes) handheldJournalBody.appendChild(node);
+    for (const node of journalNodes) {
+      if (node === minimapPanel) document.getElementById("atlas").prepend(node);
+      else if (node === questLog) journalDetails.prepend(node);
+      else journalDetails.append(node);
+    }
+    document.getElementById("handheldProgress").textContent = "Level " + getCharacterLevel() + " · " + xpReadout.title
+      + " · " + discoveredVillageCount() + "/" + game.exploration.villages.length + " settlements";
     handheldJournal.hidden = false;
+    journalDetails.scrollTop = 0;
+    refreshDestinations();
     startCard.hidden = true;
   }
 
@@ -23174,17 +20322,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (handheldIsPortrait()) { syncHandheldOrientation(); return; }
     handheldInput?.reset();
     syncPlayerName();
-    if (online.role === "join" && !online.connected) {
-      updateOnlineStatus("Join a room first");
+    if (game.menuPhase === "soloSetup") {
+      if (savedActiveGame() && !confirmReplace.checked) return;
+      resetLocalProgression();
+    } else if (online.role && !online.connected) {
+      updateOnlineStatus("Waiting for connection");
       return;
     }
     game.pausedFromPlay = false;
-    requestGamePointerLock();
+    const trials = game.menuPhase === "trialSetup";
+    if (!trials) requestGamePointerLock();
     resetGame();
+    if (trials) startCrownringArenaActivity();
   }
 
   function requestGamePointerLock() {
-    if (handheldMode || !document.body.requestPointerLock) {
+    if (signs.active || visit.active || handheldMode || atBell() || !document.body.requestPointerLock) {
       return;
     }
     try {
@@ -23203,11 +20356,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       lookSurface: renderer.domElement, buttons: document.querySelectorAll("[data-touch-action]"),
       enabled: handheldMode, canPlay: canUseHandheldControls, onEnable: enableHandheldMode,
       onLook: (dx, dy) => {
-        game.cameraYaw -= dx * 0.006;
-        game.cameraPitch = clamp(game.cameraPitch - dy * 0.004, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+        game.cameraYaw -= dx * 0.006 * (lookSpeed.valueAsNumber / 100);
+        game.cameraPitch = clamp(game.cameraPitch - dy * 0.004 * (lookSpeed.valueAsNumber / 100), CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
         if (dx || dy) document.getElementById("touchLookHint").hidden = true;
       },
-      onAction: performHandheldAction, onSecondaryRelease: () => { player.blockHeld = false; }
+      onAction: performHandheldAction, onSecondaryRelease: releaseGuard
     });
     syncHandheldViewport();
     syncHandheldOrientation();
@@ -23234,9 +20387,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         // handles Enter/Escape.
         return;
       }
-      if (event.repeat && event.code !== "Space" && questDialog.hidden) return;
+      if (event.defaultPrevented || signs.key(event) || visit.key(event)) return;
       if (!questDialog.hidden) {
-        handleQuestDialogKey(event);
+        conversation.handleKey(event);
+        return;
+      }
+      if (event.code === "KeyV" && (game.state === "playing" || game.state === "paused")
+          && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        if (!event.repeat) setAudioMuted(!audio.muted);
+        return;
+      }
+      if (event.repeat) {
+        if (event.code === "Space" && game.state === "playing") event.preventDefault();
         return;
       }
       if (!benchDialog.hidden) {
@@ -23248,6 +20411,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         event.preventDefault();
         playSfx("uiBack", 1);
         dismissCompletionScreen();
+        return;
+      }
+      if (game.state === "playing" && atBell() && event.code !== "Escape") {
+        if (event.code === "KeyY") {
+          event.preventDefault();
+          endCrownringArenaActivity("yield");
+        } else if (/^Digit[123]$/.test(event.code)) {
+          event.preventDefault();
+          sigilCards.children[Number(event.code.at(-1)) - 1]?.click();
+        }
+        return;
+      }
+      if (event.code === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+          && game.state === "playing" && completionScreen.hidden) {
+        event.preventDefault();
+        openHandheldJournal();
         return;
       }
       if (isNetworkDebugToggleKey(event)) {
@@ -23263,7 +20442,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       if (event.code === "Escape") {
         event.preventDefault();
-        if (game.state === "playing") {
+        if (!helpPanel.hidden) {
+          closeHelpPanel();
+        } else if (game.state === "menu" && game.menuPhase !== "landing") {
+          backToSessionLanding();
+        } else if (game.state === "playing") {
           openSessionMenu();
         } else if (game.state === "paused") {
           if (!handheldJournal.hidden) {
@@ -23284,11 +20467,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (event.code === "Digit0" && localGodModeEnabled() && game.mode === "exploration") {
         event.preventDefault();
         showCompletionScreen();
-        return;
-      }
-      if (event.code === "KeyV") {
-        event.preventDefault();
-        setAudioMuted(!audio.muted);
         return;
       }
       if (event.code === "KeyY" && localPlayerInArenaActivity()) {
@@ -23317,7 +20495,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           return;
         }
       }
-      if (event.code === "KeyE" && game.mode === "exploration" && game.state === "playing" && questDialog.hidden && !isPlayerMounted()) {
+      if (event.code === "KeyE" && game.mode === "exploration" && !localPlayerInSharedActivity() && game.state === "playing" && questDialog.hidden) {
+        const start=nearStart();
+        if (start && !event.repeat) { event.preventDefault(); startTrail(start); return; }
+        const sign = signs.near();
+        if (sign) { event.preventDefault(); signs.read(sign); return; }
+        if (isPlayerMounted()) return;
+        const door = atDoor(game.exploration.doors,player.position);
+        if (door) { event.preventDefault(); enterHouse(door); return; }
         const npc = nearestNpc();
         if (npc) {
           event.preventDefault();
@@ -23365,16 +20550,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
 
     window.addEventListener("keyup", event => {
+      roomKeys.delete(event.code);
       keys.delete(event.code);
       if (event.code === "KeyK") {
-        player.blockHeld = false;
+        releaseGuard();
       }
     });
 
     window.addEventListener("mousedown", event => {
-      if (game.state !== "playing" || !questDialog.hidden || !benchDialog.hidden || chat.open) return;
+      if (!canUseHandheldControls()) return;
       if (event.target !== renderer.domElement && event.target !== document.body) return;
+      if (!completionScreen.hidden || event.sourceCapabilities?.firesTouchEvents) return;
       if (event.button === 0) {
+        keys.add("MousePrimary");
         startAttack();
       }
       if (event.button === 2) {
@@ -23395,8 +20583,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
 
     window.addEventListener("mouseup", event => {
+      if (event.button === 0) keys.delete("MousePrimary");
       if (event.button === 2) {
-        player.blockHeld = false;
+        releaseGuard();
       }
     });
 
@@ -23431,23 +20620,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
 
     window.addEventListener("mousemove", event => {
-      if (chat.open) return;
+      if (chat.open || atBell()) return;
       if (document.pointerLockElement === document.body) {
-        game.cameraYaw -= event.movementX * 0.0026;
-        game.cameraPitch = clamp(game.cameraPitch - event.movementY * 0.0022, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+        game.cameraYaw -= event.movementX * 0.0026 * (lookSpeed.valueAsNumber / 100);
+        game.cameraPitch = clamp(game.cameraPitch - event.movementY * 0.0022 * (lookSpeed.valueAsNumber / 100), CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
       }
     });
 
     document.addEventListener("pointerlockchange", () => {
       const wasPointerActive = game.pointerActive;
       game.pointerActive = document.pointerLockElement === document.body;
-      if (!handheldMode && !game.pointerActive && game.state === "playing" && (wasPointerActive || game.startedOnce)) {
+      if (!signs.active && !visit.active && !handheldMode && !game.pointerActive && questDialog.hidden && benchDialog.hidden && !atBell() && game.state === "playing" && (wasPointerActive || game.startedOnce)) {
         pauseForControlLoss();
       }
     });
 
-    window.addEventListener("blur", pauseForControlLoss);
+    window.addEventListener("blur", () => {
+      keys.clear();
+      releaseGuard();
+      pauseForControlLoss();
+    });
     document.addEventListener("visibilitychange", () => {
+      if (audio.master) audio.master.gain.setTargetAtTime(document.hidden || audio.muted ? 0 : AUDIO_MASTER_VOLUME,
+        audio.context.currentTime, .025);
       if (document.visibilityState === "hidden") {
         pauseForControlLoss();
       }
@@ -23459,6 +20654,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     });
 
+    document.getElementById("clearRoute").addEventListener("click", () => chooseRoute(null));
+    questMap.addEventListener("click", event => {
+      if (handheldJournal.hidden || localPlayerInSharedActivity()) return;
+      const rect = questMap.getBoundingClientRect();
+      const point = mapPin((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height,
+        game.exploration.origin, game.exploration.radius, MINIMAP_LOGICAL_SIZE);
+      if (point) chooseRoute({ point, label: "Map marker" });
+    });
     document.getElementById("handheldMenuButton").addEventListener("click", openSessionMenu);
     document.getElementById("handheldWorldButton").addEventListener("click", openHandheldJournal);
     handheldChatButton.addEventListener("click", openChatInput);
@@ -23472,16 +20675,57 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (localPlayerInArenaActivity()) endCrownringArenaActivity("yield");
       else if (localPlayerInDungeonActivity()) endDungeonActivity("yield");
     });
-    document.getElementById("handheldMuteButton").addEventListener("click", () => { setAudioMuted(!audio.muted); updateHandheldHud(); });
 
     for (const card of characterCards) {
       card.addEventListener("click", () => {
+        playSfx("ui", .68);
         setPlayerCharacter(card.dataset.character, true);
+        updateSessionMenu();
         updateHud();
       });
     }
 
-    startSessionButton.addEventListener("click", startHostSessionFlow);
+    document.getElementById("travelTrial").addEventListener("click", () => {
+      if (game.state !== "paused" || handheldJournal.hidden || travelBlocker(currentSettlement(settlementRoutes()))) return;
+      resumeSession(false);
+      startCrownringArenaActivity();
+    });
+    trialsButton.addEventListener("click", () => {
+      setPlayerCharacter(savedActiveGame()?.character || "knight", true);
+      setMenuPhase("trialSetup");
+    });
+    redraw.addEventListener("click", () => {
+      const ring = game.exploration.arenaActivity;
+      if (!atBell() || isJoinedClient() || ring.redraws <= 0 || ring.redrawn) return;
+      ring.redraws--;
+      ring.redrawn = true;
+      playSfx("redraw", 0.8);
+      syncBell();
+      sendWorldSnapshot(true);
+      sigilCards.firstElementChild.focus({ preventScroll: true });
+    });
+    bloodOath.addEventListener("change", () => {
+      if (!atBell() || isJoinedClient()) return;
+      game.exploration.arenaActivity.oath = bloodOath.checked;
+      playSfx(bloodOath.checked ? "oath" : "uiBack");
+      syncBell();
+      sendWorldSnapshot(true);
+    });
+    document.getElementById("bankTrial").addEventListener("click", () => {
+      if (atBell()) endCrownringArenaActivity("yield");
+    });
+    startSessionButton.addEventListener("click", startSoloSetup);
+    confirmReplace.addEventListener("change", updateSessionMenu);
+    document.getElementById("hostSessionButton").addEventListener("click", startHostSessionFlow);
+    lookSpeed.addEventListener("input", () => {
+      updateLookSpeed();
+      writeSetting("ironhold-look", lookSpeed.value);
+    });
+    economyMode.addEventListener("change", () => {
+      writeSetting("ironhold-economy", economyMode.checked);
+      renderer.shadowMap.enabled = !economyMode.checked;
+      onResize();
+    });
     resumeGameButton.addEventListener("click", resumeSavedGameFlow);
     joinSessionButton.addEventListener("click", startJoinSessionFlow);
     backMenuButton.addEventListener("click", backToSessionLanding);
@@ -23506,9 +20750,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     questAcceptButton.addEventListener("click", acceptCurrentQuest);
     questClaimButton.addEventListener("click", claimCurrentQuest);
     questServiceButton.addEventListener("click", activateCurrentNpcService);
-    questCloseButton.addEventListener("click", () => {
-      playSfx("uiBack", 1);
-      closeQuestDialog();
+    questTrackButton.addEventListener("click", () => {
+      const quest = getQuest(game.dialogNpc?.questId);
+      if (!questPrerequisiteMet(quest)) followLead({ person: "Rowan" });
+      else if (quest?.state === "active") followLead({ questId: quest.id });
     });
 
     if (completionContinueButton) {
@@ -23543,9 +20788,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   setupLighting();
   setupArena();
   setupDungeonInterior();
+  game.ringBounds = indexScenery(game.arenaGroup);
   game.arenaBatches = buildStaticWorldBatches({ THREE, root: game.arenaGroup,
-    cellSize: 24, excludeRoots: game.torches.map(torch => torch.flame) });
-  game.dungeonBatches = buildStaticWorldBatches({ THREE, root: game.dungeonGroup, cellSize: 24 });
+    cellSize: 24, excludeRoots: [...game.gateArt.flags, ...game.torches.map(torch => torch.flame)] });
   dayNightSystem = createDayNightSystem({
     THREE,
     scene,
@@ -23562,12 +20807,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   window.addEventListener("resize", onResize);
   window.addEventListener("beforeunload", saveProgress);
   updateHud();
+  overlay.removeAttribute("aria-busy");
   tick();
   } catch (error) {
     console.error("Ironhold init failed", error);
     const copy = document.getElementById("overlayCopy");
     const button = document.getElementById("startButton");
-    if (copy) copy.textContent = "The 3D arena could not initialize.";
+    document.getElementById("overlay").removeAttribute("aria-busy");
+    document.getElementById("sessionSelect").hidden = true;
+    if (copy) copy.textContent = "Unable to start Ironhold. Check WebGL support and reload.";
     if (button) button.hidden = true;
   }
 })();

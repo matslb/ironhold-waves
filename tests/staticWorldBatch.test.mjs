@@ -2,74 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildStaticWorldBatches } from "../src/systems/staticWorldBatch.js";
 
-// The game loads Three from a CDN, so ordinary offline tests use a deliberately
-// small scene/geometry double. Set STATIC_BATCH_THREE_MODULE to a downloaded
-// three.module.js file to run these same ownership/hierarchy tests in Three.
-class Vector3 {
-  constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
-  set(x, y, z) { Object.assign(this, { x, y, z }); return this; }
-  fromArray(array) { return this.set(...array); }
-  applyMatrix4(matrix) { this.x += matrix.x; this.y += matrix.y; this.z += matrix.z; return this; }
-  applyMatrix3() { return this; }
-  normalize() { const length = Math.hypot(this.x, this.y, this.z) || 1; return this.set(this.x / length, this.y / length, this.z / length); }
-  transformDirection() { return this.normalize(); }
-}
-class Matrix4 {
-  constructor() { this.x = this.y = this.z = 0; this.sign = 1; }
-  copy(matrix) { Object.assign(this, matrix); return this; }
-  invert() { this.x *= -1; this.y *= -1; this.z *= -1; return this; }
-  multiplyMatrices(a, b) { this.x = a.x + b.x; this.y = a.y + b.y; this.z = a.z + b.z; this.sign = a.sign * b.sign; return this; }
-  determinant() { return this.sign; }
-}
-class Matrix3 { getNormalMatrix() { return this; } }
-class Object3D {
-  constructor() {
-    this.isObject3D = true;
-    this.children = []; this.parent = null; this.position = new Vector3();
-    this.scale = new Vector3(1, 1, 1); this.matrixWorld = new Matrix4();
-    this.visible = true; this.renderOrder = 0; this.matrixAutoUpdate = true;
-    this.layers = { mask: 1 }; this.userData = {};
-  }
-  add(...objects) { for (const object of objects) { object.removeFromParent(); this.children.push(object); object.parent = this; } return this; }
-  remove(object) { this.children.splice(this.children.indexOf(object), 1); object.parent = null; return this; }
-  removeFromParent() { this.parent?.remove(this); return this; }
-  traverse(visitor) { visitor(this); for (const child of this.children) child.traverse(visitor); }
-  updateWorldMatrix(updateParents, updateChildren) {
-    if (updateParents) this.parent?.updateWorldMatrix(true, false);
-    this.matrixWorld.x = (this.parent?.matrixWorld.x || 0) + this.position.x;
-    this.matrixWorld.y = (this.parent?.matrixWorld.y || 0) + this.position.y;
-    this.matrixWorld.z = (this.parent?.matrixWorld.z || 0) + this.position.z;
-    this.matrixWorld.sign = this.scale.x * this.scale.y * this.scale.z < 0 ? -1 : 1;
-    if (updateChildren) for (const child of this.children) child.updateWorldMatrix(false, true);
-  }
-}
-class Group extends Object3D { constructor() { super(); this.isGroup = true; } }
-class Material { constructor() { this.opacity = 1; this.visible = true; } onBeforeCompile() {} customProgramCacheKey() {} }
-class Mesh extends Object3D {
-  constructor(geometry, material) { super(); this.geometry = geometry; this.material = material; this.isMesh = true; this.castShadow = false; this.receiveShadow = false; this.frustumCulled = true; }
-}
-class BufferAttribute {
-  constructor(array, itemSize, normalized = false) { Object.assign(this, { array, itemSize, normalized, count: array.length / itemSize }); }
-  getX(index) { return this.array[index * this.itemSize]; }
-  getY(index) { return this.array[index * this.itemSize + 1]; }
-  getZ(index) { return this.array[index * this.itemSize + 2]; }
-  getW(index) { return this.array[index * this.itemSize + 3]; }
-  setXYZ(index, x, y, z) { this.array.set([x, y, z], index * this.itemSize); return this; }
-  setW(index, w) { this.array[index * this.itemSize + 3] = w; return this; }
-}
-class BufferGeometry {
-  constructor() { this.isBufferGeometry = true; this.attributes = {}; this.morphAttributes = {}; this.drawRange = { start: 0, count: Infinity }; this.index = null; }
-  setAttribute(name, attribute) { this.attributes[name] = attribute; return this; }
-  setIndex(index) { this.index = index; return this; }
-  setDrawRange(start, count) { this.drawRange = { start, count }; }
-  computeBoundingBox() { this.boundingBox = {}; }
-  computeBoundingSphere() { this.boundingSphere = {}; }
-  dispose() { this.disposed = true; }
-}
-const THREE = process.env.STATIC_BATCH_THREE_MODULE
-  ? await import(process.env.STATIC_BATCH_THREE_MODULE)
-  : { Vector3, Matrix4, Matrix3, Object3D, Group, Material, Mesh, BufferAttribute, BufferGeometry };
-function material() { return THREE.MeshStandardMaterial ? new THREE.MeshStandardMaterial() : new THREE.Material(); }
+const THREE = await import(process.env.STATIC_BATCH_THREE_MODULE
+  || "../src/vendor/three-0.160.0.module.min.js");
+function material() { return new THREE.MeshStandardMaterial(); }
 function triangle({ indexed = true, color = false } = {}) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));

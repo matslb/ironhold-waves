@@ -1,70 +1,10 @@
+import { createBestiary } from "../src/systems/bestiary.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-// Test actual creature builders with analytic offline contacts or optional
-// Three triangle raycasts from the exact browser module.
-class Vector3 {
-  constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
-  set(x, y, z) { Object.assign(this, { x, y, z }); return this; }
-  setScalar(v) { return this.set(v, v, v); }
-  clone() { return new Vector3(this.x, this.y, this.z); }
-  copy(v) { return this.set(v.x, v.y, v.z); }
-  add(v) { return this.set(this.x + v.x, this.y + v.y, this.z + v.z); }
-  sub(v) { return this.set(this.x - v.x, this.y - v.y, this.z - v.z); }
-  normalize() { const d = Math.hypot(this.x, this.y, this.z) || 1; return this.set(this.x / d, this.y / d, this.z / d); }
-  distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
-}
-function rotate(v, e, inverse = false) {
-  const axes = inverse ? ["x", "y", "z"] : ["z", "y", "x"];
-  for (const axis of axes) {
-    const a = e[axis] * (inverse ? -1 : 1), c = Math.cos(a), s = Math.sin(a);
-    const { x, y, z } = v;
-    if (axis === "x") v.set(x, y * c - z * s, y * s + z * c);
-    if (axis === "y") v.set(x * c + z * s, y, z * c - x * s);
-    if (axis === "z") v.set(x * c - y * s, x * s + y * c, z);
-  }
-  return v;
-}
-class Group {
-  constructor() {
-    this.position = new Vector3(); this.rotation = new Vector3(); this.scale = new Vector3(1, 1, 1);
-    this.children = []; this.userData = {}; this.visible = true; this.parent = null;
-  }
-  add(...children) { for (const child of children) { child.parent = this; this.children.push(child); } return this; }
-  traverse(fn) { fn(this); for (const child of this.children) child.traverse(fn); }
-  updateMatrixWorld() {}
-  localToWorld(v) {
-    v.set(v.x * this.scale.x, v.y * this.scale.y, v.z * this.scale.z);
-    rotate(v, this.rotation).add(this.position);
-    return this.parent ? this.parent.localToWorld(v) : v;
-  }
-  worldToLocal(v) {
-    this.parent?.worldToLocal(v); v.sub(this.position); rotate(v, this.rotation, true);
-    return v.set(v.x / this.scale.x, v.y / this.scale.y, v.z / this.scale.z);
-  }
-}
-class Mesh extends Group { constructor(geometry, material) { super(); Object.assign(this, { geometry, material, isMesh: true }); } }
-class Material {
-  constructor() { this.name = ""; this.color = { setHex() {} }; }
-  clone() { const copy = new Material(); copy.name = this.name; return copy; }
-}
-class BoxGeometry { constructor(width, height, depth) { this.type = "BoxGeometry"; this.parameters = { width, height, depth }; } }
-class CylinderGeometry { constructor(radiusTop, radiusBottom, height) { this.type = "CylinderGeometry"; this.parameters = { radiusTop, radiusBottom, height }; } }
-class ConeGeometry extends CylinderGeometry { constructor(radius, height) { super(0, radius, height); this.type = "ConeGeometry"; } }
-class SphereGeometry {
-  constructor(radius, width, height, phiStart = 0, phiLength = Math.PI * 2, thetaStart = 0, thetaLength = Math.PI) {
-    this.type = "SphereGeometry"; this.parameters = { radius, phiStart, phiLength, thetaStart, thetaLength };
-  }
-}
-class TorusGeometry { constructor(radius, tube, radial, tubular, arc = Math.PI * 2) { this.type = "TorusGeometry"; this.parameters = { radius, tube, arc }; } }
-class RingGeometry { constructor(innerRadius, outerRadius) { this.type = "RingGeometry"; this.parameters = { innerRadius, outerRadius }; } }
-
-class PlaneGeometry { constructor(width, height) { this.type = "PlaneGeometry"; this.parameters = { width, height, depth: 0 }; } }
-const THREE = process.env.CHARACTER_MODELS_THREE_MODULE
-  ? await import(process.env.CHARACTER_MODELS_THREE_MODULE)
-  : { Vector3, Group, Mesh, MeshStandardMaterial: Material, MeshBasicMaterial: Material, BoxGeometry, CylinderGeometry,
-    ConeGeometry, SphereGeometry, TorusGeometry, RingGeometry, PlaneGeometry, DoubleSide: 2 };
+const THREE = await import(process.env.CHARACTER_MODELS_THREE_MODULE
+  || "../src/vendor/three-0.160.0.module.min.js");
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 function functionSource(name) {
   const start = source.indexOf(`  function ${name}(`);
@@ -93,15 +33,11 @@ function model(name, scale = 1.18) {
     const object = new THREE.Mesh(geometry, material); object.position.set(x, y, z); return object;
   };
   const context = {
-    THREE, materials,
+    THREE, materials, foeArt: createBestiary(THREE, materials),
     makeBox: (w, h, d, m, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z),
     makeCylinder: (a, b, h, n, m, x, y, z) => mesh(new THREE.CylinderGeometry(a, b, h, n), m, x, y, z),
     makeCone: (r, h, n, m, x, y, z) => mesh(new THREE.ConeGeometry(r, h, n), m, x, y, z),
     makeSphere: (r, m, x, y, z) => mesh(new THREE.SphereGeometry(r, 20, 14), m, x, y, z),
-    makeCreatureHealthBar(y) {
-      const healthRoot = new THREE.Group(), hpFill = mesh(new THREE.PlaneGeometry(.8, .04), materials.danger);
-      healthRoot.position.y = y; healthRoot.add(hpFill); return { healthRoot, hpFill };
-    }
   };
   return new Function(...Object.keys(context), `${functionSource(name)}\nreturn ${name};`)(...Object.values(context))(scale);
 }

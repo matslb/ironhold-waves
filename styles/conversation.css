@@ -1,0 +1,237 @@
+/* Suncrest. Ink on the right-hand board, cut paper behind the speaker. */
+#hud:has(#questDialog[open]) > :not(#questDialog) { visibility: hidden; }
+#hud .talk-prompt {
+  padding: 6px 18px 6px 8px;
+  background: var(--carving), linear-gradient(115deg, #193952, #081b33f5);
+  border: 1px solid var(--brass);
+  outline: 2px solid var(--night);
+  box-shadow: 0 4px 12px #09152585;
+}
+#hud .talk-prompt .talk-key { font: bold 19px Georgia,serif; box-shadow: inset 0 0 0 2px #c59146; }
+#talkTarget { color: var(--paper); font: bold 18px Georgia,serif; }
+#talkAction { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+#talkTarget::before { content: '◆'; color: var(--brass); font-size: 10px; vertical-align: 3px; margin-right: 10px; }
+#questDialog {
+  --gutter: clamp(12px, 2vw, 22px);
+  --rule: #deae65;
+  --sea: #163c4a;
+  --ink-blue: #102b40;
+  position: fixed;
+  inset: 0 max(12px,env(safe-area-inset-right)) max(clamp(14px,5vh,64px),env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  margin: auto auto 0;
+  width: min(1000px, 96vw);
+  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height: calc(94dvh - 18px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  padding: 6px;
+  border: 1px solid var(--rule);
+  box-shadow: inset 0 0 0 3px var(--night), inset 0 0 0 4px #ad7c3b, 0 10px 42px #030f22ab;
+  background: var(--carving),var(--night);
+  color: var(--paper);
+  text-align: left;
+  pointer-events: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  text-shadow: none;
+}
+#questDialog::backdrop { background: linear-gradient(#081b3540, #10213508 30%, #0714279e); }
+#questDialog[hidden], #questDialog [hidden], #peopleBook[hidden] { display: none; }
+.conversation-sheet {
+  display: grid;
+  grid-template-columns: 21% 43% 36%;
+  background: repeating-linear-gradient(127deg, #934e1410 0 1px,transparent 1px 5px),
+    radial-gradient(ellipse at 36% 40%, #fff4d3, #ffe3a6 49%, #cf913f);
+}
+.likeness {
+  margin: 12px 0 12px 12px;
+  align-self: center;
+  padding: 4px;
+  border: solid 1px #81582b;
+  position: relative;
+}
+#speakerPortrait { display: block; width: 100%; height: auto; aspect-ratio: 1; background: var(--night); border: 2px solid var(--night); }
+.likeness::before, .likeness::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: var(--night);
+  border: 2px solid var(--rule);
+  outline: 1px solid #553723;
+}
+.likeness::before { left: -6px; top: -6px; }
+.likeness::after { right: -6px; bottom: -6px; }
+.conversation-copy {
+  padding: var(--gutter);
+  align-self: center;
+  color: var(--ink-blue);
+  overflow-wrap: anywhere;
+}
+.speaker-line, #choicesTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-transform: uppercase;
+  letter-spacing: .115em;
+  font: 850 11px/1.3 system-ui,sans-serif;
+}
+.speaker-line { color: #814023; }
+#speakerState:not(:empty)::before { content: "◆"; font-size: .8em; margin-right: 10px; }
+#speakerState { color: #205451; }
+#questDialogTitle {
+  margin: 3px 0 9px;
+  font: bold clamp(23px, 3.2vw, 34px)/1 Georgia,serif;
+  letter-spacing: -.02em;
+  text-transform: none;
+  color: var(--night);
+}
+#questDialogBody, #questDialogPlayerLine { margin: 0; font: 500 18px/1.32 Georgia,serif; }
+#questDialogPlayerLine { color: #623b24; font-style: italic; font-size: 15px; margin-bottom: 5px; }
+#questTerms { margin-top: 14px; border-top: 3px double #95663091; padding-top: 10px; }
+.task-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#taskTitle { font: bold 17px/1.1 Georgia,serif; }
+#taskXp { white-space: nowrap; font-size: 13px; font-weight: 900; color: #894021; }
+#questDialogStatus { color: var(--sea); font: 700 13px/1.35 system-ui,sans-serif; margin: 4px 0 0; }
+.conversation-choices {
+  background: var(--carving),linear-gradient(117deg,#173850,#0b2039);
+  border-left: 3px double var(--rule);
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+#choicesTitle { margin: 0 0 8px; color: var(--paper); }
+#choicesTitle::after { content: ""; flex: 1; height: 4px; background: repeating-linear-gradient(120deg,#cb9f65a6 0 1px,transparent 1px 4px); }
+#dialogueTopics { display: grid; gap: 5px; }
+#questDialog button, #contactList button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: bold 15px/1.1 Georgia,serif;
+  text-transform: none;
+  letter-spacing: normal;
+  text-shadow: none;
+  color: #ffedc4;
+  background: #193950;
+  border: 1px solid #6e898e;
+  padding: 6px 15px;
+  box-shadow: none;
+  min-height: 40px;
+  min-width: 0;
+  margin: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  pointer-events: auto;
+}
+#dialogueTopics button, #contactList button {
+  padding: 5px 10px;
+  text-align: left;
+  justify-content: flex-start;
+  min-height: 44px;
+  min-width: 0;
+  background: linear-gradient(115deg,#25495d99,#061932c7);
+  border-color: #5c7883ad;
+}
+#dialogueTopics button::after {
+  content: "";
+  flex-shrink: 0;
+  width: 6px; height: 6px;
+  transform: rotate(-45deg);
+  border-right: 2px solid var(--rule); border-bottom: 2px solid var(--rule);
+  margin: 0 3px 0 auto;
+}
+#dialogueTopics small, #contactList small {
+  display: block;
+  color: #bad6dc;
+  font: 600 12px/1.24 system-ui,sans-serif;
+  margin-top: 2px;
+}
+#dialogueTopics kbd {
+  display: grid;
+  place-content: center;
+  flex: 0 0 23px;
+  height: 23px;
+  border: 1px solid #997149;
+  background: var(--night);
+  color: var(--paper);
+  font: bold 13px Georgia,serif;
+}
+#questDialog .seal, #questDialog #askForm button,
+#questDialog #questServiceButton:not(:has(~ .seal:not([hidden]))) {
+  background: var(--carving),linear-gradient(125deg,#dba14c,#ffe29d 60%,#e1ad52);
+  color: var(--night);
+  border: 1px solid #ffdc8b;
+  font-weight: 900;
+}
+#questDialog button:disabled { opacity: .64; cursor: default; }
+#questDialog button:is(:focus-visible,:hover):not(:disabled), #contactList button:is(:hover,[aria-pressed=true]) {
+  background: #226058;
+  color: #fff6d2;
+  border-color: var(--paper);
+  transform: none;
+}
+#questDialog button:focus-visible, #askText:focus-visible { outline: 2px solid #ffda83; outline-offset: 1px; }
+.conversation-controls { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; border-top: 1px solid var(--rule); }
+#dialogueHint { flex: 1; font-size: 12px; font-weight: 600; text-align: center; color: #c6d3d3; }
+#askForm { display: flex; gap: 6px; margin: 3px 0 9px; }
+#askText { width: 100%; min-width: 0; padding: 6px 8px; color: var(--night); background: #fff1c9; font: 16px Georgia,serif; }
+#askText::placeholder { color: #4f5c61; }
+#peopleBook { margin: 0 0 16px; }
+#peopleBook summary { color: var(--paper); font: bold 17px Georgia,serif; cursor: pointer; padding: 9px 0; }
+#contactList { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(205px,100%),1fr)); gap: 5px; }
+
+@media (max-width: 880px), (max-height: 590px) {
+  #questDialog { --gutter: 13px; bottom: max(10px,env(safe-area-inset-bottom)); }
+  .conversation-sheet { grid-template-columns: 19% 43% 38%; }
+  .conversation-choices { padding: 8px 10px; }
+  #questDialogTitle { margin: 4px 0 6px; }
+  #questDialogBody { font-size: 16px; }
+  #questDialogPlayerLine { font-size: 13px; }
+  #questTerms { padding-top: 6px; margin-top: 8px; }
+  #taskTitle { font-size: 15px; }
+  #questDialogStatus, #taskXp { font-size: 12px; }
+  #dialogueTopics { gap: 3px; }
+  .speaker-line, #choicesTitle { font-size: 10px; letter-spacing: .07em; gap: 5px; }
+  #choicesTitle { margin-bottom: 4px; }
+  #questDialog button { font-size: 14px; gap: 7px; padding: 4px 8px; }
+  .conversation-controls { padding: 6px 6px 2px; gap: 5px; }
+  #dialogueHint { font-size: 11px; }
+}
+.handheld #dialogueTopics kbd, .handheld #dialogueHint, .handheld #talkTarget::before { display: none; }
+.handheld #questDialog button { min-height: 44px; }
+.handheld #questCloseButton { margin-right: auto; }
+.handheld #questDialog:has(#askForm:not([hidden])) .conversation-choices { justify-content: flex-start; }
+.handheld #askText { user-select: text; touch-action: manipulation; }
+@media (max-height: 360px) {
+  .handheld #questDialog { max-height: calc(100dvh - 15px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); bottom: max(7px,env(safe-area-inset-bottom)); }
+  .handheld #questDialog:has(#askForm:not([hidden])) #dialogueTopics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .handheld #questDialog:has(#askForm:not([hidden])) #dialogueTopics button::after { display: none; }
+  .handheld #questDialog:has(#askForm:not([hidden])) .conversation-sheet { grid-template-columns: 16% 35% 49%; }
+}
+.handheld #questDialog:has(#askForm:not([hidden])) {
+  position: fixed;
+  inset: calc(var(--handheld-viewport-top, 0px) + 6px) 0 auto;
+  max-height: calc(var(--handheld-visible-height,100dvh) - 12px);
+  margin: 0 auto;
+}
+@media (max-width: 700px) {
+  .conversation-sheet { grid-template-columns: 15% 42% 43%; }
+  .likeness { margin-left: 6px; }
+  #questDialog { --gutter: 8px; }
+  #questDialogBody { font-size: 15px; }
+  #questDialog button { font-size: 13px; }
+  #dialogueHint { visibility: hidden; }
+  .speaker-line { flex-wrap: wrap; }
+}
+@media (max-width: 540px) {
+  .conversation-sheet { grid-template-columns: 25% 75%; }
+  .conversation-choices { grid-column: 1/-1; border: 0; }
+  #questDialog:has(#askForm:not([hidden])) .conversation-choices { grid-row: 1; }
+  .conversation-controls { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.quiet-motion) #questDialog[open] { animation: pull-print .19s ease-out; }
+}

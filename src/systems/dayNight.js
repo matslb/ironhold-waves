@@ -1,5 +1,9 @@
 const TAU = Math.PI * 2;
 
+// Shared FogExp2 falloff for the ink pass and direct renderer. Preserve
+// about 89% of the original contrast at 100 m and half at 240 m.
+export const VALLEY_FOG_DENSITY = .00345;
+
 export function normalizeDayPhase(phase) {
   if (!Number.isFinite(phase)) return 0;
   const wrapped = phase % 1;
@@ -39,15 +43,17 @@ export function createDayNightSystem({
 }) {
   // Smoothstep between authored stops keeps the palette continuous across midnight and dawn.
   const colors = ["sky", "fog", "hemi", "ground", "sun", "rim", "cloud", "disc"];
+  // Keep the sunlight warm. Cooler air between the player and the hills
+  // separates stone, snow and vermilion roofs even when the sun is low.
   const palette = [
-    [0.00, [0xd5a4a0, 0xd3b5ad, 0xffd4b8, 0x49372e, 0xffb575, 0xa9baff, 0xffd5bd, 0xffca81], [1.2, 2.1, 1.05], 0.34],
-    [0.18, [0x82bee8, 0x9ac7e8, 0xd7eeff, 0x3b3328, 0xffe3b0, 0x86b6ff, 0xf7fbff, 0xffdf7f], [1.55, 4.0, 1.15], 0.0],
-    [0.42, [0x82bee8, 0x9ac7e8, 0xd7eeff, 0x3b3328, 0xffe3b0, 0x86b6ff, 0xf7fbff, 0xffdf7f], [1.55, 4.0, 1.15], 0.0],
-    [0.51, [0xa987ad, 0xb39aaf, 0xf1c6af, 0x41303b, 0xffa267, 0x9fafff, 0xe5b4ae, 0xffa45b], [1.2, 2.2, 1.1], 0.48],
-    [0.64, [0x192c53, 0x2a4169, 0xadc5e8, 0x3a425a, 0xb8cef3, 0x9fb9ed, 0x627b9f, 0xffb775], [1.28, 1.4, 1.15], 1.0],
-    [0.82, [0x17274c, 0x263d63, 0xabc3e6, 0x384158, 0xb5ccf1, 0x9bb5e9, 0x587298, 0xffb775], [1.25, 1.35, 1.15], 1.0],
-    [0.94, [0x706e99, 0x8d88a4, 0xc5bdde, 0x343143, 0xeeb59e, 0x9eadf2, 0xb7a5be, 0xffb976], [1.05, 1.15, 1.05], 0.70],
-    [1.00, [0xd5a4a0, 0xd3b5ad, 0xffd4b8, 0x49372e, 0xffb575, 0xa9baff, 0xffd5bd, 0xffca81], [1.2, 2.1, 1.05], 0.34]
+    [0.00, [0xd47a75, 0xb58388, 0xffd4b8, 0x49372e, 0xffb575, 0xa9baff, 0xffd5bd, 0xffca81], [1.2, 2.1, 1.05], 0.34],
+    [0.18, [0x2885a1, 0x90c3cf, 0xd0ebff, 0x454e7b, 0xffda97, 0x62caff, 0xfff5e2, 0xffb624], [1.36, 3.7, .84], 0.0],
+    [0.42, [0x2885a1, 0x90c3cf, 0xd0ebff, 0x454e7b, 0xffda97, 0x62caff, 0xfff5e2, 0xffb624], [1.36, 3.7, .84], 0.0],
+    [0.51, [0x874678, 0xc48a8e, 0xf1c6af, 0x41303b, 0xffa267, 0x9fafff, 0xe5b4ae, 0xffa45b], [1.2, 2.2, 1.1], 0.48],
+    [0.64, [0x132448, 0x263f63, 0xadc5e8, 0x3a425a, 0xb8cef3, 0x9fb9ed, 0x627b9f, 0xffb775], [1.28, 1.4, 1.15], 1.0],
+    [0.82, [0x101e42, 0x1c3557, 0xabc3e6, 0x384158, 0xb5ccf1, 0x9bb5e9, 0x587298, 0xffb775], [1.25, 1.35, 1.15], 1.0],
+    [0.94, [0x665c90, 0x695f89, 0xc5bdde, 0x343143, 0xeeb59e, 0x9eadf2, 0xb7a5be, 0xffb976], [1.05, 1.15, 1.05], 0.70],
+    [1.00, [0xd47a75, 0xb58388, 0xffd4b8, 0x49372e, 0xffb575, 0xa9baff, 0xffd5bd, 0xffca81], [1.2, 2.1, 1.05], 0.34]
   ].map(([phase, values, intensity, night]) => ({
     phase, intensity, night,
     colors: Object.fromEntries(colors.map((key, index) => [key, new THREE.Color(values[index])]))

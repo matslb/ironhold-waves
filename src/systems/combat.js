@@ -1,0 +1,161 @@
+// Combat rules shared by local and replicated attacks. Timers are simulation seconds.
+export const OPEN_TIME = 1.35;
+export const SPARK_TIME = 3.5;
+export const DRAW_TIME = 1.05;
+export const RIPOSTE_TIME = 1.6;
+export const TIP_DISTANCE = 2.65;
+export const burstRadius = 3.35;
+
+export function resetTechnique(actor) {
+  actor.riposteTime = actor.drawTime = actor.secondaryBuffer = 0;
+  actor.technique = "";
+}
+
+export function advanceTechnique(actor, dt) {
+  actor.riposteTime = Math.max(0, (actor.riposteTime || 0) - dt);
+  actor.drawTime = Math.max(0, (actor.drawTime || 0) - dt);
+  actor.secondaryBuffer = Math.max(0, (actor.secondaryBuffer || 0) - dt);
+}
+
+// Pay at commit, then carry the result all the way to contact. An arrow
+// already in flight cannot benefit from a later roll, kit change or regen.
+export function commitPrimary(actor, tuning) {
+  if (actor.character === "knight" && actor.riposteTime > 0) {
+    actor.riposteTime = 0;
+    return "riposte";
+  }
+  const ranger = actor.character === "ranger";
+  if (ranger) {
+    const ready = !actor.drawTime;
+    actor.drawTime = DRAW_TIME;
+    if (ready) return "draw";
+  } else if (actor.character !== "wizard") return "";
+  const cost = ranger ? tuning.arrowFocusCost : tuning.lightningManaCost;
+  if (actor.mana < cost) return "spent";
+  actor.mana -= cost;
+  return "";
+}
+
+export function techniqueFor(action, value) {
+  if (action === "slash" && value === "riposte") return value;
+  if (action === "arrow" && value === "draw") return value;
+  if ((action === "arrow" || action === "lightning") && value === "spent") return value;
+  return "";
+}
+
+export function rollDamage(action, tuning, random = Math.random) {
+  return tuning[action + "DamageMin"] + (tuning[action + "DamageBonus"] || 0)
+    + Math.floor(random() * tuning[action + "DamageSpread"]);
+}
+
+// Range is measured in the horizontal plane. The knight's slash is measured
+// to the centre, other attacks catch the near edge of a large body.
+export function sweepProfile(action, t, technique) {
+  switch (action) {
+    case "slash": return { reach: t.slashRange + (technique === "riposte" ? .65 : 0), dot: .18, centre: true, push: t.slashKnockback * 1.8 };
+    case "bash": return { reach: 2.35, dot: .26, stun: t.bashKnockback, push: t.bashVelocity + 3 };
+    case "sweep": return { reach: t.sweepRange, dot: .26, stun: t.sweepStun, push: 8 };
+    case "thrust": return { reach: t.thrustRange, dot: .82, push: t.thrustKnockback * 2.5 };
+    case "shove": return { reach: 2.4, dot: .2, stun: t.shoveStun, push: t.shoveVelocity + 3 };
+    case "moulinet": return { reach: t.moulinetRadius, dot: -1, stun: .3, push: 7 };
+    case "hook": return { reach: t.hookRange, dot: .86, stun: t.hookStun, push: -t.hookPull, nearest: true };
+    case "skewer": return { reach: t.skewerRange, dot: .6, stun: .5, push: 9 };
+    case "burst": return { reach: burstRadius, dot: -1, stun: .64, push: 7 };
+    case "stormcrown": return { reach: t.stormcrownRadius, dot: -1, stun: .8, push: 8 };
+    case "parting": return { reach: 2.5, dot: .5, stun: .4, push: 11 };
+    default: return null;
+  }
+}
+
+export function inSweep(profile, distance, dot, radius) {
+  return dot >= profile.dot && distance <= profile.reach + (profile.centre ? 0 : radius);
+}
+
+export function openEnemy(enemy) {
+  enemy.openTime = OPEN_TIME;
+}
+
+export function tickEnemyCombat(enemy, dt) {
+  if (enemy.openTime > 0) enemy.openTime = Math.max(0, enemy.openTime - dt);
+  if (enemy.sparkTime > 0) enemy.sparkTime = Math.max(0, enemy.sparkTime - dt);
+  if (enemy.hitGrace > 0) enemy.hitGrace = Math.max(0, enemy.hitGrace - dt);
+}
+
+// A single direct hit takes the opening. A skill can create the next
+// opening by interrupting a real windup. Damage over time bypasses this.
+export function resolveStrike(enemy, attack, distance, damage) {
+  const { action, technique } = attack;
+  const opening = enemy.openTime > 0;
+  const tip = action === "thrust" && distance >= TIP_DISTANCE;
+  const surge = (action === "burst" || action === "stormcrown") && enemy.sparkTime > 0;
+  let label = "", mana = 0, guard = 0, stun = 0;
+  if (technique === "spent") {
+    damage *= .55;
+  } else if (technique === "riposte") {
+    damage *= 2.25;
+    stun = .65;
+    label = "Riposte";
+  } else if (technique === "draw") {
+    damage *= 1.85;
+    label = "Full draw";
+  } else if (tip) {
+    damage *= 1.65;
+    label = "Long reach";
+    mana = 6;
+  } else if (action === "arrow") {
+    mana = 5;
+  } else if (action === "lightning") {
+    enemy.sparkTime = SPARK_TIME;
+    mana = 8;
+  } else if (surge) {
+    enemy.sparkTime = 0;
+    damage += 30;
+    label = "Overload";
+    mana = 12;
+  }
+  if (opening) {
+    enemy.openTime = 0;
+    damage *= 1.5;
+    label = label ? label + " + punish" : "Punish";
+  }
+  // Resource returns are per swing, even if the tip catches a whole line.
+  if (action === "slash") guard = attack.tuning.guardOnSlashHit;
+  if (attack.rewarded) guard = mana = 0;
+  if (guard || mana) attack.rewarded = true;
+  return { damage: Math.round(damage), label, mana, guard, stun };
+}
+
+export function interrupt(enemy, duration) {
+  if (!(duration > 0)) return false;
+  enemy.stunned = Math.max(enemy.stunned || 0, duration);
+  const attacking = ["attack", "lunge", "pulse", "draw", "spit", "hex", "fire"].includes(enemy.state);
+  if (!attacking) return false;
+  const broken = !enemy.attackHitDone;
+  if (broken) openEnemy(enemy);
+  enemy.state = "chase";
+  enemy.attackType = null;
+  enemy.attackTimer = 0;
+  enemy.attackHitDone = false;
+  enemy.cooldown = Math.max(enemy.cooldown || 0, duration + .32);
+  return broken;
+}
+
+// Crest guards protect the approach. Starting a swing drops the crest
+// for the full attack, so patient hits also work at level one.
+export function crestRaised(enemy) {
+  return !!enemy.vanguard && !(enemy.stunned > 0 || enemy.openTime > 0)
+    && (enemy.state === "entering" || enemy.state === "chase" || enemy.state === "patrol");
+}
+
+export function resolveCrest(enemy, direction, stun, reward) {
+  if (!crestRaised(enemy)) return;
+  const front = Math.sin(enemy.yaw) * direction.x + Math.cos(enemy.yaw) * direction.z;
+  if (front < .35) return;
+  if (stun > 0) {
+    openEnemy(enemy);
+    reward.label = "Guard break";
+  } else {
+    reward.damage = Math.max(1, Math.round(reward.damage * .3));
+    reward.label = "Guarded";
+  }
+}

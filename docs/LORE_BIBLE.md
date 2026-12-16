@@ -36,6 +36,14 @@ Ironhold is a low-poly, grounded-fantasy valley. Travel, weather, and danger are
 | Crownring Stewards | Arena keepers. They honor courage but respect the yield bell more than the purse. |
 | Sanctuary of the Lamps | Church and infirmary folk. Lamps lit, beds ready, the defeated breathing. |
 
+## Villager interactions
+
+Lead with a task, its reward and the next action. Players can accept and track work immediately. A locked task points to its prerequisite. Local services let players mark destinations, gather herbs for a brew, call an owned mount or change kits. Party entry names the shared activity.
+
+**Ask a question** offers short prompts and a local text field. Answers use the current task, available jobs and actual destinations. Questions stay out of saves and party chat. **World & Gear → People & services** remembers villagers met or tracked.
+
+The full roster lives in [villagerLeads.js](../src/content/villagerLeads.js). [localHelp.js](../src/content/localHelp.js) contains the task and reward summaries. Keep these in sync with the live quest grants.
+
 ## NPC Voice Sheets (Summary)
 
 Full sheets, including writer-only secrets, live in `npcVoiceSheets` in `src/content/dialogue.js`. Secrets are never exported into lore packets.

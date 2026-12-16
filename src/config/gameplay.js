@@ -31,6 +31,9 @@ export const ENEMY_SPEED_MULTIPLIER = 1.25;
 
 // Slow field recovery: recent damage, active attacks/projectiles, nearby
 // enemies, and shared combat activities hold this delay instead of healing.
+export const PARRY_WINDOW = 0.24;
+export const PARRY_RECOVERY = 1.25;
+export const PARRY_GUARD_GAIN = 12;
 export const PLAYER_REGEN_DELAY = 7.5;
 export const PLAYER_REGEN_RATE = 1.8;
 export const PLAYER_REGEN_THREAT_RADIUS = 18;

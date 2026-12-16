@@ -1,13 +1,14 @@
+import { STRIKE_AT, DRAGON_VOLLEY_TIMES, enemyMove } from "../src/systems/enemyTactics.js";
+import { createBestiary } from "../src/systems/bestiary.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-// Geometry/animation checks need Three's actual vertices and transforms. The
-// browser loads Three from a CDN; point this at that module for full model QA.
-const modulePath = process.env.CREATURE_MODELS_THREE_MODULE || process.env.CHARACTER_MODELS_THREE_MODULE;
-const THREE = modulePath ? await import(modulePath) : null;
+// Use the same geometry and transforms as the browser even when offline.
+const modulePath = process.env.CREATURE_MODELS_THREE_MODULE || process.env.CHARACTER_MODELS_THREE_MODULE
+  || "../src/vendor/three-0.160.0.module.min.js";
+const THREE = await import(modulePath);
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
-const options = { skip: !THREE && "Set CREATURE_MODELS_THREE_MODULE to the browser's Three module" };
 
 function fixture() {
   const materials = new Proxy({}, { get(target, name) {
@@ -25,11 +26,12 @@ function fixture() {
     const result = new THREE.Mesh(geometry, material); result.position.set(x, y, z); return result;
   };
   const context = {
-    THREE, materials, cachedPrimitiveGeometry, addShadow: x => x,
+    THREE, materials, DRAGON_VOLLEY_TIMES, foeArt: createBestiary(THREE, materials), cachedPrimitiveGeometry, addShadow: x => x,
     makeBox: (w, h, d, m, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z),
     makeCylinder: (a, b, h, n, m, x, y, z) => mesh(new THREE.CylinderGeometry(a, b, h, n), m, x, y, z),
     makeSphere: (r, m, x, y, z) => mesh(new THREE.SphereGeometry(r, 20, 14), m, x, y, z),
     makeCone: (r, h, n, m, x, y, z) => mesh(new THREE.ConeGeometry(r, h, n), m, x, y, z),
+    camera: { position: new THREE.Vector3(0, 2, -5) },
     tmpVec: new THREE.Vector3(), lerp: (a, b, t) => a + (b - a) * t,
     clamp: (v, low, high) => Math.max(low, Math.min(high, v))
   };
@@ -69,7 +71,7 @@ function convexPlanes(mesh) {
 }
 function clearance(planes, point) { return -Math.max(...planes.map(p => p.normal.dot(point) + p.offset)); }
 
-test("dragon neck volumes overlap body/head and every dorsal/tail spike root is embedded in skin", options, t => {
+test("dragon neck volumes overlap body/head and every dorsal/tail spike root is embedded in skin", t => {
   const f = fixture(), model = f.build("createDragonModel")(1.06);
   const all = meshes(model.group), skin = all.filter(m => ["dragonScale", "dragonBelly"].includes(m.material.name));
   const planes = new Map(skin.map(m => [m, convexPlanes(m)]));
@@ -101,7 +103,7 @@ test("dragon neck volumes overlap body/head and every dorsal/tail spike root is 
   t.diagnostic(`Joint common interior clearances: ${overlaps.map(v => v.toFixed(3)).join(", ")}u; shallowest spike insertion: ${Math.min(...insertions).toFixed(3)}u`);
 });
 
-test("dragon neck and tail taper toward their connected head and tail tip", options, () => {
+test("dragon neck and tail taper toward their connected head and tail tip", () => {
   const f = fixture(), model = f.build("createDragonModel")(1.06);
   const all = meshes(model.group);
   const necks = all.filter(m => m.geometry.type === "CylinderGeometry" && m.material.name === "dragonScale" && m.position.z < -0.7);
@@ -119,13 +121,14 @@ test("dragon neck and tail taper toward their connected head and tail tip", opti
   assert.ok(base.distanceTo(point(endSegment, 0, endSegment.geometry.parameters.height / 2)) < .15, "tip joins the last tapered segment");
 });
 
-test("dragon jaw opens down from a fixed throat hinge; facial details remain exposed", options, () => {
+test("dragon jaw opens down from a fixed throat hinge; facial details remain exposed", () => {
   const f = fixture(), model = f.build("createDragonModel")(1.06);
-  const hinge = point(model.lowerJaw), lip = point(model.lowerJaw, 0, 0, -.48);
-  const enemy = { ...model, velocity: new THREE.Vector3(), speed: 5, state: "fire", attackTimer: .5, attackDuration: 1, wingTime: 0 };
-  f.build("updateDragonAnimation")(enemy, .34);
-  close(point(model.lowerJaw), hinge, "throat hinge stays attached");
-  assert.ok(point(model.lowerJaw, 0, 0, -.48).y < lip.y - .15, "lower lip drops during fire windup");
+  const hinge = model.group.worldToLocal(point(model.lowerJaw));
+  const lip = model.group.worldToLocal(point(model.lowerJaw, 0, 0, -.48));
+  const enemy = { ...model, type: "dragon", velocity: new THREE.Vector3(), speed: 5, state: "fire", attackTimer: .5, attackDuration: 1, wingTime: 0 };
+  f.context.foeArt.pose(enemy, .34);
+  close(model.lowerJaw.parent.worldToLocal(point(model.lowerJaw)), hinge, "throat hinge stays attached");
+  assert.ok(model.lowerJaw.parent.worldToLocal(point(model.lowerJaw, 0, 0, -.48)).y < lip.y - .15, "lower lip drops during fire windup");
   for (const detail of meshes(model.group).filter(m => ["dragonEye", "charcoal"].includes(m.material.name))) {
     assert.ok(firstFaceHit(model.group, detail) === detail, `${detail.material.name} is visible in front of the head/jaws`);
   }
@@ -137,7 +140,7 @@ test("dragon jaw opens down from a fixed throat hinge; facial details remain exp
   }
 });
 
-test("dragon wing ribs attach at the shoulder and meet the membrane vertices on both sides", options, () => {
+test("dragon wing ribs attach at the shoulder and meet the membrane vertices on both sides", () => {
   const f = fixture(), model = f.build("createDragonModel")(1.06);
   for (const hinge of [model.leftWing, model.rightWing]) {
     const wing = hinge.children[0], all = meshes(wing);
@@ -153,10 +156,10 @@ test("dragon wing ribs attach at the shoulder and meet the membrane vertices on 
   }
 });
 
-test("spider feet meet the ground and all upper/lower joints stay connected through a full gait", options, () => {
+test("spider feet meet the ground and all upper/lower joints stay connected through a full gait", () => {
   const f = fixture(), model = f.build("createSpiderModel")(1.32);
-  const animate = f.build("updateSpiderAnimation");
-  const enemy = { ...model, velocity: new THREE.Vector3(), speed: 3, walkTime: 0, stunned: 0 };
+  const animate = f.context.foeArt.pose;
+  const enemy = { ...model, type: "spider", velocity: new THREE.Vector3(), speed: 3, walkTime: 0, stunned: 0 };
   assert.equal(model.legs.length, 16, "paired limb contract is preserved");
   const checkJoints = () => {
     model.group.updateMatrixWorld(true);
@@ -181,4 +184,225 @@ test("spider feet meet the ground and all upper/lower joints stay connected thro
   model.group.updateMatrixWorld(true);
   for (let i = 0; i < model.legs.length; i += 2) assert.ok(Math.abs(new THREE.Box3().setFromObject(model.legs[i].userData.spiderRig.foot).min.y) < 1e-6, "idle toe settles to terrain");
   for (const eye of meshes(model.group).filter(m => m.material.name === "emberEye")) assert.ok(firstFaceHit(model.group, eye) === eye, "spider eyes clear the carapace");
+});
+
+test("every enemy uses a distinct relief mesh with shared geometry and independent combat cues", () => {
+  const { build } = fixture();
+  const motifs = new Set();
+  for (const name of ["Barbarian", "BanditArcher", "Bonewarden", "BriarBeast", "BogLurker", "SandViper", "Spider", "Dragon", "Wisp"]) {
+    const create = build("create" + name + "Model");
+    const first = create(1), second = create(1.2);
+    const details = meshes(first.group).filter(mesh =>
+      mesh.name && mesh.geometry.attributes.color && mesh.parent !== first.healthRoot);
+    assert.ok(details.length, name + " has coloured relief");
+    for (const mesh of details) {
+      assert.ok(!motifs.has(mesh.geometry), name + " has its own relief");
+      motifs.add(mesh.geometry);
+      assert.equal(second.group.getObjectByName(mesh.name).geometry, mesh.geometry);
+      const { color, position } = mesh.geometry.attributes;
+      assert.equal(position.count, color.count);
+      assert.ok(position.array.every(Number.isFinite));
+    }
+    assert.equal(first.hpFill.parent, first.healthRoot);
+    assert.equal(first.hpFill.geometry.parameters.width, name === "Dragon" ? 1.01 : 0.82);
+    const updateHealth = build("updateEnemyHealthBillboard");
+    for (const health of [100, 40, 1, 0]) {
+      updateHealth({ ...first, health, maxHealth: 100, type: name.toLowerCase() });
+      const w = first.hpFill.geometry.parameters.width / 2;
+      assert.ok(Math.abs(first.hpFill.position.x - w * first.hpFill.scale.x + w) < 1e-8,
+        name + " health fill stays pinned to the frame as the bar empties");
+    }
+    assert.notEqual(first.hpFill.material, second.hpFill.material, "changing an elite's bar cannot recolour normal foes");
+    if (name !== "Dragon") {
+      assert.equal(first.telegraph.visible, false);
+      assert.equal(first.telegraph.geometry, second.telegraph.geometry);
+      assert.notEqual(first.telegraph.material, second.telegraph.material, "windup pulses remain local");
+    }
+  }
+});
+
+test("archer's draw hand follows the string and the bow stays ahead of the body", () => {
+  const { build, context } = fixture();
+  context.STRIKE_AT = STRIKE_AT;
+  const create = build("createBanditArcherModel");
+  const draw = build("updateEnemyAttack");
+  const archer = { ...create(1.13), type: "banditArcher", velocity: new THREE.Vector3(), speed: 3,
+    state: "draw", attackTimer: 0, attackDuration: 1, attackHitDone: true };
+  const { string, hand, arrow, bowPivot } = archer.bow;
+  for (let frame = 0; frame < 50; frame++) {
+    draw(archer, 1 / 60, enemyMove(archer));
+    context.foeArt.pose(archer, 1/60);
+    const onString = point(string,0,-string.geometry.parameters.height/2);
+    const attached = archer.attackTimer < STRIKE_AT.draw;
+    assert.equal(arrow.visible, attached);
+    if (attached) {
+      close(point(arrow), onString, "nock follows centre of bending string");
+      assert.ok(point(hand).distanceTo(onString) < .09, "draw hand keeps contact");
+    } else {
+      close(onString, point(bowPivot,0,0,-.214), "string snaps to resting line");
+    }
+    assert.ok(point(string).z < -.39);
+  }
+});
+
+test("the largest dragon clears the terrain at minimum hover throughout a full wingbeat", () => {
+  const { build, context } = fixture();
+  const actor = build("createDragonModel")(1.18 * 1.16);
+  actor.group.position.y = 2.55 - 0.28;
+  const enemy = { ...actor, type: "dragon", speed: 5, velocity: new THREE.Vector3(5, 0, 0), state: "chase", wingTime: 0 };
+  const flap = context.foeArt.pose;
+  const bounds = new THREE.Box3();
+  for (let i = 0; i < 80; i++) {
+    flap(enemy, 1 / 120);
+    actor.group.updateMatrixWorld(true);
+    bounds.setFromObject(actor.group, true);
+    assert.ok(bounds.min.y > 0.1, "downstroke and talons remain clear at the lowest bob");
+  }
+});
+
+function actor(f, type, state, attackType) {
+  const name = type[0].toUpperCase() + type.slice(1);
+  return {
+    ...f.build("create" + name + "Model")(1.2),
+    type, state, attackType, speed: 3, radius: .81, health: 100, stunned: 0,
+    velocity: new THREE.Vector3(), attackTimer: 0, attackDuration: 1
+  };
+}
+
+test("the warning rim tracks actual reach on slopes and the travelling line arrives at contact", () => {
+  const f = fixture(), pose = f.context.foeArt.pose;
+  const ground = (x,z) => .117*x - .208*z;
+  for (const [type, state, attack, radius] of [
+    ["barbarian","attack","heavy",2.96], ["bonewarden","attack","slash",2.66],
+    ["spider","lunge",null,2.11], ["wisp","pulse",null,2.65],
+    ["banditArcher","draw",null,3.2], ["sandViper","spit",null,3.2], ["wisp","hex",null,3.2]
+  ]) {
+    const enemy = actor(f,type,state,attack);
+    enemy.group.position.set(13,ground(13,5),5);
+    enemy.group.rotation.y = -.72;
+    const at = STRIKE_AT[attack || state];
+    for (const fraction of [0,.5,1]) {
+      enemy.attackTimer = at * fraction;
+      pose(enemy,1/60,ground);
+      const cue = enemy.telegraph;
+      assert.equal(cue.visible,true);
+      const positions = cue.geometry.attributes.position;
+      const world = i => cue.localToWorld(new THREE.Vector3().fromBufferAttribute(positions,i));
+      for (let j=0; j<245; j+=5) {
+        const p = world(j+2), line = world(j+4);
+        assert.ok(Math.abs(Math.hypot(p.x-13,p.z-5) - radius) < 1e-5);
+        assert.ok(Math.abs(p.y - ground(p.x,p.z) - .051) < 1e-5);
+        if (fraction < 1) assert.ok(Math.hypot(line.x-13,line.z-5) < radius);
+        else close(p,line,"travelling line reaches rim");
+      }
+    }
+    enemy.attackTimer = at+.21;
+    pose(enemy,1/60,ground);
+    assert.equal(enemy.telegraph.visible,false);
+  }
+});
+
+test("joiner windups pause during stun, then predict all three dragon launches", () => {
+  const f = fixture();
+  f.context.REMOTE_TELEGRAPH_STATES = new Set(["fire"]);
+  const advance = f.build("advanceRemoteAttack");
+  const dragon = actor(f,"dragon","fire");
+  dragon.stunned = .12;
+  advance(dragon,.11);
+  assert.equal(dragon.attackTimer,0);
+  dragon.stunned = 0;
+  for (const [i,at] of DRAGON_VOLLEY_TIMES.entries()) {
+    advance(dragon,at - .001 - dragon.attackTimer);
+    f.context.foeArt.pose(dragon,1/60);
+    assert.equal(dragon.volleyLights.filter(gem => gem.visible).length,3-i);
+    advance(dragon,.002);
+    f.context.foeArt.pose(dragon,1/60);
+    assert.equal(dragon.volleyLights.filter(gem => gem.visible).length,2-i);
+    assert.ok(dragon.lowerJaw.rotation.x < -.63);
+  }
+});
+
+test("grounded walkers carry their weight on a planted sole throughout a stride", () => {
+  const f = fixture();
+  for (const type of ["barbarian","banditArcher","bogLurker","bonewarden","briarBeast"]) {
+    const e = actor(f,type,"chase");
+    const feet = (e.quadrupedLegs || [e.leftLeg,e.rightLeg]).map(leg =>
+      leg.children.find(part => part.geometry.type === "BoxGeometry" && part.position.y < -.35));
+    const box = new THREE.Box3();
+    e.velocity.set(-.4,0,-2.1);
+    let raised = false;
+    for (let i = 0; i < 90; i++) {
+      f.context.foeArt.pose(e,1/60);
+      e.group.updateMatrixWorld(true);
+      const h = feet.map(foot => box.setFromObject(foot,true).min.y);
+      raised ||= Math.max(...h) > .077;
+      assert.ok(Math.abs(Math.min(...h)) < 1e-6, type + " keeps a sole down");
+    }
+    assert.ok(raised, type + " lifts a returning foot");
+  }
+});
+
+test("swing timing places the edge ahead at contact, absorbs a hit and settles back into guard", () => {
+  const f = fixture();
+  for (const type of ["barbarian","bonewarden","briarBeast","bogLurker"]) {
+    for (const kind of ["slash","heavy"]) {
+      const e = actor(f,type,"attack",kind);
+      const at = STRIKE_AT[kind];
+      const pose = t => {
+        e.attackTimer = t;
+        f.context.foeArt.pose(e,.016);
+        if (type === "bogLurker") return point(e.weaponPivot.children[2]);
+        return point(e.weaponPivot,0,0,type === "bonewarden" ? -1.8 : type === "briarBeast" ? -.61 : -1.15);
+      };
+      const guard = pose(0), windup = pose(.62*at), impact = pose(at);
+      assert.ok(impact.z < windup.z - .116, type + " " + kind + " drives forward");
+      assert.ok(impact.distanceTo(windup) > .26);
+      assert.ok(guard.distanceTo(pose(1)) < .019, type + " recovers");
+      e.state = "chase";
+      e.health = 80;
+      f.context.foeArt.pose(e,.057);
+      assert.ok(Math.abs(e.chest.parent.rotation.z) > .06, type + " recoils on damage");
+      assert.equal(e.telegraph.visible,false);
+      assert.equal(e.attackTimer,1);
+    }
+  }
+});
+
+test("the lines appear at lock and trace the projected muzzle paths on slopes", () => {
+  const f = fixture();
+  const ground = (x,z) => .06*x + .15*z;
+  for (const [type,state] of [["banditArcher","draw"],["sandViper","spit"],["dragon","fire"],["wisp","hex"]]) {
+    const enemy = actor(f,type,state);
+    const move = enemyMove(enemy);
+    enemy.aimDistance = 8.3;
+    enemy.attackDuration = move.duration;
+    enemy.group.position.set(4,ground(4,10) + (type === "dragon" ? 2.82 : 0),10);
+    enemy.group.rotation.y = .723;
+    enemy.attackTimer = move.duration * STRIKE_AT[state] - .46;
+    f.context.foeArt.pose(enemy,1/60,ground);
+    const cue = enemy.telegraph;
+    const aiming = cue.geometry.drawRange.count;
+    enemy.attackTimer += .05;
+    f.context.foeArt.pose(enemy,1/60,ground);
+    const geometry = cue.geometry;
+    const lanes = type === "dragon" ? [0,.25,-.25] : [0];
+    const count = geometry.drawRange.count - aiming;
+    assert.ok(count > 0);
+    const start = point(enemy.group,...move.muzzle);
+    const goal = point(enemy.group,0,0,-enemy.aimDistance / enemy.group.scale.x);
+    const vertex = index => cue.localToWorld(new THREE.Vector3().fromBufferAttribute(geometry.attributes.position,index));
+    for (const [i,angle] of lanes.entries()) {
+      const first = geometry.index.getX(aiming + count / lanes.length * i);
+      const end = geometry.index.getX(aiming + count / lanes.length * (i + 1) - 2);
+      const expected = goal.clone().sub(start).applyAxisAngle(new THREE.Vector3(0,1,0),angle);
+      expected.y = 0;
+      for (const j of [first,end-1]) {
+        const left = vertex(j), right = vertex(j+1);
+        assert.ok(Math.abs(left.y - ground(left.x,left.z) - .051)<1e-5);
+        const centre = left.lerp(right,.5).sub(start);
+        centre.y = 0;
+        assert.ok(centre.normalize().distanceTo(expected.normalize())<1e-5, type + " " + angle);
+      }
+    }
+  }
 });

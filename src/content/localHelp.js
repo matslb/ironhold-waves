@@ -1,0 +1,95 @@
+// Useful leads, short enough to read while the world is still in view.
+// The live quest supplies progress, title and XP. The reward summaries
+// mirror grantQuestReward and include both immediate and permanent gains.
+import { villagerLeads } from "./villagerLeads.js";
+
+export const requests = {
+  villages: ["Visit three settlements. Follow the chimney smoke into each village.", "Full restore · Full recovery potion · Wizard draught cooldown up to 4s shorter", "Map settlements"],
+  herbs: ["Bring me six greenfire stems. Look for glowing green flowers by the lakes.", "+12 max HP · Full heal", "Increase health"],
+  raiders: ["Clear eight threats on the open roads. Any roaming enemy counts.", "Roadwarden Blade · Wayfinder Focus · +8 guard/magica/focus/vigor", "Unlock road gear"],
+  horse: ["Gather four bundles of wild oats in the meadows. Look for golden stalks.", "Loyal horse", "Get a horse"],
+  spiders: ["Clear five dune spiders from the wells in Amber Dunes.", "+6 max HP · Full heal · 28 HP potion", "Clear the wells"],
+  dragons: ["Bring down two dragons in the Dragonspine passes.", "+10 magica/focus/vigor · +6 guard", "Train in the peaks"],
+  wisps: ["Banish four wisps near the plank roads in Mistfen.", "+8 magica/focus/vigor · +5 max HP · Full heal", "Banish wisps"],
+  briarStalkers: ["Clear six rootmaws from the timber road in Briarfall Woods.", "3 Briarfall kits · Pathcraft · +4 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Get Briarfall kits"],
+  bogRelics: ["Recover three glowing shrine bells from the pools in Mistfen.", "Full recovery potion · Full restore", "Recover relics"],
+  skyDrake: ["Bring me five warm eggs. Search Dragonspine from the foothills to the high ridges.", "Skyhatched Drake · +12% speed · Hovers", "Get a drake"],
+  duneCourser: ["Recover five waterskin caches along the well road in Amber Dunes.", "Dune Courser · +6% speed", "Get a courser"],
+  roadwardenTack: ["Ride through four waymarks. Start at the Crownring gate.", "Roadwarden Tack · +8% horse speed", "Ride faster"],
+  cityWrits: ["Inspect all four waystones around the Crownford beacon.", "Crownford Drill · +6 guard/magica/focus/vigor", "Learn Crownford Drill"],
+  citySanctuary: ["Relight three sanctuary lamps in Crownford’s church district.", "+8 max HP · Full heal · 34 HP potion", "Light the sanctuary"],
+  crownringTrial: ["Clear one Crownring wave. At the bell, bank your bonus or risk it on another wave.", "4 Crownring kits · +5 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Try Crownring"]
+};
+
+export function briefQuest(quest, locked) {
+  if (locked) return "You’ll need a horse first. Rowan can get you one at the Homestead.";
+  if (quest.state === "ready") return "That takes care of it. Your reward is ready.";
+  if (quest.state === "active" && quest.id !== "crownringTrial") {
+    return quest.objective + " · " + quest.progress + " of " + quest.target + " complete.";
+  }
+  return requests[quest.id]?.[0] || quest.body;
+}
+
+export function offerFor(npc, quest, locked) {
+  if (locked) return "Requires a horse";
+  if (quest?.state === "ready") return "Claim " + quest.rewardXp + " XP";
+  if (quest && quest.state !== "done") {
+    return quest.state === "active" ? quest.title : requests[quest.id]?.[2] || quest.title;
+  }
+  if (npc.serviceType === "crownring") return "Enter Crownring";
+  if (npc.serviceType === "dungeon") return npc.name === "Ilyas" ? "Siltwell Cistern" : "Bellwater Underworks";
+  return villagerLeads[npc.name]?.role || "Villager";
+}
+
+export function specialty(name) {
+  if (["Mira", "Physicker Maud", "Sister Edda", "Nessa", "Ira", "Pavel", "Omid", "Sten", "Vessa", "Amara", "Mirel"].includes(name)) return "supplies";
+  if (["Rowan", "Quartermaster Pell", "Saffa", "Brunna", "Ingrid", "Borin", "Zala"].includes(name)) return "mounts";
+  if (["Torren", "Edda Thorn", "Marshal Rowan Vale", "Steward Bryn", "Hollis"].includes(name)) return "gear";
+  return "travel";
+}
+
+export function knownContacts(names) {
+  if (!Array.isArray(names)) return [];
+  return [...new Set(names.filter(name => typeof name === "string" && Object.hasOwn(villagerLeads, name)))];
+}
+
+export function travelHint(from, to) {
+  const dx = to.x - from.x, dz = to.z - from.z;
+  const distance = Math.round(Math.hypot(dx,dz));
+  const direction = ["N","NE","E","SE","S","SW","W","NW"][(8 + Math.round(Math.atan2(dx,-dz) * 4 / Math.PI)) % 8];
+  return distance < 3 ? "Here" : distance + " m " + direction;
+}
+
+export function nearestPlace(from, entries, point = entry => entry) {
+  let nearest = null, limit = Infinity;
+  for (const entry of entries) {
+    const pos = point(entry);
+    const d = (pos.x-from.x)**2 + (pos.z-from.z)**2;
+    if (d < limit) { nearest = entry; limit = d; }
+  }
+  return nearest;
+}
+
+// Prefer named landmarks over the nearest unvisited stop. Compare whole
+// words, so a short name like "Mill" won't intercept "milling".
+export function namedDestination(text, world) {
+  const query = " " + text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
+  const mentions = name => query.includes(" " + name.toLowerCase() + " ");
+  const beacon = world.lookouts.find(entry => mentions(entry.name)
+    || (entry.id === "mill" && (mentions("goldsail") || mentions("mill"))));
+  if (beacon) return { label: beacon.name, point: beacon.point, id: beacon.id };
+  if (mentions("homestead") || mentions("home")) return { label: "Homestead", point: world.spawn, id: "home" };
+  const town = world.villages.find(entry => entry.name && mentions(entry.name));
+  if (town) return { label: town.name, point: town, id: town.id };
+  return null;
+}
+
+// Keep the speaker's local connections when they have work. When those
+// run out, send the player to the closest open request or a turn-in.
+export function nextEmployer(speaker, jobs, from) {
+  const others = jobs.filter(job => job.name !== speaker && !job.locked && job.state !== "done");
+  const nearest = state => nearestPlace(from, others.filter(job => job.state === state), job => job.point);
+  const local = villagerLeads[speaker]?.leads.map(name =>
+    others.find(job => job.name === name && job.state === "available")).find(Boolean);
+  return (nearest("ready") || local || nearest("available") || nearest("active"))?.name || null;
+}

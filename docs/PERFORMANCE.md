@@ -11,8 +11,14 @@ The September 30, 2026 performance pass reduces scene submission, shadow work, r
 - Enemy visibility is a local rendering decision. Distance and activity culling must not disable authoritative AI, combat, rewards, or snapshots for other players.
 - Enemy separation builds its broad phase lazily. Below 128 living eligible enemies it uses a direct scan; larger populations use the spatial grid. Sequential position updates and neighbor force order preserve the original simulation result.
 - Projectile factories list their private geometries and materials explicitly. Hit, expiry, snapshot removal, activity cleanup, and reset dispose only those owned resources. Cached arrow geometry and shared materials must survive.
-- Impact particles reuse one geometry and a pool capped at 256 active particles. Expiry and reset return particles to the pool.
+- Combat marks share one dynamic draw with capacity for 12,288 vertices, up to 256 marks and 48 recent paths. Expire them on simulation time and clear them at scene changes.
 - Routine HUD updates run at 15 Hz, with existing event updates retained. Potion inventory rendering skips unchanged inventory, unlock, and herb state.
+
+## Suncrest rendering
+
+- Standard rendering adds one fullscreen ink pass. It reads depth and half-float color from the same scene render. Both paths mix exponential fog in display space. Performance mode and unsupported WebGL contexts skip the pass. Performance mode also disables shadow maps and caps the drawing buffer at 800,000 pixels.
+- Surface patterns use shared 256² textures and a 512² ground texture. The sky uses a 4096 × 512 panorama. The 2048² Crownring floor includes its decorative inlay. Menu art stays in CSS.
+- Near actors share one instanced contact-shadow draw. Roadside flowers share one instanced draw within 72 m, refreshed after 4 m of movement. The camera index uses individual static parts before batching and ignores terrain decals.
 
 ## Controlled Before/After Sample
 

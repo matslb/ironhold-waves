@@ -1,37 +1,10 @@
+import { createBestiary } from "../src/systems/bestiary.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-// Instantiate the bounded runtime factories without booting the game DOM.
-// HUMANOID_MODELS_THREE_MODULE enables geometry/raycast checks in real Three.
-class Vector3 {
-  constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
-  set(x, y, z) { Object.assign(this, { x, y, z }); return this; }
-  setScalar(v) { return this.set(v, v, v); }
-}
-class Group {
-  constructor() { this.position = new Vector3(); this.scale = new Vector3(1, 1, 1); this.rotation = new Vector3(); this.children = []; this.userData = {}; }
-  add(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
-}
-class Material {
-  constructor() { this.userData = {}; }
-  clone() { const copy = Object.assign(new Material(), this); copy.userData = { ...this.userData }; return copy; }
-}
-class Mesh extends Group {
-  constructor(geometry, material) { super(); Object.assign(this, { geometry, material, isMesh: true }); }
-}
-class BoxGeometry { constructor(width, height, depth) { this.type = "BoxGeometry"; this.parameters = { width, height, depth }; } }
-class CylinderGeometry { constructor(radiusTop, radiusBottom, height) { this.type = "CylinderGeometry"; this.parameters = { radiusTop, radiusBottom, height }; } }
-class SphereGeometry {
-  constructor(radius, widthSegments, heightSegments, phiStart = 0, phiLength = Math.PI * 2, thetaStart = 0, thetaLength = Math.PI) {
-    this.type = "SphereGeometry"; this.parameters = { radius, phiStart, phiLength, thetaStart, thetaLength };
-  }
-}
-class Geometry { constructor() { this.parameters = {}; } }
-class PointLight extends Group { constructor(color, intensity, distance) { super(); Object.assign(this, { color, intensity, distance }); } }
-const THREE = process.env.HUMANOID_MODELS_THREE_MODULE
-  ? await import(process.env.HUMANOID_MODELS_THREE_MODULE)
-  : { Vector3, Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry: Geometry, RingGeometry: Geometry, TorusGeometry: Geometry, PointLight, MeshBasicMaterial: Material, DoubleSide: 2 };
+const THREE = await import(process.env.HUMANOID_MODELS_THREE_MODULE
+  || "../src/vendor/three-0.160.0.module.min.js");
 const runtime = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 
 function factory(name) {
@@ -42,7 +15,7 @@ function factory(name) {
   const materialCache = new Map();
   const materials = new Proxy({}, { get(_, name) {
     if (!materialCache.has(name)) {
-      const material = THREE.MeshStandardMaterial ? new THREE.MeshStandardMaterial() : new Material();
+      const material = new THREE.MeshStandardMaterial();
       if (name === "wisp" || name === "wispCore") { material.transparent = true; material.opacity = name === "wisp" ? 0.48 : 0.94; material.depthWrite = name === "wispCore"; }
       material.userData.kind = name; materialCache.set(name, material);
     }
@@ -60,9 +33,9 @@ function factory(name) {
     if (!geometryCache.has(key)) geometryCache.set(key, create());
     return geometryCache.get(key);
   };
-  const makeCreatureHealthBar = () => ({ healthRoot: new THREE.Group(), hpFill: new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()) });
-  const create = new Function("THREE", "materials", "makeBox", "makeCylinder", "makeSphere", "makeCone", "cachedPrimitiveGeometry", "addShadow", "makeCreatureHealthBar", `${source}\nreturn ${name};`)(
-    THREE, materials, makeBox, makeCylinder, makeSphere, makeCone, cachedPrimitiveGeometry, object => object, makeCreatureHealthBar
+  const foeArt = createBestiary(THREE, materials);
+  const create = new Function("THREE", "materials", "makeBox", "makeCylinder", "makeSphere", "makeCone", "cachedPrimitiveGeometry", "addShadow", "foeArt", `${source}\nreturn ${name};`)(
+    THREE, materials, makeBox, makeCylinder, makeSphere, makeCone, cachedPrimitiveGeometry, object => object, foeArt
   );
   return { create, materials };
 }
@@ -150,13 +123,20 @@ test("viper eyes project ahead of the opaque head and downward fangs remain root
     assert.ok(eye.position.z < front, "eye center lies on exposed head surface");
     assert.ok(eye.position.z + eye.geometry.parameters.radius > front, "eye remains attached to the head");
     if (THREE.Raycaster) {
-      // Check the actual faceted geometry in neck-local space before its pose.
-      model.neckPivot.rotation.x = 0; model.neckPivot.position.set(0, 0, 0); model.group.updateWorldMatrix(true, true);
-      const ray = new THREE.Raycaster(new THREE.Vector3(eye.position.x, eye.position.y, -1), new THREE.Vector3(0, 0, 1));
-      assert.equal(ray.intersectObjects([eye, head, snout])[0].object, eye);
+      // Cast along the posed neck's local axis so both the hood and its
+      // shoulder offset participate at rest and through the full spit pose.
+      for (const pitch of [-0.2, -0.475, -0.75]) {
+        model.neckPivot.rotation.x = pitch;
+        model.group.updateMatrixWorld(true);
+        const origin = model.neckPivot.localToWorld(new THREE.Vector3(eye.position.x, eye.position.y, -1));
+        const direction = new THREE.Vector3(0, 0, 1).transformDirection(model.neckPivot.matrixWorld);
+        const ray = new THREE.Raycaster(origin, direction);
+        const parts = model.neckPivot.children.filter(part => part.visible && part.isMesh);
+        assert.equal(ray.intersectObjects(parts)[0].object, eye);
+      }
     }
   }
-  const fangs = model.neckPivot.children.filter(child => child.geometry?.parameters.height === 0.1 && child.geometry.parameters.radiusTop === 0);
+  const fangs = model.neckPivot.children.filter(child => child.geometry?.parameters?.height === 0.1 && child.geometry.parameters.radiusTop === 0);
   assert.equal(fangs.length, 2);
   for (const fang of fangs) {
     assert.equal(fang.rotation.x, Math.PI);
@@ -206,7 +186,7 @@ test("wisp keeps intentional hover and every animated light/mote remains attache
   const { create, materials } = factory("createWispModel");
   const model = create(1.8);
   for (const part of [model.shell, model.core, model.ringA, model.ringB, model.ringC, ...model.sparks, ...model.trail, ...model.embers]) assert.equal(part.parent, model.floatRoot);
-  const outer = model.floatRoot.children.find(child => child.geometry?.parameters.radius === 0.58);
+  const outer = model.floatRoot.children.find(child => child.geometry?.parameters?.radius === 0.58);
   assert.ok((0.98 - 0.16 - outer.geometry.parameters.radius * outer.scale.y) * 1.8 > 0, "lowest normal bob still hovers");
   assert.equal(outer.material.depthWrite, false);
   assert.equal(materials.wisp.opacity, 0.48);

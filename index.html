@@ -12,7 +12,10 @@
     }
   </script>
   <title>Ironhold</title>
-  <link rel="stylesheet" href="styles/app.css?v=20261001-handheld-fullscreen">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23edbd71' d='M2 4h5v5h5V3h8v6h5V4h5v14L16 30 2 18z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles/app.css?v=20261216-duel">
+  <link rel="stylesheet" href="styles/visit.css?v=20261216-roads">
+  <link rel="stylesheet" href="styles/conversation.css?v=20261216-talk">
 </head>
 <body>
   <div id="game"></div>
@@ -24,7 +27,24 @@
     </section>
   </div>
 
-  <div id="hud" aria-live="polite">
+  <dialog id="signDialog" aria-labelledby="signHeading">
+    <h2 id="signHeading">Valley roads</h2>
+    <p>Pick a road to follow it on your map and compass.</p>
+    <div id="signRoutes"></div>
+    <button id="signClose" type="button">Leave <kbd>Esc</kbd></button>
+  </dialog>
+  <section id="visit" aria-label="Inside" hidden>
+    <header><small></small><h2></h2></header>
+    <div id="visitSummary"></div>
+    <button type="button" id="visitExit">Leave <kbd>Esc</kbd></button>
+    <div id="visitStatus" role="status"></div>
+    <footer>
+      <button type="button" data-station="work"><b>I</b><strong></strong><span></span></button>
+      <button type="button" data-station="press"><b>II</b><strong></strong><span></span></button>
+    </footer>
+  </section>
+  <div id="hud">
+    <div id="doorHint" hidden></div>
     <div class="topbar">
       <section class="status panel" id="statusPanel" aria-label="Knight status">
         <div class="title-row">
@@ -43,10 +63,12 @@
             <span id="guardText">100</span>
           </div>
         </div>
+        <div id="combatCue" hidden><span></span><i></i></div>
+        <div id="trialReadout" hidden></div>
         <div id="handheldActivity" hidden></div>
       </section>
 
-      <div id="banner" class="panel"></div>
+      <div id="banner" class="panel" role="status"></div>
 
       <section class="rightbox panel" aria-label="Expedition status">
         <div class="readout" id="levelReadout"><span>LV</span><strong id="levelText">1</strong></div>
@@ -59,7 +81,13 @@
       </section>
     </div>
 
-    <div class="reticle"></div>
+    <div class="reticle">
+      <span id="hitMarker"></span>
+      <span id="dangerCue" hidden aria-hidden="true"></span>
+    </div>
+    <div id="incomingHit" aria-hidden="true"></div>
+    <div id="defenseNotice" role="status"></div>
+    <div id="compass" hidden><svg id="compassArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 21 22 12 17 3 22Z"/></svg><span id="compassText"></span></div>
 
     <section class="activity-result panel" id="activityResult" hidden aria-live="polite" aria-label="Activity outcome">
       <span class="result-kicker" id="activityResultKicker"></span>
@@ -104,6 +132,7 @@
         </svg>
         <span id="dayPhaseLabel">Daylight</span>
       </div>
+      <span class="map-key">Tab · World &amp; gear</span>
       <canvas class="minimap-canvas" id="questMap" width="352" height="352" aria-label="World minimap with compass"></canvas>
     </div>
 
@@ -133,24 +162,44 @@
       <strong id="talkTarget"></strong>
     </div>
 
-    <section class="quest-dialog panel" id="questDialog" hidden aria-label="Conversation">
-      <h2 id="questDialogTitle" class="dialog-speaker">Villager</h2>
-      <div class="dialog-exchange">
-        <p id="questDialogPlayerLine" class="dialog-player-line" hidden></p>
-        <p id="questDialogBody" class="dialog-npc-line"></p>
+    <dialog class="conversation" id="questDialog" hidden aria-labelledby="questDialogTitle" aria-describedby="questDialogBody">
+      <div class="conversation-sheet">
+        <div class="likeness">
+          <canvas id="speakerPortrait" width="384" height="384" aria-hidden="true"></canvas>
+        </div>
+        <div class="conversation-copy" aria-live="polite" aria-atomic="true">
+          <div class="speaker-line">
+            <span id="speakerRole"></span>
+            <span id="speakerState"></span>
+          </div>
+          <h2 id="questDialogTitle"></h2>
+          <p id="questDialogPlayerLine" hidden></p>
+          <p id="questDialogBody"></p>
+          <div id="questTerms">
+            <div class="task-line"><strong id="taskTitle"></strong><b id="taskXp"></b></div>
+            <p id="questDialogStatus"></p>
+          </div>
+        </div>
+        <div class="conversation-choices">
+          <h3 id="choicesTitle"></h3>
+          <form id="askForm" hidden>
+            <input id="askText" placeholder="Where can I get a horse?" aria-label="Ask about the valley" maxlength="100" autocomplete="off" enterkeyhint="send">
+            <button type="submit">Ask</button>
+          </form>
+          <div id="dialogueTopics"></div>
+        </div>
       </div>
-      <p id="questDialogStatus" class="dialog-status-line"></p>
-      <div class="quest-ask" id="questAsk">
-        <div class="ask-topics" id="dialogueTopics"></div>
-        <p class="ask-hint" id="dialogueHint">1-4 ask &middot; Esc back</p>
+      <div class="conversation-controls">
+        <button id="questCloseButton" type="button">Leave</button>
+        <button id="questBackButton" type="button" hidden>Back</button>
+        <button id="nearbyButton" type="button" hidden></button>
+        <span id="dialogueHint"></span>
+        <button id="questServiceButton" type="button" hidden></button>
+        <button id="questTrackButton" class="seal" type="button" hidden>Track quest</button>
+        <button id="questAcceptButton" class="seal" type="button" hidden>Accept &amp; track</button>
+        <button id="questClaimButton" class="seal" type="button" hidden>Claim reward</button>
       </div>
-      <div class="quest-actions">
-        <button id="questAcceptButton" class="secondary" type="button">Accept</button>
-        <button id="questClaimButton" type="button">Claim Reward</button>
-        <button id="questServiceButton" class="secondary" type="button">Enter Crownring</button>
-        <button id="questCloseButton" class="secondary" type="button">Close</button>
-      </div>
-    </section>
+    </dialog>
 
     <section class="quest-dialog panel" id="benchDialog" hidden aria-label="Potion bench">
       <h2>Potion Bench</h2>
@@ -209,22 +258,63 @@
     </div>
   </div>
 
-  <div id="overlay">
+  <section id="bell" role="dialog" aria-modal="true" aria-labelledby="bellTitle" hidden>
+    <div class="bell-sheet">
+      <header><span id="bellRecord"></span><span id="bellVitals"></span></header>
+      <div class="bell-kicker" id="bellKicker"></div>
+      <h2 id="bellTitle"></h2>
+      <div id="bellRoster"></div>
+      <p id="bellHint"></p>
+      <label class="bell-oath"><input id="bloodOath" type="checkbox">
+        <strong>Blood oath</strong> <span>Rear spider &amp; 15% faster foes</span><b id="oathValue"></b>
+      </label>
+      <div class="draft-tools">
+        <p id="bellLoadout"></p>
+        <button type="button" id="redraw" class="secondary" hidden></button>
+      </div>
+      <div id="sigilCards"></div>
+      <footer>
+        <div><strong id="bellEarnings"></strong><p id="bellRisk"></p></div>
+        <button id="bankTrial" class="secondary" type="button">Leave</button>
+      </footer>
+    </div>
+  </section>
+
+  <div id="overlay" data-phase="landing" aria-busy="true">
+    <button id="titleSound" type="button" class="secondary" aria-label="Mute sound" aria-pressed="false">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 12h6l8-7v22l-8-7H4Z" fill="currentColor"/>
+        <path class="sound-waves" d="M21 11q4 5 0 10m4-14q7 9 0 18"/><path class="sound-off" d="m22 12 8 8m0-8-8 8"/></svg>
+    </button>
     <section class="start-card panel">
+      <div class="title-ornament" aria-hidden="true">
+        <svg viewBox="0 0 64 64">
+          <path d="M32 0l5 19 16-8-8 16 19 5-19 5 8 16-16-8-5 19-5-19-16 8 8-16-19-5 19-5-8-16 16 8Z" fill="currentColor" stroke="none"/>
+          <circle cx="32" cy="32" r="12" stroke="#0a1c36" stroke-width="3"/>
+          <path d="M32 25l4 7-4 7-4-7z" fill="#091c32" stroke="none"/>
+        </svg>
+      </div>
       <h1>Ironhold</h1>
-      <p id="overlayCopy">Start exploring, resume your local journey, or join a friend's world.</p>
-      <div class="session-select" id="sessionSelect" aria-label="Session action">
-        <button class="session-card" id="startSessionButton" type="button">
-          <strong>Start New Session</strong>
-          <span>Wipe local progress, open a new exploration room, then choose your hero.</span>
-        </button>
+      <p id="overlayCopy" role="status">Preparing the valley…</p>
+      <div class="session-select" id="sessionSelect" aria-label="Session action" hidden>
         <button class="session-card" id="resumeGameButton" type="button" hidden>
-          <strong>Resume Game</strong>
-          <span id="resumeGameSummary">Continue your saved game.</span>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 5v22l17-11z"/></svg>
+          <strong>Continue</strong>
+          <span id="resumeGameSummary"></span>
+        </button>
+        <button class="session-card" id="startSessionButton" type="button">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m5 27 7-7m-6-3 9 9M10 19 23 5l5-1-1 5-14 13M4 25l3 3"/></svg>
+          <strong>New journey</strong>
+          <span>Choose a hero and set out solo</span>
+        </button>
+        <button class="session-card" id="hostSessionButton" type="button">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 28V4m0 2c7-6 13 4 21-1l-3 7 3 6c-8 5-14-5-21 0M2 28h9"/></svg>
+          <strong>Host a room</strong>
+          <span id="hostSummary">Invite friends to your world</span>
         </button>
         <button class="session-card" id="joinSessionButton" type="button">
-          <strong>Join Session</strong>
-          <span>Enter a room code and carry your progress into the host world.</span>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="10" r="5"/><path d="M3 26v-2a9 8 0 0 1 18 0v2M21 5a5 5 0 0 1 0 10m3 3q5 2 5 8"/></svg>
+          <strong>Join a room</strong>
+          <span>Enter a four-digit room code</span>
         </button>
       </div>
       <button class="secondary menu-back" id="backMenuButton" type="button" hidden>Back</button>
@@ -247,37 +337,50 @@
       </div>
       <div class="character-select" id="characterSelect" role="radiogroup" aria-label="Choose character" hidden>
         <button class="character-card selected" type="button" data-character="knight" role="radio" aria-checked="true">
-          <span class="class-glyph"><svg viewBox="0 0 32 32"><path d="M16 3l10 4v7c0 7-4 12-10 15C10 26 6 21 6 14V7z"/><path d="M16 7v17"/></svg></span>
+          <span class="hero-print" aria-hidden="true"></span>
           <strong>Knight</strong>
-          <span>Blade, guard, bash</span>
+          <span>Guard and riposte</span>
         </button>
         <button class="character-card" type="button" data-character="wizard" role="radio" aria-checked="false">
-          <span class="class-glyph"><svg viewBox="0 0 32 32"><path d="M17 2L7 17h7l-2 13 12-17h-8z"/></svg></span>
+          <span class="hero-print" aria-hidden="true"></span>
           <strong>Wizard</strong>
-          <span>Healer and support</span>
+          <span>Lightning and healing</span>
         </button>
         <button class="character-card" type="button" data-character="ranger" role="radio" aria-checked="false">
-          <span class="class-glyph"><svg viewBox="0 0 32 32"><path d="M8 24C8 13 13 8 24 8"/><path d="M8 24L24 8"/><path d="M24 8l-6 1.5M24 8l-1.5 6"/></svg></span>
+          <span class="hero-print" aria-hidden="true"></span>
           <strong>Ranger</strong>
-          <span>Quick shots, roll, flame</span>
+          <span>Roll and full draw</span>
         </button>
         <button class="character-card" type="button" data-character="sentinel" role="radio" aria-checked="false">
-          <span class="class-glyph"><svg viewBox="0 0 32 32"><path d="M16 3v26"/><path d="M16 6l-3-3M16 6l3-3"/><path d="M16 9c-5 0-7 3-7 6 3-1.5 5-1 7 1z"/><path d="M16 16l5-3"/></svg></span>
+          <span class="hero-print" aria-hidden="true"></span>
           <strong>Sentinel</strong>
-          <span>Halberd reach, shove, sweep</span>
+          <span>Shove and reach</span>
         </button>
       </div>
+      <p id="heroPreview" hidden></p>
+      <label id="replaceSave" hidden><input type="checkbox" id="confirmReplace"> Replace my saved journey when I start</label>
       <div class="session-note" id="sessionNote" hidden></div>
+      <div id="playSettings" hidden>
+        <fieldset id="mix"><legend>Sound <button id="mixMute" class="secondary" type="button" aria-pressed="false">Mute</button></legend>
+          <label>Master <input id="masterVolume" type="range" min="0" max="100" step="5" value="100"></label>
+          <label>Music <input id="musicVolume" type="range" min="0" max="100" step="5" value="75"></label>
+          <label>Ambience <input id="ambienceVolume" type="range" min="0" max="100" step="5" value="75"></label>
+          <label>Effects <input id="sfxVolume" type="range" min="0" max="100" step="5" value="75"></label>
+        </fieldset>
+        <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
+        <label><input type="checkbox" id="economyMode"> Performance mode</label>
+        <label><input type="checkbox" id="quietMotion"> Reduce motion</label>
+      </div>
       <p id="fullscreenHint" class="fullscreen-hint" hidden role="status"></p>
       <div class="button-row">
         <button id="startButton" hidden>Start Exploration</button>
         <button id="resumeButton" hidden>Resume</button>
+        <button id="trialsButton" class="secondary" type="button" hidden>Crownring</button>
         <button id="helpButton" class="secondary" hidden>Help</button>
         <button id="handheldJournalButton" class="secondary" type="button" hidden>World &amp; gear</button>
         <button id="handheldKitButton" class="secondary" type="button" hidden>Change kit</button>
         <button id="handheldMountButton" class="secondary" type="button" hidden>Change mount</button>
         <button id="handheldYieldButton" class="secondary" type="button" hidden>Yield activity</button>
-        <button id="handheldMuteButton" class="secondary" type="button" hidden>Mute audio</button>
         <button id="fullscreenMenuButton" class="secondary" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
         <button id="closeRoomButton" class="secondary" hidden>Close Room</button>
         <button id="leaveRoomButton" class="secondary" hidden>Leave Room</button>
@@ -287,7 +390,32 @@
     <section id="handheldJournal" class="panel" hidden aria-label="World, quests and gear">
       <div class="journal-head"><h2>World &amp; Gear</h2><button id="handheldJournalBack" class="secondary" type="button">Back</button></div>
       <p id="handheldProgress"></p>
-      <div id="handheldJournalBody"></div>
+      <div id="handheldJournalBody">
+        <div id="atlas">
+          <p id="surveyReadout"></p>
+          <p id="journalHint" role="status"></p>
+          <button type="button" class="secondary" id="clearRoute">Clear marker</button>
+          <button type="button" id="travelTrial" hidden>Enter Crownring</button>
+        </div>
+        <div id="journalDetails">
+          <section id="ledgerHelp"><h3>House stamps</h3><p id="stampStatus"></p><p>Read roadside signs to follow a trail through the passes. Approach a door and enter on foot. Pick one boon for the valley. Print routes to reveal the map and gain 5 XP per new stamp. Every three stamps extend sight by 1 m.</p><div id="roomList"></div></section>
+          <section id="trailSection"><h3>Beacon trails</h3><p>Find diamonds for 25 XP and fast travel. Beacons 1, 3 and 5 each unlock a Crownring redraw per run.</p><div id="trailList"></div></section>
+          <section id="windBook">
+            <h3>Wind trails · <span id="windCount"></span></h3>
+            <p>Mark a start below. Follow the road to its end for 60 XP, a map reveal and a travel stop.</p>
+            <p>Race from the red arch on foot or mounted. Aim through the centre for longer boosts. The green bar shows wind left. Finish for +3 m sight. Match ★ for 40 XP. Rewards apply once per trail.</p>
+            <div id="windList"></div>
+            <p>Find the hidden chimes for +5% road speed each on foot. Landmarks give clues.</p>
+            <ul id="chimeNotes"></ul>
+          </section>
+          <details id="peopleBook" hidden>
+            <summary>People &amp; services <span id="contactCount"></span></summary>
+            <div id="contactList"></div>
+          </details>
+          <section id="routeList"><h3>Track a quest or place</h3><div id="destinations"></div></section>
+          <section><h3>Fast travel</h3><p id="travelHint"></p><div id="travelList"></div></section>
+        </div>
+      </div>
       <button id="handheldJournalResume" type="button">Resume journey</button>
     </section>
     <section class="help-card panel" id="helpPanel" hidden aria-label="How Ironhold works">
@@ -307,6 +435,6 @@
     </section>
   </div>
 
-  <script type="module" src="src/main.js?v=20261001-handheld-fullscreen"></script>
+  <script type="module" src="src/main.js?v=20261216-duel"></script>
 </body>
 </html>

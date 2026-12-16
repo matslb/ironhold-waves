@@ -1,23 +1,7 @@
 {
   "hosting": {
     "site": "ironhold-game",
-    "public": ".",
-    "ignore": [
-      "firebase.json",
-      ".firebaserc",
-      ".firebase/**",
-      ".git/**",
-      ".claude/**",
-      ".gitignore",
-      "_config.yml",
-      "404.html",
-      "README.md",
-      "docs/**",
-      "tests/**",
-      "node_modules/**",
-      "package.json",
-      "package-lock.json"
-    ],
+    "public": "dist/hosting",
     "cleanUrls": true,
     "trailingSlash": false,
     "headers": [
@@ -47,6 +31,15 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/fable",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       }
     ],
     "rewrites": [
@@ -54,6 +47,9 @@
         "source": "**",
         "destination": "/index.html"
       }
+    ],
+    "predeploy": [
+      "node scripts/build-hosting.mjs"
     ]
   }
 }

@@ -1,12 +1,13 @@
 export const knightBashGuardCost = 30;
-export const wizardLightningManaCost = 46;
-export const wizardBurstManaCost = 36;
-export const rangerArrowFocusCost = 18;
-export const rangerPierceFocusCost = 38;
+export const wizardLightningManaCost = 17;
+export const wizardBurstManaCost = 24;
+export const rangerArrowFocusCost = 11;
+export const rangerPierceFocusCost = 32;
 export const rangerRollFocusCost = 22;
 export const sentinelShoveVigorCost = 16;
-export const sentinelMoulinetVigorCost = 26;
-export const progressStorageKey = "ironholdProgressV2";
+export const sentinelMoulinetVigorCost = 24;
+export const fableStorageKey = "ironholdProgressV2";
+export const progressStorageKey = "ironholdProgressV3";
 
 export const defaultWeaponByCharacter = {
   knight: "knight_arming_sword",
@@ -22,33 +23,33 @@ export const equipmentDefs = {
   knight_arming_sword: {
     character: "knight",
     name: "Arming Sword",
-    summary: "Balanced",
-    tuning: {}
+    summary: "Cheaper Bash and Sweep",
+    tuning: {
+      bashGuardCost: 24,
+      sweepGuardCost: 18
+    }
   },
   knight_roadwarden_blade: {
     character: "knight",
     name: "Roadwarden Blade",
-    summary: "+reach +guard on hit",
+    summary: "Long reach · More Guard per hit",
     tuning: {
-      slashRange: 2.75,
-      slashDamageBonus: 2,
-      guardOnSlashHit: 8,
+      slashRange: 2.88,
+      guardOnSlashHit: 9,
       kitGuardBonus: 6
     }
   },
   knight_crownring_maul: {
     character: "knight",
     name: "Crownring Maul",
-    summary: "+dmg +HP / -reach -speed",
-    // Sidegrade vs Roadwarden Blade: raw damage and knockback, but shorter
-    // reach and no guard recovery on hit.
+    summary: "Heavy hits · No Guard on slash",
     tuning: {
-      slashRange: 2.4,
-      slashDamageBonus: 7,
+      slashRange: 2.32,
+      slashDamageBonus: 4,
       slashKnockback: 0.62,
       guardOnSlashHit: 0,
-      bashDamageMin: 22,
-      bashKnockback: 1.3,
+      bashDamageMin: 23,
+      bashKnockback: 0.88,
       kitHealthBonus: 8,
       kitMoveSpeedMul: 0.96
     }
@@ -56,123 +57,127 @@ export const equipmentDefs = {
   knight_briarfall_hookblade: {
     character: "knight",
     name: "Briarfall Hookblade",
-    summary: "+bash +speed / -reach",
-    // Woodland sidegrade: more control and bash value, less raw reach than the
-    // Roadwarden Blade.
+    summary: "Faster movement · Stronger Bash",
     tuning: {
-      slashRange: 2.58,
-      slashDamageBonus: 1,
-      slashKnockback: 0.7,
+      slashRange: 2.43,
+      slashKnockback: 0.54,
       bashDamageMin: 21,
-      bashKnockback: 1.42,
-      kitMoveSpeedMul: 1.04
+      bashKnockback: 1.08,
+      bashVelocity: 8.8,
+      kitMoveSpeedMul: 1.05
     }
   },
   wizard_oak_staff: {
     character: "wizard",
     name: "Oak Staff",
-    summary: "Balanced",
-    tuning: {}
+    summary: "Strong homing · Cheaper Frostbind",
+    tuning: {
+      lightningTurnRate: 1.05,
+      frostbindManaCost: 22
+    }
   },
   wizard_wayfinder_focus: {
     character: "wizard",
     name: "Wayfinder Focus",
-    summary: "+bolt dmg +regen",
+    summary: "More range · Faster Magica regen",
     tuning: {
-      lightningDamageBonus: 2,
-      kitManaRegenMul: 1.08
+      lightningLife: 2.86,
+      lightningManaCost: 16,
+      kitManaRegenMul: 1.14
     }
   },
   wizard_briar_focus: {
     character: "wizard",
     name: "Briar Focus",
-    summary: "+burst +HP / costlier bolts",
-    // Converts some long-range efficiency into stronger close magic.
+    summary: "Stronger Burst · Costlier bolts",
     tuning: {
-      lightningManaCost: 46,
-      lightningDamageBonus: 1,
-      burstManaCost: 28,
-      burstDamageMin: 29,
+      lightningManaCost: 20,
+      burstManaCost: 20,
+      burstDamageMin: 20,
       kitHealthBonus: 6
     }
   },
   ranger_ash_bow: {
     character: "ranger",
     name: "Ash Bow",
-    summary: "Balanced",
-    tuning: {}
+    summary: "Faster movement and arrows",
+    tuning: {
+      arrowSpeed: 31,
+      partingFocusCost: 16,
+      kitMoveSpeedMul: 1.05
+    }
   },
   ranger_crownring_recurve: {
     character: "ranger",
     name: "Crownring Recurve",
-    summary: "+flame dmg +focus / costlier -speed",
-    // Sidegrade vs Ash Bow: harder-hitting, costlier arrows.
+    summary: "Heavier hits · Costlier shots",
     tuning: {
-      arrowDamageBonus: 5,
-      arrowFocusCost: 21,
-      pierceDamageMin: 38,
-      kitManaBonus: 8,
-      kitMoveSpeedMul: 0.97
+      arrowDamageBonus: 3,
+      arrowFocusCost: 15,
+      pierceDamageMin: 36,
+      kitManaBonus: 6,
+      kitMoveSpeedMul: 0.96
     }
   },
   ranger_briarstring_bow: {
     character: "ranger",
     name: "Briarstring Bow",
-    summary: "+range +regen / cheap rolls +flame",
+    summary: "Cheaper rolls and fire arrows",
     tuning: {
-      arrowDamageBonus: 2,
-      arrowLife: 1.75,
-      pierceFocusCost: 34,
-      rollFocusCost: 20,
-      kitManaRegenMul: 1.07
+      arrowLife: 2,
+      pierceFocusCost: 27,
+      rollFocusCost: 18,
+      kitManaRegenMul: 1.08
     }
   },
   sentinel_ironshod_halberd: {
     character: "sentinel",
     name: "Ironshod Halberd",
-    summary: "Balanced",
-    tuning: {}
+    summary: "Longer stagger · Wider Moulinet",
+    tuning: {
+      shoveVigorCost: 14,
+      shoveStun: 0.63,
+      moulinetRadius: 3.5
+    }
   },
   sentinel_crownring_partisan: {
     character: "sentinel",
     name: "Crownring Partisan",
-    summary: "+thrust dmg +reach +HP / costlier shove -speed",
-    // Sidegrade vs Ironshod Halberd: a longer, heavier parade-ground point.
-    // More reach and thrust damage, but the haft work costs more and slows you.
+    summary: "Long reach · Costlier Shove",
     tuning: {
-      thrustDamageBonus: 4,
-      thrustRange: 3.9,
-      shoveVigorCost: 20,
-      skewerDamageMin: 38,
+      thrustDamageBonus: 2,
+      thrustRange: 4,
+      shoveVigorCost: 19,
+      skewerDamageMin: 46,
       kitHealthBonus: 6,
-      kitMoveSpeedMul: 0.97
+      kitMoveSpeedMul: 0.96
     }
   },
   wizard_stormcall_rod: {
     character: "wizard",
     name: "Stormcall Rod",
-    summary: "+dmg +magica / costlier -homing",
-    // Sidegrade vs Wayfinder Focus: heavier lightning and burst, but costlier
-    // casts and much weaker projectile homing.
+    summary: "Heavy bolts · Weak homing",
     tuning: {
-      lightningDamageBonus: 5,
-      lightningManaCost: 54,
-      lightningTurnRate: 0.55,
-      burstDamageMin: 25,
+      lightningDamageBonus: 4,
+      lightningManaCost: 22,
+      lightningTurnRate: 0.32,
+      stormcrownDamageMin: 50,
       kitManaBonus: 10,
       kitMoveSpeedMul: 0.97
     }
   }
 };
 
+// Entries show the price of each ability with this perk alone on the base
+// kit. Each discount also applies to kit-specific prices and stacks once.
 export const perkDefs = {
   crownford_drill: {
     name: "Crownford Drill",
     tuning: {
       bashGuardCost: 25,
-      burstManaCost: 32,
-      pierceFocusCost: 35,
-      partingFocusCost: 22,
+      burstManaCost: 21,
+      pierceFocusCost: 29,
+      partingFocusCost: 20,
       shoveVigorCost: 14
     }
   },
@@ -180,48 +185,44 @@ export const perkDefs = {
     name: "Briarfall Pathcraft",
     tuning: {
       bashGuardCost: 27,
-      burstManaCost: 33,
+      burstManaCost: 22,
       rollFocusCost: 20,
-      moulinetVigorCost: 23
+      moulinetVigorCost: 21
     }
   }
 };
 
 export const defaultCombatTuning = {
   slashRange: 2.55,
-  slashDamageMin: 32,
-  slashDamageSpread: 8,
+  slashDamageMin: 20,
+  slashDamageSpread: 5,
   slashDamageBonus: 0,
   slashKnockback: 0.42,
   guardOnSlashHit: 6,
   bashGuardCost: knightBashGuardCost,
   bashDamageMin: 18,
   bashDamageSpread: 5,
-  bashKnockback: 1.16,
+  bashKnockback: 0.82,
   bashVelocity: 6.4,
   lightningManaCost: wizardLightningManaCost,
-  lightningDamageMin: 25,
-  lightningDamageSpread: 6,
+  lightningDamageMin: 19,
+  lightningDamageSpread: 5,
   lightningDamageBonus: 0,
   lightningTurnRate: 0.7,
   lightningLife: 2.45,
-  remoteLightningRange: 14.5,
   burstManaCost: wizardBurstManaCost,
-  burstDamageMin: 24,
-  burstDamageSpread: 6,
+  burstDamageMin: 16,
+  burstDamageSpread: 5,
   arrowFocusCost: rangerArrowFocusCost,
   arrowDamageMin: 14,
-  arrowDamageSpread: 6,
+  arrowDamageSpread: 5,
   arrowDamageBonus: 0,
   arrowSpeed: 26,
   arrowLife: 1.5,
   pierceFocusCost: rangerPierceFocusCost,
   pierceDamageMin: 30,
-  pierceDamageSpread: 8,
-  // Flaming Arrow burn: a short ember tick on each enemy the shaft passes
-  // through. Total burn (ticks * tick damage) plus the base shift above keeps
-  // the ability near its old single-target value while honoring the fire
-  // fantasy. Host-authoritative; ticks resolve through damageEnemy.
+  pierceDamageSpread: 7,
+  // A pierced target takes three additional hits of burn damage.
   pierceBurnTicks: 3,
   pierceBurnTickDamage: 2,
   pierceBurnTickInterval: 0.8,
@@ -229,31 +230,31 @@ export const defaultCombatTuning = {
   // Sentinel halberd kit. Vigor reuses the mana fields. Thrust is the free
   // bread-and-butter poke; everything else spends vigor.
   thrustRange: 3.6,
-  thrustDamageMin: 24,
-  thrustDamageSpread: 6,
+  thrustDamageMin: 16,
+  thrustDamageSpread: 5,
   thrustDamageBonus: 0,
   thrustKnockback: 0.35,
   shoveVigorCost: sentinelShoveVigorCost,
-  shoveDamageMin: 8,
-  shoveDamageSpread: 4,
+  shoveDamageMin: 10,
+  shoveDamageSpread: 5,
   shoveStun: 0.35,
   shoveVelocity: 7.5,
   moulinetVigorCost: sentinelMoulinetVigorCost,
   moulinetRadius: 3.0,
-  moulinetDamageMin: 18,
-  moulinetDamageSpread: 6,
+  moulinetDamageMin: 26,
+  moulinetDamageSpread: 5,
   moulinetCooldown: 1.15,
   hookVigorCost: 22,
   hookCooldown: 7,
   hookRange: 7.5,
-  hookDamageMin: 8,
-  hookDamageSpread: 4,
+  hookDamageMin: 11,
+  hookDamageSpread: 5,
   hookStun: 0.7,
-  hookPull: 6.5,
-  skewerVigorCost: 34,
+  hookPull: 10,
+  skewerVigorCost: 32,
   skewerCooldown: 8,
   skewerRange: 6.0,
-  skewerDamageMin: 34,
+  skewerDamageMin: 42,
   skewerDamageSpread: 9,
   // Level 5-9 kit expansion. Utility slot (F key): resolve / frostbind / parting / hook.
   // Payoff slot (C key): sweep / stormcrown / heartseeker / skewer.
@@ -262,28 +263,28 @@ export const defaultCombatTuning = {
   resolveDamageTaken: 0.65,
   sweepGuardCost: 24,
   sweepCooldown: 6,
-  sweepRange: 3.2,
-  sweepDamageMin: 22,
-  sweepDamageSpread: 6,
-  sweepStun: 0.45,
-  frostbindManaCost: 36,
+  sweepRange: 3.55,
+  sweepDamageMin: 32,
+  sweepDamageSpread: 7,
+  sweepStun: 0.65,
+  frostbindManaCost: 30,
   frostbindCooldown: 5,
-  frostbindDamageMin: 12,
-  frostbindDamageSpread: 4,
+  frostbindDamageMin: 14,
+  frostbindDamageSpread: 5,
   frostbindStun: 1.5,
-  stormcrownManaCost: 62,
+  stormcrownManaCost: 48,
   stormcrownCooldown: 9,
   stormcrownRadius: 5.2,
-  stormcrownDamageMin: 36,
-  stormcrownDamageSpread: 8,
-  partingFocusCost: 24,
+  stormcrownDamageMin: 43,
+  stormcrownDamageSpread: 7,
+  partingFocusCost: 22,
   partingCooldown: 5,
   partingDamageMin: 14,
-  partingDamageSpread: 4,
-  heartseekerFocusCost: 44,
+  partingDamageSpread: 5,
+  heartseekerFocusCost: 38,
   heartseekerCooldown: 4,
-  heartseekerDamageMin: 44,
-  heartseekerDamageSpread: 12,
+  heartseekerDamageMin: 46,
+  heartseekerDamageSpread: 9,
   // Wizard healer identity: the Healing Draught drop is the wizard's first
   // upgradable ability. Tiers are gated by character level (host-authoritative
   // heal/cooldown/radius replicate via the existing potion drop + snapshot).
@@ -320,7 +321,7 @@ export const abilityUnlockLevels = {
   bash: 3,
   pierce: 3,
   moulinet: 3,
-  burst: 4,
+  burst: 1,
   resolve: 5,
   parting: 5,
   frostbind: 5,
@@ -359,23 +360,23 @@ export const abilityDisplayNames = {
 // Help panel's kit tuning readout and shift during balance passes). New
 // abilities should land here alongside their abilityDisplayNames entry.
 export const abilityDescriptions = {
-  slash: "Quick sword arc that bites everything in front of you; every clean hit steadies your guard.",
-  block: "Hold to raise the shield: frontal blows wear down guard instead of health, though guard drains while you hold the wall.",
-  bash: "Spend guard to slam the shield forward, knocking enemies back hard and buying the line a breath.",
+  slash: "Cleave enemies in front of you. A perfect guard primes one longer slash at 225% damage for 1.6 seconds.",
+  block: "Hold to reduce frontal damage. Raise your shield in the last 0.24 seconds to parry, prevent all damage and recover Guard.",
+  bash: "Spend Guard to push enemies back. Interrupt a windup to open them up for your next hit.",
   resolve: "Plant your feet for a few seconds of hardened resolve: every blow lands softer and guard keeps recovering even while you block.",
   sweep: "Spend guard on a wide waist-high cut that staggers and pushes back everything across your front.",
-  lightning: "Hurl a crackling bolt that bends toward its mark mid-flight and jolts whatever it strikes.",
-  burst: "Detonate raw magic around your own body, throwing back everything that crowds the caster.",
+  lightning: "A guided hit returns 8 Magica and marks the target with a blue bolt for 3.5 seconds.",
+  burst: "Stun and scatter nearby enemies. Consume each blue bolt for 30 extra damage and recover 12 Magica once per cast.",
   potion: "Set a healing draught at your heels that you or any wounded companion can claim; it heals more, recharges faster, and reaches farther as you level.",
   frostbind: "Loose a straight bolt of binding frost that pierces through a line of enemies and holds each one in place for a breath.",
-  stormcrown: "Call the storm down in a crown around the caster, blasting and scattering every enemy near you.",
-  arrow: "Loose a cheap, fast arrow dead straight along your aim - no homing, just your eye.",
-  roll: "Spend focus to tumble in your movement direction; it repositions your feet but stops no blows.",
+  stormcrown: "Blast a wider circle and detonate lightning marks just like Arcane Burst.",
+  arrow: "A quick hit returns 5 Focus. Wait 1.05 seconds between shots for a free arrow at 185% damage.",
+  roll: "Roll toward movement input, evade for 0.32 seconds and ready a free full draw.",
   pierce: "Drive an ember-tipped shaft through a whole line of enemies, leaving each one burning for a moment.",
-  parting: "Fire a point-blank shot that kicks nearby enemies away while springing you backward out of reach.",
+  parting: "Knock nearby enemies away, spring backward and ready a full draw.",
   heartseeker: "Draw a single heavy arrow that flies faster and hits far harder than a Quick Shot - one precise, staggering payoff.",
-  thrust: "Free long-reaching jab down the haft line - narrow as a fence rail, so square your point first.",
-  shove: "Push the haft wide at arm's length, staggering and shoving back whatever presses in - your space-maker.",
+  thrust: "Pierce a narrow line for free. Hits from at least 2.65 m deal 65% more damage and restore 6 Vigor once per thrust.",
+  shove: "Stun nearby enemies and push them into long reach. Interrupt a windup for a stronger follow-up.",
   moulinet: "Whirl the halberd in a full circle, cutting everything around you; the answer to being surrounded.",
   hook: "Catch the nearest enemy along your spear-line with the billhook and drag it onto your point, briefly stunned.",
   skewer: "Lunge forward on a burst of speed, skewering everything caught along the charge line."

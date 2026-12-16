@@ -24,15 +24,33 @@ Completion rules:
 ## Approved Direction
 
 - Exploration is the primary frame of the game.
-- The standalone Arena Waves mode will be removed from the start menu.
-- Arena waves become a repeatable Exploration activity inside a new city.
-- The new city is **Crownford**, a civic river/castle city with the **Crownring** arena built into an outer wall district.
-- The arena NPC is **Marshal Rowan Vale**, a former knight and practical arena master.
-- The player starts/enters the arena by talking to Marshal Rowan Vale.
-- Voluntary arena exit happens through an in-world **yield bell** or steward/gate interaction, not by leaving the session.
+- Crownring trials use the same exploration save. Players can enter through Steward Bryn, a safe solo travel stop or the title shortcut.
+- The bell waits for a sigil choice or retirement. The host chooses for the team. A mid-wave withdrawal forfeits bonuses.
 - Arena defeat means the player is pulled out and wakes at a Crownford infirmary. The online room/session remains alive.
-- Arena rewards support Exploration with XP, supplies, future reputation, and unlock hooks. They should not replace exploration quest rewards.
+- Arena rewards support Exploration with XP, supplies, future reputation, and unlock hooks. Keep exploration quest rewards distinct.
 - Model proportions should be normalized around the player as the scale anchor.
+
+## Combat and class balance
+
+- [x] Added ripostes, lightning marks, full draws, long thrusts, guard breaks and shared punish windows. Checked all four classes in Chrome and the Wizard on touch.
+- [x] Matched enemy warnings to committed strikes and spread out vault arrivals. Checked both vaults and six trial waves in the browser simulation. Offline co-op tests cover contact timing, guest defenses and rewards.
+
+## Suncrest art, motion and sound
+
+- [x] Spaced out all eight towns, extended the rivers and opened four passes with chimes and optional timed rides. See `tests/windTrails.test.mjs` and `tests/valleyRoads.test.mjs`.
+- [x] Matched the distance haze in both modes and added clustered woodland and close foliage. See `tests/suncrest.test.mjs` and `tests/woodland.test.mjs`.
+
+- [x] Added 42 interiors, five valley boons, map presses and saved exploration. Checked a new journey, printing, a reload and beacon travel in Chrome.
+- [x] Graded the roads through the passes and linked signs to the map and compass. Rode all ten bridges and checked both city routes. See `tests/valleyRoads.test.mjs`.
+
+- [x] Rescaled towns, trees, landmarks and props around people and mounts. Both cities have continuous walls, one road gate and compass guidance. See `tests/houseModels.test.mjs` and the scale tests.
+
+- [x] Rebuilt [villager interactions](LORE_BIBLE.md#villager-interactions) with 32 portraits, direct services and journal tracking. Checked keyboard, touch, quest states and save recovery in Chrome. See `tests/conversation.test.mjs` and `tests/dialogue.test.mjs`.
+
+- [x] Applied the [woodcut art direction](ASSET_POLICY.md#suncrest) to the interface, heroes, villagers, mounts, enemies, settlements and both dungeon chambers.
+- [x] Checked the camera, terrain, roads and gate entrances in Chrome. Six seeded worlds had clear beacon paths and arrival spots. See `tests/suncrest.test.mjs` and the model tests.
+- [x] Reviewed all 21 themes and checked controls, dialogue, transitions and pause behavior in Web Audio.
+- [x] Timed hero and enemy poses, trails and warning marks to combat. Added gestures, riding transitions, spectators, weather and interface motion. Pause and select **Reduce motion** to quiet decorative effects while keeping combat cues.
 
 ## Newly Specced Tasks From Roadmap
 
@@ -74,7 +92,7 @@ Done evidence:
 - NPC hair caps and hood openings leave faces visible, and NPC boots meet the ground. Existing NPC palettes, names, markers, quests, and movement remain intact.
 - Ranger draws lift the bow to the chest, pull a two-part string to a reachable hand anchor, and return the arm/string to rest. All three kits share the same local/remote pose helper; regular remote arrow poses use existing replicated actions.
 - The full nine-enemy roster is covered: Barbarian, Dragon, Spider, Wisp, Bandit Archer, Sand Viper, Bonewarden, Bog Lurker, and Briar Beast. Dragon neck/tail taper directions and the downward-opening jaw are corrected; Spider legs stay joined through their gait. Viper eyes, bead overlap, ground contact, and moving tail attachment are fixed. Bog eyes clear the brow; Briar horns, rooted thorns, and a rounded moss mantle replace inverted/floating details. Wisp hover geometry passed its audit without changes.
-- Meadow, mountain, desert, swamp, briar, city, and stable models have supported roofs with matching wall/ridge/gable joins. Door leaves match their openings and adult scale; meadow steps, porch framing, shutters, side windows, and flower boxes attach correctly. Meadow corner braces join posts/top plates and clear every window/shutter by at least 0.23 units; swamp access and stable rails meet their supports. Original footprints, root scales, terrain placement, and colliders are preserved.
+- Meadow, mountain, desert, swamp, briar, city, and stable models have supported roofs with matching wall/ridge/gable joins. Door leaves match their openings and adult scale; meadow steps, porch framing, shutters, side windows, and flower boxes attach correctly. Meadow corner braces join posts/top plates and clear every window/shutter by at least 0.23 units; swamp access and stable rails meet their supports.
 - Browser gallery QA covered all seven structures, local/remote hero poses, NPC faces, and all nine enemies with individual and labeled group views. The full game initialized and entered Crownring without warnings/errors. All 69 tests pass with no skips, including actual Three.js 0.160 checks for face sightlines, creature joint/skin continuity, moving limbs, weapon contact through attack poses, string reach/reset, and immutable geometry. Syntax and diff checks pass. A separate regression review found no actionable model hierarchy, replication, or shared-resource issues.
 - Performance: cached geometry and existing material/texture palettes are reused; small limb/string meshes add no lights or textures. Static world batches still operate, and grip/string scratch state is reused. An isolated fixed-valley 240-frame smoke sample averaged 1,025 draw calls. Temporary galleries and QA controls live outside the repository.
 
@@ -153,40 +171,12 @@ Acceptance:
 
 ### T-003: Audio Manager And Ambience Slice
 
-Primary owner: Sound Design / Audio Agent
+Status: `[x] Done`
 
-Reviewer: Rendering / Performance Agent
-
-Status: `[~] Active`
-
-Scope:
-- Keep the louder procedural mix.
-- Add explicit master/SFX/ambience volume controls before adding many new loops.
-- Add one lightweight settlement ambience and one wilderness ambience prototype with hard limits on concurrent voices.
-
-Done evidence:
-- Audio now routes through master, SFX, ambience, and music buses.
-- Procedural ambience no longer uses continuous noise beds after user feedback that they read as distracting hum. Current shipped procedural ambience is sparse bird one-shots only.
-- Procedural music, player/remote footsteps, horse hooves, enemy movement, enemy attack tells, fireballs, and remote potion/impact cues are in `src/main.js`.
-- User feedback pass: ambience/noise beds were too loud, so ambience bus and all ambience layer targets were pulled down substantially. Hit effects are in a good range; walking/hoof/enemy footstep movement cues have been lowered after later feedback.
-- Music direction updated toward simple procedural 8-bit adventure motifs: short square/triangle phrases, settlement-specific themes, and no sustained music drones.
-- Second ambience feedback pass: continuous ambience was still too loud and engine-like; a quieter wind-texture attempt was superseded by removing continuous procedural ambience entirely.
-- Third ambience feedback pass: removed the continuous procedural ambience/hum entirely. Future ambience should either remain sparse one-shots or use vetted free-to-use assets with documented licenses.
-- Music hum feedback pass: removed persistent low/fifth/high music oscillators; music is now scheduled one-shot phrases and brief bass ticks only.
-- Composition pass: added procedural motif themes for the homestead, meadow villages, mountain village, desert village, swamp village, Crownford, Crownring, wilderness biomes, and skirmishes.
-- Composition pass 2 (medieval voicing): themes are now modal question/answer phrase pairs (antecedent ends off-tonic, consequent resolves over an open-fifth pluck) with occasional grace notes/turns. New one-shot voices: lute (filtered triangle+square pluck with brightness decay), recorder flute (sine, soft attack, per-note vibrato LFO), shawm (bandpassed sawtooth, martial themes only), and tabor (muffled noise tap + low thump) on Crownford/Crownring/skirmish strong beats. Biome identities: homestead warm mixolydian lute/flute, meadow lilting, mountain austere flute over pentatonic fifths, desert dark double-harmonic with sparse ornament, swamp low and hesitant with internal rests, briar dorian with ornaments, Crownford slow stately processional, Crownring/skirmish martial shawm+tabor. No drones: every note has a stop scheduled at creation, durations capped at 1.4s, max ~24 sources per phrase (budget 30, max 8 concurrent measured), and phrases keep at least ~1.1s of silence before the next phrase window. Music bus level unchanged; pause fade/resume-with-fresh-phrase verified.
-- Pause/menu pass: music bus now fades out while gameplay is paused or in menus and resumes from a fresh phrase when play continues.
-- Dialogue pass: NPC conversations now trigger subtle short procedural voice blips, with pitch profiles varied by NPC biome/name.
-- Footstep mix pass: player, horse, remote-player, enemy, and spider walking cues were lowered heavily while leaving attacks, hits, and UI cues unchanged. Keep steps as low background texture unless later playtests ask for more presence.
-
-Remaining work:
-- Add visible master/SFX/ambience/music controls.
-- Playtest and tune mix levels against real combat encounters.
-
-Acceptance:
-- Mute and volume changes work before and during gameplay.
-- Combat-critical SFX remain audible over ambience.
-- Ambience does not spawn unbounded audio nodes.
+- Pause to adjust master, effects, ambience and music independently. The title button and V toggle mute. The browser remembers all settings.
+- Regional melodies share a palette of seven synthesized instruments. Transitions sustain a common pitch, delay short boundary crossings and lower music under dialogue and important cues.
+- Wind, water and distant crowds use three filtered noise loops with changing levels. Keep them quiet under footsteps and combat tells. The instrument bank caps simultaneous scheduled voices at 64, including at most 38 active score voices.
+- Chrome checks covered the start screen, journey, night, bell and Blood Oath. Separate renders sampled every theme and measured the mix across transitions.
 
 ### T-004: Room Phases And Rejoin Behavior
 
@@ -287,6 +277,8 @@ Acceptance:
 - It does not create meaningful overhead when hidden.
 
 ### T-009: AI-Assisted NPC Communication (Phase 1 Canon + Phase 2/3 Scaffolding)
+
+The current game uses [scripted villager interactions](LORE_BIBLE.md#villager-interactions). The implementation notes below describe earlier prototypes. The shipped question form neither logs typed text nor calls a generator.
 
 Primary owner: Creative / Narrative Agent (Claude session)
 
@@ -501,17 +493,8 @@ Support: QA / Playtest, UI / UX
 Status: `[x] Done`
 
 Done evidence:
-- Local runs (`localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, or `file:`) enable god mode automatically.
-- God mode grants runtime access to every class kit, both mounts, Roadwarden tack, and all ability gates without forcing XP/level changes.
-- Clean local saves spawn a test mount immediately, and mount-gated quest content is available for testing.
-- God-mode test mounts do not mark mounts as permanently unlocked unless the player completes the real mount quest reward flow.
-- The pause/status effects list and exploration guidance banner identify local god mode when active.
-
-Acceptance:
-- On a local server, pressing `G` cycles through all valid kits for the current class.
-- On a local server, pressing `M` can switch between horse and Skyhatched Drake.
-- Level-gated abilities are usable on local runs regardless of current XP.
-- Non-local runs keep normal progression gates.
+- Normal local runs use production progression. Add `?sandbox=1` on loopback for a separate test save with all class kits, mounts, tack and abilities available.
+- The status panel identifies sandbox runs. Test grants do not unlock mounts in a regular save.
 
 ### T-016: Potion Pouch Inventory
 
@@ -894,22 +877,7 @@ Support: Gameplay Systems Agent, Release Agent
 Status: `[x] Done`
 
 Done evidence:
-- Start menu now exposes Start New Session, Resume Game, and Join Session; visible standalone Arena Waves mode is gone.
-- `modeDisplayName()` returns Exploration and session copy explains that Crownring waves are found in the world.
-
-Task checklist:
-- [x] Remove the visible Arena Waves mode card from the start flow.
-- [x] Default new sessions to Exploration.
-- [x] Keep Start Session, Join Session, and Resume Game as the main entry choices.
-- [x] Ensure joined users inherit the host world and do not choose modes.
-- [x] Update menu copy so it explains Exploration as the full game frame.
-- [x] Keep old arena code available temporarily for reuse, but stop exposing it as a top-level mode.
-
-Acceptance:
-- A new player cannot select standalone arena waves from the menu.
-- Starting a session always enters Exploration.
-- Joining a session still works with the four digit code flow.
-- Existing local saves still resume into Exploration.
+- New journey and Continue work offline. Host a room and Join a room retain four-digit sessions. The Crownring shortcut enters the same exploration world and preserves its progress.
 
 ## Phase 2: Crownford And Crownring
 
@@ -1034,49 +1002,32 @@ Done evidence:
 - Arena actors are tagged/cleaned by activity id.
 - Defeat returns the player to the infirmary and yield returns them to Exploration.
 - Crownring wave XP and the first Crownring quest are implemented.
+- The bell screen now offers sigils, optional Blood oaths and retirement. Each hero saves their best wave. Base XP survives defeat. The bonus is paid on retirement between waves.
 
 Remaining work:
-- Add a clearer intermission/claim/continue presentation instead of relying mostly on immediate rewards and the `Y` yield prompt. (Partially covered by T-023: leaving at the bell now gets a victory/claim outcome panel with waves + purse; an in-arena continue-or-leave choice UI is still open.)
-- Decide whether a physical yield bell/gate object is required for the first shipped arena loop.
-- Add persisted arena rank fields such as `bestWave`, `completions`, and `rank`.
+- Consider additional arena ranks beyond the saved wave record.
 
-Core state:
-
-```js
-game.exploration.arenaActivity = {
-  active: false,
-  phase: "idle",
-  activityId: "",
-  wave: 0,
-  center: { x: 0, z: 0 },
-  radius: 24,
-  participants: [],
-  startedBy: "",
-  nextWaveIn: 0,
-  exitOpen: false,
-  endedReason: null
-};
-```
+See `defaultArenaActivity()` for the current state and `serializeArenaActivityState()` for shared fields.
 
 Task checklist:
 - [x] Add a scoped arena activity state under `game.exploration`.
-- [~] Start arena waves from Marshal Rowan Vale dialogue/service actions.
+- [x] Start arena waves through Steward Bryn or a solo shortcut.
 - [x] Do not call `resetGame()` to start arena waves.
 - [x] Teleport participants into the Crownring, dismount players, and park horses outside.
 - [x] Spawn arena waves from Crownring gates.
 - [x] Tag arena enemies, projectiles, fireballs, effects, and potions with `activityType: "arena"` and `activityId`.
 - [x] Make arena cleanup remove only matching activity actors.
 - [x] Keep roaming Exploration mobs, quests, mounts, saves, and NPCs intact.
-- [~] Add intermission behavior where players can claim winnings and leave.
+- [x] Offer retirement, sigils and optional Blood oaths at each bell.
 - [x] Add mid-wave yield behavior with reduced current-wave reward.
 - [x] On arena defeat, stop the activity, clear arena actors, restore the player at the infirmary, and continue Exploration.
 
 Rewards:
 - [x] Wave clear XP is awarded once per eligible participant.
 - [x] Crownring uses shared wave-clear XP rather than individual mid-wave kill payouts.
-- [~] Milestone rewards can land every three waves.
+- [x] Dragon encounters recur every fourth wave.
 - [x] Dying or yielding mid-wave does not claim the current wave clear bonus.
-- [ ] Future progression state should support `bestWave`, `completions`, and `rank`.
+- [x] Save `bestWave` for each hero.
 
 Acceptance:
 - Starting arena waves does not reset the Exploration world.
@@ -1407,15 +1358,13 @@ Done evidence:
 - Procedural Web Audio covers player attacks, blocks, hits, potions, quest moments, level-ups, louder master mix, and light compression.
 - In the current worktree, additional arena/dialogue cues cover Crownring open, wave entering, wave clear, every-third-wave milestone fanfare, yield, infirmary defeat, dialogue selection movement, and dialogue cancel/close.
 - Current audio pass adds bounded biome/city/water/arena ambience, procedural background music, footsteps/hooves, enemy movement sounds, enemy attack tells, fireball launch/impact cues, and remote potion/impact sounds.
-- Latest mix note: do not reintroduce continuous procedural hum/noise beds or sustained music drones. Keep ambience to sparse one-shots such as birds unless a vetted free-to-use ambience asset with documented license is added. Music should stay procedural, medieval/adventure flavored, and phrase-based with settlement-specific 8-bit motifs.
+- T-003 covers current mixing rules, volume controls and bounded ambient layers.
 - NPC dialogue audio should stay in the short console-style blip lane: quiet, synthetic, and readable as personality, not full speech.
 - Minimap slice (Claude session): the map canvas moved out of the quest log into a fixed bottom-right circular minimap (`#minimapPanel` in `index.html`, `.minimap-panel`/`.minimap-canvas` in `styles/app.css`). It now shows the actual world — biome regions, lakes, the road network, discovered settlements (Crownford square, Crownring ring, village dots), a home marker — plus a N/E/S/W compass ring and a heading-rotated player arrow. Quest area overlays and the per-quest colors are unchanged. Visible while playing/paused in Exploration (including during Crownring activity), hidden on menu/landing and on sub-720px layouts so deferred touch controls stay unobstructed. Performance note: the static world layer renders once into an offscreen canvas keyed by seed/roads/villages/discovered-count; the 0.16s refresh only blits it and draws quest areas, the player arrow, and the compass. Verified in-browser: world render, arrow movement, pause/menu visibility transitions, no console errors.
 - HUD readout slice (Claude session, user-requested): the KOs kill-count readout is removed entirely (`#koText` no longer exists; `game.kills` is still tracked internally). The XP readout in the top-right is now a progress bar toward the next level (`#xpFill` inside a `.meter`, same fill pattern as HP/Guard, exact numbers available via tooltip `title`) instead of a number. The Kit readout moved out of the top-right panel into a fixed lower-left `#kitReadout` panel (`.kit-panel` in `styles/app.css`); its element ids are unchanged so `kitReadout.hidden`/`kitText` logic in `src/main.js` still applies. Both the kit panel and minimap hide on sub-720px layouts to keep deferred touch controls unobstructed. COORDINATION NOTE for Codex and Cursor: `#koText` and `#xpText` are gone from `index.html` and `src/main.js` — do not reference them in new HUD work; use `#xpFill` (scaleX transform) for XP and the relocated `#kitReadout` for kit display. Verified in-browser with a fresh session: bar at 0/65 XP, kit panel lower-left, no console errors.
 - Pause-menu Help slice (Claude session, user-requested): the pause menu now has a Help button that opens a scrollable "How Ironhold Works" panel (`#helpPanel`/`#helpBody`/`#helpButton`/`#helpBackButton` in `index.html`, `.help-card`/`.help-body`/`.help-key` in `styles/app.css`). Sections: The Game, Movement & Controls, Classes & Abilities, Weapon Kits, The Crownring Arena. The Classes and Kits sections are generated at open time from `abilityDisplayNames`/`abilityUnlockLevels`/`equipmentDefs`/`defaultWeaponByCharacter` in `src/content/rpg.js`, so new kits and unlock-level changes appear automatically (the just-added Briar kits already show). COORDINATION NOTE for Codex and Cursor: when adding kits or abilities, keep `equipmentDefs[*].name`/`.character` and the `abilityDisplayNames`/`abilityUnlockLevels` entries accurate — the Help panel reads them directly. Hand-written key bindings live in `helpClassGuide` and the controls list inside `buildHelpContent()` in `src/main.js`; update those if bindings change. Escape layering: Esc closes Help back to the pause card before resuming play; leaving the pause phase auto-closes Help. Verified in-browser: open/close via button and Esc, all five sections render, 11 kits listed across three classes, no console errors.
 
 Remaining work:
-- Add actual master/SFX/ambience volume controls.
-- Playtest ambience/music levels across exploration biomes, villages, and Crownring encounters.
 - Confirm arena status belongs in quest tracker, wave pill, or both.
 
 Task checklist:
@@ -1425,7 +1374,7 @@ Task checklist:
 - [~] Add contextual prompts: `E Talk`, `Hold E Leave Arena`, `Hold R Yield`, `Enter Select`.
 - [~] During arena activity, temporarily show arena wave/status in the quest tracker area.
 - [x] Keep ability boxes and desktop key labels visible.
-- [~] Extend procedural audio toward arena start, wave clear, yield, defeat, victory, crowd ambience, city ambience, UI selection, and confirm/cancel.
+- [x] Cover arena starts and results, crowd and town ambience, and menu cues.
 - [x] Ensure audio hooks respect mute/volume settings.
 
 Acceptance:
@@ -1496,7 +1445,7 @@ Acceptance:
 - `node --check` on the module script.
 - `git diff --check`.
 - Browser smoke test on Firebase/local server with no console errors.
-- Fresh session: start Exploration, reach Crownford, talk to Marshal Rowan Vale, start arena waves.
+- Fresh session: start Exploration, reach the Crownring, talk to Steward Bryn, start arena waves.
 - Leave between waves and confirm Exploration resumes.
 - Yield mid-wave and confirm arena actors clear while session continues.
 - Die in arena and confirm infirmary recovery.

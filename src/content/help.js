@@ -1,9 +1,9 @@
-import { defaultCombatTuning } from "./rpg.js";
+import { defaultCombatTuning } from "./rpg.js?v=20261216-duel";
 
 export const helpClassGuide = [
   {
     character: "knight",
-    tagline: "Frontline duelist with sword and shield. Guard absorbs hits while blocking and recovers between fights.",
+    tagline: "Parry just before impact, then strike for a riposte.",
     abilities: [
       { id: "slash", keys: "LMB / Space" },
       { id: "block", keys: "Hold RMB / K" },
@@ -14,9 +14,9 @@ export const helpClassGuide = [
   },
   {
     character: "wizard",
-    tagline: "Healer-support caster. Drops a shared Healing Draught the whole party can grab - it heals more, recharges faster, and reaches farther as you level. Backs it with light magic and crowd control. Lightly built - support from the back line.",
+    tagline: "Mark with lightning. Burst up close for +30 damage.",
     abilities: [
-      { id: "potion", keys: "MMB / H" },
+      { id: "potion", keys: "MMB / L" },
       { id: "lightning", keys: "LMB / Space / J" },
       { id: "burst", keys: "RMB / K" },
       { id: "frostbind", keys: "F" },
@@ -25,10 +25,10 @@ export const helpClassGuide = [
   },
   {
     character: "ranger",
-    tagline: "Skirmisher with bow, Flaming Arrow, and a Focus-powered dodge. Lightly armored; win by spacing, timing, and clean lanes.",
+    tagline: "Pause between shots or roll for a free full draw.",
     abilities: [
       { id: "arrow", keys: "LMB / Space", note: "cheap single-target arrow." },
-      { id: "roll", keys: "RMB / K", note: "spend Focus to dodge in your movement direction; it does not block hits." },
+      { id: "roll", keys: "RMB / K", note: "spend Focus to dodge in your movement direction and evade hits briefly." },
       { id: "pierce", keys: "MMB / J", note: "fires an ember-tipped arrow that punches through a narrow line of enemies." },
       { id: "parting", keys: "F" },
       { id: "heartseeker", keys: "C" }
@@ -36,7 +36,7 @@ export const helpClassGuide = [
   },
   {
     character: "sentinel",
-    tagline: "Crownford wall-guard with a long halberd. No block, dodge, or heals - hold the swarm at spear's length with reach, sweeps, and shoving control, and watch your Vigor.",
+    tagline: "Shove, then thrust from 2.65 m or farther for +65%.",
     abilities: [
       { id: "thrust", keys: "LMB / Space", note: "free long-reach jab; narrow, so line your point up." },
       { id: "shove", keys: "RMB / K", note: "wide haft push that staggers and makes space - your survival tool." },
@@ -65,7 +65,6 @@ const helpTuningLabels = {
   lightningDamageBonus: "Lightning damage bonus",
   lightningTurnRate: "Lightning homing",
   lightningLife: "Lightning duration",
-  remoteLightningRange: "Remote lightning range",
   burstManaCost: "Arcane burst magica cost",
   burstDamageMin: "Arcane burst base damage",
   burstDamageSpread: "Arcane burst damage spread",
@@ -165,7 +164,7 @@ export const helpPermanentRewardItems = [
   { label: "Silk in the Sand", text: "+6 max health, field potion, and XP." },
   { label: "Smoke on the Peaks", text: "+10 max magica/focus, +6 max guard, and XP." },
   { label: "Lights in the Mist", text: "+8 max magica/focus, +5 max health, and XP." },
-  { label: "Rootmaws on the Timber Road", text: "Briarfall kits for all classes, Briarfall Pathcraft perk, +4 max health, +5 max guard, +5 max magica/focus, field potion, and XP." },
+  { label: "Rootmaws on the Timber Road", text: "Briarfall kits for knights, wizards and rangers, Pathcraft for all classes, +4 max health, +5 max guard, +5 max magica/focus, field potion, and XP." },
   { label: "Relics Under Reed", text: "Full recovery potion, full restore, and XP." },
   { label: "Hooves for the Long Road", text: "Loyal horse mount and XP." },
   { label: "Shoes for the Long Road", text: "Roadwarden Tack, faster mounted travel, and XP." },

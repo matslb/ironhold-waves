@@ -1,68 +1,16 @@
+import { smoothstep } from "../src/core/math.js";
+import { createBrushwork, sunSeal } from "../src/systems/brushwork.js";
+import { poseHero, settleRoll, contactBeat } from "../src/systems/heroMotion.js";
+import { createArmGripSolver } from "../src/systems/characterGrip.js";
+import { createValleyFolk } from "../src/systems/valleyFolk.js";
+import { sculptHero, crestRelief, poseRiderLegs } from "../src/systems/suncrestHeroes.js";
+import { defaultWeaponByCharacter, equipmentDefs } from "../src/content/rpg.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-// Exercise the actual procedural builders without starting the browser's game
-// loop. CHARACTER_MODELS_THREE_MODULE also checks the same contacts and sight
-// lines against Three's real transforms, geometry and raycaster.
-class Vector3 {
-  constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
-  set(x, y, z) { Object.assign(this, { x, y, z }); return this; }
-  setScalar(v) { return this.set(v, v, v); }
-  clone() { return new Vector3(this.x, this.y, this.z); }
-  copy(v) { return this.set(v.x, v.y, v.z); }
-  add(v) { return this.set(this.x + v.x, this.y + v.y, this.z + v.z); }
-  sub(v) { return this.set(this.x - v.x, this.y - v.y, this.z - v.z); }
-  normalize() { const d = Math.hypot(this.x, this.y, this.z) || 1; return this.set(this.x / d, this.y / d, this.z / d); }
-  distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
-}
-function rotate(v, e, inverse = false) {
-  const axes = inverse ? ["x", "y", "z"] : ["z", "y", "x"];
-  for (const axis of axes) {
-    const a = e[axis] * (inverse ? -1 : 1), c = Math.cos(a), s = Math.sin(a);
-    const { x, y, z } = v;
-    if (axis === "x") v.set(x, y * c - z * s, y * s + z * c);
-    if (axis === "y") v.set(x * c + z * s, y, z * c - x * s);
-    if (axis === "z") v.set(x * c - y * s, x * s + y * c, z);
-  }
-  return v;
-}
-class Group {
-  constructor() {
-    this.position = new Vector3(); this.rotation = new Vector3(); this.scale = new Vector3(1, 1, 1);
-    this.children = []; this.userData = {}; this.visible = true; this.parent = null;
-  }
-  add(...children) { for (const child of children) { child.parent = this; this.children.push(child); } return this; }
-  traverse(fn) { fn(this); for (const child of this.children) child.traverse(fn); }
-  updateMatrixWorld() {}
-  localToWorld(v) {
-    v.set(v.x * this.scale.x, v.y * this.scale.y, v.z * this.scale.z);
-    rotate(v, this.rotation).add(this.position);
-    return this.parent ? this.parent.localToWorld(v) : v;
-  }
-  worldToLocal(v) {
-    this.parent?.worldToLocal(v); v.sub(this.position); rotate(v, this.rotation, true);
-    return v.set(v.x / this.scale.x, v.y / this.scale.y, v.z / this.scale.z);
-  }
-}
-class Mesh extends Group { constructor(geometry, material) { super(); Object.assign(this, { geometry, material, isMesh: true }); } }
-class Material {
-  constructor() { this.name = ""; this.color = { setHex() {} }; }
-  clone() { const copy = new Material(); copy.name = this.name; return copy; }
-}
-class BoxGeometry { constructor(width, height, depth) { this.type = "BoxGeometry"; this.parameters = { width, height, depth }; } }
-class CylinderGeometry { constructor(radiusTop, radiusBottom, height) { this.type = "CylinderGeometry"; this.parameters = { radiusTop, radiusBottom, height }; } }
-class ConeGeometry extends CylinderGeometry { constructor(radius, height) { super(0, radius, height); this.type = "ConeGeometry"; } }
-class SphereGeometry {
-  constructor(radius, width, height, phiStart = 0, phiLength = Math.PI * 2, thetaStart = 0, thetaLength = Math.PI) {
-    this.type = "SphereGeometry"; this.parameters = { radius, phiStart, phiLength, thetaStart, thetaLength };
-  }
-}
-class TorusGeometry { constructor(radius, tube, radial, tubular, arc = Math.PI * 2) { this.type = "TorusGeometry"; this.parameters = { radius, tube, arc }; } }
-class RingGeometry { constructor(innerRadius, outerRadius) { this.type = "RingGeometry"; this.parameters = { innerRadius, outerRadius }; } }
-const THREE = process.env.CHARACTER_MODELS_THREE_MODULE
-  ? await import(process.env.CHARACTER_MODELS_THREE_MODULE)
-  : { Vector3, Group, Mesh, MeshStandardMaterial: Material, BoxGeometry, CylinderGeometry, ConeGeometry, SphereGeometry, TorusGeometry, RingGeometry, DoubleSide: 2 };
+const THREE = await import(process.env.CHARACTER_MODELS_THREE_MODULE
+  || "../src/vendor/three-0.160.0.module.min.js");
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 
 function functionSource(name) {
@@ -95,23 +43,27 @@ function fixture() {
     const result = new THREE.Mesh(geometry, paint); result.position.set(x, y, z); return result;
   };
   const context = {
+    sunSeal, sculptHero, crestRelief, defaultWeaponByCharacter, equipmentDefs,
     THREE, materials, cachedPrimitiveGeometry, addShadow: x => x,
     makeBox: (w, h, d, m, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z),
     makeCylinder: (a, b, h, n, m, x, y, z) => mesh(new THREE.CylinderGeometry(a, b, h, n), m, x, y, z),
     makeSphere: (r, m, x, y, z) => mesh(new THREE.SphereGeometry(r, 20, 14), m, x, y, z),
     makeCone: (r, h, n, m, x, y, z) => mesh(new THREE.ConeGeometry(r, h, n), m, x, y, z),
     player: { position: new THREE.Vector3() }, scene: new THREE.Group(),
-    equippedWeapon: character => character, buildWeaponModel: () => new THREE.Group(),
-    defaultWeaponByCharacter: { knight: "knight", wizard: "wizard", ranger: "ranger", sentinel: "sentinel" },
+    equippedWeapon: character => defaultWeaponByCharacter[character],
+    clock: { elapsedTime: 0 }, lerp: (a, b, t) => a + (b - a) * t,
     SENTINEL_HALBERD_REST: { x: 1.08, y: 0, z: -0.08 }, TAU: Math.PI * 2,
-    paletteMaterial: color => material(`palette:${color}`), paletteGlow: () => material("palette:glow"),
     modelScale: { npc: 1.32 }, explorationGroundWorldY: () => 2.75,
-    npcBootMaterial: material("npcBoot"), npcApronMaterial: material("npcApron")
+    valleyFolk: createValleyFolk(materials, { boot: material("npcBoot"), apron: material("npcApron") })
   };
   const build = name => new Function(...Object.keys(context), `${functionSource(name)}\nreturn ${name};`)(...Object.values(context));
+  for (const name of ["buildSwordTip", "inlayGuard", "arcaneGem", "halo", "buildKnightWeapon", "buildWizardWeapon",
+    "buildRangerWeapon", "buildSentinelWeapon", "buildWeaponModel", "createHeroDetails", "dressPlayer"]) {
+    context[name] = build(name);
+  }
   return { context, material, build };
 }
-const palette = { primary: "primary", cape: "cape", trim: "trim", glow: "glow", hat: "hat", robe: "robe" };
+const palette = { trim: 0xeebdff, glow: 0xc8abff };
 function hero(character, remote) {
   const f = fixture(), title = character[0].toUpperCase() + character.slice(1);
   if (!remote) { f.build(`create${title}`)(); return { ...f, refs: f.context.player, group: f.context.player.group }; }
@@ -185,6 +137,58 @@ function checkFace(root, head, occluders, samples) {
   }
 }
 
+test("hero and party capes share a cut, keep class colors and move independently of the hand rig", () => {
+  const f = fixture();
+  const signature = new Set();
+  for (const character of Object.keys(defaultWeaponByCharacter)) {
+    const a = new THREE.Group(), b = new THREE.Group();
+    const local = f.context.createHeroDetails(a, character);
+    const ally = f.context.createHeroDetails(b, character, undefined, palette);
+    assert.notEqual(local.body.material, ally.body.material, "a hit only flashes the damaged hero");
+    const mantle = a.userData.mantle;
+    const cloth = mantle.children[0].geometry, remote = b.userData.mantle.children[0].geometry;
+    assert.deepEqual(cloth.attributes.position.array, remote.attributes.position.array);
+    const tints = geometry => new Set(Array.from({ length: geometry.attributes.color.count },
+      (_, i) => new THREE.Color().fromBufferAttribute(geometry.attributes.color, i).getHex()));
+    const [ink, thread, field] = tints(cloth);
+    const party = tints(remote);
+    assert.ok(party.has(ink) && party.has(field) && party.has(palette.trim) && !party.has(thread));
+    signature.add(field);
+    const hero = { ...local, character, group: a };
+    const hem = () => local.motion.upper.worldToLocal(point(mantle, 0, -1)).z;
+    const before = hem();
+    poseHero(hero, .1, .1, 0, -.65);
+    assert.ok(hem() > before + .12, "running lifts the hem behind the actor");
+    assert.ok(local.motion.drape.morphTargetInfluences[0] > 0, "hem flutters under the badge");
+    const grip = point(local.weaponPivot);
+    mantle.rotation.x = 0;
+    close(point(local.weaponPivot).distanceTo(grip), 0, "grip does not follow the cloak");
+    close(b.userData.mantle.rotation.x, 0, "ally cloth has independent motion");
+  }
+  assert.equal(signature.size, 4, "each class has a distinct cloak color");
+});
+
+test("all equipment variants render finite geometry on the class pivot and keep their animated parts", () => {
+  const f = fixture();
+  for (const [id, { character }] of Object.entries(equipmentDefs)) {
+    const group = new THREE.Group();
+    const parts = f.context.createHeroDetails(group, character, id);
+    assert.equal(parts.weaponGroup.parent, parts.weaponPivot, id);
+    const kit = meshes(parts.weaponGroup);
+    assert.ok(kit.length, id);
+    for (const mesh of kit) {
+      assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite), id);
+    }
+    if (character === "ranger") assert.ok(parts.weaponGroup.userData.bowString, id);
+    if (character === "knight") assert.ok(parts.shieldPivot && parts.resolveAura && parts.weaponPivot, id);
+    if (character === "wizard") assert.ok(parts.castGlow && parts.burstRing, id);
+    if (character === "knight" || character === "sentinel") {
+      assert.ok(parts.weaponGroup.userData.tipZ < -1.4, "stroke reaches the tip of " + id);
+      assert.equal(parts.weaponPivot.children[0], parts.weaponGroup, id);
+    }
+  }
+});
+
 for (const character of ["knight", "wizard", "ranger", "sentinel"]) for (const remote of [false, true]) {
   test(`${remote ? "remote" : "local"} ${character} boots meet the ground and remain on the moving legs`, () => {
     const f = hero(character, remote);
@@ -208,7 +212,7 @@ for (const remote of [false, true]) {
     }
     const all = meshes(f.group);
     const head = all.find(m => m.material.name === "skin" && m.geometry.parameters.radius > 0.2);
-    const cloth = all.filter(m => ["rangerHood", "palette:hat"].includes(m.material.name));
+    const cloth = all.filter(m => m.material.name === "rangerHood");
     assert.ok(head && cloth.length, "face and hood exist");
     checkFace(f.group, head, cloth, [[-.08, .03], [.08, .03], [-.12, -.03], [.12, -.03], [0, -.1]]);
   });
@@ -234,5 +238,214 @@ test("friendly NPC footwear stays grounded and every hair/hood style leaves eyes
       const occluders = meshes(npc.group).filter(m => m.material !== look.skin && m.material !== f.context.materials.charcoal && m.visible);
       checkFace(npc.group, npc.head, occluders, [[-.07, .02], [.07, .02], [-.08, -.02], [.08, -.02]]);
     }
+  }
+});
+
+test("all local and remote riders straddle the saddle with toes forward and return to grounded walking", () => {
+  for (const character of ["knight", "wizard", "ranger", "sentinel"]) for (const remote of [true, false]) {
+    const { refs, group } = hero(character, remote);
+    poseRiderLegs(refs, true, 0, 1);
+    for (const [side, leg] of [[-1, refs.leftLeg], [1, refs.rightLeg]]) {
+      const boot = foot(leg);
+      const center = point(boot), toe = point(boot, 0, 0, -.1);
+      assert.ok(side * center.x > .77, "foot clears blanket");
+      assert.ok(toe.z < center.z - .1 && center.z < 0, "toe points forward");
+      assert.ok(center.y < .18 && center.y > -.06, "foot sits at stirrup height");
+    }
+    poseRiderLegs(refs, false, 0, 1);
+    for (const leg of [refs.leftLeg, refs.rightLeg]) {
+      close(bottom(foot(leg)), group.position.y, "dismount contact");
+      close(Math.abs(leg.position.x), .208, "walking stance");
+    }
+  }
+});
+
+const actions = {
+  knight: ["slash", "bash", "sweep"],
+  ranger: ["arrow", "pierce", "heartseeker"],
+  wizard: ["burst", "lightning", "frostbind", "stormcrown"],
+  sentinel: ["hook", "skewer", "thrust", "shove", "moulinet"]
+};
+
+function animatedHero(character, remote = false) {
+  const { refs, group, build, context } = hero(character, remote);
+  const actor = Object.assign(refs, { group, character });
+  const grip = (side, z, y = 0) => ({ side, point: { x: 0, y, z } });
+  Object.assign(context, {
+    alignArmGrip: createArmGripSolver({ THREE }),
+    leftBowGrip: grip(-1, -.1), rightWeaponGrip: grip(1, -.1),
+    leftShieldGrip: grip(-1, 0, -.15), rightShaftGrip: grip(1, 0)
+  });
+  const update = build("updateCharacterGrips");
+  actor.frame = (dt, time, dx = 0, dz = 0) => {
+    poseRiderLegs(actor, false, 0, 1);
+    poseHero(actor, dt, time, dx, dz);
+    update(actor);
+    settleRoll(actor);
+  };
+  return actor;
+}
+
+test("actor and ally actions match at preparation, contact and recovery without grip drift", () => {
+  for (const [character, moves] of Object.entries(actions)) {
+    const a = animatedHero(character), b = animatedHero(character, true);
+    const pivot = a.bowPivot || a.swordPivot || a.staffPivot;
+    for (const move of moves) {
+      const contact = contactBeat[move];
+      let initial;
+      for (const t of [0, contact * .5, contact, contact + .14, .8, 1]) {
+        Object.assign(a, { attacking: true, attackKind: move, attackDuration: 1, attackTimer: t });
+        Object.assign(b, { actionAnim: move, actionAnimDuration: 1, actionAnimTimer: t });
+        a.frame(1/60, t);
+        b.frame(1/60, t);
+        const tip = point(pivot, 0, character === "wizard" ? 1.4 : 0, -1.3);
+        close(tip.distanceTo(point(b.weaponPivot, 0, character === "wizard" ? 1.4 : 0, -1.3)), 0, move);
+        if (t === 0) initial = tip;
+        if (t === contact) assert.ok(tip.distanceTo(initial) > .15, move + " reads at contact");
+        const arm = character === "ranger" ? a.leftArm : a.rightArm;
+        const handle = point(pivot, 0, 0, ["knight", "ranger"].includes(character) ? -.1 : 0);
+        close(point(arm.userData.gripRig.hand).distanceTo(handle), 0, move + " grip");
+        if (a.shieldPivot) close(point(a.leftArm.userData.gripRig.hand).distanceTo(point(a.shieldPivot, 0, -.15)), 0, "shield");
+        assert.equal(a.attackTimer, t, "the animation does not advance combat");
+      }
+    }
+  }
+});
+
+test("distance drives cadence, soles plant on every step and stopping restores neutral hips", () => {
+  for (const character of Object.keys(actions)) {
+    const a = animatedHero(character), b = animatedHero(character, true);
+    const boots = [foot(a.leftLeg), foot(a.rightLeg)];
+    for (let i = 0; i < 60; i++) {
+      a.frame(1/60, i/60, .06, -.067);
+      if (i % 2) b.frame(1/30, i/60, .12, -.134);
+      close(Math.min(...boots.map(bottom)), 0, "weight-bearing foot is planted");
+    }
+    assert.ok(Math.abs(a.motion.phase - b.motion.phase) < .04, "30 and 60 fps cadence match");
+    for (let i = 0; i < 90; i++) a.frame(1/60, 1 + i/60);
+    for (const boot of boots) close(bottom(boot), 0, "rest");
+  }
+});
+
+test("Ranger clears the ground throughout a moving tumble and lands upright", () => {
+  const actor = animatedHero("ranger");
+  actor.group.position.y = 2.35;
+  for (let i = 0; i <= 30; i++) {
+    actor.rollTimer = .38 * (1 - i / 30);
+    actor.frame(.38 / 30, i / 30, 0, -.1);
+    const m = actor.motion;
+    const floor = new THREE.Box3().setFromObject(m.turn, true).min.y;
+    assert.ok(floor >= 2.3499 && floor < 2.39);
+    if (i === 15) close(m.turn.rotation.x, -Math.PI, "inverted with knees tucked");
+  }
+  close(actor.motion.turn.rotation.x, 0, "roll ends upright");
+});
+
+test("Knight absorbs a guard hit and Sentinel braces the polearm with both hands", () => {
+  const knight = animatedHero("knight");
+  knight.blocking = true;
+  for (let i = 0; i < 12; i++) knight.frame(1/60, i/60);
+  const raised = point(knight.shieldPivot);
+  knight.motion.parry = .16;
+  knight.frame(1/60, .2);
+  assert.ok(point(knight.shieldPivot).z < raised.z - .05, "parry pushes into the blow");
+  const sentinel = animatedHero("sentinel");
+  Object.assign(sentinel, { attacking: true, attackKind: "shove", attackDuration: 1, attackTimer: contactBeat.shove });
+  sentinel.frame(1/60, .2);
+  const hand = point(sentinel.leftArm.userData.gripRig.hand);
+  close(hand.distanceTo(point(sentinel.swordPivot, 0, 0, -1.16)), 0, "off hand on haft");
+});
+
+test("the Ranger's shaft leaves the string at the shot while the bow remains raised", () => {
+  const actor = animatedHero("ranger");
+  const string = actor.weaponGroup.userData.bowString;
+  for (const kind of actions.ranger) {
+    Object.assign(actor, { attacking: true, attackKind: kind, attackDuration: 1, attackTimer: contactBeat[kind] });
+    actor.frame(1/60, .3);
+    assert.equal(string.arrow.visible, true);
+    assert.equal(string.drawAmount, 1);
+    close(string.arrow.position.distanceTo(string.center), 0, "shaft is nocked");
+    actor.attackTimer += .1;
+    actor.frame(1/60, .4);
+    assert.equal(string.arrow.visible, false);
+    assert.equal(string.drawAmount, 0, "released");
+    assert.ok(actor.bowPivot.position.y > 1.59, "bow stays raised during hand recoil");
+  }
+});
+
+test("remote arrows and spells leave on the release beat exactly once and keep the recorded pitch", () => {
+  for (const kind of ["arrow", "pierce", "heartseeker", "frostbind", "lightning"]) {
+    const ranged = ["arrow", "pierce", "heartseeker"].includes(kind);
+    const actor = animatedHero(ranged ? "ranger" : "wizard", true);
+    const f = fixture();
+    const shots = [];
+    Object.assign(f.context, {
+      contactBeat, atBell: () => false, updateWizardCastLight: () => {},
+      canSimulateSharedWorld: () => false,
+      launchShot: attack => shots.push(attack)
+    });
+    const animate = f.build("updateRemoteActionPose");
+    Object.assign(actor, {
+      visualShot: { action: kind, yaw: .82, pitch: -.14 },
+      actionAnim: kind, actionAnimDuration: .54, actionAnimTimer: 0
+    });
+    animate(actor, .54 * contactBeat[kind] - .001);
+    assert.equal(shots.length, 0, kind + " pending");
+    animate(actor, .002);
+    animate(actor, .016);
+    assert.equal(shots.length, 1, kind);
+    assert.equal(shots[0].yaw, .82);
+    assert.equal(shots[0].pitch, -.14);
+    assert.equal(shots[0].action, kind);
+  }
+});
+
+test("cast lights follow the moving palm and the area seal reaches the range on contact", () => {
+  const f = fixture();
+  const paint = createBrushwork(new THREE.Scene());
+  Object.assign(f.context, { contactBeat, smoothstep, burstRadius: 3.35,
+    combatTuningFor: () => ({stormcrownRadius:5.2}) });
+  const cast = f.build("updateWizardCastLight");
+  for (const [kind, radius] of [["burst",3.35], ["stormcrown",5.2]]) {
+    const actor = animatedHero("wizard");
+    actor.group.position.set(6,8,17);
+    actor.group.rotation.y = 2.13;
+    const t = contactBeat[kind];
+    Object.assign(actor, {attacking:true, attackKind:kind, attackTimer:t, attackDuration:1});
+    cast(actor,kind,t,Math.sin(Math.PI * t));
+    actor.frame(1/60,t);
+    paint.hero(actor);
+    assert.ok(actor.burstRing.visible);
+    close(actor.burstRing.scale.x * .82 * 1.24,radius,"seal and area effect agree");
+    if (kind === "burst") {
+      const hand = actor.leftArm.userData.gripRig.hand;
+      close(point(actor.castGlow).distanceTo(point(hand)),.17,"hand casts the light");
+    }
+  }
+});
+
+test("each landing cue points to the planted boot across classes and frame rates", () => {
+  for (const character of Object.keys(actions)) {
+    const counts = [];
+    for (const hz of [30,60]) {
+      const hero = animatedHero(character);
+      let index, last, contacts = 0;
+      for (let i=0;i<2*hz;i++) {
+        hero.frame(1/hz,i/hz,0,-5/hz);
+        const {contactIndex,planted} = hero.motion;
+        if (index !== undefined && contactIndex !== index) {
+          assert.notEqual(last,planted,"alternate feet");
+          hero.group.updateMatrixWorld(true);
+          const sole = new THREE.Box3().setFromObject(planted, true).min.y;
+          assert.ok(Math.abs(sole) < .006, character + " landed at " + sole);
+          last = planted;
+          contacts++;
+        }
+        index = contactIndex;
+      }
+      counts.push(contacts);
+    }
+    assert.ok(counts[0] > 4);
+    assert.equal(counts[0],counts[1]);
   }
 });

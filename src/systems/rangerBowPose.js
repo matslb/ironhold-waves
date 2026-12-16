@@ -33,7 +33,7 @@ export function createRangerBowPoseSystem({ THREE }) {
     mesh.scale.y = length;
   }
 
-  return function update(actor, drawAmount, resetEase = 1) {
+  return function update(actor, drawAmount, resetEase = 1, raise, kick = 0) {
     const pivot = actor?.weaponPivot || actor?.bowPivot;
     if (!pivot || !pivot.parent) return null;
     let weapon = null;
@@ -45,8 +45,12 @@ export function createRangerBowPoseSystem({ THREE }) {
     rememberArm(actor.rightArm);
     const amount = Math.max(0, Math.min(1, Number.isFinite(drawAmount) ? drawAmount : 0));
     const ease = Math.max(0, Math.min(1, resetEase));
-    pivot.position.y += (1 + amount * 0.62 - pivot.position.y) * ease;
-    pivot.position.z += (-0.08 - amount * 0.4 - pivot.position.z) * ease;
+    // Lift and release are independent. The string snaps home on the shot
+    // while the bow hand stays at eye level for the follow-through.
+    const lift = raise ?? amount;
+    pivot.position.x += (-.7 + .39 * (raise || 0) - pivot.position.x) * ease;
+    pivot.position.y += (1 + lift * .62 + .024 * kick - pivot.position.y) * ease;
+    pivot.position.z += (-.08 - lift * .4 - .136 * (raise || 0) - pivot.position.z) * ease;
     string.drawAmount = amount > 0.001 ? amount : 0;
 
     let scratch = scratchByString.get(string);
@@ -55,10 +59,11 @@ export function createRangerBowPoseSystem({ THREE }) {
       scratchByString.set(string, scratch);
     }
     string.center.set(0, 0, 0.15);
-    if (string.drawAmount > 0 && actor.rightArm) {
+    string.holding = string.drawAmount > 0;
+    if (string.holding && actor.rightArm) {
       // The chest anchor sits in front of the jerkin; convert through the
       // actual rider/root transforms rather than assuming world height zero.
-      scratch.anchor.set(0.08, 1.62, -0.54);
+      scratch.anchor.set(.08, 1.62, -.52);
       pivot.parent.localToWorld(scratch.anchor);
       weapon.worldToLocal(scratch.anchor);
       string.center.lerp(scratch.anchor, amount);
@@ -78,6 +83,14 @@ export function createRangerBowPoseSystem({ THREE }) {
       string.center.copy(scratch.target);
     } else {
       restoreArm(actor.rightArm);
+    }
+    if (string.arrow) {
+      string.arrow.visible = string.drawAmount > .06 && lift > .53 && kick === 0;
+      if (string.arrow.visible) {
+        string.arrow.position.copy(string.center);
+        scratch.direction.set(.028, .076, -.094).sub(string.center).normalize();
+        string.arrow.quaternion.setFromUnitVectors(yAxis, scratch.direction);
+      }
     }
     segment(string.upper, 0.48, string, scratch);
     segment(string.lower, -0.48, string, scratch);
