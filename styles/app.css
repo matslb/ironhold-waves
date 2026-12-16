@@ -773,149 +773,6 @@ canvas {
   flex-wrap: wrap;
 }
 
-.help-card {
-  width: min(880px, 100%);
-  max-height: min(84vh, 720px);
-  padding: 24px 26px 20px;
-  display: grid;
-  gap: 16px;
-  grid-template-rows: auto 1fr auto;
-  text-align: left;
-}
-
-.help-card[hidden] {
-  display: none;
-}
-
-/* Help gets full attention: hide the pause-flank panels while it is open. */
-#overlay:has(.help-card:not([hidden])) .buffs-panel,
-#overlay:has(.help-card:not([hidden])) .room-roster {
-  display: none;
-}
-
-.help-card h2 {
-  margin: 0;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(213, 170, 80, 0.24);
-  color: #f7df9a;
-  font-size: 22px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  text-align: center;
-}
-
-.help-body {
-  overflow-y: auto;
-  display: grid;
-  gap: 14px;
-  padding-right: 10px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink);
-  scrollbar-width: thin;
-  scrollbar-color: rgba(213, 170, 80, 0.34) rgba(255, 255, 255, 0.05);
-}
-
-.help-body::-webkit-scrollbar {
-  width: 8px;
-}
-
-.help-body::-webkit-scrollbar-track {
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.help-body::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(213, 170, 80, 0.34);
-}
-
-.help-body section {
-  padding: 14px 16px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.025);
-}
-
-.help-body h3 {
-  margin: 0 0 10px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  color: #f7df9a;
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.help-body p {
-  margin: 0 0 8px;
-  color: var(--muted);
-}
-
-/* Class intros and kit headers that follow a previous list get extra air. */
-.help-body ul + p {
-  margin-top: 14px;
-}
-
-.help-body ul {
-  margin: 0;
-  padding-left: 0;
-  list-style: none;
-  color: var(--muted);
-  display: grid;
-  gap: 7px;
-}
-
-.help-body li {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-/* Rows without a key tag (kits, perks, rewards) get a small gold marker. */
-.help-body li:not(:has(.help-key))::before {
-  content: "";
-  flex: 0 0 auto;
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(213, 170, 80, 0.6);
-}
-
-.help-line {
-  min-width: 0;
-}
-
-.help-body li strong {
-  color: var(--ink);
-  font-weight: 800;
-}
-
-/* Generic pattern for an ability row's longer description line, in case
-   help content lands it as a dedicated element. */
-.help-body li .help-desc {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.help-key {
-  display: inline-block;
-  flex: 0 0 auto;
-  min-width: 34px;
-  padding: 2px 8px;
-  margin-right: 0;
-  border-radius: 6px;
-  border: 1px solid rgba(122, 232, 255, 0.3);
-  background: rgba(122, 232, 255, 0.1);
-  color: #cdeefb;
-  font-size: 11px;
-  font-weight: 800;
-  text-align: center;
-  white-space: nowrap;
-}
-
 /* The landing art replaces the arena backdrop until the first frame of play. */
 #overlay:not([data-phase="pause"]) {
   background: linear-gradient(90deg, #06152661, #03132683 33%, transparent 51%),
@@ -1116,7 +973,7 @@ button:disabled { opacity: .52; cursor: default; }
 [data-character="wizard"], [data-hero="wizard"] { --crop: 99% 1%; }
 [data-character="ranger"], [data-hero="ranger"] { --crop: 1% 99%; }
 [data-character="sentinel"], [data-hero="sentinel"] { --crop: 99% 99%; }
-.hero-print, .crest {
+.hero-print, .crest, .guide-print {
   display: block;
   width: 100%;
   aspect-ratio: 1;
@@ -1946,8 +1803,6 @@ button { touch-action: manipulation; }
   .character-card { min-height: 100px; padding: 10px; gap: 5px; }
   .character-card strong { font-size: 14px; }
   .character-card span { font-size: 10px; }
-  .help-card { max-height: calc(100dvh - 24px); padding: 16px; gap: 10px; min-height: 0; }
-  .help-card h2 { font-size: 18px; }
   .completion-card { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 }
 @media (max-height: 500px) and (min-width: 480px) {
@@ -1961,7 +1816,6 @@ button { touch-action: manipulation; }
   .online-panel { margin-bottom: 8px; }
   .room-code-card { min-height: 52px; gap: 4px; }
   .room-code-card strong { font-size: 26px; }
-  .help-card { max-height: calc(100dvh - 24px); padding: 12px 18px; gap: 8px; }
   .handheld #banner { top: calc(78px + env(safe-area-inset-top)); }
 }
 @media (max-width: 359px) {
@@ -2146,9 +2000,9 @@ body:has(#bell:not([hidden])) #hud { visibility: hidden; }
   border-bottom-color: #eabe70;
 }
 body button, body input, .bell-oath, .bench-options button,
-body .panel, .chat-panel .chat-input-row, .online-panel > div, .help-body section, .roster-list > div,
+body .panel, .chat-panel .chat-input-row, .online-panel > div, .roster-list > div,
 #hud .potion-slot, #hud .action, #hud #compass, #hud .daylight-readout { border-radius: 2px; }
-body button.secondary, body input, .help-body section,
+body button.secondary, body input,
 #handheldToolbar button, body .roster-list > div, .chat-panel .chat-input-row {
   background-color: #0b213b;
   border-color: #7694a487;
@@ -2354,7 +2208,7 @@ body button:is(#startButton,#resumeButton,#handheldJournalResume,#travelTrial,#c
 #sigilCards button svg, .session-card svg { transition: scale .18s ease-out; }
 #benchDialog h2 { animation: pull-print .28s ease-out; }
 #benchDialogBody, #talkPrompt:not([hidden]),
-#helpPanel:not([hidden]) > h2, #handheldJournal:not([hidden]) > h2, .activity-result.visible .result-rows {
+#helpPanel:not([hidden]) .guide-head, #handheldJournal:not([hidden]) > h2, .activity-result.visible .result-rows {
   animation: settle-ink .18s ease-out;
 }
 #hud .action.active svg, .touch-actions .active .touch-label { animation: press-rune .2s ease-out; }

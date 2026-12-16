@@ -409,31 +409,28 @@ export const abilityDisplayNames = {
   skewer: "Skewer Charge"
 };
 
-// One-line help descriptions, keyed by ability id. Mechanics first, flavor
-// second; describe behavior, not tuning values (exact numbers live in the
-// Help panel's kit tuning readout and shift during balance passes). New
-// abilities should land here alongside their abilityDisplayNames entry.
+// Extra tactics revealed when an ability is expanded in How to play.
 export const abilityDescriptions = {
-  slash: "Cleave enemies in front of you. A perfect guard primes one longer slash at 225% damage for 1.6 seconds.",
-  block: "Hold to reduce frontal damage. Raise your shield in the last 0.24 seconds to parry, prevent all damage and recover Guard.",
-  bash: "Spend Guard to push enemies back. Interrupt a windup to open them up for your next hit.",
-  resolve: "Plant your feet for a few seconds of hardened resolve: every blow lands softer and guard keeps recovering even while you block.",
-  sweep: "Spend guard on a wide waist-high cut that staggers and pushes back everything across your front.",
-  lightning: "Mark a foe for 3.5 s and regain 8 Magica. Bolts against a marked foe deal half damage, refund nothing and leave the timer unchanged.",
-  burst: "Stun and scatter nearby enemies. Consume each blue bolt for 30 extra damage and recover 12 Magica once per cast.",
-  potion: "Set a healing draught at your heels that you or any wounded companion can claim; it heals more, recharges faster, and reaches farther as you level.",
-  frostbind: "Loose a straight bolt of binding frost that pierces through a line of enemies and holds each one in place for a breath.",
-  stormcrown: "Blast a wider circle and detonate lightning marks just like Arcane Burst.",
-  arrow: "Quick hits return 3 Focus. Wait 1.2 s between shots and stand still for the last 0.4 s for a free arrow at 220% damage.",
-  roll: "Dodge for 0.32 s. Stop for 0.4 s after rolling to finish a full draw.",
-  pierce: "Drive an ember-tipped shaft through a whole line of enemies, leaving each one burning for a moment.",
-  parting: "Knock enemies away and spring back. Stop for 0.4 s on landing to finish a full draw.",
-  heartseeker: "Draw a single heavy arrow that flies faster and hits far harder than a Quick Shot - one precise, staggering payoff.",
-  thrust: "Pierce a narrow line for free. Hits from at least 2.65 m deal 65% more damage and restore 6 Vigor once per thrust.",
-  shove: "Stun nearby enemies and push them into long reach. Interrupt a windup for a stronger follow-up.",
-  moulinet: "Whirl the halberd in a full circle, cutting everything around you; the answer to being surrounded.",
-  hook: "Catch the nearest enemy along your spear-line with the billhook and drag it onto your point, briefly stunned.",
-  skewer: "Lunge forward on a burst of speed, skewering everything caught along the charge line."
+  slash: "After a parry, your next slash reaches farther. Strike before the riposte bar empties.",
+  block: "Raise the shield in the last 0.24 seconds to prevent all damage and recover Guard. Face the attacker.",
+  bash: "Bash during a windup. Hit the gold diamond for 50% extra damage.",
+  resolve: "Use it before a heavy hit. Guard recovers even while you block.",
+  sweep: "Face the group before swinging. The cut pushes enemies back and interrupts attacks.",
+  lightning: "Marks last 3.5 seconds. Repeat bolts deal half damage without refreshing the mark or refunding Magica.",
+  burst: "Detonate one or more marks to regain 12 Magica. Raised shields block the stun and protect existing marks.",
+  potion: "Anyone wounded can pick it up. At full health, let it settle and store it in an empty slot.",
+  frostbind: "Line up foes behind a shield. The bolt pierces the group and holds them in place.",
+  stormcrown: "Use it when a shield rises over a mark. The storm breaks the guard and hits a wider circle than Burst.",
+  arrow: "Quick hits return 3 Focus. For a full draw, wait 1.2 seconds between shots and stand still for the last 0.4 seconds.",
+  roll: "Evade hits for 0.32 seconds. Stop after rolling to finish a full draw.",
+  pierce: "Line up the pack before firing. Each target takes three extra hits from the flames.",
+  parting: "Use it when a foe closes in. Stop on landing to finish a full draw.",
+  heartseeker: "Stop a dangerous windup from range. This fast arrow hits one target.",
+  thrust: "Line up several foes. Long hits restore Vigor once per thrust.",
+  shove: "Interrupt a swing to expose a gold diamond. Follow with a long thrust.",
+  moulinet: "Let foes close from both sides, then spin to stagger them all.",
+  hook: "Aim past the front line to isolate a distant attacker. The first foe in your path gets pulled in.",
+  skewer: "Line up a group before charging. The lunge staggers every foe it hits."
 };
 
 export function xpForLevel(level) {

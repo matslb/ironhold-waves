@@ -1,0 +1,219 @@
+import { actionIcons, helpClassGuide, helpSourceLabels } from "../content/help.js?v=20261216-duel";
+import { defaultCombatTuning, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
+import { FOLLOW_GAIN, FOLLOW_TIME } from "./combat.js";
+
+const controlsIcon = '<svg viewBox="0 0 32 32"><rect x="2" y="7" width="28" height="19" rx="2"/><path d="M7 12h1m4 0h1m4 0h1m4 0h2M7 17h1m4 0h1m4 0h1m4 0h2M11 21h10"/></svg>';
+const worldIcon = '<svg viewBox="0 0 32 32"><path d="m2 7 9-4 10 4 9-4v22l-9 4-10-4-9 4zM11 3v22M21 7v22"/></svg>';
+
+const gearIcon = '<svg viewBox="0 0 32 32"><path d="M12 6V4h8v2M4 11h24v16H4zM3 16V8h26v8l-11 3h-4zM14 16h4v6h-4z"/></svg>';
+const partyIcon = '<svg viewBox="0 0 32 32"><circle cx="12" cy="10" r="5"/><path d="M3 26v-2a9 7 0 0 1 18 0v2zM21 6a4 4 0 0 1 0 8M23 18q6 1 6 8h-4"/></svg>';
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function icon(svg) {
+  const node = el("span", "guide-icon");
+  node.setAttribute("aria-hidden", "true");
+  node.innerHTML = svg; // Static action art shared with the combat dock.
+  return node;
+}
+
+function binding(keys) {
+  const row = el("span", "guide-binding");
+  const mouse = { LMB: "Left click", RMB: "Right click", MMB: "Middle click" };
+  for (const key of keys.split(" / ")) {
+    if (row.firstChild) row.append(el("span", "guide-or", "or"));
+    row.append(el("kbd", "", mouse[key] || key));
+  }
+  return row;
+}
+
+function disclosure(title, hint, svg) {
+  const details = el("details");
+  details.name = "guide-entry";
+  const summary = el("summary");
+  const copy = el("span", "guide-caption");
+  copy.append(el("strong", "", title), el("span", "", hint));
+  summary.append(icon(svg), copy);
+  details.append(summary);
+  details.addEventListener("toggle", () => {
+    if (details.open) details.scrollIntoView({ block: "nearest" });
+  });
+  return details;
+}
+
+export function guideSkills(page, { level, unlocked, tuning }, touch) {
+  const resourceKey = page.resource === "Magica" ? "Mana" : page.resource;
+  return page.abilities.map(({ id, hint, keys, touch: label }) => ({
+    id, hint, control: touch ? label : keys,
+    locked: !unlocked && level < abilityUnlockLevels[id],
+    cost: tuning[id + resourceKey + "Cost"], cooldown: tuning[id + "Cooldown"]
+  }));
+}
+
+function renderHero(body, page, progress, touch) {
+  const { character, name, combo, lesson, abilities, resource } = page;
+  const { level, weaponId, kits, perks } = progress;
+  const layout = el("div", "guide-hero");
+  const intro = el("div", "guide-intro");
+  const print = el("div", "guide-print");
+  print.dataset.hero = character;
+  print.append(el("h3", "", name), el("span", "", "Level " + level));
+  intro.append(print, el("h4", "", combo), el("p", "", lesson));
+
+  const list = el("div", "guide-list");
+  for (const { id, hint, control, locked, cost, cooldown } of guideSkills(page, progress, touch)) {
+    const entry = disclosure(abilityDisplayNames[id], hint, actionIcons[id]);
+    const summary = entry.firstChild;
+    if (locked) {
+      const required = abilityUnlockLevels[id];
+      entry.classList.add("guide-locked");
+      const lock = el("small", "", "Lv " + required);
+      lock.setAttribute("aria-label", "Unlocks at level " + required);
+      summary.querySelector("strong").append(lock);
+    }
+    summary.append(binding(control));
+    entry.append(el("p", "", abilityDescriptions[id]));
+    const stats = [cost && cost + " " + resource, cooldown && cooldown + " s cooldown"].filter(Boolean);
+    if (id === "lightning" && !touch) stats.push("J also casts Bolt");
+    if (stats.length) entry.append(el("p", "guide-stat", stats.join("  ·  ")));
+    list.append(entry);
+  }
+  const gear = disclosure("Gear & perks", equipmentDefs[weaponId].name, gearIcon);
+  gear.append(el("p", "", "Earn kits from quests and trials. Swap them in the Field Journal under Gear."));
+  for (const id of kits) {
+    const def = equipmentDefs[id];
+    const line = el("p");
+    line.append(el("strong", "", def.name), " · " + def.summary + " (" + helpSourceLabels[id] + ")");
+    gear.append(line);
+  }
+  for (const id of perks) {
+    const def = perkDefs[id];
+    if (!def) continue;
+    const effects = abilities.flatMap(skill => {
+      const cost = Object.keys(def.tuning).find(k => k.startsWith(skill.id) && k.endsWith("Cost"));
+      return cost ? [skill.touch + " −" + (defaultCombatTuning[cost] - def.tuning[cost]) + " " + resource] : [];
+    });
+    if (effects.length) {
+      const line = el("p");
+      line.append(el("strong", "", def.name), " · " + effects.join(" · "));
+      gear.append(line);
+    }
+  }
+  list.append(gear);
+  layout.append(intro, list);
+  body.append(layout);
+}
+
+function renderControls(body, touch) {
+  const groups = touch ? [
+    ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
+    ["Play", [["Hold attack", "Repeat your first ability"], ["Drink", "Use a stored potion"], ["World", "Map, quests and gear"], ["Menu", "Settings and kits"], ["Chat", "Message your party"]]]
+  ] : [
+    ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["Q / E", "Turn with the cursor free"], ["E", "Talk, enter or brew"], ["R", "Mount or dismount"], ["M", "Change mount"], ["G", "Change kit"]]],
+    ["Play", [["Space", "Hold to repeat attacks"], ["H", "Drink a stored potion"], ["Tab", "Map, quests and gear"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["V", "Mute sound"], ["Esc", "Pause or go back"]]]
+  ];
+  const grid = el("div", "guide-controls");
+  for (const [heading, rows] of groups) {
+    const col = el("div");
+    col.append(el("h3", "", heading));
+    for (const [keys, action] of rows) {
+      const line = el("div");
+      line.append(binding(keys), el("span", "", action));
+      col.append(line);
+    }
+    grid.append(col);
+  }
+  body.append(grid, el("p", "guide-note", touch
+    ? "Play in landscape. Aim with one finger while moving and attacking with the others."
+    : "Click the game to aim with the mouse. Hold the left button to keep attacking."));
+}
+
+function renderWorld(body, rewards, touch) {
+  const journal = touch ? "Tap World" : "Press Tab";
+  const yieldKey = touch ? "Use Menu" : "Press Y";
+  const entries = [
+    ["First steps", "Talk to villagers and follow the gold trail.", worldIcon,
+      (touch ? "Tap Talk" : "Press E") + " near a villager. Accept a quest to track it. " + journal + " to see your map, discovered quests and gear.",
+      "Read signposts to reveal roads. Visit beacons to unlock solo travel from safe stops."],
+    ["Combat cues", "Dodge red. Strike gold. Flank blue shields.", actionIcons.block,
+      "Leave the red area before it fills. A miss or interrupt exposes a gold diamond. The next hit deals 50% extra damage.",
+      "Raised shields cut frontal damage by 70% and block marks and Burst stuns. Flank or wait for a swing."],
+    ["Healing & revival", "Brew at a well. Revive in a churchyard.", actionIcons.potion,
+      "Walk over herbs to collect them. At a potion bench, spend 3 for 32 HP or 7 for a full heal. Rest indoors to heal and choose a boon.",
+      "Visit a town to bind its churchyard. Falling in the wilds or a dungeon costs progress toward the next level. You keep levels and gear."],
+    ["Co-op", "Join by room code. Follow an ally’s hit.", partyIcon,
+      "Share the host’s four digits. Online play continues in menus. Your progress saves in this browser.",
+      "Green chevrons give you " + FOLLOW_TIME + " seconds to land a hit. Both players recover up to " + FOLLOW_GAIN + " resource points.",
+      "Blue chevrons show an ally’s target. Hit it within 10 seconds of defeat and stay within 80 m for shared valley credit."],
+    ["Crownring", "Choose a sigil. Bank bonuses at the bell.", actionIcons.stormcrown,
+      "Keep your last two sigils. A clear saves base XP. Take no damage for +10 XP or risk Blood oath for a bigger bonus against faster foes.",
+      "Retire at a bell to keep bonuses. " + yieldKey + " to leave mid-wave and forfeit them. In co-op the host chooses sigils."],
+    ["Dungeons", "Ask a keeper to enter. Clear the gates.", actionIcons.slash,
+      "Find known entrances under Places. Enemies arrive in pairs solo or trios online. The first clear grants each hero a permanent boon.",
+      "The host leads the party inside. " + yieldKey + " to leave without the clear reward."]
+  ];
+  const list = el("div", "guide-list guide-world");
+  for (const [title, hint, svg, ...lines] of entries) {
+    const row = disclosure(title, hint, svg);
+    for (const line of lines) row.append(el("p", "", line));
+    list.append(row);
+  }
+  if (rewards.length) {
+    const row = disclosure("Quest rewards", "From your journal", actionIcons.resolve);
+    for (const { label, text } of rewards) {
+      const line = el("p");
+      line.append(el("strong", "", label), " · " + text);
+      row.append(line);
+    }
+    list.append(row);
+  }
+  body.append(list);
+}
+
+export function createFieldGuide({ tabs, body, hero, rewards }) {
+  const pages = [...helpClassGuide, { name: "Controls", icon: controlsIcon }, { name: "World", icon: worldIcon }];
+  let touch;
+  function show(index) {
+    const page = pages[index];
+    const tab = tabs.children[index];
+    for (const button of tabs.children) {
+      button.tabIndex = button === tab ? 0 : -1;
+      button.setAttribute("aria-selected", String(button === tab));
+    }
+    body.setAttribute("aria-labelledby", tab.id);
+    body.replaceChildren();
+    if (page.character) renderHero(body, page, hero(page.character), touch);
+    else if (page.name === "Controls") renderControls(body, touch);
+    else renderWorld(body, rewards(), touch);
+    body.scrollTop = 0;
+    tab.focus({ preventScroll: true });
+  }
+  for (const [i, page] of pages.entries()) {
+    const button = el("button");
+    button.type = "button";
+    button.id = "guide-" + (page.character || page.name.toLowerCase());
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-controls", body.id);
+    button.append(icon(page.icon || actionIcons[page.abilities[0].id]), page.name);
+    button.addEventListener("click", () => show(i));
+    button.addEventListener("keydown", event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: pages.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      show((next + pages.length) % pages.length);
+    });
+    tabs.append(button);
+  }
+  return {
+    open(character, handheld) {
+      touch = handheld;
+      show(Math.max(0, pages.findIndex(page => page.character === character)));
+    }
+  };
+}

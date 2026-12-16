@@ -7,6 +7,7 @@ import { createRoomConnection } from "./systems/roomConnection.js";
 import { heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
 import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
 import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
+import { createFieldGuide } from "./systems/fieldGuide.js";
 import { renderJournalGear } from "./systems/journalGear.js";
 import {
   FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, CREST_BURST_STUN, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
@@ -59,7 +60,6 @@ import { draft, encounter, payout, sigils, sigilStrike } from "./systems/crownri
 import { bearingTo, waypointFor, travelRestriction } from "./systems/wayfinding.js?v=20261216-talk";
 import * as THREE from "./vendor/three-0.160.0.module.min.js";
 import {
-  abilityDescriptions,
   abilityDisplayNames,
   abilityUnlockLevels,
   defaultCombatTuning,
@@ -133,8 +133,8 @@ import {
 import {
   formatTuningSummary,
   helpClassGuide,
-  helpPermanentRewardItems,
-  helpSourceLabels
+  actionIcons,
+  helpPermanentRewardItems
 } from "./content/help.js?v=20261216-duel";
 import { mergeQuestDialogueOptions, respondToPlayerInput, suggestedTopicsFor } from "./content/dialogue.js?v=20261216-talk";
 import { villagerLeads } from "./content/villagerLeads.js";
@@ -270,6 +270,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const journalDetails = document.getElementById("journalDetails");
   const handheldLevel = document.getElementById("handheldLevel");
   const orientationNotice = document.getElementById("orientationNotice");
+  const orientationHelp = document.getElementById("orientationHelp");
   const fullscreenButtons = [...document.querySelectorAll("[data-fullscreen-toggle]")];
   const fullscreenHint = document.getElementById("fullscreenHint");
   const handheldMenuButtons = ["Journal", "Kit", "Mount", "Yield"].map(name => document.getElementById("handheld" + name + "Button"));
@@ -1952,10 +1953,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     sendOnlineMessage({ kind: "state", state: serializePlayerState() });
     updateHud();
     return true;
-  }
-
-  function hasPerk(id, character = player.character) {
-    return (getCharacterProgress(character).perks || []).includes(id);
   }
 
   function currentMountTackId() {
@@ -12512,10 +12509,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return svg + '<span class="keybind">' + keybind + '</span>';
   }
 
-  function abilityCooldownMarkup(svg, keybind) {
-    return abilityMarkup(svg, keybind) + '<span class="cooldown-fill"></span><span class="cooldown-time"></span>';
-  }
-
   function utilityAbilityId(key = characterKey(player.character)) {
     return key === "wizard" ? "frostbind" : key === "ranger" ? "parting" : key === "sentinel" ? "hook" : "resolve";
   }
@@ -12590,65 +12583,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     resourceLabel.textContent = wizard ? "Magica" : ranger ? "Focus" : sentinel ? "Vigor" : "Guard";
     statusPanel.setAttribute("aria-label", characterDisplayName() + " status");
     startButton.textContent = getStartButtonText();
-    blockIcon.innerHTML = abilityCooldownMarkup(wizard
-      ? '<svg viewBox="0 0 32 32"><path d="M16 4v5M16 23v5M4 16h5M23 16h5M8.5 8.5l3.5 3.5M20 20l3.5 3.5M23.5 8.5L20 12M12 20l-3.5 3.5"/><circle cx="16" cy="16" r="5"/></svg>'
-      : ranger
-      ? '<svg viewBox="0 0 32 32"><path d="M6 16c4-7 16-7 20 0-4 7-16 7-20 0z"/><path d="M10 16h12M16 10v12"/></svg>'
-      : sentinel
-      ? '<svg viewBox="0 0 32 32"><path d="M10 6v20"/><path d="M16 11h10M26 11l-4-3M26 11l-4 3"/><path d="M16 21h10M26 21l-4-3M26 21l-4 3"/></svg>'
-      : '<svg viewBox="0 0 32 32"><path d="M16 3l10 4v7c0 7-4 12-10 15C10 26 6 21 6 14V7z"/><path d="M16 7v17"/></svg>',
-      "RMB / K");
-    attackIcon.innerHTML = abilityMarkup(wizard
-      ? '<svg viewBox="0 0 32 32"><path d="M17 2L7 17h7l-2 13 12-17h-8z"/></svg>'
-      : ranger
-      ? '<svg viewBox="0 0 32 32"><path d="M8 24C8 13 13 8 24 8"/><path d="M8 24L24 8"/><path d="M24 8l-6 1.5M24 8l-1.5 6"/></svg>'
-      : sentinel
-      ? '<svg viewBox="0 0 32 32"><path d="M4 28L22 10"/><path d="M21 11l-2-8 8 2z"/><path d="M9 21l2 2"/></svg>'
-      : '<svg viewBox="0 0 32 32"><path d="M22 4l6 6M18 8l6 6M4 28l6-2 15-15-4-4L6 22zM6 22l4 4"/></svg>',
-      "LMB / Space");
-    potionIcon.innerHTML = abilityCooldownMarkup(wizard
-      ? '<svg viewBox="0 0 32 32"><path d="M12 3h8M14 3v7l-5 8a7 7 0 0 0 6 11h2a7 7 0 0 0 6-11l-5-8V3"/><path d="M10 21h12"/></svg>'
-      : ranger
-      ? '<svg viewBox="0 0 32 32"><path d="M5 18h19M24 18l-5-4M24 18l-5 4"/><path d="M9 11c2.7 2.1 0.5 4.5 3 6 1.2-2.4 4.6-3.1 5.7-0.2 1.4 3.6-2 6.2-5.2 6.2-3.1 0-5.4-2-5.4-4.8 0-2.1 1-3.6 1.9-7.2z"/><path d="M10 18h7"/></svg>'
-      : sentinel
-      ? '<svg viewBox="0 0 32 32"><path d="M26 16a10 10 0 1 1-4.5-8.3"/><path d="M22 3l-0.5 5.2 5.2 0.5"/><path d="M16 12v8"/></svg>'
-      : '<svg viewBox="0 0 32 32"><path d="M15 3l9 4v7c0 6-3.5 10.5-9 13-5.5-2.5-9-7-9-13V7z"/><path d="M15 8v14M9.5 15h11M24 12l5 4-5 4"/></svg>',
-      wizard ? "MMB / L" : "J / MMB");
+    const { abilities } = helpClassGuide.find(entry => entry.character === key);
+    const slots = ["attack", "secondary", "special", "utility", "payoff"];
+    const icons = [attackIcon, blockIcon, potionIcon, utilityIcon, payoffIcon];
+    for (const [i, { id, keys, touch }] of abilities.entries()) {
+      const svg = actionIcons[id];
+      const cooldown = i ? '<span class="cooldown-fill"></span><span class="cooldown-time"></span>' : "";
+      icons[i].innerHTML = abilityMarkup(svg, keys) + cooldown;
+      const button = touchButtons.find(button => button.dataset.touchAction === slots[i]);
+      button.innerHTML = svg + '<span class="touch-label">' + touch + '</span><span class="touch-state"></span>' + cooldown;
+    }
     potionIcon.hidden = false;
-    utilityIcon.innerHTML = abilityCooldownMarkup(wizard
-      ? '<svg viewBox="0 0 32 32"><path d="M16 4v24M6 10l20 12M26 10L6 22"/><circle cx="16" cy="16" r="3"/></svg>'
-      : ranger
-      ? '<svg viewBox="0 0 32 32"><path d="M27 12H7M7 12l5-4M7 12l5 4"/><path d="M12 21h14M17 26h9"/></svg>'
-      : sentinel
-      ? '<svg viewBox="0 0 32 32"><path d="M26 5c-8 0-13 5-13 11a6 6 0 0 0 11.5 2.4"/><path d="M13 18l-8 8M5 26l5.5-1M5 26l1-5.5"/></svg>'
-      : '<svg viewBox="0 0 32 32"><path d="M16 8l8 3v6c0 5.5-3 9.5-8 12-5-2.5-8-6.5-8-12v-6z"/><path d="M16 2v3.5M7.5 4.5L10 7.2M24.5 4.5L22 7.2"/></svg>',
-      "F");
-    payoffIcon.innerHTML = abilityCooldownMarkup(wizard
-      ? '<svg viewBox="0 0 32 32"><path d="M7 21l1.6-9 5 4.6L16 9l2.4 7.6 5-4.6 1.6 9z"/><path d="M7 25h18"/><path d="M16 2l-2 4h4l-2 4"/></svg>'
-      : ranger
-      ? '<svg viewBox="0 0 32 32"><path d="M16 27c-6.5-5-10-9-10-13.4C6 10.5 8.4 8 11.4 8c1.9 0 3.6 1 4.6 2.6C17 9 18.7 8 20.6 8c3 0 5.4 2.5 5.4 5.6C26 18 22.5 22 16 27z"/><path d="M4 28L26 6M26 6l-5.5 1.2M26 6l-1.2 5.5"/></svg>'
-      : sentinel
-      ? '<svg viewBox="0 0 32 32"><path d="M3 27L24 9"/><path d="M23 10l-1.5-7 7 1.5z"/><circle cx="12" cy="19" r="3"/><circle cx="18" cy="14" r="2.4"/></svg>'
-      : '<svg viewBox="0 0 32 32"><path d="M5 26a17 17 0 0 1 23-10"/><path d="M28 16l.6-5.5M28 16l-5.5-.6"/><path d="M8 6l7 7M8 13l4-4"/></svg>',
-      "C");
     utilityCooldownFill = utilityIcon.querySelector(".cooldown-fill");
     utilityCooldownTime = utilityIcon.querySelector(".cooldown-time");
     payoffCooldownFill = payoffIcon.querySelector(".cooldown-fill");
     payoffCooldownTime = payoffIcon.querySelector(".cooldown-time");
-    const labels = wizard ? ["Bolt", "Burst", "Draught", "Frost", "Storm"]
-      : ranger ? ["Shoot", "Roll", "Flame", "Retreat", "Seeker"]
-      : sentinel ? ["Thrust", "Shove", "Moulinet", "Hook", "Skewer"]
-      : ["Strike", "Guard", "Bash", "Resolve", "Sweep"];
-    const slots = ["attack", "secondary", "special", "utility", "payoff"];
-    const icons = [attackIcon, blockIcon, potionIcon, utilityIcon, payoffIcon];
-    for (let i = 0; i < slots.length; i++) {
-      const button = touchButtons.find(button => button.dataset.touchAction === slots[i]);
-      button.innerHTML = icons[i].querySelector("svg").outerHTML
-        + '<span class="touch-label">' + labels[i] + '</span><span class="touch-state"></span>'
-        + (i >= 1 ? '<span class="cooldown-fill"></span><span class="cooldown-time"></span>' : "");
-    }
     const drink = touchButtons.find(button => button.dataset.touchAction === "drink");
-    drink.innerHTML = '<svg viewBox="0 0 32 32"><path d="M12 3h8M14 3v7l-5 8a7 7 0 0 0 6 11h2a7 7 0 0 0 6-11l-5-8V3"/><path d="M10 21h12"/></svg><span class="touch-label">Drink</span><span class="touch-state"></span>';
+    drink.innerHTML = actionIcons.potion + '<span class="touch-label">Drink</span><span class="touch-state"></span>';
     characterCards.forEach(card => {
       const selected = card.dataset.character === player.character;
       card.classList.toggle("selected", selected);
@@ -12726,207 +12677,36 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     sessionNote.hidden = !text;
   }
 
-  function helpSection(title) {
-    const section = document.createElement("section");
-    const heading = document.createElement("h3");
-    heading.textContent = title;
-    section.appendChild(heading);
-    helpBody.appendChild(section);
-    return section;
-  }
-
-  function helpParagraph(section, text) {
-    const paragraph = document.createElement("p");
-    paragraph.textContent = text;
-    section.appendChild(paragraph);
-  }
-
-  function helpList(section, items) {
-    const list = document.createElement("ul");
-    for (const item of items) {
-      const row = document.createElement("li");
-      if (item.keys) {
-        const key = document.createElement("span");
-        key.className = "help-key";
-        key.textContent = item.keys;
-        row.appendChild(key);
-      }
-      // .help-line wraps the label/description so CSS can hang-indent
-      // wrapped text beside the key tag column.
-      const line = document.createElement("span");
-      line.className = "help-line";
-      if (item.label) {
-        const label = document.createElement("strong");
-        label.textContent = item.label;
-        line.appendChild(label);
-        line.appendChild(document.createTextNode(item.text ? " - " + item.text : ""));
-      } else if (item.text) {
-        line.appendChild(document.createTextNode(item.text));
-      }
-      row.appendChild(line);
-      list.appendChild(row);
-    }
-    section.appendChild(list);
-  }
-
-  function buildHelpContent() {
-    helpBody.replaceChildren();
-
-    const basics = helpSection("The Game");
-    helpParagraph(basics, "Ironhold is an exploration RPG. Walk the valley, discover villages and Crownford, and take quests by talking to named NPCs. Quests reward XP, boons, perks, and weapon kits.");
-    helpParagraph(basics, "Accept work to track its next objective. Villagers can also mark a destination, brew potions, call a mount or help change kits. Questions stay on this device. The Field Journal remembers people you meet and offers you hear.");
-    helpParagraph(basics, "Leveling up unlocks new abilities. Progress saves locally on this browser every few seconds. Online sessions share one world: the host owns the room, friends join with the four digit code, and your character progress travels with you. " + (handheldMode ? "Tap Chat to read and message your party; Send submits and Close returns to play." : "In an online room, press Enter to chat with your party - recent messages appear in the upper left and fade during play."));
-    helpParagraph(basics, "Green double chevrons invite a follow-up. Land a direct hit within " + FOLLOW_TIME + " seconds to restore up to " + FOLLOW_GAIN + " of each hero’s resource. Ripostes, full draws, long thrusts, Overloads and interrupts set this up for allies.");
-    helpParagraph(basics, "Blue chevrons mark a foe an ally just hit. Help defeat it in the valley to share XP and quest credit. Stay within 80 m and land a hit in the last 10 seconds.");
-    helpParagraph(basics, (handheldMode ? "The journal map" : "The minimap in the lower right") + " shows discovered terrain, roads, quest areas, and a compass. Your arrow sits at the center of attention; online teammates appear as small colored dots, pinned to the rim when they roam far away.");
-    helpParagraph(basics, "The valley moves through daylight, golden dusk, moonlit night, and morning over twelve minutes of play. The time of day appears above the minimap. Stars and fireflies emerge after dusk; the host keeps everyone's sky in step. Dungeon interiors keep their own lighting.");
-
-    const controls = helpSection("Movement & Controls");
-    helpList(controls, [
-      { keys: "Touch", text: "On phones and tablets, play in landscape. Use the left thumbstick to move and swipe the world to look and aim. Movement, aiming, and combat work together with separate fingers. Turn sideways and tap Resume to continue. Online rooms stay live." },
-      { keys: "Combat", text: "Tap the labeled ability buttons; hold Strike, Bolt, Shoot, or Thrust to keep attacking. Knights hold Guard to block. Locked abilities show their unlock level, and utility/payoff buttons show cooldowns. Drink uses the leftmost stored potion." },
-      { keys: "World / Menu", text: "World opens the map, quests, gear, potion pouch, and party roster. Menu offers resume, help, kit/mount changes, audio, and activity yield. Use the nearby Talk, Brew, Ride, or Dismount button to interact. In online rooms, Chat opens a text field with Send and Close." },
-      { keys: "Full screen", text: "Tap Full screen in the toolbar or session menu, then Exit full screen to return. If your browser restricts fullscreen, the game explains how to launch it from the Home Screen on iPhone." }
-    ]);
-    helpList(controls, [
-      { keys: "Hold LMB / Space", text: "Repeat your primary attack. Aim with the camera while strafing. A gold hit marker means the target fell." },
-      { keys: "Guard", text: "Knights can parry a frontal hit in the first 0.24 seconds of a fresh block. A parry restores up to 12 Guard. Wait 1.25 seconds between attempts." },
-      { keys: "Tab / World", text: "Open the Field Journal. Select a quest to track it. Use Places to follow a road or travel between visited stops in solo play." },
-      { keys: "W A S D", text: "Move. Click the game once to capture the mouse for camera look." },
-      { keys: "Mouse / Q / E", text: "Look around. Vertical mouse-look tilts the camera and angles ranged shots up or down; Q / E turn the camera when the mouse is free." },
-      { keys: "E", label: "Talk", text: "speak to the nearest villager or quest giver." },
-      { keys: "R", label: "Mount", text: "mount or dismount your active mount once a quest grants one." },
-      { keys: "M", label: "Switch mount", text: "cycle between your mounts." },
-      { keys: "G", label: "Swap kit", text: "cycle between your unlocked weapon kits." },
-      { keys: "F", label: "Utility", text: "class utility ability (unlocks level 5)." },
-      { keys: "C", label: "Payoff", text: "class payoff ability (unlocks level 7-8)." },
-      { keys: "H", label: "Stored potion", text: "drink the leftmost stored potion when wounded. Slots unlock at levels " + POTION_SLOT_UNLOCK_LEVELS.join(", ") + "; full-health pickups are stored if a slot is open." },
-      { keys: "L / MMB", label: "Healing Draught", text: "wizards drop a shared healing draught that the caster or any wounded player can pick up. Once it has settled for a moment, full-health players can pocket it into a free pouch slot as a standard stored potion." },
-      { keys: "V", text: "Mute or unmute audio." },
-      { keys: "Enter", label: "Chat", text: "in an online room, open the one-line chat to message your party. Enter sends, Esc cancels. Movement and attacks are paused while you type." },
-      { keys: "Esc", text: "Pause, resume, or close dialogue." },
-      { keys: "1–4 / Enter", text: "Pick a lead or confirm the highlighted action. W/S or arrows move focus. Esc goes back." },
-      { keys: "Tab", text: "Use 1–4 to switch journal pages. Press Esc to go back." }
-    ]);
-
-    const classes = helpSection("Classes & Abilities");
-    helpParagraph(classes, "Red ground marks fill to impact. Step outside before the rim flashes, or interrupt a windup with a stun. A missed melee attack or an interrupt leaves a gold diamond for 1.35 seconds. The next direct hit deals 50% extra damage.");
-    helpParagraph(classes, "Two red points close on the reticle when you are inside an incoming strike. They turn ivory in the last quarter second. Face the attacker to parry, or move clear.");
-    helpParagraph(classes, "A Crest guard’s blue shield cuts frontal damage by 70%. Flank, hit during its swing or break the guard with a stun to reveal a gold opening.");
-    helpParagraph(classes, "You can defend after releasing a basic attack. Focus and Magica recover between attacks and rolls. Without enough energy, shots deal 40% damage and cannot mark, refund energy or charge Thunder.");
-    helpParagraph(classes, "Quick arrows and lightning lose damage past 12 m, down to half at 20 m. Full draws and special attacks keep their power.");
-    for (const entry of helpClassGuide) {
-      helpParagraph(classes, characterDisplayName(entry.character) + " - " + entry.tagline);
-      helpList(classes, entry.abilities.map(ability => {
-        const unlockLevel = abilityUnlockLevels[ability.id] || 1;
-        const unlockText = unlockLevel > 1 ? "Unlocks at level " + unlockLevel : "Available from the start";
-        // Canonical one-liners live in abilityDescriptions (rpg.js); a guide
-        // entry's hand-written note is the fallback for ids without one.
-        const description = abilityDescriptions[ability.id] || ability.note || "";
-        return {
-          keys: handheldMode ? (ability.id === "block" ? "Hold Guard" : "Tap") : ability.keys,
-          label: abilityDisplayNames[ability.id] || ability.id,
-          text: (description ? description + " " : "") + unlockText + "."
-        };
-      }));
-    }
-
-    const leveling = helpSection("Leveling And Upgrades");
-    helpParagraph(leveling, "XP levels unlock abilities and raise base stats before quest boons, perks, and kit sidegrades are applied.");
-    helpList(leveling, [
-      { label: "XP thresholds", text: "level 2 at " + xpForLevel(2) + " XP, level 3 at " + xpForLevel(3) + " XP, level 5 at " + xpForLevel(5) + " XP, level 9 at " + xpForLevel(9) + " XP." },
-      { label: "Knight growth", text: "+6 max health and +7 max guard per level after level 1." },
-      { label: "Wizard growth", text: "+4 max health, +8 max magica, and +0.55 magica regen per level after level 1." },
-      { label: "Ranger growth", text: "+4 max health, +6 focus, and +0.45 focus regen per level after level 1." },
-      { label: "Sentinel growth", text: "+5 max health, +5 vigor, and +0.4 vigor regen per level after level 1." },
-      { label: "Potion pouch", text: "storage slots unlock at levels " + POTION_SLOT_UNLOCK_LEVELS.join(", ") + "." },
-      { label: "Death penalty", text: "dying wipes XP earned within your current level only. Your level, stats, and unlocked abilities stay stable." }
-    ]);
-
-    const kits = helpSection("Weapon Kits");
-    helpParagraph(kits, "Earn kits from quests and trials. Compare and equip them under Gear in the Field Journal.");
-    for (const entry of helpClassGuide) {
-      const kitItems = Object.entries(equipmentDefs)
-        .filter(([id, def]) => def.character === entry.character && availableEquipmentForCharacter(entry.character).includes(id))
-        .map(([id, def]) => ({
-          label: def.name,
-          text: (def.summary ? def.summary + " - " : "")
-            + (helpSourceLabels[id] || (defaultWeaponByCharacter[entry.character] === id ? "starting kit" : "earned in the world"))
-            + "; " + formatTuningSummary(def.tuning)
-        }));
-      if (kitItems.length > 0) {
-        helpParagraph(kits, characterDisplayName(entry.character) + " kits:");
-        helpList(kits, kitItems);
-      }
-    }
-
-    const perks = helpSection("Perks And Permanent Buffs");
-    helpParagraph(perks, "Permanent boons stack across characters where the resource exists: health helps everyone, guard helps knights, and magica/focus/vigor helps wizards, rangers, and sentinels.");
-    helpList(perks, Object.entries(perkDefs).filter(([id]) => hasPerk(id)).map(([id, def]) => ({
-      label: def.name,
-      text: (helpSourceLabels[id] || "earned in the world") + "; " + formatTuningSummary(def.tuning)
-    })));
-    const knownRewards = helpPermanentRewardItems.filter(item => game.quests.some(q =>
-      q.title === item.label && (q.state === "done" || canTrackQuest(q, questPrerequisiteMet))));
-    if (knownRewards.length) {
-      helpParagraph(perks, "Quest rewards");
-      helpList(perks, knownRewards);
-    }
-
-    const brewing = helpSection("Herbs And Potion Benches");
-    helpParagraph(brewing, "Valley herbs grow in small leafy tufts across every biome - walk over one to pick it. You can carry up to " + HERB_POUCH_CAP + "; picked tufts regrow after a couple of minutes. Herbs are personal: in an online room everyone gathers their own.");
-    helpParagraph(brewing, "Every settlement keeps a potion bench beside its well, and Crownford keeps one on the beacon plaza. Stand at the bench and " + (handheldMode ? "tap Brew" : "press E") + " to brew.");
-    helpList(brewing, [
-      { keys: "3 herbs", label: "Field Potion", text: "+32 health, stored into a free pouch slot." },
-      { keys: "7 herbs", label: "Full Recovery Potion", text: "fully restores health, stored into a free pouch slot." },
-      { text: "If your pouch has no free slot and you are wounded, the brew is drunk on the spot instead. At full health with a full pouch, the bench refuses to waste your herbs." }
-    ]);
-
-    const roads = helpSection("Roads and houses");
-    helpParagraph(roads, "The map fills as you explore. Read a post by the road to mark a trail. Follow the gold line and compass through the passes and city gates. Bridges keep your speed up. Wading slows you down.");
-    helpParagraph(roads, "Dismount at a door to enter. Walk to a station or select it below. Rest to restore your health and equip one valley boon. Print a chart to reveal a road and earn 5 XP per new house. Three stamps add a metre of sight.");
-    const world = helpSection("Dangers Of The Valley");
-    helpParagraph(world, "Enemies grow tougher the farther you roam from the homestead. Near spawn they are prowlers; past the midlands they are veterans with amber health bars, and the far reaches hold dread beasts with red health bars - bigger, faster, harder-hitting, and worth far more XP.");
-    helpParagraph(world, "Golden diamonds mark five beacons. Follow the sails east of the homestead, then take the ridge roads between the outer regions. Each beacon pays 25 XP on discovery and unlocks solo travel from towns, home and other beacons. Dismount and wait for danger to pass first.");
-    helpParagraph(world, "Entering a town binds you to its churchyard. If you fall in the wilds or a dungeon, you lose progress toward the next level. You keep every level and kit.");
-    helpList(world, [
-      { label: "White HP bar", text: "prowler. Safe pickings near home." },
-      { label: "Amber HP bar", text: "veteran. Tougher, meaner, 1.6x XP." },
-      { label: "Red HP bar", text: "dread. Bring friends or a payoff ability. 2.4x XP." }
-    ]);
-
-    const arena = helpSection("The Crownring Arena");
-    helpParagraph(arena, "Enter from the title screen or ask Steward Bryn outside Crownford. At each bell, pick one of three sigils for the next two waves. The oldest falls away when you pick a third. Each new wave starts facing north with full class resources and restores 10 HP after the first.");
-    helpList(arena, [
-      { text: "The first, third and fifth valley beacons each unlock one redraw per run. Spend one to replace all three offers at a bell. The host supplies the team’s redraws." },
-      { text: "Magica and Focus regenerate 85% faster in the ring. A perfect guard or a ward can preserve your flawless bonus." },
-      { keys: handheldMode ? "Tap" : "1–3", label: "Choose", text: "start the wave. The compass tracks your nearest foe. A dragon leads every fourth wave." },
-      { text: "Each clear saves base XP. Lose no HP for 10 bonus XP. Take a Blood oath for a rear ambush and faster foes worth another half of the base reward in bonus XP." },
-      { keys: handheldMode ? "Menu" : "Y", label: "Yield", text: "retire at a bell to bank all bonuses. Leaving mid-wave or falling forfeits the bonus. If you fall, you rise in the churchyard by the ring." },
-      { text: "Online, the host chooses the team’s sigils and oath. Each player earns their own flawless bonus. Late arrivals join at the next bell." }
-    ]);
-
-    const dungeons = helpSection("Shared Dungeons");
-    helpParagraph(dungeons, "Speak to a keeper to enter a dungeon. Discovered entrances appear under Places.");
-    helpList(dungeons, [
-      { text: "Six enemies enter in pairs when solo and trios in a party. Clear a group early and the compass points to the next gate." },
-      { keys: handheldMode ? "Menu" : "Y", label: "Ring out", text: "leave this dungeon without claiming the clear reward." },
-      { text: "Online, the host opens the selected entrance for everyone currently in the room. Late joiners wait outside until the return bell." },
-      { text: "First clear of each dungeon grants its own small permanent boon once per player, so a veteran host does not consume a new player's first-clear reward." }
-    ]);
-  }
+  const fieldGuide = createFieldGuide({
+    tabs: document.getElementById("helpTabs"), body: helpBody,
+    hero(character) {
+      const fresh = game.menuPhase === "soloSetup" && !LOCAL_GOD_MODE;
+      const weaponId = fresh ? defaultWeaponByCharacter[character] : equippedWeapon(character);
+      const perks = fresh ? [] : getCharacterProgress(character).perks;
+      return {
+        level: fresh ? 1 : getCharacterLevel(character), unlocked: LOCAL_GOD_MODE,
+        weaponId, perks, kits: fresh ? [weaponId] : availableEquipmentForCharacter(character),
+        tuning: combatTuningFor(character, { weaponId, perks })
+      };
+    },
+    rewards: () => game.menuPhase === "soloSetup" ? [] : helpPermanentRewardItems.filter(item =>
+      game.quests.some(q => q.title === item.label && (q.state === "done" || canTrackQuest(q, questPrerequisiteMet))))
+  });
 
   function openHelpPanel() {
     closeHandheldJournal();
-    buildHelpContent();
     startCard.hidden = true;
     helpPanel.hidden = false;
+    const saved = game.menuPhase === "landing" && savedActiveGame();
+    fieldGuide.open(saved?.character || player.character, handheldMode);
     playSfx("ui", 0.8);
   }
 
   function closeHelpPanel() {
+    if (helpPanel.hidden) return;
     helpPanel.hidden = true;
     startCard.hidden = false;
+    if (!helpButton.hidden) (handheldIsPortrait() ? orientationHelp : helpButton).focus({ preventScroll: true });
   }
 
   function addRosterRow(name, detail, id = "") {
@@ -13087,9 +12867,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     document.getElementById("playSettings").hidden = !pausePhase;
     document.getElementById("handheldJournalButton").hidden = !pausePhase;
     resumeButton.hidden = !pausePhase;
-    helpButton.hidden = !pausePhase && phase !== "landing";
+    helpButton.hidden = !pausePhase && phase !== "landing" && characterSelect.hidden;
+    orientationHelp.hidden = helpButton.hidden;
     helpButton.textContent = "How to play";
-    if (phase !== "landing" && !pausePhase && !helpPanel.hidden) {
+    if (helpButton.hidden && !helpPanel.hidden) {
       closeHelpPanel();
     }
     closeRoomButton.hidden = !((online.role === "host" && (pausePhase || hostPhase)) || (pausePhase && !online.role));
@@ -20926,8 +20707,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         } else if (game.state === "paused") {
           if (!handheldJournal.hidden) {
             closeHandheldJournal();
-          } else if (!helpPanel.hidden) {
-            closeHelpPanel();
           } else {
             resumeSession();
           }
@@ -21240,6 +21019,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     backMenuButton.addEventListener("click", backToSessionLanding);
     resumeButton.addEventListener("click", resumeSession);
     helpButton.addEventListener("click", openHelpPanel);
+    orientationHelp.addEventListener("click", openHelpPanel);
     helpBackButton.addEventListener("click", closeHelpPanel);
     closeRoomButton.addEventListener("click", closeRoomAndReturn);
     leaveRoomButton.addEventListener("click", () => leaveRoomToMenu());

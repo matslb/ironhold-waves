@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="styles/conversation.css?v=20261216-talk">
   <link rel="stylesheet" href="styles/journal.css">
   <link rel="stylesheet" href="styles/journalGear.css">
+  <link rel="stylesheet" href="styles/guide.css">
 </head>
 <body>
   <div id="game"></div>
@@ -34,6 +35,7 @@
       <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="20" width="44" height="24" rx="4"/><path d="M47 12a24 24 0 0 0-30 2M17 7v7h7M17 52a24 24 0 0 0 30-2M47 57v-7h-7"/><path d="M48 28v8"/></svg>
       <h2>Rotate to play</h2>
       <p>Turn your phone or tablet sideways. Ironhold plays in landscape.</p>
+      <button class="secondary" id="orientationHelp" type="button" hidden>How to play</button>
     </section>
   </div>
 
@@ -476,12 +478,14 @@
         </div>
       </div>
     </section>
-    <section class="help-card panel" id="helpPanel" hidden aria-label="How Ironhold works">
-      <h2>How Ironhold Works</h2>
-      <div class="help-body" id="helpBody"></div>
-      <div class="button-row">
-        <button id="helpBackButton" class="secondary" type="button">Back</button>
-      </div>
+    <section class="help-card panel" id="helpPanel" hidden aria-labelledby="guideTitle">
+      <header class="guide-head">
+        <svg aria-hidden="true" viewBox="0 0 36 30"><path d="M18 8Q12 2 3 4v20q9-2 15 3 6-5 15-3V4q-9-2-15 4v19M7 10l7 2M7 15l7 2M29 10l-7 2M29 15l-7 2"/></svg>
+        <h2 id="guideTitle">How to play</h2>
+        <button id="helpBackButton" type="button" class="secondary">Back</button>
+      </header>
+      <div id="helpTabs" role="tablist" aria-label="Guide pages"></div>
+      <div class="help-body" id="helpBody" role="tabpanel" tabindex="0"></div>
     </section>
   </div>
 
