@@ -46,21 +46,21 @@ export function makeInkPass(renderer) {
         vec3 c = gl_FragColor.rgb;
         float light = dot(c, vec3(0.26, 0.64, 0.1));
         float shade = 1.0 - smoothstep(0.2, 0.64, light);
-        // A pressed diagonal line catches the shaded planes. Keep the
-        // screen fixed, so the paper grain doesn't shimmer during motion.
-        vec2 p = gl_FragCoord.xy;
-        float line = smoothstep(.49,.97,cos(dot(p, vec2(.72,-1.18))));
-        float grain = fract(52.982 * fract(dot(p, vec2(.06711,.00584)))) - .5;
+        // Keep the paper grain still and directionless, even on flat shadows.
+        vec3 p = fract(gl_FragCoord.xyx * .1031);
+        p += dot(p, p.yzx + 33.33);
+        float grain = fract((p.x + p.y) * p.z) - .5;
         float cut = (floor(light * 7. + .5) / 7. - light) * .34;
         c = mix(vec3(light), c, 1.13);
         c = (c + cut) * mix(vec3(1.), paper, light * .67);
         c += ink * (1. - light) * .74;
-        c = mix(c, ink, .19 * line * shade);
+        // Preserve the average ink tint without drawing strokes across surfaces.
+        c = mix(c, ink, .045 * shade);
         c = mix(c, ink, edge);
         // The direct renderer mixes FogExp2 in display space. Use the
         // same curve and color here, after grading. Sky writes no depth.
         float mist = d < planes.y * .999 ? 1. - exp(-fogDensity * fogDensity * d * d) : 0.;
-        gl_FragColor = vec4(mix(c + grain * .025, fogColor, mist), 1.);
+        gl_FragColor = vec4(mix(c + grain * .012, fogColor, mist), 1.);
       }
     `,
     depthTest: false, depthWrite: false
