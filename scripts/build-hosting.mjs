@@ -28,11 +28,27 @@ for (const dir of ["src", "styles", "assets"]) {
 }
 
 // A single content-based prefix also invalidates transitive ES module imports.
-const prefix = "game-" + hash.digest("hex").slice(0, 16);
 const html = readFileSync("index.html", "utf8");
+const worker = readFileSync("scripts/service-worker.js", "utf8");
+hash.update(html).update(worker);
+const appFiles = ["manifest.webmanifest", ...readdirSync("icons").filter(name => name.endsWith(".png")).sort().map(name => "icons/" + name)];
+for (const path of appFiles) {
+  const data = readFileSync(path);
+  files.set(path, data);
+  hash.update(path).update(data);
+}
+const prefix = "game-" + hash.digest("hex").slice(0, 16);
 if (!html.includes("<head>") || html.includes("<base ")) throw Error("Check the entry page asset base");
-files.set("index.html", html.replace("<head>", '<head>\n  <base href="/' + prefix + '/">'));
+files.set("index.html", html
+  .replace("<head>", '<head>\n  <base href="/' + prefix + '/">')
+  .replace('defer src="src/install.js"', 'defer data-worker="/sw.js" src="src/install.js"'));
 for (const [path, data] of current) files.set(join(prefix, path), data);
+
+// Only the new game is available offline. Fable shares the origin.
+const precache = ["/", ...appFiles.map(path => "/" + path),
+  ...Array.from(current.keys(), path => "/" + prefix + "/" + path)];
+files.set("sw.js", "const release = " + JSON.stringify(prefix) + ";\n"
+  + "const files = " + JSON.stringify(precache, null, 2) + ";\n" + worker);
 
 const output = "dist/hosting";
 rmSync(output, { recursive: true, force: true });

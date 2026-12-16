@@ -12,7 +12,12 @@
     }
   </script>
   <title>Ironhold</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23edbd71' d='M2 4h5v5h5V3h8v6h5V4h5v14L16 30 2 18z'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#081b35">
+  <meta name="apple-mobile-web-app-title" content="Ironhold">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icons/ironhold-64.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/ironhold-180.png">
+  <script defer src="src/install.js"></script>
   <link rel="stylesheet" href="styles/app.css?v=20261216-rooms">
   <link rel="stylesheet" href="styles/visit.css?v=20261216-roads">
   <link rel="stylesheet" href="styles/conversation.css?v=20261216-talk">
@@ -283,6 +288,15 @@
   </section>
 
   <div id="overlay" data-phase="landing" aria-busy="true">
+    <button id="installGame" type="button" aria-label="Install Ironhold" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6"/></svg>
+      Install
+    </button>
+    <dialog id="installHelp" class="panel" aria-labelledby="installHeading">
+      <h2 id="installHeading">Install Ironhold</h2>
+      <p></p>
+      <form method="dialog"><button type="submit">Done</button></form>
+    </dialog>
     <button id="titleSound" type="button" class="secondary" aria-label="Mute sound" aria-pressed="false">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 12h6l8-7v22l-8-7H4Z" fill="currentColor"/>
         <path class="sound-waves" d="M21 11q4 5 0 10m4-14q7 9 0 18"/><path class="sound-off" d="m22 12 8 8m0-8-8 8"/></svg>

@@ -202,6 +202,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const startSessionButton = document.getElementById("startSessionButton");
   const resumeGameButton = document.getElementById("resumeGameButton");
   const resumeGameSummary = document.getElementById("resumeGameSummary");
+  const hostSessionButton = document.getElementById("hostSessionButton");
   const joinSessionButton = document.getElementById("joinSessionButton");
   const backMenuButton = document.getElementById("backMenuButton");
   const characterSelect = document.getElementById("characterSelect");
@@ -13016,7 +13017,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     onlinePanel.classList.toggle("session-management", activeSessionMenu);
     sessionSelect.hidden = phase !== "landing" || activeSessionMenu;
     sessionSelect.classList.toggle("has-resume", !!activeGame);
-    document.getElementById("hostSummary").textContent = activeGame ? "Bring your progress into co-op" : "Invite friends to your world";
+    if (phase === "landing") {
+      hostSessionButton.disabled = joinSessionButton.disabled = !navigator.onLine;
+      document.getElementById("hostSummary").textContent = !navigator.onLine ? "Internet required"
+        : activeGame ? "Bring your progress into co-op" : "Invite friends to your world";
+      joinSessionButton.querySelector("span").textContent = navigator.onLine ? "Enter a four-digit room code" : "Internet required";
+    }
     resumeGameButton.hidden = !activeGame;
     if (activeGame) {
       const className = characterDisplayName(activeGame.character);
@@ -20777,7 +20783,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
     startSessionButton.addEventListener("click", startSoloSetup);
     confirmReplace.addEventListener("change", updateSessionMenu);
-    document.getElementById("hostSessionButton").addEventListener("click", startHostSessionFlow);
+    window.addEventListener("online", updateSessionMenu);
+    window.addEventListener("offline", updateSessionMenu);
+    hostSessionButton.addEventListener("click", startHostSessionFlow);
     lookSpeed.addEventListener("input", () => {
       updateLookSpeed();
       writeSetting("ironhold-look", lookSpeed.value);

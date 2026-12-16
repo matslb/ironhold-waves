@@ -10,7 +10,7 @@ Scenery is spatially batched, shadows follow the player, and combat effects have
 
 Phones and tablets use a left thumbstick, swipes on the world to look/aim, and labeled combat buttons. Hold the primary attack to repeat or hold Guard as a knight. Use the nearby interaction button to talk, read signs, enter houses, brew or ride. World opens the map, quests, gear, and potion pouch; Menu offers help, kit/mount changes, audio, and activity yield. Phone and tablet play supports landscape. Rotating upright pauses the game and shows a rotate prompt. Touch devices use a smaller rendering and shadow budget.
 
-Full screen is available in the touch toolbar and session menu, with an exit toggle. Browsers that restrict fullscreen show instructions; iPhone users can launch Ironhold through Share → Add to Home Screen for play without browser controls. Home Screen launches use the supported web-app metadata.
+Choose Install on the title screen in supported browsers. On iPhone or iPad, use Safari’s Share → Add to Home Screen. Open the app online once to download the game for offline solo play and Crownring. Multiplayer requires a connection.
 
 [Play Ironhold](https://ironhold-game.web.app/) or [open the Fable version](https://ironhold-game.web.app/fable). The new game imports an existing Fable save once. Progress and online rooms are separate after that.
 
