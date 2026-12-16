@@ -13,7 +13,7 @@
   </script>
   <title>Ironhold</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23edbd71' d='M2 4h5v5h5V3h8v6h5V4h5v14L16 30 2 18z'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles/app.css?v=20261216-duel">
+  <link rel="stylesheet" href="styles/app.css?v=20261216-rooms">
   <link rel="stylesheet" href="styles/visit.css?v=20261216-roads">
   <link rel="stylesheet" href="styles/conversation.css?v=20261216-talk">
   <link rel="stylesheet" href="styles/journal.css">
@@ -334,8 +334,9 @@
             <input class="code-input" id="roomCodeInput" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Room code" placeholder="0000">
             <button id="joinButton" class="secondary" type="button">Join</button>
           </div>
+          <button id="retryRoomButton" class="secondary" type="button" hidden>Retry room</button>
         </div>
-        <span class="online-status" id="onlineStatus">Choose start or join</span>
+        <span class="online-status" id="onlineStatus" role="status">Choose start or join</span>
       </div>
       <div class="character-select" id="characterSelect" role="radiogroup" aria-label="Choose character" hidden>
         <button class="character-card selected" type="button" data-character="knight" role="radio" aria-checked="true">
@@ -388,6 +389,14 @@
         <button id="leaveRoomButton" class="secondary" hidden>Leave Room</button>
         <button id="restartButton" class="secondary" hidden>Restart</button>
       </div>
+      <section class="room-roster panel" id="roomRoster" hidden aria-label="Players in room">
+        <strong>Players</strong>
+        <div class="roster-list" id="roomRosterList"></div>
+      </section>
+      <section class="buffs-panel panel" id="buffsPanel" hidden aria-label="Active effects">
+        <strong>Active Effects</strong>
+        <div class="buffs-list" id="buffsList"></div>
+      </section>
     </section>
     <section id="handheldJournal" class="panel" hidden tabindex="-1" role="dialog" aria-modal="true" aria-label="Field journal">
       <header class="journal-head">
@@ -457,16 +466,8 @@
         <button id="helpBackButton" class="secondary" type="button">Back</button>
       </div>
     </section>
-    <section class="room-roster panel" id="roomRoster" hidden aria-label="Players in room">
-      <strong>Players</strong>
-      <div class="roster-list" id="roomRosterList"></div>
-    </section>
-    <section class="buffs-panel panel" id="buffsPanel" hidden aria-label="Active effects">
-      <strong>Active Effects</strong>
-      <div class="buffs-list" id="buffsList"></div>
-    </section>
   </div>
 
-  <script type="module" src="src/main.js?v=20261216-duel"></script>
+  <script type="module" src="src/main.js?v=20261216-rooms"></script>
 </body>
 </html>

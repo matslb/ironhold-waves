@@ -1388,6 +1388,24 @@ button:disabled { opacity: .52; cursor: default; }
   pointer-events: auto;
 }
 
+/* Keep the party and effects clear of Play and Leave on compact screens.
+   Wide layouts anchor the two panels to the viewport. */
+.start-card { backdrop-filter: none; }
+@media (max-width: 1580px) {
+  #overlay:not([data-phase="pause"]) .start-card .room-roster {
+    position: static;
+    margin: 14px auto 0;
+    width: min(100%, 420px);
+  }
+}
+@media (max-width: 1160px), (max-height: 540px) {
+  #overlay[data-phase="pause"] .start-card :is(.room-roster, .buffs-panel) {
+    position: static;
+    margin: 12px auto 0;
+    width: 100%;
+  }
+}
+
 .room-roster[hidden] {
   display: none;
 }

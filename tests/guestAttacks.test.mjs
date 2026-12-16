@@ -12,7 +12,7 @@ import { disposeProjectileResources } from "../src/systems/projectileResources.j
 // replaces the transport so the action, relay and hit all cross JSON.
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const actions = [
-  "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage",
+  "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
   "combatKey", "netRound", "numberOrZero", "messageFromKnownHost", "handleOnlineMessage", "upsertRemotePlayer",
   "characterKey", "validEquipmentForCharacter", "sanitizedCombatProfile", "combatTuningFor", "canSimulateSharedWorld",
   "applyRemoteAction", "triggerRemoteActionPose", "updateRemoteActionPose", "endRemoteActionPose",
@@ -47,7 +47,7 @@ function peer(id, character, queue, trial) {
   const online = {
     localId: id, hostId: "host", role: id === "host" ? "host" : "join", connected: true, topic: "test",
     effectSeq: 0, kickedIds: new Set(), remotePlayers: new Map(),
-    client: { publish: (topic, payload) => queue.push(payload) }
+    client: { publish: payload => queue.push(payload) }
   };
   const env = {
     ...rpg, ...combat, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
@@ -81,7 +81,7 @@ function room(character, trial = false) {
   function flush() {
     while (queue.length) {
       const raw = queue.shift();
-      for (const receiver of [host, guest, witness]) receiver.handleOnlineMessage(raw);
+      for (const receiver of [host, guest, witness]) receiver.handleOnlineMessage(JSON.parse(raw));
     }
   }
   function enemy(x, z, height = 0) {

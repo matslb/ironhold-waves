@@ -1,3 +1,4 @@
+import { createRoomConnection } from "./systems/roomConnection.js";
 import { heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
 import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
 import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
@@ -207,6 +208,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const characterCards = Array.from(document.querySelectorAll("[data-character]"));
   const onlinePanel = document.getElementById("onlinePanel");
   const joinButton = document.getElementById("joinButton");
+  const retryRoomButton = document.getElementById("retryRoomButton");
   const playerNameInput = document.getElementById("playerNameInput");
   const roomCodeCard = document.getElementById("roomCodeCard");
   const roomCodeText = document.getElementById("roomCodeText");
@@ -1470,11 +1472,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   const online = {
     localId: stableOnlineId(),
+    loading: null,
+    retryCode: "",
     client: null,
     topic: "",
     connected: false,
     role: null,
-    flow: "join",
     roomCode: "",
     lastRoomCode: storedRoomCode(),
     lastRoomMode: "exploration",
@@ -11666,6 +11669,45 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addExplorationFlowers(group, random, 160);
     addHerbClusters(group, random);
 
+    // Shared actors come from the host. Enemy rolls are the final use of
+    // the seeded stream, after all scenery and items have been placed.
+    if (canSimulateSharedWorld()) populateValleyEnemies(random);
+    game.exploration.lightGates = dressTrails(group, {
+      THREE, m:materials, group:makeDecorGroup, box:makeBox, post:makeCylinder, cone:makeCone,
+      ground:explorationGroundLocalY, collider:addExplorationCollider, blocked:isExplorationBlocked,
+      pine:addMountainPine, oak:addBriarOak, cactus:addDesertCactus, tree:addExplorationTree, rock:addExplorationRock,
+      autumn, autumnTip
+    });
+    game.exploration.woodland = woodland(group,game.exploration,{
+      ...woodlot, height:explorationGroundLocalY, region:biomeAt, blocked:isExplorationBlocked,
+      collider:addExplorationCollider, distance:distanceToRoadSegment
+    });
+    const drainage = game.exploration.bellwaterDrainage;
+    game.exploration.signs = signLocations(group,game.exploration.origin);
+    game.exploration.doors = entrances(group,game.exploration);
+    settleFieldObjects();
+    const excludeRoots = [
+      ...game.exploration.lookouts.flatMap(item => [item.spindle, item.rotor]),
+      ...game.npcs.map(npc => npc.group),
+      ...game.questItems.map(item => item.group),
+      ...game.exploration.herbNodes.map(node => node.group),
+      ...game.exploration.potionBenches.flatMap(bench => [bench.pestle, ...bench.bundles]),
+      game.exploration.horse?.group,
+      game.exploration.waterways.stream, drainage?.ribbon, drainage?.backSheet, drainage?.foam
+    ].filter(Boolean);
+    game.valleyBounds = indexScenery(group, [...excludeRoots, materials.path, laneSurface, materials.reed, materials.dryBrush],
+      game.exploration.woodland.bounds);
+    game.explorationBatches = buildStaticWorldBatches({ THREE, root: group, cellSize: 32, excludeRoots });
+    weather.dressValley(group, [
+      woodlot.canopy, materials.pine, materials.pineDeep, materials.pineSnow, materials.broadleaf, materials.broadleafLight,
+      materials.broadleafDeep, materials.willowLeaf, materials.briarLeaf, autumn, autumnTip
+    ]);
+    updateQuestMarkers();
+    updateQuestLog();
+    game.exploration.surveyReady = true;
+  }
+
+  function populateValleyEnemies(random) {
     // Meadow: the roaming brawler stays the staple; some spawns are converted
     // to ranged Bandit Archers so the region has a close + distance pairing.
     const enemySeedFilter = (x, z) => !isEnemySeedNearRoad(x, z);
@@ -11735,39 +11777,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const beast = createBriarBeast(world.x, world.z, 1 + Math.floor(random() * 3));
       seedExplorationEnemy(beast, world, random, 14 + random() * 7, 8.5);
     }
-    game.exploration.lightGates = dressTrails(group, {
-      THREE, m:materials, group:makeDecorGroup, box:makeBox, post:makeCylinder, cone:makeCone,
-      ground:explorationGroundLocalY, collider:addExplorationCollider, blocked:isExplorationBlocked,
-      pine:addMountainPine, oak:addBriarOak, cactus:addDesertCactus, tree:addExplorationTree, rock:addExplorationRock,
-      autumn, autumnTip
-    });
-    game.exploration.woodland = woodland(group,game.exploration,{
-      ...woodlot, height:explorationGroundLocalY, region:biomeAt, blocked:isExplorationBlocked,
-      collider:addExplorationCollider, distance:distanceToRoadSegment
-    });
-    const drainage = game.exploration.bellwaterDrainage;
-    game.exploration.signs = signLocations(group,game.exploration.origin);
-    game.exploration.doors = entrances(group,game.exploration);
-    settleFieldObjects();
-    const excludeRoots = [
-      ...game.exploration.lookouts.flatMap(item => [item.spindle, item.rotor]),
-      ...game.npcs.map(npc => npc.group),
-      ...game.questItems.map(item => item.group),
-      ...game.exploration.herbNodes.map(node => node.group),
-      ...game.exploration.potionBenches.flatMap(bench => [bench.pestle, ...bench.bundles]),
-      game.exploration.horse?.group,
-      game.exploration.waterways.stream, drainage?.ribbon, drainage?.backSheet, drainage?.foam
-    ].filter(Boolean);
-    game.valleyBounds = indexScenery(group, [...excludeRoots, materials.path, laneSurface, materials.reed, materials.dryBrush],
-      game.exploration.woodland.bounds);
-    game.explorationBatches = buildStaticWorldBatches({ THREE, root: group, cellSize: 32, excludeRoots });
-    weather.dressValley(group, [
-      woodlot.canopy, materials.pine, materials.pineDeep, materials.pineSnow, materials.broadleaf, materials.broadleafLight,
-      materials.broadleafDeep, materials.willowLeaf, materials.briarLeaf, autumn, autumnTip
-    ]);
-    updateQuestMarkers();
-    updateQuestLog();
-    game.exploration.surveyReady = true;
   }
 
   function setupLighting() {
@@ -12616,7 +12625,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateOnlineStatus(text) {
-    onlineStatus.textContent = text;
+    if (onlineStatus.textContent !== text) onlineStatus.textContent = text;
   }
 
   function sessionIsActive() {
@@ -12672,7 +12681,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function roomIsOpen() {
-    return !!online.topic && (online.connected || online.role === "host");
+    return !!online.topic && (online.connected || sessionIsActive());
   }
 
   function setSessionNote(text) {
@@ -13043,8 +13052,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     closeRoomButton.textContent = pausePhase && online.role !== "host" ? "Close Session" : "Close Room";
 
     joinControls.hidden = activeSessionMenu || !joinPhase;
-    joinButton.textContent = online.connected ? "Retry" : "Join";
-    roomCodeCard.hidden = !(online.role === "host" && online.roomCode && (hostPhase || pausePhase));
+    const joining = joinPhase && !online.retryCode && !!(online.loading || online.client);
+    joinButton.disabled = roomCodeInput.disabled = joining;
+    joinButton.textContent = joining ? "Joining…" : online.retryCode ? "Retry" : "Join";
+    retryRoomButton.hidden = !hostPhase || !online.retryCode;
+    roomCodeCard.hidden = !(online.connected && online.role === "host" && online.roomCode && (hostPhase || pausePhase));
 
     if (phase === "landing") {
       overlayCopy.textContent = LOCAL_GOD_MODE ? "Sandbox  ·  Separate save" : "The Crownford Valley";
@@ -13060,15 +13072,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else if (hostPhase) {
       overlayCopy.textContent = activeGame ? "Host a new valley with your saved progress." : "Choose your hero and share the code with friends.";
       setSessionNote(online.connected ? "Room " + online.roomCode + " · " + roomPhaseText : "");
-      if (!online.connected && online.role === "host") {
-        updateOnlineStatus("Opening room");
-      }
     } else if (joinPhase) {
       overlayCopy.textContent = "Enter the host's four digit code. Your saved progress stays with you.";
       setSessionNote(online.lastRoomCode ? "Last room " + online.lastRoomCode : "");
-      if (!online.connected) {
-        updateOnlineStatus("Enter 4 digits");
-      }
     } else if (joinReady) {
       if (roomPhase === "arena-active") {
         overlayCopy.textContent = "The Crownring is underway. You will wait at the infirmary and enter at the next bell.";
@@ -13114,9 +13120,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function startHostSessionFlow() {
     syncPlayerName();
     setPlayerCharacter(savedActiveGame()?.character || "knight", true);
-    setOnlineFlow("host");
     setMenuPhase("hostSetup");
-    hostOnlineGame().catch(() => updateOnlineStatus("Room unavailable. Go back to play solo or retry."));
+    openOnlineRoom(randomRoomCode(), "host");
   }
 
   function resumeSavedGameFlow() {
@@ -13139,14 +13144,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       setPlayerCharacter(activeGame.character, true);
     }
     setGameMode("exploration");
-    setOnlineFlow("join");
     if (!roomCodeInput.value && online.lastRoomCode) {
       roomCodeInput.value = online.lastRoomCode;
     }
     setMenuPhase("joinSetup");
+    updateOnlineStatus("Enter 4 digits");
   }
 
   function backToSessionLanding() {
+    online.retryCode = "";
+    online.loading = null;
     if (online.client || online.role) {
       if (online.role === "host") {
         sendOnlineMessage({ kind: "roomClosed" });
@@ -13263,18 +13270,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateRoomRoster();
   }
 
-  function setOnlineFlow(flow, closeCurrent = false) {
-    const nextFlow = flow === "host" ? "host" : "join";
-    if (closeCurrent && online.role && online.role !== nextFlow) {
-      closeOnlineConnection();
-    }
-    online.flow = nextFlow;
-    if (!online.connected) {
-      updateOnlineStatus(online.flow === "host" ? "Create a room" : "Enter 4 digits");
-    }
-    updateSessionMenu();
-  }
-
   function normalizeRoomCode(value) {
     return (value || "").replace(/\D/g, "").slice(0, 4);
   }
@@ -13288,18 +13283,27 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   let mqtt;
-  async function loadRoomLibrary(phase) {
+  async function openOnlineRoom(code, role) {
+    if (online.loading || (online.client && !online.retryCode)) return;
+    const request = {};
+    online.loading = request;
+    online.retryCode = "";
     updateOnlineStatus("Loading online play…");
-    mqtt ??= (await import("https://cdn.jsdelivr.net/npm/mqtt@5.15.1/dist/mqtt.esm.js")).default;
-    return game.menuPhase === phase && ensureMqttLibrary();
-  }
-
-  function ensureMqttLibrary() {
-    if (mqtt && typeof mqtt.connect === "function") {
-      return true;
+    updateSessionMenu();
+    try {
+      mqtt ??= (await import("https://cdn.jsdelivr.net/npm/mqtt@5.15.1/dist/mqtt.esm.js")).default;
+    } catch {
+      if (online.loading === request) {
+        online.loading = null;
+        online.retryCode = code;
+        updateOnlineStatus("Couldn't load online play. Check your connection.");
+        updateSessionMenu();
+      }
+      return;
     }
-    updateOnlineStatus("Network library unavailable");
-    return false;
+    if (online.loading !== request) return; // The player left during the import.
+    online.loading = null;
+    connectRoom(code, role);
   }
 
   function showRoomCode(code) {
@@ -13335,16 +13339,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function closeOnlineConnection(removeRemotes = true, clearRoom = true, preserveCode = false) {
-    const wasHost = online.role === "host";
-    const previousTopic = online.topic;
     const previousCode = online.roomCode || online.lastRoomCode || roomCodeInput.value;
     stopHostPresence();
-    if (online.client) {
-      if (wasHost && previousTopic && online.connected) {
-        online.client.publish(previousTopic, "", { qos: 1, retain: true });
-      }
-      online.client.end(false);
-    }
+    online.loading = null;
+    online.retryCode = "";
+    online.client?.end();
     online.client = null;
     online.topic = "";
     online.connected = false;
@@ -13375,101 +13374,50 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function connectRoom(code, role) {
-    if (!ensureMqttLibrary()) {
-      return;
-    }
-    closeOnlineConnection(false, false);
+    closeOnlineConnection(true, false);
+    const host = role === "host";
     online.role = role;
     online.topic = topicForRoom(code);
-    online.hostId = role === "host" ? online.localId : "";
-    online.lastRoomCode = code;
-    online.lastRoomMode = game.mode;
-    if (role === "host") {
-      online.kickedIds.clear();
-    }
-    showRoomCode(code);
-    updateOnlineStatus(role === "host" ? "Opening room" : "Joining room");
-    const safeId = online.localId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 18);
-    const clientOptions = {
-      clean: true,
-      connectTimeout: 5000,
-      forceNativeWebSocket: true,
-      reconnectPeriod: 1500,
-      clientId: "ironhold_" + safeId + "_" + Math.floor(Math.random() * 10000)
-    };
-    if (role === "host") {
-      clientOptions.will = { topic: online.topic, payload: "", qos: 0, retain: true };
-    }
-    const client = mqtt.connect("wss://broker.emqx.io:8084/mqtt", clientOptions);
-    online.client = client;
-
-    client.on("connect", () => {
-      if (online.client !== client) {
-        return;
-      }
-      online.connected = true;
-      client.subscribe(online.topic, error => {
-        if (online.client !== client) {
-          return;
+    online.hostId = host ? online.localId : "";
+    online.roomPhase = "lobby";
+    if (host) online.kickedIds.clear();
+    updateOnlineStatus(host ? "Opening room…" : "Joining room…");
+    online.client = createRoomConnection({
+      mqtt, topic: online.topic, localId: online.localId, host,
+      hello: () => encodeOnlineMessage({ kind: "hello", state: serializePlayerState() }),
+      onStatus(text, canRetry = false) {
+        stopHostPresence();
+        online.connected = false;
+        if (canRetry && !host && online.hostId) {
+          leaveRoomToMenu("Host disconnected", true);
+          startJoinSessionFlow();
         }
-        if (error) {
-          updateOnlineStatus("Room failed");
-          return;
-        }
-        updateOnlineStatus(role === "host" ? "Give code to friend" : "Looking for host");
-        if (role === "host") {
+        online.retryCode = canRetry ? code : "";
+        updateOnlineStatus(text);
+        updateSessionMenu();
+      },
+      onReady() {
+        online.connected = true;
+        showRoomCode(code);
+        if (host) {
           startHostPresence();
-        } else {
-          sendOnlineMessage({ kind: "hello", state: serializePlayerState() });
+          updateOnlineStatus("Share the code with friends");
         }
-        updateSessionMenu();
-      });
+      },
+      onMessage: handleOnlineMessage
     });
-
-    client.on("message", (topic, payload) => {
-      if (online.client === client && topic === online.topic) {
-        handleOnlineMessage(payload.toString());
-      }
-    });
-
-    client.on("reconnect", () => {
-      if (online.client === client) {
-        online.connected = false;
-        updateOnlineStatus("Reconnecting");
-        updateSessionMenu();
-      }
-    });
-
-    client.on("close", () => {
-      if (online.client === client) {
-        online.connected = false;
-        updateOnlineStatus("Disconnected");
-        updateSessionMenu();
-      }
-    });
-
-    client.on("error", () => {
-      if (online.client === client) {
-        updateOnlineStatus("Connection error");
-      }
-    });
+    online.client.start();
+    updateSessionMenu();
   }
 
-  async function hostOnlineGame() {
-    if (!await loadRoomLibrary("hostSetup") || online.client) return;
-    setOnlineFlow("host");
-    connectRoom(randomRoomCode(), "host");
-  }
-
-  async function joinOnlineGame() {
-    setOnlineFlow("join");
+  function joinOnlineGame() {
     const code = normalizeRoomCode(roomCodeInput.value);
     roomCodeInput.value = code;
     if (code.length !== 4) {
       updateOnlineStatus("Enter 4 digits");
       return;
     }
-    if (await loadRoomLibrary("joinSetup")) connectRoom(code, "join");
+    openOnlineRoom(code, "join");
   }
 
   function serializePlayerState() {
@@ -13509,18 +13457,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     };
   }
 
-  function sendOnlineMessage(message, retain = false) {
-    if (!online.client || !online.connected || !online.topic) {
-      return;
-    }
-    const payload = {
+  function encodeOnlineMessage(message) {
+    return JSON.stringify({
       ...message,
       id: online.localId,
       mode: game.mode,
       roomPhase: currentRoomPhase(),
       sentAt: Date.now()
-    };
-    online.client.publish(online.topic, JSON.stringify(payload), { qos: retain ? 1 : 0, retain });
+    });
+  }
+
+  function sendOnlineMessage(message, retain = false) {
+    if (online.connected) online.client.publish(encodeOnlineMessage(message), retain);
   }
 
   function combatKey() {
@@ -13928,7 +13876,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (online.role !== "host" || !online.connected || game.state !== "playing") {
       return;
     }
-    if (!force && online.remotePlayers.size === 0) {
+    if (!force && !Array.from(online.remotePlayers.values()).some(remote => remote.playing)) {
       return;
     }
     sendOnlineMessage({ kind: "world", world: serializeWorldSnapshot() });
@@ -14586,25 +14534,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function handleOnlineMessage(raw) {
-    const text = typeof raw === "string" ? raw.trim() : raw;
-    if (!text) {
-      if (online.role === "join" && online.hostId) {
-        leaveRoomToMenu("Host disconnected", true);
-      } else if (online.role === "join") {
-        updateOnlineStatus("No active host yet");
-      }
-      return;
-    }
-    let message;
-    try {
-      message = typeof text === "string" ? JSON.parse(text) : text;
-    } catch (error) {
-      return;
-    }
-    if (!message || message.id === online.localId) {
-      return;
-    }
+  function handleOnlineMessage(message, bytes = 0) {
+    if (message.id === online.localId) return;
     if (online.role === "host" && message.id && online.kickedIds.has(message.id)) {
       sendOnlineMessage({ kind: "kick", targetId: message.id });
       return;
@@ -14632,10 +14563,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (message.kind === "host" && (!message.sentAt || Date.now() - message.sentAt > 45000)) {
       return;
     }
-    if (message.kind === "host") {
-      online.hostId = message.id || online.hostId;
-    }
-    if (online.role === "join" && message.roomPhase && (message.kind === "host" || message.id === online.hostId)) {
+    if (message.kind === "welcome" && message.targetId && message.targetId !== online.localId) return;
+    if (online.role === "join" && message.kind === "welcome" && !online.hostId) online.hostId = message.id;
+    if (online.role === "join" && message.roomPhase && message.id === online.hostId
+        && online.roomPhase !== sanitizeRoomPhase(message.roomPhase)) {
       online.roomPhase = sanitizeRoomPhase(message.roomPhase);
       updateSessionMenu();
     }
@@ -14646,7 +14577,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       leaveRoomToMenu("Removed by host", false);
       return;
     }
-    if (message.kind === "roomClosed" && online.role === "join") {
+    if (message.kind === "roomClosed" && online.role === "join" && messageFromKnownHost(message)) {
       leaveRoomToMenu("Room closed", false);
       return;
     }
@@ -14743,12 +14674,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     if (message.kind === "world") {
-      if (!messageFromKnownHost(message)) {
+      // A guest picking a hero has no terrain yet. The next snapshot is complete.
+      if (game.state === "menu" || !messageFromKnownHost(message)) {
         return;
       }
       const now = performance.now();
       networkDebug.lastWorldAt = now;
-      networkDebug.lastWorldBytes = typeof text === "string" ? text.length : 0;
+      networkDebug.lastWorldBytes = bytes;
       networkDebug.worldSamples.push(now);
       while (networkDebug.worldSamples.length && now - networkDebug.worldSamples[0] > 4000) {
         networkDebug.worldSamples.shift();
@@ -14773,17 +14705,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         maybeQueueArenaLateParticipant(message.id, message.state);
         maybeQueueDungeonLateParticipant(message.id, message.state);
       }
-      updateOnlineStatus(online.role === "host" ? "Player joined" : "Joined room");
-      if (online.role === "join" && (game.menuPhase === "joinSetup" || game.menuPhase === "landing")) {
-        setMenuPhase("joinReady");
-      } else {
-        updateSessionMenu();
+      if (online.role === "join" && message.kind === "welcome") {
+        updateOnlineStatus("Joined room");
+        if (game.menuPhase === "joinSetup") setMenuPhase("joinReady");
       }
     }
     if (message.kind === "hello" && online.role === "host") {
-      sendOnlineMessage({ kind: "welcome", state: serializePlayerState() });
-      sendWorldSnapshot(true);
-      updateSessionMenu();
+      updateOnlineStatus("Player joined");
+      sendOnlineMessage({ kind: "welcome", targetId: message.id, state: serializePlayerState() });
+      if (message.state?.playing) sendWorldSnapshot(true);
     }
     if (message.kind === "state" && !message.state) {
       upsertRemotePlayer(message);
@@ -14975,6 +14905,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function upsertRemotePlayer(state) {
     let remote = online.remotePlayers.get(state.id);
+    const previousName = remote?.nameTag?.text;
+    const previousCharacter = remote?.character;
     const nextCharacter = state.character || "knight";
     if (!remote || remote.character !== nextCharacter || remote.modeKey !== game.mode) {
       const previous = remote;
@@ -15075,7 +15007,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     );
     remote.horseTargetYaw = state.horseYaw ?? state.yaw ?? 0;
     remote.lastSeen = clock.elapsedTime;
-    updateRoomRoster();
+    if (previousCharacter !== remote.character || previousName !== remote.nameTag?.text) updateRoomRoster();
   }
 
   function updateRemotePlayers(dt) {
@@ -16778,9 +16710,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       setDungeonVisible(false);
       applyOutdoorAtmosphere();
       setupExplorationWorld();
-      if (isJoinedClient()) {
-        clearSharedWorldActors({ enemies: true, fireballs: true, potions: true });
-      }
       player.position.copy(savedExplorationWorldPosition() || game.exploration.spawn);
       const atHome = horizontalDistanceSq(player.position, game.exploration.spawn) < 4;
       game.cameraYaw = atHome ? Math.PI + 0.36 : Math.PI;
@@ -20867,9 +20796,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     closeRoomButton.addEventListener("click", closeRoomAndReturn);
     leaveRoomButton.addEventListener("click", () => leaveRoomToMenu());
 
-    joinButton.addEventListener("click", () => {
-      joinOnlineGame().catch(error => updateOnlineStatus(error.message || "Join failed"));
-    });
+    joinButton.addEventListener("click", joinOnlineGame);
+    retryRoomButton.addEventListener("click", () => openOnlineRoom(online.retryCode, "host"));
 
     playerNameInput.addEventListener("input", () => {
       playerNameInput.value = playerNameInput.value.replace(/[^a-zA-Z0-9 _-]/g, "").slice(0, 14);
@@ -20902,7 +20830,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     roomCodeInput.addEventListener("keydown", event => {
       if (event.code === "Enter") {
         event.preventDefault();
-        joinOnlineGame().catch(error => updateOnlineStatus(error.message || "Join failed"));
+        joinOnlineGame();
       }
     });
 

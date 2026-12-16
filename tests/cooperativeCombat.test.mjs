@@ -42,7 +42,7 @@ function peer(id = "host", inRing = false) {
     atBell: () => false, localPlayerInArenaActivity: () => inRing, fieldBoon: () => false, hasSigil: () => false,
     normalizeEnemyType: type => type, applyEnemyTierVisual: noop, playEnemyStateSound: noop, updateEnemyHealthBillboard: noop,
     serializePlayerState: () => ({ health: player.health }), upsertRemotePlayer: state => { guest.health = state.health; },
-    sendOnlineMessage: message => sent.push(JSON.stringify({ ...message, id })),
+    sendOnlineMessage: message => sent.push(JSON.parse(JSON.stringify({ ...message, id }))),
     spawnImpact: (position, color, count, kind) => impacts.push({ position, color, kind }),
     playPositionalSfx: noop, playSfx: noop, brush: { burst: noop }, showDefense: noop,
     maybeQueueArenaLateParticipant: noop, maybeQueueDungeonLateParticipant: noop, updateOnlineStatus: noop,
