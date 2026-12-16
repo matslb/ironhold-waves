@@ -52,7 +52,7 @@ function peer(id, character, queue, trial) {
     yaw: 0, position: v(), weapon: rpg.defaultWeaponByCharacter[character], attackAimPitch: 0 };
   const online = {
     localId: id, hostId: "host", role: id === "host" ? "host" : "join", connected: true, topic: "test",
-    effectSeq: 0, kickedIds: new Set(), remotePlayers: new Map(),
+    effectSeq: 0, kickedIds: new Set(), absentSince: new Map(), remotePlayers: new Map(),
     client: { publish: payload => queue.push(payload) }
   };
   const env = {

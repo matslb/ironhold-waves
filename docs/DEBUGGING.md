@@ -27,6 +27,13 @@
 - rAF throttling gotcha: in a background/IDE browser tab, `requestAnimationFrame` is throttled or suspended, and `tick()` clamps `dt` to 0.034s. Anything time-based (camera turn via Q/E, walking via WASD, FPS measurements) crawls or stalls — FPS numbers from a backgrounded tab are meaningless, and "hold key for N ms" automation does almost nothing. Screenshots force a frame, which is often the only reason the sim advances at all.
 - Synthetic input works: the game reads `event.code` from `window` keydown/keyup, so `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))` moves the player — but see the throttling gotcha. The game pauses on window blur/visibility-hidden (`pauseForControlLoss`), though the IDE browser tab doesn't seem to trigger it.
 
+## Online rooms
+
+- Use separate browser sessions. Hosting and the development server load the public Firebase configuration on demand. Anonymous sign-in is required for online play. Saves stay in local storage.
+- Press `-` to see the route and update rate. Direct uses WebRTC. Firebase carries signals and takes over gameplay traffic if the connection fails. A host with both types shows Mixed.
+- Under `coop/<code>`, the host owns the room and heartbeat. Each guest claims one of seven seats and writes its membership. Each link has separate host and guest inboxes for signals, frames and events. Only the receiver can read its inbox. Room codes are invitations, so share them privately.
+- With the Firebase CLI and Java installed, run `npm run test:rooms` for isolated rules tests. Deploy rules separately from Hosting when they change.
+
 ## Traveling to a biome for verification
 
 - Biomes (minimap shows them): Mistfen swamp ≈ local (-220, 170), Dragonspine mountain ≈ (200, 160), desert and briar in the other quadrants; Crownford ≈ (12, 132); homestead at (0, 0). Local coords = world coords minus `game.exploration.origin`.

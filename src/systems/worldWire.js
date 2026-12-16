@@ -1,4 +1,4 @@
-// Each world is self-contained. A dropped QoS 0 packet must never leave a
+// Each world is self-contained. A dropped movement packet must never leave a
 // monster alive, miss a new spawn or keep an old wind-up on the next frame.
 const VERSION = 1;
 const MAX_ACTORS = 1024;

@@ -2,6 +2,7 @@ import { partyArrival, placePartyMember } from "./systems/partyArrival.js";
 import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
 import { followSample } from "./systems/netMotion.js";
 import { roomEvents } from "./systems/roomEvents.js";
+import { firebaseSession } from "./systems/firebaseSession.js";
 import { createRoomConnection } from "./systems/roomConnection.js";
 import { heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
 import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
@@ -1494,11 +1495,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     lastWorldSeq: 0,
     pingTimer: 0,
     effectSeq: 0,
-    presenceTimer: 0,
     // Estimated time (seconds) of joiner view staleness vs the host (roughly
     // half RTT). Also shown in the network debug view.
     viewDelaySeconds: 0.08,
     remotePlayers: new Map(),
+    absentSince: new Map(),
     kickedIds: new Set()
   };
 
@@ -1555,7 +1556,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       `${framePerformance.fps.toFixed(0)} fps   CPU ${framePerformance.cpuMs.toFixed(1)}ms   render ${framePerformance.renderMs.toFixed(1)}ms`,
       `draws: ${renderer.info.render.calls}   triangles: ${Math.round(renderer.info.render.triangles / 1000)}k`,
       `buffers: ${renderer.info.memory.geometries}   pixel ratio: ${renderer.getPixelRatio().toFixed(2)}`,
-      `role: ${online.role || "offline"}   conn: ${online.connected ? "yes" : "no"}`,
+      `role: ${online.role || "offline"}   conn: ${online.connected ? online.client.route : "no"}`,
       online.role === "join"
         ? `rtt: ${Math.round(networkDebug.rttMs)}ms   view delay: ${Math.round(online.viewDelaySeconds * 1000)}ms`
         : "rtt: host",
@@ -1599,10 +1600,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       || event.key === "-" || event.key === "_";
   }
 
-  // Peer-broadcast room chat. Messages ride the existing MQTT layer as
-  // { kind: "chat", name, text, color, ts }; every client renders what it
-  // receives and locally echoes its own sends (handleOnlineMessage drops
-  // self-id messages, so the echo is added at send time).
+  // The host forwards guest chat. Echo locally on send so the speaker
+  // does not have to wait for a round trip.
   const CHAT_MAX_LEN = 140;
   const CHAT_HISTORY = 5;
   const CHAT_FADE_MS = 6500;
@@ -3387,7 +3386,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return promoted;
   }
 
-  function removeArenaParticipant(id) {
+  function removeArenaParticipant(id, optedOut = true) {
     const activity = game.exploration.arenaActivity;
     if (!activity.active || !id) {
       return false;
@@ -3403,7 +3402,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return false;
     }
     activity.participants = nextParticipants;
-    activity.optedOutParticipants = Array.from(new Set([...activity.optedOutParticipants, id])).slice(0, 8);
+    if (optedOut) activity.optedOutParticipants = Array.from(new Set([...activity.optedOutParticipants, id])).slice(0, 8);
     if (activity.participants.length === 0 || (activity.participants.length === 1 && activity.participants[0] === online.localId && online.role !== "host")) {
       endCrownringArenaActivity("yield");
       return true;
@@ -3412,7 +3411,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return true;
   }
 
-  function removeDungeonParticipant(id) {
+  function removeDungeonParticipant(id, optedOut = true) {
     const activity = game.exploration.dungeonActivity;
     if (!activity.active || !id) {
       return false;
@@ -3428,7 +3427,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return false;
     }
     activity.participants = nextParticipants;
-    activity.optedOutParticipants = Array.from(new Set([...activity.optedOutParticipants, id])).slice(0, 8);
+    if (optedOut) activity.optedOutParticipants = Array.from(new Set([...activity.optedOutParticipants, id])).slice(0, 8);
     if (activity.participants.length === 0 || (activity.participants.length === 1 && activity.participants[0] === online.localId && online.role !== "host")) {
       endDungeonActivity("yield");
       return true;
@@ -12535,9 +12534,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.mode = mode;
     startButton.textContent = getStartButtonText();
     updateModeDescription();
-    if (online.role === "host" && online.connected) {
-      publishHostPresence();
-    }
     if (online.connected) {
       updateOnlineStatus("Connected");
     }
@@ -12917,6 +12913,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateRoomRoster() {
+    roomRoster.querySelector("strong").textContent = online.connected ? "Players · " + online.client.route : "Players";
     roomRosterList.replaceChildren();
     addRosterRow(player.name || "Player", online.role === "host" ? "Host" : "You");
     for (const [id, remote] of online.remotePlayers) {
@@ -13273,13 +13270,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     online.kickedIds.add(id);
     sendOnlineMessage({ kind: "kick", targetId: id });
+    forgetRoomPlayer(id);
+  }
+
+  function forgetRoomPlayer(id) {
     const remote = online.remotePlayers.get(id);
     if (remote) {
       removeRemotePlayer(remote);
       online.remotePlayers.delete(id);
     }
-    removeArenaParticipant(id);
-    removeDungeonParticipant(id);
+    if (online.role === "host") {
+      if (online.kickedIds.has(id)) {
+        removeArenaParticipant(id);
+        removeDungeonParticipant(id);
+      } else if (activeCombatActivity()) {
+        // Remove the body immediately, but hold the seat through a brief
+        // network switch. Yielding and defeat still opt out immediately.
+        online.absentSince.set(id, clock.elapsedTime);
+      }
+    }
     updateRoomRoster();
   }
 
@@ -13291,11 +13300,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return String(1000 + Math.floor(Math.random() * 9000));
   }
 
-  function topicForRoom(code) {
-    return "ironhold-waves/v3/rooms/" + code;
-  }
-
-  let mqtt;
   async function openOnlineRoom(code, role) {
     if (online.loading || (online.client && !online.retryCode)) return;
     const request = {};
@@ -13303,8 +13307,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.retryCode = "";
     updateOnlineStatus("Loading online play…");
     updateSessionMenu();
+    let service, timer;
     try {
-      mqtt ??= (await import("https://cdn.jsdelivr.net/npm/mqtt@5.15.1/dist/mqtt.esm.js")).default;
+      service = await Promise.race([
+        firebaseSession(),
+        new Promise((_, reject) => { timer = setTimeout(reject, 16000); })
+      ]);
     } catch {
       if (online.loading === request) {
         online.loading = null;
@@ -13313,10 +13321,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         updateSessionMenu();
       }
       return;
+    } finally {
+      clearTimeout(timer);
     }
-    if (online.loading !== request) return; // The player left during the import.
+    if (online.loading !== request) return;
     online.loading = null;
-    connectRoom(code, role);
+    connectRoom(code, role, service);
   }
 
   function showRoomCode(code) {
@@ -13331,29 +13341,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateSessionMenu();
   }
 
-  function stopHostPresence() {
-    if (online.presenceTimer) {
-      window.clearInterval(online.presenceTimer);
-      online.presenceTimer = 0;
-    }
-  }
-
-  function publishHostPresence() {
-    if (online.role !== "host") {
-      return;
-    }
-    sendOnlineMessage({ kind: "host", state: serializePlayerState() }, true);
-  }
-
-  function startHostPresence() {
-    stopHostPresence();
-    publishHostPresence();
-    online.presenceTimer = window.setInterval(publishHostPresence, 5000);
-  }
-
   function closeOnlineConnection(removeRemotes = true, clearRoom = true, preserveCode = false) {
     const previousCode = online.roomCode || online.lastRoomCode || roomCodeInput.value;
-    stopHostPresence();
     online.loading = null;
     online.retryCode = "";
     online.client?.end();
@@ -13366,6 +13355,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.hostId = "";
     online.worldSendTimer = online.pingTimer = online.sendTimer = 0;
     online.lastWorldSeq = 0;
+    online.absentSince.clear();
     online.seenEffects?.clear();
     online.viewDelaySeconds = .08;
     networkDebug.rttMs = networkDebug.lastWorldAt = networkDebug.lastWorldBytes = 0;
@@ -13393,22 +13383,27 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateSessionMenu();
   }
 
-  function connectRoom(code, role) {
+  function connectRoom(code, role, service) {
     closeOnlineConnection(true, false);
     const host = role === "host";
     online.role = role;
-    online.topic = topicForRoom(code);
+    online.localId = service.uid;
+    online.topic = "coop/" + code;
     online.hostId = host ? online.localId : "";
     online.roomPhase = "lobby";
     if (host) online.kickedIds.clear();
     updateOnlineStatus(host ? "Opening room…" : "Joining room…");
     online.events = roomEvents(handleOnlineMessage);
     online.client = createRoomConnection({
-      mqtt, topic: online.topic, localId: online.localId, host,
+      service, code, host,
       hello: () => encodeOnlineMessage({ kind: "hello", state: serializePlayerState() }),
       onStatus(text, canRetry = false) {
-        stopHostPresence();
         online.connected = false;
+        if (canRetry && host && sessionIsActive()) {
+          saveProgress();
+          leaveRoomToMenu("Connection lost. Host a new room to continue.", false);
+          return;
+        }
         if (canRetry && !host && online.hostId) {
           leaveRoomToMenu("Host disconnected", true);
           startJoinSessionFlow();
@@ -13422,10 +13417,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         syncRoomVisibility();
         showRoomCode(code);
         if (host) {
-          startHostPresence();
           updateOnlineStatus("Share the code with friends");
         }
       },
+      onRoute() {
+        online.pingTimer = online.sendTimer = online.worldSendTimer = 0;
+        networkDebug.rttMs = 0;
+        online.viewDelaySeconds = online.client.direct ? .03 : .08;
+        updateRoomRoster();
+      },
+      onLeave: forgetRoomPlayer,
       onMessage: online.events.incoming
     });
     online.client.start();
@@ -13492,10 +13493,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
   }
 
-  function sendOnlineMessage(message, retain = false) {
+  function sendOnlineMessage(message) {
     if (!online.connected) return;
-    if (message.kind === "action") online.sendTimer = .12;
-    online.client.publish(encodeOnlineMessage(online.events.outgoing(message)), retain);
+    if (message.kind === "action") online.sendTimer = online.client.direct ? .05 : .12;
+    online.client.publish(encodeOnlineMessage(online.events.outgoing(message)));
   }
 
   function combatKey() {
@@ -13787,10 +13788,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  // Quantize replicated floats to trim snapshot bytes (and therefore broker
-  // queuing latency). Positions/velocities keep cm precision; angles keep
-  // ~0.6 degree precision. This is the safe, stateless bandwidth lever vs a
-  // fragile delta protocol over best-effort (qos 0) MQTT.
+  // Keep each world self-contained. Centimetre positions and velocities
+  // and hundredths of a radian avoid sending long float tails.
   function netRound(value, decimals = 2) {
     if (!Number.isFinite(value)) {
       return 0;
@@ -13912,7 +13911,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // relay for actions, damage, chat and acknowledgements.
     const frame = packed ? { packed, state: serializePlayerState() } : { world };
     sendOnlineMessage({ kind: "world", seq: ++online.worldSeq, ...frame });
-    online.worldSendTimer = .12;
+    online.worldSendTimer = online.client.direct ? .05 : .12;
     if (packed) online.sendTimer = .2;
   }
 
@@ -14634,9 +14633,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       handleIncomingChat(message);
       return;
     }
-    if (message.kind === "host" && (!message.sentAt || Date.now() - message.sentAt > 45000)) {
-      return;
-    }
     if (message.kind === "welcome" && message.targetId && message.targetId !== online.localId) return;
     if (online.role === "join" && message.kind === "welcome" && !online.hostId) online.hostId = message.id;
     if (message.kind !== "world" && online.role === "join" && message.roomPhase && message.id === online.hostId
@@ -14780,7 +14776,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       applyOnlineEffect(message.effect);
       return;
     }
-    if (online.role === "join" && (message.kind === "host" || message.kind === "welcome") && message.mode && game.state !== "playing" && game.mode !== message.mode) {
+    if (online.role === "join" && message.kind === "welcome" && message.mode && game.state !== "playing" && game.mode !== message.mode) {
       setGameMode(message.mode);
     }
     if (message.state) {
@@ -14988,6 +14984,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function upsertRemotePlayer(state) {
+    online.absentSince.delete(state.id);
     let remote = online.remotePlayers.get(state.id);
     const previousName = remote?.nameTag?.text;
     const previousCharacter = remote?.character;
@@ -15109,6 +15106,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateRemotePlayers(dt) {
+    for (const [id, left] of online.absentSince) {
+      if (clock.elapsedTime - left < 16) continue;
+      online.absentSince.delete(id);
+      removeArenaParticipant(id, false);
+      removeDungeonParticipant(id, false);
+    }
     const activity = activeCombatActivity();
     const inside = localPlayerInSharedActivity();
     for (const [id, remote] of online.remotePlayers) {
@@ -15169,13 +15172,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       movementFeedback(remote, remote.mounted ? remote.horse : null, remoteSpeed, id);
       if (!quietMotion.checked) remote.marker.rotation.z += dt * 0.9;
       if (clock.elapsedTime - (remote.lastSeen || 0) > 12) {
-        removeRemotePlayer(remote);
-        online.remotePlayers.delete(id);
-        if (online.role === "host") {
-          removeArenaParticipant(id);
-          removeDungeonParticipant(id);
-        }
-        updateRoomRoster();
+        forgetRoomPlayer(id);
       }
     }
   }
@@ -15188,7 +15185,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (online.role === "host") {
       online.worldSendTimer -= dt;
       if (online.worldSendTimer <= 0) {
-        online.worldSendTimer = .12;
+        online.worldSendTimer = online.client.direct ? .05 : .12;
         sendWorldSnapshot();
       }
     } else if (online.role === "join") {
@@ -15201,7 +15198,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     if (online.sendTimer <= 0) {
-      online.sendTimer = .12;
+      online.sendTimer = online.client.direct ? .05 : .12;
       sendOnlineMessage({ kind: "state", state: serializePlayerState() });
     }
     updateRemotePlayers(dt);
@@ -20977,7 +20974,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     leaveRoomButton.addEventListener("click", () => leaveRoomToMenu());
 
     joinButton.addEventListener("click", joinOnlineGame);
-    retryRoomButton.addEventListener("click", () => openOnlineRoom(online.retryCode, "host"));
+    retryRoomButton.addEventListener("click", () => openOnlineRoom(randomRoomCode(), "host"));
 
     playerNameInput.addEventListener("input", () => {
       playerNameInput.value = playerNameInput.value.replace(/[^a-zA-Z0-9 _-]/g, "").slice(0, 14);

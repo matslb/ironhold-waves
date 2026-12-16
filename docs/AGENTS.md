@@ -92,7 +92,7 @@ Definition of done:
 
 ### Multiplayer / Netcode Agent
 
-Owns online room flow, host authority, player replication, shared enemies, projectiles, effects, reconnects, and future Firebase-backed identity.
+Owns online room flow, host authority, player replication, shared enemies, projectiles, effects, reconnects, and player identity.
 
 Responsibilities:
 - Prefer client intents over client outcomes.
@@ -109,14 +109,12 @@ Definition of done:
 
 ### Firebase / Platform Agent
 
-Owns Firebase Hosting, future Auth, Firestore schema, deployment scripts, and security rules.
+Owns hosting, authentication, data storage, deployment scripts, and security rules.
 
 Responsibilities:
 - Keep deploys reproducible from the repo.
-- Add anonymous Auth before durable online identities.
-- Use Firestore for profiles, saves, room metadata, and persistence.
-- Do not use Firestore for 30/60 FPS movement, projectile simulation, or enemy AI ticks.
-- Prepare a migration path from anonymous users to provider login.
+- Keep live room data separate from saved progress.
+- Exercise access rules in local emulators.
 
 Definition of done:
 - Hosting deploys cleanly.

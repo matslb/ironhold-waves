@@ -1,4 +1,4 @@
-// The shared room topic is best-effort. Send contacts immediately and
+// Movement frames can be dropped. Send contacts immediately and
 // repeat them on the next two regular frames, without extra publishes.
 // Only short-lived combat events may be replayed, never room management.
 const repeatable = new Set(["action", "effect", "playerDamage", "enemyReward", "arenaReward", "dungeonReward"]);

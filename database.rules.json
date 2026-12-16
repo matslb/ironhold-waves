@@ -1,0 +1,59 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "coop": {
+      "$code": {
+        ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && ((!newData.exists() && data.child('host').val() === auth.uid) || ((!data.exists() || data.child('heartbeat').val() < now - 90000) && newData.child('host').val() === auth.uid && newData.child('heartbeat').val() === now && !newData.hasChild('seats') && !newData.hasChild('members') && !newData.hasChild('links')))",
+        ".validate": "newData.hasChildren(['host', 'heartbeat']) && newData.child('heartbeat').val() >= now - 90000 && newData.getPriority() === null",
+        "host": {
+          ".read": "auth != null && $code.matches(/^[0-9]{4}$/)",
+          ".validate": "newData.isString() && newData.getPriority() === null"
+        },
+        "heartbeat": {
+          ".read": "auth != null && $code.matches(/^[0-9]{4}$/)",
+          ".write": "auth != null && auth.uid === root.child('coop').child($code).child('host').val() && data.val() >= now - 90000 && newData.val() === now",
+          ".validate": "newData.isNumber() && newData.getPriority() === null"
+        },
+        "seats": {
+          ".read": "auth != null && $code.matches(/^[0-9]{4}$/)",
+          "$slot": {
+            ".write": "auth != null && $slot.matches(/^[0-6]$/) && (((!data.exists() || data.val() === auth.uid) && newData.val() === auth.uid && newData.parent().parent().child('members').hasChild(auth.uid)) || (!newData.exists() && (!data.exists() || ((auth.uid === data.val() || auth.uid === root.child('coop').child($code).child('host').val()) && !newData.parent().parent().child('members').hasChild(data.val())))))",
+            ".validate": "newData.getPriority() === null && ($slot === '0' || newData.parent().child('0').val() !== auth.uid) && ($slot === '1' || newData.parent().child('1').val() !== auth.uid) && ($slot === '2' || newData.parent().child('2').val() !== auth.uid) && ($slot === '3' || newData.parent().child('3').val() !== auth.uid) && ($slot === '4' || newData.parent().child('4').val() !== auth.uid) && ($slot === '5' || newData.parent().child('5').val() !== auth.uid) && ($slot === '6' || newData.parent().child('6').val() !== auth.uid)"
+          }
+        },
+        "members": {
+          ".read": "auth != null && auth.uid === root.child('coop').child($code).child('host').val() && root.child('coop').child($code).child('heartbeat').val() >= now - 90000",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && root.child('coop').child($code).child('heartbeat').val() >= now - 90000",
+            ".write": "auth != null && root.child('coop').child($code).child('host').val() !== $uid && (auth.uid === $uid || (auth.uid === root.child('coop').child($code).child('host').val() && !newData.exists())) && (!newData.exists() || newData.parent().parent().child('seats/0').val() === $uid || newData.parent().parent().child('seats/1').val() === $uid || newData.parent().parent().child('seats/2').val() === $uid || newData.parent().parent().child('seats/3').val() === $uid || newData.parent().parent().child('seats/4').val() === $uid || newData.parent().parent().child('seats/5').val() === $uid || newData.parent().parent().child('seats/6').val() === $uid)",
+            ".validate": "newData.isString() && newData.getPriority() === null && newData.val().length > 0 && newData.val().length <= 4096"
+          }
+        },
+        "links": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === root.child('coop').child($code).child('host').val() && !newData.exists()",
+            ".validate": "newData.parent().parent().child('members').hasChild($uid)",
+            "toHost": {
+              ".read": "auth != null && auth.uid === root.child('coop').child($code).child('host').val() && root.child('coop').child($code).child('heartbeat').val() >= now - 90000 && root.child('coop').child($code).child('members').hasChild($uid)",
+              "$kind": {
+                ".write": "auth != null && auth.uid === $uid && root.child('coop').child($code).child('members').hasChild($uid) && $kind.matches(/^(signal|frame|event)$/)",
+                ".validate": "newData.isString() && newData.getPriority() === null && newData.val().length > 0 && (($kind === 'signal' && newData.val().length <= 32768) || ($kind === 'frame' && newData.val().length <= 262144) || ($kind === 'event' && newData.val().length <= 65536))"
+              }
+            },
+            "toGuest": {
+              ".read": "auth != null && auth.uid === $uid && root.child('coop').child($code).child('heartbeat').val() >= now - 90000 && root.child('coop').child($code).child('members').hasChild($uid)",
+              "$kind": {
+                ".write": "auth != null && auth.uid === root.child('coop').child($code).child('host').val() && root.child('coop').child($code).child('members').hasChild($uid) && $kind.matches(/^(signal|frame|event)$/)",
+                ".validate": "newData.isString() && newData.getPriority() === null && newData.val().length > 0 && (($kind === 'signal' && newData.val().length <= 32768) || ($kind === 'frame' && newData.val().length <= 262144) || ($kind === 'event' && newData.val().length <= 65536))"
+              }
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}
