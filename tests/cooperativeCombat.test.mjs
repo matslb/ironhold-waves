@@ -51,7 +51,7 @@ function peer(id = "host", inRing = false) {
   };
   const api = new Function(...Object.keys(env), telegraphs + "\n" + functions +
     "\nreturn { " + names.join(",") + " };")(...Object.values(env));
-  return { ...api, ring, guest, player, sent, impacts };
+  return { ...api, ring, guest, player, sent, impacts, online };
 }
 
 test("terrain height and lobby positions do not divert a telegraphed attack", () => {
@@ -154,4 +154,20 @@ test("a straight enemy shot keeps zero homing on creation and subsequent updates
   const next = client.upsertFireballSnapshot(host.serializeFireballState(shot));
   assert.equal(next, first);
   assert.equal(next.turnRate, 0);
+});
+
+test("jitter does not rewind a visible windup and a new swing restarts normally", () => {
+  const f = peer("guest"), remote = {};
+  f.online.viewDelaySeconds = .07;
+  const apply = timer => f.applyEnemySnapshot(remote, f.serializeEnemyState({
+    type: "barbarian", position: vector(), state: "attack", attackType: "slash", attackDuration: 1, attackTimer: timer
+  }));
+  apply(.2);
+  assert.equal(remote.attackTimer, .27);
+  f.advanceRemoteAttack(remote, .18);
+  const shown = remote.attackTimer;
+  apply(.32);
+  assert.equal(remote.attackTimer, shown);
+  apply(.04);
+  assert.ok(Math.abs(remote.attackTimer - .11) < 1e-6);
 });

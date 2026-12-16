@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
+import { roomEvents } from "../src/systems/roomEvents.js";
 import * as combat from "../src/systems/combat.js";
 import * as rpg from "../src/content/rpg.js";
 import { contactBeat } from "../src/systems/heroMotion.js";
@@ -16,11 +17,12 @@ const actions = [
   "combatKey", "netRound", "numberOrZero", "messageFromKnownHost", "handleOnlineMessage", "upsertRemotePlayer",
   "characterKey", "validEquipmentForCharacter", "sanitizedCombatProfile", "combatTuningFor", "canSimulateSharedWorld",
   "applyRemoteAction", "triggerRemoteActionPose", "updateRemoteActionPose", "endRemoteActionPose",
-  "broadcastOnlineEffect", "applyOnlineEffect", "applyRemoteActionToEnemies", "releaseAttack", "damageEnemy",
+  "broadcastOnlineEffect", "applyOnlineEffect", "applyEnemyImpact", "showStrikeCue", "applyRemoteActionToEnemies", "releaseAttack", "damageEnemy",
   "enemyMatchesActiveCombat", "forwardFromYaw", "launchShot", "aimDirectionFromYawPitch", "nextNetworkId",
   "createArrowProjectile", "createLightningProjectile",
   "tagActiveCombatActor", "updatePlayerProjectiles", "findLightningTarget", "getEnemyAimPosition",
   "enemyBodyHeight", "projectileSegmentHitsEnemy", "removeProjectile", "igniteEnemyBurn", "updateEnemyBurn",
+  "combatTargets", "resetAbandonedEnemyCombat", "grantExplorationKill", "fieldXp", "updateQuestProgress",
   "rewardStrike", "applyExplorationEnemyReward", "handleEnemyReward", "explorationRewardForEnemy",
   "explorationProgressForEnemy", "horizontalDistanceSq", "arenaListIncludes"
 ];
@@ -36,6 +38,10 @@ const materials = new Proxy({}, { get: (obj, name) => obj[name] ||= new THREE.Me
 
 function peer(id, character, queue, trial) {
   const confirmations = [], notices = [], xp = [];
+  const quests = {
+    spiders: { state: "active", progress: 0, target: 5 },
+    raiders: { state: "active", progress: 0, target: 3 }
+  };
   const ring = trial ? { activityId: "test", wave: 1, phase: "wave", participants: ["host", "guest"],
     strikes: new Map(), sigils: [] } : null;
   const game = {
@@ -65,13 +71,15 @@ function peer(id, character, queue, trial) {
     atBell: () => false, maybeQueueArenaLateParticipant: noop, maybeQueueDungeonLateParticipant: noop,
     currentRoomPhase: () => "playing", sanitizeRoomPhase: x => x, sendWorldSnapshot: noop,
     updateRoomRoster: noop, updateSessionMenu: noop, updateOnlineStatus: noop, playSfx: noop,
-    playPositionalSfx: noop, spawnImpact: noop, updateWizardCastLight: noop, updateQuestProgress: noop,
+    playPositionalSfx: noop, spawnImpact: noop, updateWizardCastLight: noop, getQuest: id => quests[id],
+    fieldBoon: () => false, updateEnemyHealthBillboard: noop, saveProgress: noop, updateQuestLog: noop, showBanner: noop,
     createHealthPotion: noop, trimPotionDrops: noop, scheduleWildsRespawn: noop, awardExplorationXp: n => xp.push(n),
     confirmHit: kill => confirmations.push(kill), showDefense: message => notices.push(message)
   };
   const api = new Function(...Object.keys(env), duration + "\n" + bodies +
     "\nreturn { " + actions.join(",") + " };")(...Object.values(env));
-  return { ...api, game, online, player, ring, confirmations, notices, xp };
+  online.events = roomEvents(api.handleOnlineMessage);
+  return { ...api, game, online, player, ring, confirmations, notices, xp, quests, clock: env.clock };
 }
 
 function room(character, trial = false) {
@@ -81,12 +89,12 @@ function room(character, trial = false) {
   function flush() {
     while (queue.length) {
       const raw = queue.shift();
-      for (const receiver of [host, guest, witness]) receiver.handleOnlineMessage(JSON.parse(raw));
+      for (const receiver of [host, guest, witness]) receiver.online.events.incoming(JSON.parse(raw));
     }
   }
   function enemy(x, z, height = 0) {
     const position = v(x, (trial ? 0 : 7) + height, z);
-    const foe = { position, group: { position: position.clone() }, state: "chase", type: "barbarian",
+    const foe = { netId: "e" + host.game.enemies.length, maxHealth: 500, position, group: { position: position.clone() }, state: "chase", type: "barbarian",
       health: 500, radius: .6, velocity: v(), yaw: Math.PI, exploration: !trial, activityId: trial ? "test" : "" };
     host.game.enemies.push(foe);
     return foe;
@@ -118,7 +126,7 @@ function room(character, trial = false) {
     }
     flush();
   }
-  return { host, guest, witness, enemy, tick, windup, contact, fly, flush };
+  return { host, guest, witness, enemy, tick, windup, contact, fly, flush, queue };
 }
 
 test("a guest riposte cleaves at contact and refunds the equipped blade's guard once", () => {
@@ -297,4 +305,205 @@ test("a weak guest bolt cannot charge or spend the next Thunder proc", () => {
   assert.equal(host.ring.strikes.get("guest"), 2);
   assert.ok(!foe.sparkTime);
   assert.equal(guest.player.mana, 0);
+});
+
+test("an outdoor guest assist gives full XP, active quests and one confirmation per kill", () => {
+  const { host, guest, witness, enemy, windup, contact, flush, queue } = room("knight");
+  const spider = enemy(0, -2);
+  spider.type = "spider";
+  spider.xpMul = 1.6;
+  guest.quests.spiders.state = "available";
+  host.upsertRemotePlayer(witness.serializePlayerState());
+  windup();
+  contact();
+  windup("bash");
+  contact();
+  host.damageEnemy(spider, spider.health, v(), 0, "host");
+  const grant = queue.map(packet => JSON.parse(packet)).find(packet => packet.kind === "enemyReward");
+  assert.equal(grant.targetId, "guest");
+  assert.equal(grant.assist, true);
+  assert.ok(grant.claimId);
+  flush();
+  guest.handleOnlineMessage(grant);
+  assert.equal(host.game.kills, 1);
+  assert.equal(spider.recentHits, null);
+  assert.deepEqual(host.xp, [16]);
+  assert.deepEqual(guest.xp, [16]);
+  assert.deepEqual(witness.xp, []);
+  assert.equal(host.quests.spiders.progress, 1);
+  assert.equal(guest.quests.spiders.progress, 0);
+  assert.equal(guest.quests.raiders.progress, 1);
+  assert.equal(witness.quests.raiders.progress, 0);
+  assert.match(guest.notices.at(-1), /Assist.*\+16 XP/);
+});
+
+test("a guest burn finisher shares credit with the host and another guest", () => {
+  const { host, guest, witness, windup, contact, fly, enemy, flush } = room("ranger");
+  const foe = enemy(.32, -8);
+  host.upsertRemotePlayer(witness.serializePlayerState());
+  windup("pierce");
+  contact();
+  fly(.45);
+  host.damageEnemy(foe, 2, v(), 0, "host");
+  host.damageEnemy(foe, 2, v(), 0, "witness");
+  foe.health = 1;
+  host.updateEnemyBurn(foe, foe.burnTickInterval);
+  flush();
+  for (const actor of [host, guest, witness]) {
+    assert.deepEqual(actor.xp, [12]);
+    assert.equal(actor.quests.raiders.progress, 1);
+  }
+  assert.match(host.notices.at(-1), /Assist/);
+  assert.match(witness.notices.at(-1), /Assist/);
+  assert.ok(!guest.notices.some(text => text.includes("Assist")));
+});
+
+test("assists require recent damage to this enemy by a live player still in reach", () => {
+  for (const reason of ["reset", "distant", "expired", "dead", "rejoined", "zero", "other foe"]) {
+    const { host, guest, enemy, flush } = room("ranger");
+    const foe = enemy(0, -3);
+    host.upsertRemotePlayer(guest.serializePlayerState());
+    const remote = host.online.remotePlayers.get("guest");
+    host.damageEnemy(reason === "other foe" ? enemy(0,-2) : foe, reason === "zero" ? 0 : 1, v(), 0, "guest");
+    if (reason === "reset") host.resetAbandonedEnemyCombat(foe);
+    if (reason === "distant") remote.targetPosition.x = 120;
+    if (reason === "expired") host.clock.elapsedTime += 11;
+    if (reason === "dead") remote.health = 0;
+    if (reason === "rejoined") {
+      host.online.remotePlayers.delete("guest");
+      host.upsertRemotePlayer(guest.serializePlayerState());
+    }
+    host.damageEnemy(foe, foe.health, v(), 0, "host");
+    flush();
+    assert.deepEqual(guest.xp, [], reason);
+    assert.deepEqual(host.xp, [12], reason);
+  }
+});
+
+test("outdoor reward packets are host-only, scoped to play and bounded against duplicates", () => {
+  const { host, guest } = room("knight");
+  const trial = room("knight", true);
+  const grant = { kind: "enemyReward", targetId: "guest", id: "host", xp: 12,
+    progress: ["raiders"], claimId: "e1", assist: true };
+  host.handleOnlineMessage({ ...grant, id: "guest", targetId: "host" });
+  guest.handleOnlineMessage({ ...grant, id: "witness" });
+  trial.guest.handleOnlineMessage(grant);
+  guest.game.state = "menu";
+  guest.handleOnlineMessage(grant);
+  assert.deepEqual([host.xp, guest.xp, trial.guest.xp], [[], [], []]);
+  guest.game.state = "playing";
+  for (let i = 1; i <= 150; i++) {
+    const packet = { ...grant, claimId: "e" + i };
+    guest.handleOnlineMessage(packet);
+    guest.handleOnlineMessage(packet);
+  }
+  assert.equal(guest.xp.length, 150);
+  assert.equal(guest.online.enemyRewardClaims.size, 128);
+});
+
+test("an impact changes the right monster before the next frame, exactly once", () => {
+  const { host, guest, witness, enemy, queue, flush } = room("knight");
+  const foe = enemy(0, -1.5);
+  const onGuest = { ...foe, group: { visible: true } };
+  guest.game.enemies.push({ ...foe, netId: "another" }, onGuest);
+  witness.game.enemies.push({ ...foe, group: { visible: true } });
+  foe.state = "attack";
+  onGuest.state = "attack";
+  host.damageEnemy(foe, 20, v(0,0,-1), .4, "host", host.localAttack("slash"));
+  const packet = JSON.parse(queue[0]);
+  assert.equal(packet.effect.enemyId, foe.netId);
+  guest.handleOnlineMessage({ ...packet, id: "witness" });
+  assert.equal(onGuest.health, 500);
+  flush();
+  assert.equal(onGuest.health, foe.health);
+  assert.equal(onGuest.openTime, foe.openTime);
+  assert.equal(onGuest.state, "chase");
+  assert.equal(guest.game.enemies[0].health, 500);
+  assert.equal(onGuest.allyHitUntil, guest.clock.elapsedTime + 3);
+  assert.equal(witness.game.enemies[0].health, foe.health);
+  host.damageEnemy(foe, 1000, v(0,0,-1), 0, "guest");
+  const kill = JSON.parse(queue[0]);
+  flush();
+  guest.handleOnlineMessage(kill);
+  assert.equal(onGuest.dead, true);
+  assert.equal(onGuest.group.visible, false);
+  assert.equal(witness.game.enemies[0].dead, true);
+  assert.deepEqual(guest.confirmations, [true]);
+});
+
+test("guest contact compensates for transit without releasing twice or hitting early", () => {
+  const { guest, host, enemy, tick, flush } = room("knight");
+  const foe = enemy(0, -1.7);
+  guest.online.viewDelaySeconds = .08;
+  guest.player.velocity = v(4,0,-3);
+  guest.startAttack();
+  flush();
+  const remote = host.online.remotePlayers.get("guest");
+  assert.equal(remote.worldWire, 1);
+  assert.deepEqual(remote.networkVelocity, guest.player.velocity);
+  assert.equal(remote.networkAge, .08);
+  const when = contactBeat.slash * remote.actionAnimDuration - .08;
+  tick(when - .001);
+  assert.equal(foe.health, 500);
+  tick(.002);
+  assert.ok(foe.health < 500);
+  const hp = foe.health;
+  tick(.5);
+  assert.equal(foe.health, hp);
+  assert.deepEqual(guest.confirmations, [false]);
+});
+
+test("missed guest action and host kill recover once on later movement updates", () => {
+  const { host, guest, enemy, queue, tick, flush } = room("knight");
+  const target = enemy(0, -1.5);
+  target.health = 1;
+  guest.game.enemies.push({ ...target, group: { visible: true } });
+  const frame = peer => peer.sendOnlineMessage({ kind: "state", state: peer.serializePlayerState() });
+  guest.startAttack();
+  frame(guest);
+  queue.length = 0; // Lose both the attack and its first recovery frame.
+  frame(guest);
+  flush();
+  assert.equal(host.online.remotePlayers.get("guest").actionAnim, "slash");
+  // The host now owns contact. Lose the whole group of original responses.
+  host.updateRemoteActionPose(host.online.remotePlayers.get("guest"), .16);
+  assert.equal(target.dead, true);
+  queue.length = 0;
+  frame(host);
+  frame(host);
+  flush();
+  assert.equal(guest.game.enemies[0].dead, true);
+  assert.deepEqual(guest.confirmations, [true]);
+  assert.equal(guest.xp.length, 1);
+  assert.equal(guest.quests.raiders.progress, 1);
+  frame(guest);
+  assert.equal(JSON.parse(queue[0]).recent, undefined);
+});
+
+test("recovery expires and cannot change senders or replay room controls", () => {
+  const seen = [];
+  let time = 0;
+  const delivery = roomEvents(m => seen.push(m), () => time);
+  const replay = delivery.outgoing({ kind: "action", id: "someone", action: "bash" });
+  time = 900;
+  assert.deepEqual(delivery.outgoing({ kind: "world" }), { kind: "world" });
+  delivery.incoming({ kind: "state", id: "guest", recent: [
+    { eventKey: "bad", kind: "roomClosed" }, replay, replay, null
+  ] });
+  assert.deepEqual(seen.map(m => [m.id, m.kind]), [["guest", "action"], ["guest", "state"]]);
+});
+
+test("a joiner's visible arrow stops at a body without guessing damage or confirming a hit", () => {
+  const { guest, enemy } = room("ranger");
+  const target = { ...enemy(.32, -4) };
+  guest.game.enemies.push(target);
+  guest.startAttack();
+  guest.releaseAttack(guest.localAttack("arrow"), guest.player.position, 0);
+  const [arrow] = guest.game.playerProjectiles;
+  assert.equal(arrow.visualOnly, true);
+  for (let i = 0; i < 20; i++) guest.updatePlayerProjectiles(1/60);
+  assert.equal(guest.game.playerProjectiles.length, 0);
+  assert.equal(arrow.resourcesDisposed, true);
+  assert.equal(target.health, 500);
+  assert.deepEqual(guest.confirmations, []);
 });

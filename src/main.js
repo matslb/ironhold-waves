@@ -1,3 +1,7 @@
+import { partyArrival, placePartyMember } from "./systems/partyArrival.js";
+import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
+import { followSample } from "./systems/netMotion.js";
+import { roomEvents } from "./systems/roomEvents.js";
 import { createRoomConnection } from "./systems/roomConnection.js";
 import { heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
 import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
@@ -1436,12 +1440,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function stableOnlineId() {
     const makeId = () => (typeof crypto !== "undefined" && crypto.randomUUID && crypto.randomUUID()) || Math.random().toString(36).slice(2);
     try {
-      const stored = localStorage.getItem("ironholdClientId");
+      // A browser window and the installed app can share localStorage.
+      // Keep a stable seat through reloads without discarding the other seat as self.
+      const stored = sessionStorage.getItem("ironholdClientId");
       if (stored && /^[a-zA-Z0-9_-]{8,64}$/.test(stored)) {
         return stored;
       }
       const nextId = makeId();
-      localStorage.setItem("ironholdClientId", nextId);
+      sessionStorage.setItem("ironholdClientId", nextId);
       return nextId;
     } catch (error) {
       return makeId();
@@ -1484,6 +1490,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     hostId: "",
     sendTimer: 0,
     worldSendTimer: 0,
+    worldSeq: 0,
+    lastWorldSeq: 0,
     pingTimer: 0,
     effectSeq: 0,
     presenceTimer: 0,
@@ -1494,14 +1502,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     kickedIds: new Set()
   };
 
-  // --- Netcode tuning (joiner-side latency mitigation) ---
-  // The joiner does not simulate enemies; it dead-reckons replicated actors
-  // toward a predicted point (last position + velocity * age) so fast movers
-  // stay near their true host position, which is what makes dodging/aiming
-  // feel responsive. The host resolves attacks on the shared contact beat.
-  const REMOTE_EXTRAP_CAP = 0.22;          // cap dead-reckoning (s) to limit overshoot on turns
-  const REMOTE_ENEMY_LERP_BASE = 0.0009;   // exponential smoothing base toward predicted enemy target
-  const REMOTE_FIREBALL_LERP_BASE = 0.0016;
+  // Clamp visual prediction separately from the measured network delay.
   const REMOTE_LAG_COMP_MAX = 0.35;        // clamp for host-side lag-comp window (s)
   const DODGE_IFRAME_SECONDS = 0.32;       // invulnerability granted by a dodge/roll
 
@@ -3595,7 +3596,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     clearPlayerProjectiles();
     setArenaVisible(true);
     applyOutdoorAtmosphere(0.008);
-    player.position.set(activity.center?.x || 0, 0, activity.center?.z || 0);
+    placePartyMember(player.position, activity, online.localId);
     player.velocity.set(0, 0, 0);
     player.yaw = 0;
     player.group.position.copy(player.position);
@@ -3688,7 +3689,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     clearPlayerProjectiles();
     setDungeonVisible(true);
     applyDungeonAtmosphere();
-    player.position.set(activity.center?.x || 0, 0, activity.center?.z || 0);
+    placePartyMember(player.position, activity, online.localId);
     player.velocity.set(0, 0, 0);
     player.yaw = 0;
     player.group.position.copy(player.position);
@@ -4075,7 +4076,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     applyOutdoorAtmosphere(0.008);
     game.wave = 0;
     game.nextWaveIn = 0;
-    player.position.set(0, 0, 0);
+    placePartyMember(player.position, activity, online.localId);
     player.velocity.set(0, 0, 0);
     player.yaw = 0;
     player.group.position.copy(player.position);
@@ -4277,7 +4278,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     clearPlayerProjectiles();
     setDungeonVisible(true);
     applyDungeonAtmosphere();
-    player.position.set(0, 0, 0);
+    placePartyMember(player.position, activity, online.localId);
     player.velocity.set(0, 0, 0);
     player.yaw = 0;
     player.group.position.copy(player.position);
@@ -4463,7 +4464,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.health = Math.min(player.maxHealth, player.health + heal);
     player.mana = player.maxMana;
     player.guard = player.maxGuard;
-    player.position.set(0, 0, 0);
+    placePartyMember(player.position, ring, online.localId);
     player.velocity.set(0, 0, 0);
     player.group.position.copy(player.position);
     player.yaw = player.group.rotation.y = game.cameraYaw = 0;
@@ -12631,6 +12632,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return game.state === "playing" || game.state === "paused" || game.pausedFromPlay;
   }
 
+  function simulationActive() {
+    return game.state === "playing" || (game.state === "paused" && online.connected);
+  }
+
   function modeDisplayName(mode = game.mode) {
     return "Exploration";
   }
@@ -12738,12 +12743,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     helpParagraph(basics, "Ironhold is an exploration RPG. Walk the valley, discover villages and Crownford, and take quests by talking to named NPCs. Quests reward XP, boons, perks, and weapon kits.");
     helpParagraph(basics, "Accept work to track its next objective. Villagers can also mark a destination, brew potions, call a mount or help change kits. Questions stay on this device. The Field Journal remembers people you meet and offers you hear.");
     helpParagraph(basics, "Leveling up unlocks new abilities. Progress saves locally on this browser every few seconds. Online sessions share one world: the host owns the room, friends join with the four digit code, and your character progress travels with you. " + (handheldMode ? "Tap Chat to read and message your party; Send submits and Close returns to play." : "In an online room, press Enter to chat with your party - recent messages appear in the upper left and fade during play."));
+    helpParagraph(basics, "Blue chevrons mark a foe an ally just hit. Help defeat it in the valley to share XP and quest credit. Stay within 80 m and land a hit in the last 10 seconds.");
     helpParagraph(basics, (handheldMode ? "The journal map" : "The minimap in the lower right") + " shows discovered terrain, roads, quest areas, and a compass. Your arrow sits at the center of attention; online teammates appear as small colored dots, pinned to the rim when they roam far away.");
-    helpParagraph(basics, "The valley moves through daylight, golden dusk, moonlit night, and morning over twelve minutes of play. The time of day appears above the minimap. Stars and fireflies emerge after dusk; the host keeps everyone's sky in step. The cycle pauses with the host, and dungeon interiors keep their own lighting.");
+    helpParagraph(basics, "The valley moves through daylight, golden dusk, moonlit night, and morning over twelve minutes of play. The time of day appears above the minimap. Stars and fireflies emerge after dusk; the host keeps everyone's sky in step. Dungeon interiors keep their own lighting.");
 
     const controls = helpSection("Movement & Controls");
     helpList(controls, [
-      { keys: "Touch", text: "On phones and tablets, play in landscape. Use the left thumbstick to move and swipe the world to look and aim. Movement, aiming, and combat work together with separate fingers. Turning upright pauses play; turn sideways and tap Resume to continue." },
+      { keys: "Touch", text: "On phones and tablets, play in landscape. Use the left thumbstick to move and swipe the world to look and aim. Movement, aiming, and combat work together with separate fingers. Turn sideways and tap Resume to continue. Online rooms stay live." },
       { keys: "Combat", text: "Tap the labeled ability buttons; hold Strike, Bolt, Shoot, or Thrust to keep attacking. Knights hold Guard to block. Locked abilities show their unlock level, and utility/payoff buttons show cooldowns. Drink uses the leftmost stored potion." },
       { keys: "World / Menu", text: "World opens the map, quests, gear, potion pouch, and party roster. Menu offers resume, help, kit/mount changes, audio, and activity yield. Use the nearby Talk, Brew, Ride, or Dismount button to interact. In online rooms, Chat opens a text field with Send and Close." },
       { keys: "Full screen", text: "Tap Full screen in the toolbar or session menu, then Exit full screen to return. If your browser restricts fullscreen, the game explains how to launch it from the Home Screen on iPhone." }
@@ -13086,13 +13092,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else if (roomPhase === "arena-intermission") {
         overlayCopy.textContent = "The Crownring is between waves. Join now and you can enter with the next bell.";
       } else {
-        overlayCopy.textContent = "Connected to the host world. Saved progress carries into the room.";
+        overlayCopy.textContent = "Blue chevrons mark an ally’s target. Fight together for shared XP.";
       }
       setSessionNote("Room " + (online.roomCode || "----") + " - " + roomPhaseText);
     } else if (pausePhase) {
       overlayCopy.textContent = online.role === "join"
-        ? "Session paused. Leave returns you to the menu and remembers this room code for rejoining."
-        : online.role === "host" ? "Closing the room ends the session for everyone."
+        ? "Combat continues while this menu is open. Leave to disconnect."
+        : online.role === "host" ? "Combat continues. Closing the room ends play for everyone."
         : "Solo journey  ·  " + saveHint.textContent;
       if (online.role === "host" && online.roomCode) {
         setSessionNote("Room " + online.roomCode + " - " + roomPhaseText);
@@ -13272,6 +13278,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       removeRemotePlayer(remote);
       online.remotePlayers.delete(id);
     }
+    removeArenaParticipant(id);
+    removeDungeonParticipant(id);
     updateRoomRoster();
   }
 
@@ -13350,11 +13358,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.retryCode = "";
     online.client?.end();
     online.client = null;
+    online.events = null;
     online.topic = "";
+    syncRoomVisibility();
     online.connected = false;
     online.role = null;
     online.hostId = "";
-    online.worldSendTimer = 0;
+    online.worldSendTimer = online.pingTimer = online.sendTimer = 0;
+    online.lastWorldSeq = 0;
+    online.seenEffects?.clear();
+    online.viewDelaySeconds = .08;
+    networkDebug.rttMs = networkDebug.lastWorldAt = networkDebug.lastWorldBytes = 0;
+    networkDebug.worldSamples.length = 0;
     if (clearRoom) {
       showRoomCode("");
       if (preserveCode && previousCode) {
@@ -13387,6 +13402,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.roomPhase = "lobby";
     if (host) online.kickedIds.clear();
     updateOnlineStatus(host ? "Opening room…" : "Joining room…");
+    online.events = roomEvents(handleOnlineMessage);
     online.client = createRoomConnection({
       mqtt, topic: online.topic, localId: online.localId, host,
       hello: () => encodeOnlineMessage({ kind: "hello", state: serializePlayerState() }),
@@ -13403,13 +13419,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       },
       onReady() {
         online.connected = true;
+        syncRoomVisibility();
         showRoomCode(code);
         if (host) {
           startHostPresence();
           updateOnlineStatus("Share the code with friends");
         }
       },
-      onMessage: handleOnlineMessage
+      onMessage: online.events.incoming
     });
     online.client.start();
     updateSessionMenu();
@@ -13431,6 +13448,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       id: online.localId,
       mode: game.mode,
       playing: game.state === "playing" || game.state === "paused",
+      worldWire: 1,
+      vx: netRound(player.velocity?.x || 0),
+      vz: netRound(player.velocity?.z || 0),
       character: player.character,
       name: player.name,
       weaponId: equippedWeapon(),
@@ -13473,7 +13493,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function sendOnlineMessage(message, retain = false) {
-    if (online.connected) online.client.publish(encodeOnlineMessage(message), retain);
+    if (!online.connected) return;
+    if (message.kind === "action") online.sendTimer = .12;
+    online.client.publish(encodeOnlineMessage(online.events.outgoing(message)), retain);
   }
 
   function combatKey() {
@@ -13878,13 +13900,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function sendWorldSnapshot(force = false) {
-    if (online.role !== "host" || !online.connected || game.state !== "playing") {
-      return;
-    }
-    if (!force && !Array.from(online.remotePlayers.values()).some(remote => remote.playing)) {
-      return;
-    }
-    sendOnlineMessage({ kind: "world", world: serializeWorldSnapshot() });
+    if (online.role !== "host" || !online.connected || !simulationActive()) return;
+    const players = Array.from(online.remotePlayers.values()).filter(remote => remote.playing);
+    if (!players.length) return;
+    // Let a slow socket drain instead of queuing obsolete positions ahead
+    // of hits and chat. The next frame is complete, even after a skipped send.
+    if (!force && online.client.congested) return;
+    const world = serializeWorldSnapshot();
+    const packed = players.every(remote => remote.worldWire === 1) && encodeWorld(world);
+    // Coalesce the two high-frequency streams. Reserve capacity on the
+    // relay for actions, damage, chat and acknowledgements.
+    const frame = packed ? { packed, state: serializePlayerState() } : { world };
+    sendOnlineMessage({ kind: "world", seq: ++online.worldSeq, ...frame });
+    online.worldSendTimer = .12;
+    if (packed) online.sendTimer = .2;
   }
 
   function normalizeEnemyType(type) {
@@ -13935,15 +13964,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.remoteControlled = true;
     const previousState = enemy.state;
     const previousAttackType = enemy.attackType;
+    const previousTimer = enemy.attackTimer || 0;
+    const sameWindup = previousState === state.state && (previousAttackType || "") === (state.attackType || "")
+      && state.attackTimer >= enemy.lastWireTimer;
+    enemy.lastWireTimer = state.attackTimer;
     enemy.networkTargetPosition = enemy.networkTargetPosition || new THREE.Vector3();
     enemy.networkTargetPosition.set(state.x || 0, 0, state.z || 0);
     enemy.networkTargetY = state.y ?? 0;
     enemy.networkTargetYaw = state.yaw ?? 0;
-    // Dead-reckoning inputs: replicated planar velocity + the local time the
-    // snapshot was applied, so updateRemoteWorldActors can predict forward.
+    // Time already spent in transit, measured without comparing device clocks.
     enemy.networkVelocity = enemy.networkVelocity || new THREE.Vector3();
     enemy.networkVelocity.set(state.vx || 0, 0, state.vz || 0);
-    enemy.networkSnapshotTime = clock.elapsedTime;
+    enemy.networkAge = Math.min(.12, online.viewDelaySeconds || 0);
     enemy.type = normalizeEnemyType(state.type) || enemy.type;
     enemy.scale = state.scale || enemy.scale || 1;
     enemy.radius = state.radius || enemy.radius;
@@ -13978,6 +14010,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.activityType = state.activityType || "";
     enemy.activityId = state.activityId || "";
     enemy.lastWorldSeen = clock.elapsedTime;
+    if (enemy.networkAge) advanceRemoteAttack(enemy, enemy.networkAge);
+    // A late frame may be behind the animation already shown. Don't
+    // wind the same attack backwards or replay its strike cue.
+    if (sameWindup && REMOTE_TELEGRAPH_STATES.has(enemy.state)) {
+      enemy.attackTimer = Math.max(previousTimer, enemy.attackTimer);
+    }
     if (enemy.group) {
       enemy.group.scale.setScalar(enemy.scale);
     }
@@ -14000,11 +14038,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function upsertEnemySnapshot(state) {
+  function upsertEnemySnapshot(state, existing) {
     if (!state || !state.enemyId) {
       return null;
     }
-    let enemy = game.enemies.find(candidate => candidate.netId === state.enemyId);
+    let enemy = existing.get(state.enemyId);
     const firstSeen = !enemy;
     if (!enemy) {
       enemy = createEnemyFromSnapshot(state);
@@ -14098,9 +14136,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     fireball.remoteControlled = true;
     fireball.networkTargetPosition = fireball.networkTargetPosition || new THREE.Vector3();
-    fireball.networkTargetPosition.set(state.x || 0, state.y || 0.9, state.z || 0);
+    fireball.networkTargetPosition.set(state.x || 0, state.y ?? 0.9, state.z || 0);
     fireball.velocity.set(state.vx || 0, state.vy || 0, state.vz || 0);
-    fireball.networkSnapshotTime = clock.elapsedTime;
+    fireball.networkAge = Math.min(.12, online.viewDelaySeconds || 0);
     fireball.speed = state.speed || fireball.speed;
     fireball.turnRate = state.turnRate ?? fireball.turnRate;
     fireball.life = state.life || fireball.life;
@@ -14167,7 +14205,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!world || online.role !== "join") {
       return;
     }
-    online.roomPhase = sanitizeRoomPhase(world.roomPhase || online.roomPhase);
+    const previousPhase = online.roomPhase;
+    online.roomPhase = sanitizeRoomPhase(world.roomPhase || previousPhase);
+    if (previousPhase !== online.roomPhase) updateSessionMenu();
     if (dayClock.sync(world.dayPhase)) {
       daySyncedAt = performance.now();
     }
@@ -14177,12 +14217,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     applyArenaActivitySnapshot(world.arenaActivity);
     applyDungeonActivitySnapshot(world.dungeonActivity);
 
-    const enemyIds = new Set();
-    for (const enemyState of world.enemies || []) {
-      enemyIds.add(enemyState.enemyId);
-      upsertEnemySnapshot(enemyState);
+    const existing = new Map(game.enemies.map(enemy => [enemy.netId, enemy]));
+    for (const state of world.enemies) {
+      upsertEnemySnapshot(state, existing);
+      existing.delete(state.enemyId);
     }
-    removeActorsMissingFromSnapshot(game.enemies, enemyIds);
+    if (existing.size) {
+      for (const enemy of existing.values()) scene.remove(enemy.group);
+      game.enemies = game.enemies.filter(enemy => !existing.has(enemy.netId));
+    }
 
     const fireballIds = new Set();
     for (const fireballState of world.fireballs || []) {
@@ -14200,7 +14243,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   const REMOTE_TELEGRAPH_STATES = new Set(["attack", "lunge", "pulse", "draw", "spit", "hex", "fire"]);
-  const remoteActorPredict = new THREE.Vector3();
 
   // Predict the same pose clock as the host between replicated states.
   // The host clears interrupted attacks on its next snapshot.
@@ -14209,7 +14251,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (enemy.entryDelay > 0) enemy.entryDelay = Math.max(0, enemy.entryDelay - dt);
     if (enemy.openTime > 0) enemy.openTime = Math.max(0, enemy.openTime - dt);
     if (enemy.sparkTime > 0) enemy.sparkTime = Math.max(0, enemy.sparkTime - dt);
-    if (enemy.stunned > 0 || !REMOTE_TELEGRAPH_STATES.has(enemy.state)) return;
+    if (enemy.stunned > 0) {
+      const held = Math.min(enemy.stunned, dt);
+      enemy.stunned -= held;
+      dt -= held;
+    }
+    if (!dt || !REMOTE_TELEGRAPH_STATES.has(enemy.state)) return;
     if (enemy.attackDuration > 0) {
       enemy.attackTimer = Math.min(enemy.attackDuration, enemy.attackTimer + dt);
     }
@@ -14217,30 +14264,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updateRemoteWorldActors(dt) {
     for (const enemy of game.enemies) {
-      if (!enemy.remoteControlled) {
-        continue;
-      }
-      const previous = enemy.position.clone();
-      const base = enemy.networkTargetPosition || enemy.position;
-      // Predict the enemy's current host position by extending the last
-      // snapshot along its replicated velocity (capped) so fast movers stay
-      // near their true position between snapshots.
-      const age = Math.max(0, clock.elapsedTime - (enemy.networkSnapshotTime ?? clock.elapsedTime));
-      const extrap = Math.min(age, REMOTE_EXTRAP_CAP);
-      if (enemy.networkVelocity) {
-        remoteActorPredict.set(
-          base.x + enemy.networkVelocity.x * extrap,
-          0,
-          base.z + enemy.networkVelocity.z * extrap
-        );
-      } else {
-        remoteActorPredict.set(base.x, 0, base.z);
-      }
-      enemy.position.lerp(remoteActorPredict, 1 - Math.pow(REMOTE_ENEMY_LERP_BASE, dt));
-      enemy.velocity.copy(enemy.position).sub(previous).multiplyScalar(1 / Math.max(0.001, dt));
-      enemy.yaw = enemyVisualYawShouldSnap(enemy) ? enemy.networkTargetYaw || 0
-        : lerpAngle(enemy.yaw || 0, enemy.networkTargetYaw || 0, 1 - Math.pow(REMOTE_ENEMY_LERP_BASE, dt));
+      if (!enemy.remoteControlled || enemy.dead) continue;
+      const { x, z } = enemy.position;
+      enemy.networkAge = followSample(enemy.position, enemy.networkTargetPosition, enemy.networkVelocity, enemy.networkAge, dt);
+      enemy.velocity.set(enemy.position.x - x, 0, enemy.position.z - z).multiplyScalar(1 / Math.max(.001, dt));
+      // The model already eases yaw in updateEnemyPose. A second filter
+      // made charging enemies point away from their actual target.
+      enemy.yaw = enemy.networkTargetYaw;
       advanceRemoteAttack(enemy, dt);
+      if (enemy.exploration && horizontalDistanceSq(enemy.position, player.position) > EXPLORATION_NPC_VISIBLE_DISTANCE_SQ) continue;
       if (enemy.type === "dragon") {
         const targetY = enemy.networkTargetY || enemy.hoverHeight || 2.2;
         const y = lerp(enemy.group.position.y, targetY, 1 - Math.pow(0.0001, dt));
@@ -14259,18 +14291,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (!fireball.remoteControlled) {
         continue;
       }
-      const fbBase = fireball.networkTargetPosition || fireball.group.position;
-      // Projectiles travel straight, so dead-reckoning along velocity tracks
-      // the true path tightly and removes most of the snapshot-cadence lag
-      // that made enemy projectiles hard to dodge as a joiner.
-      const fbAge = Math.max(0, clock.elapsedTime - (fireball.networkSnapshotTime ?? clock.elapsedTime));
-      const fbExtrap = Math.min(fbAge, REMOTE_EXTRAP_CAP);
-      remoteActorPredict.set(
-        fbBase.x + fireball.velocity.x * fbExtrap,
-        fbBase.y + fireball.velocity.y * fbExtrap,
-        fbBase.z + fireball.velocity.z * fbExtrap
-      );
-      fireball.group.position.lerp(remoteActorPredict, 1 - Math.pow(REMOTE_FIREBALL_LERP_BASE, dt));
+      fireball.networkAge = followSample(fireball.group.position, fireball.networkTargetPosition,
+        fireball.velocity, fireball.networkAge, dt, true);
       if (fireball.shell) {
         fireball.shell.rotation.y += dt * 7.5;
         fireball.shell.rotation.x += dt * 5.8;
@@ -14298,15 +14320,42 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
   }
 
+  // Show exactly which actor took the hit while the next world frame is
+  // still in flight. Only the host resolves damage and grants a reward.
+  function applyEnemyImpact(effect) {
+    const enemy = game.enemies.find(actor => actor.netId === effect.enemyId);
+    if (!enemy || enemy.dead) return;
+    if (Number.isFinite(effect.health)) enemy.health = effect.health;
+    if (effect.kill) {
+      enemy.dead = true;
+      brush.scatter(enemy);
+      enemy.group.visible = false;
+      return;
+    }
+    if (effect.hitBy && effect.hitBy !== online.localId) enemy.allyHitUntil = clock.elapsedTime + 3;
+    enemy.openTime = effect.openTime || 0;
+    enemy.sparkTime = effect.sparkTime || 0;
+    if (effect.stunned > 0) {
+      enemy.stunned = effect.stunned;
+      if (effect.interrupted) {
+        enemy.state = "chase";
+        enemy.attackType = null;
+        enemy.attackTimer = 0;
+      }
+    }
+    updateEnemyHealthBillboard(enemy);
+  }
+
   function applyOnlineEffect(effect) {
     if (!effect || effect.ownerId === online.localId) {
       return;
     }
     if (effect.type === "impact") {
-      if (effect.hitBy === online.localId && (effect.combatKey ?? combatKey()) === combatKey()) {
-        rewardStrike(effect.kill, effect.reward);
-      }
+      if (effect.combatKey !== undefined && effect.combatKey !== combatKey()) return;
+      if (effect.enemyId) applyEnemyImpact(effect);
+      if (effect.hitBy === online.localId) rewardStrike(effect.kill, effect.reward);
       const position = new THREE.Vector3(effect.x || 0, effect.y || 0, effect.z || 0);
+      if (effect.enemyId) showStrikeCue(position, effect.reward);
       spawnImpact(position, effect.color || 0xffffff, effect.count || 10, effect.kill ? "kill" : "hit");
       playPositionalSfx(effect.sfx || "remoteImpact", position, effect.sfxIntensity || 0.8, effect.sfxDistance || 42);
       return;
@@ -14508,35 +14557,52 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return progress;
   }
 
+  function grantExplorationKill(xp, progress, assist) {
+    awardExplorationXp(xp);
+    if (assist) showDefense("Assist  ·  +" + fieldXp(xp) + " XP");
+    for (const questType of progress) updateQuestProgress(questType, 1);
+  }
+
   function applyExplorationEnemyReward(enemy, sourceId) {
     const xp = explorationRewardForEnemy(enemy);
     const progress = explorationProgressForEnemy(enemy);
-    if (sourceId === online.localId || !online.connected) {
-      awardExplorationXp(xp);
-      for (const questType of progress) {
-        updateQuestProgress(questType, 1);
+    const claimId = enemy.netId + "/" + Date.now();
+    const grant = targetId => {
+      const assist = targetId !== sourceId;
+      if (targetId === online.localId) grantExplorationKill(xp, progress, assist);
+      else sendOnlineMessage({ kind: "enemyReward", targetId, claimId, xp, progress, assist });
+    };
+    grant(sourceId);
+    // Leave the finisher's reward intact. An assist lasts ten seconds and
+    // reaches a fully drawn Heartseeker even on uneven terrain.
+    if (online.role === "host" && online.connected && enemy.recentHits) {
+      for (const target of combatTargets()) {
+        if (target.id === sourceId) continue;
+        const actor = target.local ? player : online.remotePlayers.get(target.id);
+        const lastHit = enemy.recentHits.get(actor);
+        if (lastHit !== undefined && clock.elapsedTime - lastHit <= 10
+            && horizontalDistanceSq(enemy.position, target.position) <= 80 * 80) {
+          grant(target.id);
+        }
       }
-      return;
     }
-    sendOnlineMessage({
-      kind: "enemyReward",
-      targetId: sourceId,
-      xp,
-      progress
-    });
+    enemy.recentHits = null;
   }
 
   function handleEnemyReward(message) {
-    if (!message || message.targetId !== online.localId || game.mode !== "exploration") {
-      return;
+    if (!message || online.role !== "join" || !online.connected || !messageFromKnownHost(message)
+        || message.targetId !== online.localId || game.mode !== "exploration" || activeCombatActivity()
+        || (message.mode && message.mode !== game.mode) || (game.state !== "playing" && game.state !== "paused")) return;
+    if (!Number.isSafeInteger(message.xp) || message.xp <= 0 || !Array.isArray(message.progress)) return;
+    // Older hosts send only the finisher reward, without a claim ID.
+    if (message.claimId) {
+      const claims = online.enemyRewardClaims ??= new Set();
+      const key = message.id + "/" + message.claimId;
+      if (claims.has(key)) return;
+      claims.add(key);
+      if (claims.size > 128) claims.delete(claims.values().next().value);
     }
-    if (!messageFromKnownHost(message)) {
-      return;
-    }
-    awardExplorationXp(message.xp || 0);
-    for (const questType of message.progress || []) {
-      updateQuestProgress(questType, 1);
-    }
+    grantExplorationKill(message.xp, message.progress, message.assist === true);
   }
 
   function handleOnlineMessage(message, bytes = 0) {
@@ -14553,11 +14619,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     if (message.kind === "pong") {
-      if (message.to === online.localId && typeof message.t === "number") {
+      if (online.role === "join" && message.id === online.hostId && message.to === online.localId && Number.isFinite(message.t)) {
         const rtt = performance.now() - message.t;
+        // A probe held during startup or a background tab suspension
+        // must not skew the next several seconds of motion.
+        if (rtt < 0 || rtt > 2000) return;
         // Estimate the age of a guest’s view from half the round-trip time.
         networkDebug.rttMs = networkDebug.rttMs > 0 ? networkDebug.rttMs * 0.6 + rtt * 0.4 : rtt;
-        online.viewDelaySeconds = clamp(networkDebug.rttMs / 2000 + 0.02, 0.02, REMOTE_LAG_COMP_MAX);
+        online.viewDelaySeconds = clamp(networkDebug.rttMs / 2000, 0, REMOTE_LAG_COMP_MAX);
       }
       return;
     }
@@ -14570,7 +14639,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (message.kind === "welcome" && message.targetId && message.targetId !== online.localId) return;
     if (online.role === "join" && message.kind === "welcome" && !online.hostId) online.hostId = message.id;
-    if (online.role === "join" && message.roomPhase && message.id === online.hostId
+    if (message.kind !== "world" && online.role === "join" && message.roomPhase && message.id === online.hostId
         && online.roomPhase !== sanitizeRoomPhase(message.roomPhase)) {
       online.roomPhase = sanitizeRoomPhase(message.roomPhase);
       updateSessionMenu();
@@ -14680,9 +14749,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (message.kind === "world") {
       // A guest picking a hero has no terrain yet. The next snapshot is complete.
-      if (game.state === "menu" || !messageFromKnownHost(message)) {
+      if (online.role !== "join" || !messageFromKnownHost(message)) return;
+      if (game.state === "menu") {
+        if (message.state) upsertRemotePlayer(message.state);
         return;
       }
+      if (message.seq != null && (!Number.isSafeInteger(message.seq) || message.seq <= online.lastWorldSeq)) return;
+      const world = decodeWorld(message.packed ?? message.world);
+      if (!world) return;
+      if (message.seq != null) online.lastWorldSeq = message.seq;
       const now = performance.now();
       networkDebug.lastWorldAt = now;
       networkDebug.lastWorldBytes = bytes;
@@ -14690,12 +14765,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       while (networkDebug.worldSamples.length && now - networkDebug.worldSamples[0] > 4000) {
         networkDebug.worldSamples.shift();
       }
-      applyWorldSnapshot(message.world);
+      applyWorldSnapshot(world);
+      if (message.state) upsertRemotePlayer(message.state);
       return;
     }
     if (message.kind === "effect") {
-      if (!messageFromKnownHost(message)) {
-        return;
+      if (online.role !== "join" || game.state === "menu" || !messageFromKnownHost(message)) return;
+      if (message.effect?.effectId) {
+        const seen = online.seenEffects ??= new Set();
+        if (seen.has(message.effect.effectId)) return;
+        seen.add(message.effect.effectId);
+        if (seen.size > 128) seen.delete(seen.values().next().value);
       }
       applyOnlineEffect(message.effect);
       return;
@@ -14726,7 +14806,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (message.kind === "action" && message.state) {
       if (online.role === "host") {
         applyRemoteAction(message.action, { ...message.state, id: message.id }, { damageEnemies: true, broadcast: true });
-        sendWorldSnapshot(true);
       } else if (message.id === online.hostId) {
         applyRemoteAction(message.action, message.state, { damageEnemies: false, broadcast: false });
       }
@@ -14943,7 +15022,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       remote.walkTime = previousWalk;
     }
+    const entering = !remote.playing && state.playing === true;
     remote.playing = state.playing === true;
+    remote.group.visible = remote.playing;
+    remote.worldWire = state.worldWire;
     if (remote.lastSeen && state.health < remote.health) remote.hurtTimer = .42;
     remote.blocking = !!state.guarding;
     remote.motion.parry = clamp(numberOrZero(state.parryPose), 0, .28);
@@ -14976,7 +15058,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       state.z || 0
     );
     remote.targetYaw = state.yaw || 0;
-    remote.hasHorse = !!state.hasHorse && game.mode === "exploration";
+    remote.networkAge = Math.min(.12, online.role === "host" ? remote.viewDelay : online.viewDelaySeconds || 0);
+    remote.networkVelocity ??= new THREE.Vector3();
+    remote.networkVelocity.set(clamp(numberOrZero(state.vx), -40, 40), 0, clamp(numberOrZero(state.vz), -40, 40));
+    if (entering || remote.group.position.distanceToSquared(remote.targetPosition) > 64) {
+      remote.group.position.copy(remote.targetPosition);
+      remote.group.rotation.y = remote.targetYaw;
+    }
+    remote.hasHorse = remote.playing && !!state.hasHorse && game.mode === "exploration";
     remote.mountTackId = state.mountTackId === ROADWARDEN_TACK_ID ? ROADWARDEN_TACK_ID : "";
     const nextMountId = state.mountId === "drake" || state.mountId === "courser" ? state.mountId : "horse";
     if (remote.horse && remote.renderedMountId !== nextMountId) {
@@ -15011,16 +15100,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       targetHorseZ
     );
     remote.horseTargetYaw = state.horseYaw ?? state.yaw ?? 0;
+    if (remote.hasHorse && (entering || remote.horse.group.position.distanceToSquared(remote.horseTargetPosition) > 64)) {
+      remote.horse.group.position.copy(remote.horseTargetPosition);
+      remote.horse.group.rotation.y = remote.horseTargetYaw;
+    }
     remote.lastSeen = clock.elapsedTime;
     if (previousCharacter !== remote.character || previousName !== remote.nameTag?.text) updateRoomRoster();
   }
 
   function updateRemotePlayers(dt) {
+    const activity = activeCombatActivity();
+    const inside = localPlayerInSharedActivity();
     for (const [id, remote] of online.remotePlayers) {
-      const before = remote.group.position.clone();
-      remote.group.position.lerp(remote.targetPosition, 1 - Math.pow(0.0002, dt));
+      remote.group.visible = remote.playing && (!activity || arenaListIncludes(activity.participants, id) === inside);
+      const before = remote.lastPosition.copy(remote.group.position);
+      remote.networkAge = followSample(remote.group.position, remote.targetPosition, remote.networkVelocity, remote.networkAge, dt);
       remote.group.position.y = explorationGroundWorldY(remote.group.position.x, remote.group.position.z);
-      remote.group.rotation.y = lerpAngle(remote.group.rotation.y, remote.targetYaw || 0, 1 - Math.pow(0.00005, dt));
+      remote.group.rotation.y = lerpAngle(remote.group.rotation.y, remote.targetYaw || 0, 1 - Math.exp(-19 * dt));
       const moved = remote.group.position.distanceTo(before);
       const remoteSpeed = moved / Math.max(0.001, dt);
       remote.walkTime += moved * 2.8;
@@ -15032,7 +15128,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateCharacterGrips(remote);
       settleRoll(remote);
       if (remote.horse) {
-        remote.horse.group.visible = !!remote.hasHorse;
+        remote.horse.group.visible = remote.group.visible && !!remote.hasHorse;
         if (remote.hasHorse) {
           const previousHorseX = remote.horse.group.position.x;
           const previousHorseZ = remote.horse.group.position.z;
@@ -15089,14 +15185,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     online.sendTimer -= dt;
-    if (online.sendTimer <= 0) {
-      online.sendTimer = 0.08;
-      sendOnlineMessage({ kind: "state", state: serializePlayerState() });
-    }
     if (online.role === "host") {
       online.worldSendTimer -= dt;
       if (online.worldSendTimer <= 0) {
-        online.worldSendTimer = 0.12;
+        online.worldSendTimer = .12;
         sendWorldSnapshot();
       }
     } else if (online.role === "join") {
@@ -15107,6 +15199,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           sendOnlineMessage({ kind: "ping", t: performance.now() });
         }
       }
+    }
+    if (online.sendTimer <= 0) {
+      online.sendTimer = .12;
+      sendOnlineMessage({ kind: "state", state: serializePlayerState() });
     }
     updateRemotePlayers(dt);
   }
@@ -15176,7 +15272,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       };
     }
     remote.actionAnim = action;
-    remote.actionAnimTimer = 0;
+    // The attacker started the swing before sending it. Recover up to
+    // 100 ms, keeping contact and the release itself on the same beat.
+    const transit = online.role === "host" ? remote.viewDelay : online.viewDelaySeconds;
+    remote.actionAnimTimer = Math.min(.1, transit || 0, duration * contactBeat[action] * .8);
     remote.actionAnimDuration = duration;
     remote.actionAnimHitDone = false;
   }
@@ -15287,7 +15386,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updatePlayerHealthRegen(dt) {
     player.recovering = false;
-    if (game.state !== "playing" || player.health <= 0 || player.health >= player.maxHealth || player.maxHealth <= 0) {
+    if (!simulationActive() || player.health <= 0 || player.health >= player.maxHealth || player.maxHealth <= 0) {
       return;
     }
     const inCombat = game.mode !== "exploration"
@@ -15393,6 +15492,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function resetAbandonedEnemyCombat(enemy) {
+    enemy.recentHits = null;
+    enemy.allyHitUntil = 0;
     enemy.health = enemy.maxHealth;
     enemy.stunned = 0;
     enemy.hitGrace = 0;
@@ -16715,9 +16816,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       setDungeonVisible(false);
       applyOutdoorAtmosphere();
       setupExplorationWorld();
-      player.position.copy(savedExplorationWorldPosition() || game.exploration.spawn);
+      // Place a newly arriving guest once, never on a reconnect or world update.
+      const arrival = partyArrival(online, game.exploration, clearFooting, clock.elapsedTime);
+      player.position.copy(arrival || savedExplorationWorldPosition() || game.exploration.spawn);
       const atHome = horizontalDistanceSq(player.position, game.exploration.spawn) < 4;
-      game.cameraYaw = atHome ? Math.PI + 0.36 : Math.PI;
+      game.cameraYaw = arrival?.yaw ?? (atHome ? Math.PI + 0.36 : Math.PI);
       game.cameraPitch = atHome ? HOME_PITCH : VALLEY_PITCH;
     } else {
       setArenaVisible(true);
@@ -17236,7 +17339,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function updateEnemyHealthBillboard(enemy) {
     if (enemy.healthRoot) {
       enemy.healthRoot.lookAt(camera.position);
-      foeArt.updateInlays(enemy);
+      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime);
     }
     if (enemy.hpFill) {
       enemy.hpFill.scale.x = clamp(enemy.health / enemy.maxHealth, 0, 1);
@@ -17363,8 +17466,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updatePlayer(dt) {
     const mounted = isPlayerMounted();
-    const inputX = movementInputX();
-    const inputZ = movementInputZ();
+    const inputX = game.state === "playing" ? movementInputX() : 0;
+    const inputZ = game.state === "playing" ? movementInputZ() : 0;
     advanceTechnique(player, dt, Math.hypot(inputX, inputZ) > .15);
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
     const gale = hasSigil("wind");
@@ -18043,7 +18146,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const forward = forwardFromYaw(yaw, new THREE.Vector3());
     const targets = [];
-    if (canSimulateSharedWorld()) {
+    const authoritative = canSimulateSharedWorld();
+    if (authoritative || sourceId === online.localId) {
       for (const enemy of game.enemies) {
         if (enemy.dead || !enemyMatchesActiveCombat(enemy)) continue;
         const dx = enemy.position.x - origin.x, dz = enemy.position.z - origin.z;
@@ -18060,6 +18164,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         targets.push({ enemy, direction, distance });
       }
       for (const { enemy, direction, distance } of targets) {
+        if (!authoritative) {
+          // A small glint at local contact. HP, hit markers and refunds
+          // still wait for the host's verdict.
+          brush.burst(enemy.group.position.clone().addScaledVector(up, .85), 0xffdd9a, 4, "spark");
+          continue;
+        }
         damageEnemy(enemy, rollDamage(action, tuning), direction, profile.stun || 0,
           sourceId, attack, distance, profile.push);
         if (profile.nearest) spawnImpact(enemy.group.position, 0xd8b06a, 14);
@@ -18382,7 +18492,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const impactColor = projectile.impactColor || (projectile.type === "arrow" ? 0xd6c08a : 0x7ae8ff);
 
       let consumed = false;
-      if (!projectile.visualOnly && canSimulateSharedWorld()) {
+      // Even cosmetic shots stop at the visible body instead of
+      // passing through until the host's impact message catches up.
+      if (projectile.visualOnly || canSimulateSharedWorld()) {
         for (const enemy of game.enemies) {
           if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
             continue;
@@ -18393,22 +18505,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           if (!projectileSegmentHitsEnemy(projectile, enemy, fromX, fromY, fromZ)) {
             continue;
           }
-          const hitDirection = projectile.velocity.clone();
-          hitDirection.y = 0;
-          if (hitDirection.lengthSq() > 0.0001) {
-            hitDirection.normalize();
+          if (projectile.visualOnly) {
+            brush.burst(projectile.group.position, impactColor, 5, "spark");
           } else {
-            hitDirection.copy(forwardFromYaw(player.yaw, hitDirection));
-          }
-          const attack = projectile.attack;
-          const distance = Math.sqrt(horizontalDistanceSq(attack.launch, enemy.position));
-          damageEnemy(enemy, projectile.damage, hitDirection, projectile.stun, attack.sourceId, attack, distance, projectile.stun ? 3 : .6);
-          if (projectile.flaming && !enemy.dead) {
-            igniteEnemyBurn(enemy, attack.tuning, attack.sourceId);
-          }
-          spawnImpact(projectile.group.position, impactColor, projectile.impactCount ?? 16, "hit");
-          if (projectile.impactSfx) {
-            playPositionalSfx(projectile.impactSfx, projectile.group.position, 0.62, 34);
+            const hitDirection = projectile.velocity.clone();
+            hitDirection.y = 0;
+            if (hitDirection.lengthSq() > 0.0001) {
+              hitDirection.normalize();
+            } else {
+              hitDirection.copy(forwardFromYaw(player.yaw, hitDirection));
+            }
+            const attack = projectile.attack;
+            const distance = Math.sqrt(horizontalDistanceSq(attack.launch, enemy.position));
+            damageEnemy(enemy, projectile.damage, hitDirection, projectile.stun, attack.sourceId, attack, distance, projectile.stun ? 3 : .6);
+            if (projectile.flaming && !enemy.dead) {
+              igniteEnemyBurn(enemy, attack.tuning, attack.sourceId);
+            }
+            spawnImpact(projectile.group.position, impactColor, projectile.impactCount ?? 16, "hit");
+            if (projectile.impactSfx) {
+              playPositionalSfx(projectile.impactSfx, projectile.group.position, 0.62, 34);
+            }
           }
           if (projectile.pierce) {
             projectile.hitIds.add(enemy);
@@ -18487,6 +18603,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (reward.label) showDefense(reward.label + "  ·  " + reward.damage);
   }
 
+  function showStrikeCue(impactPosition, reward) {
+    if (reward?.label === "Guarded") {
+      brush.burst(impactPosition, 0x7fcaff, 8, "block");
+      playPositionalSfx("block", impactPosition, .64, 24);
+    } else if (reward?.label && !["Distant", "Already marked", "Weak shot", "Weak bolt"].includes(reward.label)) {
+      brush.burst(impactPosition, reward.label === "Overload" ? 0x67ffff : 0xffdc77, 14, "parry");
+    }
+  }
+
   function damageEnemy(enemy, damage, direction, stun, sourceId, attack = null, distance = 0, push = 0) {
     if (enemy.dead || !canSimulateSharedWorld() || !enemyMatchesActiveCombat(enemy)) return;
     // An ember tick can finish a foe, but never advances Thunder, spends a
@@ -18511,11 +18636,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     if (reward) resolveCrest(enemy, direction, stun, reward);
-    enemy.health -= reward ? reward.damage : damage;
+    const appliedDamage = reward ? reward.damage : damage;
+    enemy.health -= appliedDamage;
+    if (appliedDamage > 0 && sourceId && sourceId !== online.localId) enemy.allyHitUntil = clock.elapsedTime + 3;
+    if (appliedDamage > 0 && enemy.health > 0 && enemy.exploration && online.role === "host" && online.connected) {
+      // Key by the live actor so leaving or switching characters drops the claim.
+      const actor = sourceId === online.localId ? player : online.remotePlayers.get(sourceId);
+      if (actor) (enemy.recentHits ??= new WeakMap()).set(actor, clock.elapsedTime);
+    }
     enemy.hitGrace = 5;
     if (enemy.state === "patrol") enemy.state = "chase";
+    const interrupted = !!reward && enemy.health > 0 && interrupt(enemy, stun);
     if (reward) {
-      if (enemy.health > 0 && interrupt(enemy, stun) && !reward.label) reward.label = "Interrupt";
+      if (interrupted && !reward.label) reward.label = "Interrupt";
       // A basic attack does not move a committed telegraph.
       if (stun || (enemy.state === "chase" && !crestRaised(enemy))) enemy.velocity.addScaledVector(direction, push);
     }
@@ -18523,12 +18656,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (enemy.type !== "dragon") impactPosition.y += enemy.type === "sandViper" ? 0.5 : 0.9;
     if (sourceId === online.localId) rewardStrike(enemy.health <= 0, reward);
     const impactColor = enemy.type === "dragon" ? 0xffb15d : enemy.type === "spider" ? 0xd9a648 : enemy.type === "wisp" ? 0x8affd2 : enemy.type === "briarBeast" ? 0xb9d678 : enemy.type === "banditArcher" ? 0xd9c08a : enemy.type === "sandViper" ? 0xc9b06a : enemy.type === "bonewarden" ? 0xe6e0c8 : enemy.type === "bogLurker" ? 0x86b06a : 0xffd19b;
-    if (reward?.label === "Guarded") {
-      brush.burst(impactPosition, 0x7fcaff, 8, "block");
-      playPositionalSfx("block", impactPosition, .64, 24);
-    } else if (reward?.label && !["Distant", "Already marked", "Weak shot", "Weak bolt"].includes(reward.label)) {
-      brush.burst(impactPosition, reward.label === "Overload" ? 0x67ffff : 0xffdc77, 14, "parry");
-    }
+    showStrikeCue(impactPosition, reward);
     spawnImpact(impactPosition, impactColor, enemy.type === "dragon" ? 14 : 10, enemy.health <= 0 ? "kill" : "hit");
     playSfx("enemyHit", enemy.type === "dragon" ? 1.2 : 0.9);
     broadcastOnlineEffect({
@@ -18538,6 +18666,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       z: impactPosition.z,
       color: impactColor,
       hitBy: sourceId, reward, combatKey: combatKey(),
+      enemyId: enemy.netId, health: Math.max(0, Math.round(enemy.health)),
+      openTime: enemy.openTime, sparkTime: enemy.sparkTime, stunned: enemy.stunned, interrupted,
       kill: enemy.health <= 0,
       count: enemy.type === "dragon" ? 14 : 10
     });
@@ -19156,6 +19286,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (separationReady) enemySeparationGrid.update(enemy);
       const hover = enemy.type === "dragon" ? dragonHover(enemy, dt) : 0;
       enemy.group.position.set(enemy.position.x, explorationGroundWorldY(enemy.position.x, enemy.position.z, hover), enemy.position.z);
+      // Keep distant actors fully simulated for the party. Only their
+      // animation rig and local footstep sounds are out of earshot here.
+      if (horizontalDistanceSq(enemy.position, player.position) > EXPLORATION_NPC_VISIBLE_DISTANCE_SQ) {
+        enemy.group.rotation.y = enemy.yaw;
+        continue;
+      }
       updateEnemyPose(enemy, dt);
       updateEnemyMovementAudio(enemy, dt);
     }
@@ -19221,7 +19357,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const remainingActivityEnemies = activityId
       ? game.enemies.some(enemy => !enemy.dead && enemy.activityId === activityId)
       : game.enemies.length > 0;
-    if (!remainingActivityEnemies && game.state === "playing") {
+    if (!remainingActivityEnemies && simulationActive()) {
       if (dungeonActivityActive()) {
         completeDungeonActivity();
         return;
@@ -19746,9 +19882,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updateDayNightClock() {
     const now = performance.now();
-    if (game.state === "playing") {
+    if (simulationActive()) {
       // Unlike combat's clamped dt, this keeps the sky's pace at low FPS.
-      // Joiners stop predicting shortly after snapshots stop (host pause).
+      // Joiners stop predicting shortly after snapshots stop.
       const end = isJoinedClient() ? Math.min(now, daySyncedAt + DAY_CYCLE_PREDICTION_SECONDS * 1000) : now;
       const start = isJoinedClient() ? Math.max(dayTickAt, daySyncedAt) : dayTickAt;
       dayClock.advance(Math.max(0, Math.min(1, (end - start) / 1000)));
@@ -20009,6 +20145,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updatePotions(dt);
   }
 
+  function stepCombat(dt) {
+    const steps = Math.max(1, Math.ceil(dt * 30));
+    for (let i = 0; i < steps && !atBell() && simulationActive(); i++) {
+      simulateCombat(dt / steps);
+    }
+  }
+
+  // Browsers stop animation frames when the host switches tabs. Keep the
+  // room ticking without rendering, subject to background timer throttling.
+  let hiddenRoomTimer;
+  function syncRoomVisibility() {
+    window.clearInterval(hiddenRoomTimer);
+    if (document.hidden && online.topic) {
+      hiddenRoomTimer = window.setInterval(() => {
+        if (!document.hidden || !online.connected || !simulationActive()) return;
+        const dt = Math.min(clock.getDelta(), .15);
+        updateDayNightClock();
+        stepCombat(dt);
+        updateOnline(dt);
+      }, 100);
+    }
+  }
+
   function tick() {
     const frameStartedAt = networkDebug.visible ? performance.now() : 0;
     requestAnimationFrame(tick);
@@ -20038,10 +20197,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateCamera(dt);
       updateEnemyHealthBillboards();
     } else if (game.state === "playing") {
-      const steps = Math.max(1, Math.ceil(dt * 30));
-      for (let i = 0; i < steps && !atBell() && game.state === "playing"; i++) {
-        simulateCombat(dt / steps);
-      }
+      stepCombat(dt);
       updateCompass();
       if (game.mode === "exploration") {
         updateBellwaterDrainage();
@@ -20091,6 +20247,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       updateActivityResult(dt);
     } else {
+      if (simulationActive()) {
+        stepCombat(dt);
+        updateOnline(dt);
+        updateEnemyHealthBillboards();
+      }
       talkPrompt.hidden = true;
       updateAudio();
       updateCamera(dt);
@@ -20692,6 +20853,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       pauseForControlLoss();
     });
     document.addEventListener("visibilitychange", () => {
+      syncRoomVisibility();
       if (audio.master) audio.master.gain.setTargetAtTime(document.hidden || audio.muted ? 0 : AUDIO_MASTER_VOLUME,
         audio.context.currentTime, .025);
       if (document.visibilityState === "hidden") {

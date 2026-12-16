@@ -31,7 +31,7 @@ function fixture() {
     makeCylinder: (a, b, h, n, m, x, y, z) => mesh(new THREE.CylinderGeometry(a, b, h, n), m, x, y, z),
     makeSphere: (r, m, x, y, z) => mesh(new THREE.SphereGeometry(r, 20, 14), m, x, y, z),
     makeCone: (r, h, n, m, x, y, z) => mesh(new THREE.ConeGeometry(r, h, n), m, x, y, z),
-    camera: { position: new THREE.Vector3(0, 2, -5) },
+    clock: { elapsedTime: 0 }, camera: { position: new THREE.Vector3(0, 2, -5) },
     tmpVec: new THREE.Vector3(), lerp: (a, b, t) => a + (b - a) * t,
     clamp: (v, low, high) => Math.max(low, Math.min(high, v))
   };
@@ -405,4 +405,19 @@ test("the lines appear at lock and trace the projected muzzle paths on slopes", 
       }
     }
   }
+});
+
+test("ally chevrons coexist with openings, expire and leave other monsters untouched", () => {
+  const { context, build } = fixture();
+  const create = build("createSpiderModel"), update = build("updateEnemyHealthBillboard");
+  const first = { ...create(1), maxHealth: 50, health: 30, allyHitUntil: 3, openTime: .7 };
+  const second = { ...create(1), maxHealth: 50, health: 50 };
+  update(first);
+  update(second);
+  assert.equal(first.healthRoot.userData.ally.visible, true);
+  assert.equal(first.healthRoot.userData.openTime.visible, true);
+  assert.equal(second.healthRoot.userData.ally, undefined);
+  context.clock.elapsedTime = 3;
+  update(first);
+  assert.equal(first.healthRoot.userData.ally.visible, false);
 });

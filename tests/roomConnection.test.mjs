@@ -204,3 +204,17 @@ test("guests wait for the same host after a brief outage", async () => {
   assert.equal(f.timers.size, 0);
   f.room.end();
 });
+
+test("a backed-up native socket signals the sender to skip replaceable frames", async () => {
+  const f = setup(), client = await f.connect();
+  client.accept();
+  await settle();
+  assert.equal(f.room.congested, false);
+  client.stream = { socket: { bufferedAmount: 64000 } };
+  assert.equal(f.room.congested, true);
+  f.room.publish("impact");
+  assert.equal(client.sent.at(-1).payload, "impact");
+  client.stream.socket.bufferedAmount = 0;
+  assert.equal(f.room.congested, false);
+  f.room.end();
+});

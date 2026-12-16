@@ -132,6 +132,10 @@ export function createRoomConnection({
 
   return {
     start,
+    get congested() {
+      // MQTT.js exposes the native WebSocket on its browser stream.
+      return (client?.stream?.socket?.bufferedAmount || 0) > 32 * 1024;
+    },
     publish(payload, retain = false) {
       if (ready) client.publish(topic, payload, { qos: retain ? 1 : 0, retain });
     },
