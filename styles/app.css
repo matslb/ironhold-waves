@@ -2410,6 +2410,12 @@ body.quiet-motion .character-card.selected { transform: none; }
 }
 #combatCue[data-tone="base"] { color: #ede4cb; }
 #combatCue[data-tone="spark"] { color: #86f4ff; }
+#combatCue[data-tone="team"] { color: #85ffc0; }
+#combatCue[data-tone="team"]::before {
+  border-width: 2px 2px 0 0;
+  box-shadow: 3px -3px 0 -1px #1a3932, 5px -5px 0 -1px currentColor;
+  left: -4px;
+}
 #combatCue[data-tone="caution"] { color: #ffb083; }
 #combatCue::before {
   content: "";

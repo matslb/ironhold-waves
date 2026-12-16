@@ -9,9 +9,12 @@ const engravings = {
   wizard_briar_focus: "M4 28 17 15M16 16c-5-1-5-6-3-11l2 6 5 1 1 5 6 2c-5 2-10 2-11-3ZM20 8l7-4-3 7zM7 22l3 3",
   wizard_stormcall_rod: "M4 28 16 16M12 12l8 8M20 3l-4 9 5-1-2 5 10-10-6 1 2-4zM6 23l3 3",
   ranger_ash_bow: "M5 6q17-1 21 20L5 6ZM5 27 24 8m-5 1 5-1-1 5M4 23l5 5",
+  ranger_roadwarden_bow: "M4 5q11-1 17 6t6 16L4 5ZM11 3l-1 5m13 14 5-1M5 27 24 8m-5 1 5-1-1 5M4 23l5 5",
   ranger_crownring_recurve: "M3 9l3-5 10 3 9 9 3 10-5 3M6 4l22 22M5 27 24 8m-6 1 6-1-1 6M4 23l5 5",
   ranger_briarstring_bow: "M5 5q12 0 13 6l5-1-1 5q6 3 5 12L5 5ZM5 27 24 8m-4 0h4v4M4 23l5 5",
   sentinel_ironshod_halberd: "M4 28 26 6m-7 3 9-5-5 9M14 13l-3-6 7 3m3 3 6 3-10 9 1-9M6 23l3 3",
+  sentinel_roadwarden_glaive: "M4 28 17 15M14 15Q13 4 28 4l-5 9-6 4zM17 12l6-5M6 23l3 3",
+  sentinel_briarfall_bill: "M4 28 23 9l5-5-3 8q4 7-7 8l4-5-5-1M16 10l6 6M6 23l3 3",
   sentinel_crownring_partisan: "M4 28 15 17M14 10l2 6 6 2M16 15l3-7 9-4-4 9-7 3M16 16l7-7M6 23l3 3"
 };
 

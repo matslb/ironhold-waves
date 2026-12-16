@@ -6,7 +6,7 @@ import {
 } from "../src/content/localHelp.js";
 import { villagerLeads } from "../src/content/villagerLeads.js";
 import { mergeQuestDialogueOptions } from "../src/content/dialogue.js";
-import { equipmentDefs, perkDefs } from "../src/content/rpg.js";
+import { defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear } from "../src/content/rpg.js";
 import { ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID } from "../src/config/gameplay.js";
 
 // Exercise the game's actual quest definitions and grants without starting WebGL.
@@ -21,7 +21,7 @@ function questGame() {
   const game = { quests: [], potions: [] };
   const noop = () => {};
   const env = {
-    game, ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID,
+    game, defaultWeaponByCharacter, questGear, ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID,
     numberOrZero: value => Number(value) || 0, mergeQuestDialogueOptions,
     player: { position: { x: 0, z: 0 } }, progression: { exploration: {} },
     grantEquipmentToCharacter: (_, id) => game.gear.push(equipmentDefs[id].name),
@@ -69,7 +69,8 @@ test("offers quote the real XP, stat increases, gear, perks and potion drops", (
     for (const potion of game.potions) {
       includes(potion.kind === "full" ? "Full recovery potion" : potion.healAmount + " HP potion");
     }
-    if (game.gear.length > 2) includes(game.gear.length + (quest.id === "briarStalkers" ? " Briarfall kits" : " Crownring kits"));
+    const kits = { raiders: "road", briarStalkers: "Briarfall", crownringTrial: "Crownring" };
+    if (kits[quest.id]) includes(game.gear.length + " " + kits[quest.id] + " kits");
     else game.gear.forEach(includes);
     for (const perk of game.perks) includes(perk.replace(/^Briarfall /, ""));
     assert.equal(offerFor({ name: quest.giver }, { ...quest, state: "ready" }), "Claim " + game.xp + " XP");

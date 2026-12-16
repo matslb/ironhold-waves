@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { RIPOSTE_TIME } from "../src/systems/combat.js";
+import { RIPOSTE_TIME, tickEnemyCombat } from "../src/systems/combat.js";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
 import { PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY } from "../src/config/gameplay.js";
 
@@ -35,7 +35,7 @@ function peer(id = "host", inRing = false) {
   const online = { localId: id, hostId: "host", role: id === "host" ? "host" : "join", kickedIds: new Set(),
     remotePlayers: new Map(id === "host" ? [["guest", guest]] : []) };
   const env = {
-    THREE, PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY, RIPOSTE_TIME, player, online, game,
+    THREE, tickEnemyCombat, PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY, RIPOSTE_TIME, player, online, game,
     scene: new THREE.Group(), materials: { fire: new THREE.MeshBasicMaterial(), fireCore: new THREE.MeshBasicMaterial() },
     ENEMY_COMBAT_RESET_MIN_RADIUS: 12, ENEMY_COMBAT_RESET_EXTRA_RADIUS: 8,
     clock: { elapsedTime: 7 }, activeCombatActivity: () => inRing ? ring : null,
@@ -88,6 +88,7 @@ test("a fresh ranged hit survives the leash and abandonment clears all effects",
 test("guests predict temporary cues during stun and clear absent fields on a fresh snapshot", () => {
   const f = peer(), remote = {};
   const enemy = { type: "dragon", position: vector(), state: "fire", attackHitDone: true, volleyCount: 2,
+    followUp: { id: "host", time: 2.5, actor: f.player },
     openTime: .52, sparkTime: 3.5, hitGrace: 5, targetId: "guest", stunned: .3, attackDuration: 1.18,
     attackTimer: .83, burnTicksLeft: 2, burnTickIn: .54, burnTickInterval: .8, burnTickDamage: 6, burnSourceId: "host" };
   const snapshot = data => JSON.parse(JSON.stringify(f.serializeEnemyState(data)));
@@ -99,8 +100,10 @@ test("guests predict temporary cues during stun and clear absent fields on a fre
   assert.equal(remote.attackTimer, .83);
   assert.equal(remote.openTime, .4);
   assert.equal(remote.sparkTime, 3.38);
+  assert.deepEqual(remote.followUp, { id: "host", time: 2.38 });
   f.applyEnemySnapshot(remote, snapshot({ position: vector(), state: "entering", entering: true, entryDelay: .27 }));
   assert.equal(remote.burnTicksLeft + remote.openTime + remote.sparkTime, 0);
+  assert.equal(remote.followUp, null);
   assert.equal(remote.targetId, "");
   assert.equal(remote.entryDelay, .27);
   f.advanceRemoteAttack(remote, .3);

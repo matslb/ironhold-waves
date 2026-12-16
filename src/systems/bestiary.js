@@ -103,25 +103,34 @@ export function createBestiary(THREE, shared) {
     return badge;
   }
 
-  function updateInlays(enemy, allyTime = 0) {
-    const root = enemy.healthRoot;
-    // Frame the existing bar, leaving the space above it for combat openings.
-    if (allyTime > 0 && !root.userData.ally) {
-      const dragon = enemy.type === "dragon";
-      const focus = carve(dragon ? "royal-focus" : "foe-focus", ({ triangle }) => {
-        for (const side of [-1, 1]) {
-          const x = (dragon ? .62 : .53) * side;
+  // Twin green notches replace the single blue ally cue while a partner
+  // can follow up. Both leave the space above the bar for status diamonds.
+  function allyChevrons(dragon, follow) {
+    const key = (dragon ? "royal-" : "foe-") + (follow ? "follow" : "focus");
+    return carve(key, ({ triangle }) => {
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < (follow ? 2 : 1); i++) {
+          const x = ((dragon ? .62 : .53) + .19 * i) * side;
           triangle(ink, [x,0,.012], [x+.19*side,.16,.012], [x+.19*side,-.16,.012]);
-          triangle(0x78edff, [x+.035*side,0,.02], [x+.17*side,.113,.02], [x+.17*side,-.113,.02]);
+          triangle(follow ? 0x85ffc0 : 0x78edff, [x+.035*side,0,.02], [x+.17*side,.113,.02], [x+.17*side,-.113,.02]);
           triangle(ink, [x+.116*side,0,.023], [x+.2*side,.087,.023], [x+.2*side,-.087,.023]);
         }
-      }, false);
-      root.userData.ally = focus;
-      root.add(focus);
-    }
-    if (root.userData.ally) {
-      root.userData.ally.visible = allyTime > 0;
-      root.userData.ally.scale.y = Math.min(1, Math.max(0, allyTime * 4));
+      }
+    }, false);
+  }
+
+  function updateInlays(enemy, allyTime = 0, followTime = 0) {
+    const root = enemy.healthRoot;
+    for (const key of ["ally", "followUp"]) {
+      const time = key === "followUp" ? followTime : followTime > 0 ? 0 : allyTime;
+      if (!root.userData[key]) {
+        if (!(time > 0)) continue;
+        root.userData[key] = allyChevrons(enemy.type === "dragon", key === "followUp");
+        root.add(root.userData[key]);
+      }
+      const badge = root.userData[key];
+      badge.visible = time > 0;
+      badge.scale.y = Math.min(1, Math.max(0, time * 4));
     }
     for (const key of ["openTime", "sparkTime"]) {
       if (!root.userData[key] && !(enemy[key] > 0)) continue;

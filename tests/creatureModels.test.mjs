@@ -1,4 +1,5 @@
 import { STRIKE_AT, DRAGON_VOLLEY_TIMES, enemyMove } from "../src/systems/enemyTactics.js";
+import { tickEnemyCombat } from "../src/systems/combat.js";
 import { createBestiary } from "../src/systems/bestiary.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +27,7 @@ function fixture() {
     const result = new THREE.Mesh(geometry, material); result.position.set(x, y, z); return result;
   };
   const context = {
-    THREE, materials, DRAGON_VOLLEY_TIMES, foeArt: createBestiary(THREE, materials), cachedPrimitiveGeometry, addShadow: x => x,
+    THREE, materials, tickEnemyCombat, online: { localId: "host" }, DRAGON_VOLLEY_TIMES, foeArt: createBestiary(THREE, materials), cachedPrimitiveGeometry, addShadow: x => x,
     makeBox: (w, h, d, m, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z),
     makeCylinder: (a, b, h, n, m, x, y, z) => mesh(new THREE.CylinderGeometry(a, b, h, n), m, x, y, z),
     makeSphere: (r, m, x, y, z) => mesh(new THREE.SphereGeometry(r, 20, 14), m, x, y, z),
@@ -417,6 +418,20 @@ test("ally chevrons coexist with openings, expire and leave other monsters untou
   assert.equal(first.healthRoot.userData.ally.visible, true);
   assert.equal(first.healthRoot.userData.openTime.visible, true);
   assert.equal(second.healthRoot.userData.ally, undefined);
+  first.followUp = { id: "host", time: 2 };
+  update(first);
+  assert.equal(first.healthRoot.userData.followUp, undefined, "no prompt for the opener");
+  first.followUp.id = "guest";
+  update(first);
+  assert.equal(first.healthRoot.userData.followUp.visible, true);
+  assert.equal(first.healthRoot.userData.ally.visible, false);
+  assert.equal(first.healthRoot.userData.openTime.visible, true);
+  assert.equal(first.healthRoot.userData.followUp.geometry.attributes.position.count,
+    first.healthRoot.userData.ally.geometry.attributes.position.count * 2);
+  tickEnemyCombat(first, 2);
+  update(first);
+  assert.equal(first.healthRoot.userData.followUp.visible, false);
+  assert.equal(first.healthRoot.userData.ally.visible, true);
   context.clock.elapsedTime = 3;
   update(first);
   assert.equal(first.healthRoot.userData.ally.visible, false);

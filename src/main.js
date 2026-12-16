@@ -9,7 +9,7 @@ import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPag
 import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
 import { renderJournalGear } from "./systems/journalGear.js";
 import {
-  OPEN_TIME, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
+  FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
   commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, STEADY_TIME, QUICK_RANGE,
   rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, resolveCrest
 } from "./systems/combat.js";
@@ -61,6 +61,7 @@ import {
   defaultWeaponByCharacter,
   equipmentDefs,
   perkDefs,
+  questGear,
   fableStorageKey,
   progressStorageKey,
   xpForLevel
@@ -2088,58 +2089,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function grantRpgRewardForQuest(questId) {
+    const reward = questGear[questId];
     const unlocked = [];
-    if (questId === "raiders") {
-      for (const message of [
-        grantEquipmentToCharacter("knight", "knight_roadwarden_blade"),
-        grantEquipmentToCharacter("wizard", "wizard_wayfinder_focus")
-      ]) {
-        if (message) {
-          unlocked.push(message);
-        }
+    if (!reward) return unlocked;
+    for (const character of Object.keys(defaultWeaponByCharacter)) {
+      const kit = reward.kits && grantEquipmentToCharacter(character, reward.kits[character], false);
+      const perk = reward.perk && grantPerkToCharacter(character, reward.perk);
+      // Show the active hero's rewards once, even when all four learn a perk.
+      if (character === player.character) {
+        if (kit) unlocked.push(kit);
+        if (perk) unlocked.push(perk);
       }
-    } else if (questId === "cityWrits") {
-      for (const message of [
-        grantPerkToCharacter("knight", "crownford_drill"),
-        grantPerkToCharacter("wizard", "crownford_drill"),
-        grantPerkToCharacter("ranger", "crownford_drill"),
-        grantPerkToCharacter("sentinel", "crownford_drill")
-      ]) {
-        if (message) {
-          unlocked.push(message);
-        }
-      }
-    } else if (questId === "crownringTrial") {
-      // Sidegrade kits: unlock without auto-equip so switching stays a choice.
-      for (const message of [
-        grantEquipmentToCharacter("knight", "knight_crownring_maul", false),
-        grantEquipmentToCharacter("wizard", "wizard_stormcall_rod", false),
-        grantEquipmentToCharacter("ranger", "ranger_crownring_recurve", false),
-        grantEquipmentToCharacter("sentinel", "sentinel_crownring_partisan", false)
-      ]) {
-        if (message) {
-          unlocked.push(message);
-        }
-      }
-    } else if (questId === "briarStalkers") {
-      for (const message of [
-        grantEquipmentToCharacter("knight", "knight_briarfall_hookblade", false),
-        grantEquipmentToCharacter("wizard", "wizard_briar_focus", false),
-        grantEquipmentToCharacter("ranger", "ranger_briarstring_bow", false),
-        grantPerkToCharacter("knight", "briarfall_pathcraft"),
-        grantPerkToCharacter("wizard", "briarfall_pathcraft"),
-        grantPerkToCharacter("ranger", "briarfall_pathcraft"),
-        grantPerkToCharacter("sentinel", "briarfall_pathcraft")
-      ]) {
-        if (message) {
-          unlocked.push(message);
-        }
-      }
-    }
-    if (unlocked.length) {
-      // Auto-equipped rewards change the held weapon and kit stats.
-      applyProgressionStats(false);
-      refreshLocalWeaponModel();
     }
     return unlocked;
   }
@@ -2343,24 +2303,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       base.exploration.waymarks = [...new Set(sourceExploration.waymarks.filter(i => Number.isInteger(i) && i >= 0 && i < 4))];
     }
 
-    if (base.exploration.quests.briarStalkers && base.exploration.quests.briarStalkers.state === "done") {
-      const backfillEquipment = {
-        knight: "knight_briarfall_hookblade",
-        wizard: "wizard_briar_focus",
-        ranger: "ranger_briarstring_bow"
-      };
-      for (const [character, equipmentId] of Object.entries(backfillEquipment)) {
-        const progress = base.characters[character];
-        if (validEquipmentForCharacter(character, equipmentId) && !progress.unlockedEquipment.includes(equipmentId)) {
-          progress.unlockedEquipment.push(equipmentId);
+    // Restore only permanent gear and training. Other payouts are never replayed.
+    for (const [questId, { kits, perk }] of Object.entries(questGear)) {
+      if (base.exploration.quests[questId]?.state !== "done") continue;
+      for (const [character, progress] of Object.entries(base.characters)) {
+        const id = kits?.[character];
+        if (id && validEquipmentForCharacter(character, id) && !progress.unlockedEquipment.includes(id)) {
+          progress.unlockedEquipment.push(id);
         }
-        if (!progress.perks.includes("briarfall_pathcraft")) {
-          progress.perks.push("briarfall_pathcraft");
-        }
-      }
-      // Sentinels have no Briarfall kit, but the perk reward still applies.
-      if (!base.characters.sentinel.perks.includes("briarfall_pathcraft")) {
-        base.characters.sentinel.perks.push("briarfall_pathcraft");
+        if (perk && !progress.perks.includes(perk)) progress.perks.push(perk);
       }
     }
 
@@ -10064,7 +10015,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "Torren",
         "The tracks are full of raiders and worse things now. Thin them out and the villages can trade again without carrying axes in both hands.",
         "Defeat roaming threats",
-        "Roadwarden Blade, Wayfinder Focus, guard and magica boons plus XP",
+        "Road kits for every class, resource boons and XP",
         "hunt",
         8
       ),
@@ -12198,8 +12149,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const weapon = new THREE.Group();
     const recurve = weaponId === "ranger_crownring_recurve";
     const briar = weaponId === "ranger_briarstring_bow";
-    const staveMaterial = recurve ? materials.wood : briar ? materials.cactus : materials.paleWood;
-    const tipMaterial = recurve ? materials.gold : materials.rangerTrim.clone();
+    const road = weaponId === "ranger_roadwarden_bow";
+    const staveMaterial = recurve || road ? materials.wood : briar ? materials.cactus : materials.paleWood;
+    const tipMaterial = recurve ? materials.gold : road ? materials.steel : materials.rangerTrim.clone();
     const stave = new THREE.Mesh(new THREE.TorusGeometry(0.58, recurve ? 0.042 : 0.035, 8, 20, Math.PI * 0.62), staveMaterial);
     stave.rotation.set(0, Math.PI / 2, -Math.PI * 0.31);
     stave.position.z = 0.48;
@@ -12231,6 +12183,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const ferrule = makeCylinder(0.059, 0.059, 0.046, 8, materials.gold, 0, side * 0.138, -0.084);
       ferrule.rotation.x = side * 0.24;
       weapon.add(leaf, ferrule);
+      if (road) {
+        // A steel band wraps each limb, clear of the moving string.
+        const band = makeCylinder(.048, .048, .076, 8, materials.steel, 0, side * .351, .018);
+        band.rotation.x = side * .65;
+        weapon.add(band);
+      }
     }
     const upperTip = makeSphere(recurve ? 0.055 : 0.045, tipMaterial, 0, 0.48, 0.15);
     const lowerTip = makeSphere(recurve ? 0.055 : 0.045, tipMaterial, 0, -0.48, 0.15);
@@ -12271,6 +12229,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       lugRight.rotation.z = -Math.PI / 2;
       const tassel = makeBox(0.06, 0.2, 0.06, materials.cloth, 0, -0.14, -1.36);
       weapon.add(point, tip, lugLeft, lugRight, tassel);
+      return weapon;
+    }
+    const bill = weaponId === "sentinel_briarfall_bill";
+    if (bill || weaponId === "sentinel_roadwarden_glaive") {
+      // An inward hook on the bill and a broad cutting edge on the glaive.
+      const outline = bill
+        ? [[-.055, 0], [-.055, .48], [0, .65], [.052, .44], [.22, .35], [.27, .24], [.2, .08], [.16, .23], [.06, .25], [.05, 0]]
+        : [[-.055, 0], [-.16, .13], [-.21, .32], [-.17, .47], [-.05, .64], [.057, .36], [.05, 0]];
+      const inlay = bill
+        ? [[0, .31], [.026, .39], [.2, .32], [.215, .27]]
+        : [[-.055, .09], [-.14, .22], [-.15, .36], [-.08, .51], [-.087, .32]];
+      for (const plate of [
+        crestRelief(cachedPrimitiveGeometry, outline, materials.steel, .04),
+        crestRelief(cachedPrimitiveGeometry, inlay, bill ? materials.cactus : materials.gold, .055)
+      ]) {
+        plate.rotation.x = -Math.PI / 2;
+        plate.position.z = -1.4;
+        weapon.add(plate);
+      }
       return weapon;
     }
     // Ironshod Halberd: spike, axe blade, back hook.
@@ -12739,6 +12716,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     helpParagraph(basics, "Ironhold is an exploration RPG. Walk the valley, discover villages and Crownford, and take quests by talking to named NPCs. Quests reward XP, boons, perks, and weapon kits.");
     helpParagraph(basics, "Accept work to track its next objective. Villagers can also mark a destination, brew potions, call a mount or help change kits. Questions stay on this device. The Field Journal remembers people you meet and offers you hear.");
     helpParagraph(basics, "Leveling up unlocks new abilities. Progress saves locally on this browser every few seconds. Online sessions share one world: the host owns the room, friends join with the four digit code, and your character progress travels with you. " + (handheldMode ? "Tap Chat to read and message your party; Send submits and Close returns to play." : "In an online room, press Enter to chat with your party - recent messages appear in the upper left and fade during play."));
+    helpParagraph(basics, "Green double chevrons invite a follow-up. Land a direct hit within " + FOLLOW_TIME + " seconds to restore up to " + FOLLOW_GAIN + " of each hero’s resource. Ripostes, full draws, long thrusts, Overloads and interrupts set this up for allies.");
     helpParagraph(basics, "Blue chevrons mark a foe an ally just hit. Help defeat it in the valley to share XP and quest credit. Stay within 80 m and land a hit in the last 10 seconds.");
     helpParagraph(basics, (handheldMode ? "The journal map" : "The minimap in the lower right") + " shows discovered terrain, roads, quest areas, and a compass. Your arrow sits at the center of attention; online teammates appear as small colored dots, pinned to the rim when they roam far away.");
     helpParagraph(basics, "The valley moves through daylight, golden dusk, moonlit night, and morning over twelve minutes of play. The time of day appears above the minimap. Stars and fireflies emerge after dusk; the host keeps everyone's sky in step. Dungeon interiors keep their own lighting.");
@@ -13829,6 +13807,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       entryDelay: enemy.entryDelay > 0 ? netRound(enemy.entryDelay, 3) : undefined,
       openTime: enemy.openTime > 0 ? netRound(enemy.openTime, 3) : undefined,
       sparkTime: enemy.sparkTime > 0 ? netRound(enemy.sparkTime, 3) : undefined,
+      followUp: enemy.followUp ? { id: enemy.followUp.id, time: netRound(enemy.followUp.time) } : undefined,
       hitGrace: enemy.hitGrace > 0 ? netRound(enemy.hitGrace, 3) : undefined,
       targetId: attacking ? enemy.targetId : undefined,
       aimDistance: attacking && enemy.aimDistance > 0 ? netRound(enemy.aimDistance) : undefined,
@@ -13991,6 +13970,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.entryDelay = state.entryDelay || 0;
     enemy.openTime = state.openTime || 0;
     enemy.sparkTime = state.sparkTime || 0;
+    enemy.followUp = state.followUp ? { ...state.followUp } : null;
     enemy.hitGrace = state.hitGrace || 0;
     enemy.targetId = state.targetId || "";
     enemy.aimDistance = state.aimDistance || 0;
@@ -14248,8 +14228,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function advanceRemoteAttack(enemy, dt) {
     // Opportunities and the gate queue run in real time, even during stun.
     if (enemy.entryDelay > 0) enemy.entryDelay = Math.max(0, enemy.entryDelay - dt);
-    if (enemy.openTime > 0) enemy.openTime = Math.max(0, enemy.openTime - dt);
-    if (enemy.sparkTime > 0) enemy.sparkTime = Math.max(0, enemy.sparkTime - dt);
+    tickEnemyCombat(enemy, dt);
     if (enemy.stunned > 0) {
       const held = Math.min(enemy.stunned, dt);
       enemy.stunned -= held;
@@ -14334,6 +14313,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (effect.hitBy && effect.hitBy !== online.localId) enemy.allyHitUntil = clock.elapsedTime + 3;
     enemy.openTime = effect.openTime || 0;
     enemy.sparkTime = effect.sparkTime || 0;
+    enemy.followUp = effect.followUp ? { ...effect.followUp } : null;
     if (effect.stunned > 0) {
       enemy.stunned = effect.stunned;
       if (effect.interrupted) {
@@ -14352,7 +14332,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (effect.type === "impact") {
       if (effect.combatKey !== undefined && effect.combatKey !== combatKey()) return;
       if (effect.enemyId) applyEnemyImpact(effect);
-      if (effect.hitBy === online.localId) rewardStrike(effect.kill, effect.reward);
+      rewardStrike(effect.kill, effect.reward, effect.hitBy);
       const position = new THREE.Vector3(effect.x || 0, effect.y || 0, effect.z || 0);
       if (effect.enemyId) showStrikeCue(position, effect.reward);
       spawnImpact(position, effect.color || 0xffffff, effect.count || 10, effect.kill ? "kill" : "hit");
@@ -15491,6 +15471,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function resetAbandonedEnemyCombat(enemy) {
     enemy.recentHits = null;
     enemy.allyHitUntil = 0;
+    enemy.followUp = null;
     enemy.health = enemy.maxHealth;
     enemy.stunned = 0;
     enemy.hitGrace = 0;
@@ -17336,7 +17317,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function updateEnemyHealthBillboard(enemy) {
     if (enemy.healthRoot) {
       enemy.healthRoot.lookAt(camera.position);
-      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime);
+      const followTime = enemy.followUp && enemy.followUp.id !== online.localId ? enemy.followUp.time : 0;
+      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime, followTime);
     }
     if (enemy.hpFill) {
       enemy.hpFill.scale.x = clamp(enemy.health / enemy.maxHealth, 0, 1);
@@ -18592,16 +18574,55 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     damageEnemy(enemy, enemy.burnTickDamage || 0, burnTickDirection.set(0, 0, 0), 0, enemy.burnSourceId || online.localId);
   }
 
-  function rewardStrike(kill, reward) {
-    confirmHit(kill);
-    if (!reward) return;
-    if (reward.mana) player.mana = Math.min(player.maxMana, player.mana + reward.mana);
-    if (reward.guard) player.guard = Math.min(player.maxGuard, player.guard + reward.guard);
-    if (reward.label) showDefense(reward.label + "  ·  " + reward.damage);
+  // Only a host can open or claim a follow-up. Keep the live actor on the
+  // host so reconnecting with the same peer ID cannot collect an old bonus.
+  function resolveFollowUp(enemy, attack, reward, sourceId, interrupted) {
+    if (online.role !== "host" || !online.connected || !online.remotePlayers.size
+        || !reward.damage || reward.guarded || attack.technique === "spent" || attack.followed) return;
+    if (!enemy.followUp && !reward.precise && !interrupted) return;
+    const nearby = combatTargets().filter(t => horizontalDistanceSq(t.position, enemy.position) <= 80 * 80);
+    if (nearby.length < 2 || !nearby.some(t => t.id === sourceId)) return;
+    const actor = id => id === online.localId ? player : online.remotePlayers.get(id);
+    const setup = enemy.followUp;
+    if (setup) {
+      if (setup.id === sourceId) return; // The opener cannot spend or extend the window.
+      enemy.followUp = null;
+      if (actor(setup.id) === setup.actor && nearby.some(t => t.id === setup.id)) {
+        reward.partner = setup.id;
+        attack.followed = true; // One refund per swing, including a cleave or piercing shot.
+        return;
+      }
+    }
+    if (enemy.health > 0 && (reward.precise || interrupted)) {
+      enemy.followUp = { id: sourceId, actor: actor(sourceId), time: FOLLOW_TIME };
+    }
+  }
+
+  function rewardStrike(kill, reward, sourceId) {
+    const ownHit = sourceId === online.localId;
+    if (ownHit) {
+      confirmHit(kill);
+      if (!reward) return;
+      if (reward.mana) player.mana = Math.min(player.maxMana, player.mana + reward.mana);
+      if (reward.guard) player.guard = Math.min(player.maxGuard, player.guard + reward.guard);
+    }
+    // The same host impact reaches both participants. A snapshot only
+    // restores the visual opportunity and can never grant a resource.
+    if (reward?.partner && (ownHit || reward.partner === online.localId) && player.health > 0) {
+      const name = { knight: "Guard", ranger: "Focus", sentinel: "Vigor", wizard: "Magica" }[player.character];
+      const key = player.character === "knight" ? "guard" : "mana";
+      const max = key === "guard" ? player.maxGuard : player.maxMana;
+      player[key] = Math.min(max, player[key] + FOLLOW_GAIN);
+      showDefense("Teamwork · " + (player[key] === max ? name + " full" : "+" + FOLLOW_GAIN + " " + name));
+    } else if (ownHit && reward?.label) {
+      showDefense(reward.label + "  ·  " + reward.damage);
+    }
   }
 
   function showStrikeCue(impactPosition, reward) {
-    if (reward?.label === "Guarded") {
+    if (reward?.partner) {
+      brush.burst(impactPosition, 0x85ffc0, 16, "parry");
+    } else if (reward?.label === "Guarded") {
       brush.burst(impactPosition, 0x7fcaff, 8, "block");
       playPositionalSfx("block", impactPosition, .64, 24);
     } else if (reward?.label && !["Distant", "Already marked", "Weak shot", "Weak bolt"].includes(reward.label)) {
@@ -18646,12 +18667,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const interrupted = !!reward && enemy.health > 0 && interrupt(enemy, stun);
     if (reward) {
       if (interrupted && !reward.label) reward.label = "Interrupt";
+      resolveFollowUp(enemy, attack, reward, sourceId, interrupted);
       // A basic attack does not move a committed telegraph.
       if (stun || (enemy.state === "chase" && !crestRaised(enemy))) enemy.velocity.addScaledVector(direction, push);
     }
     const impactPosition = enemy.group.position.clone();
     if (enemy.type !== "dragon") impactPosition.y += enemy.type === "sandViper" ? 0.5 : 0.9;
-    if (sourceId === online.localId) rewardStrike(enemy.health <= 0, reward);
+    rewardStrike(enemy.health <= 0, reward, sourceId);
     const impactColor = enemy.type === "dragon" ? 0xffb15d : enemy.type === "spider" ? 0xd9a648 : enemy.type === "wisp" ? 0x8affd2 : enemy.type === "briarBeast" ? 0xb9d678 : enemy.type === "banditArcher" ? 0xd9c08a : enemy.type === "sandViper" ? 0xc9b06a : enemy.type === "bonewarden" ? 0xe6e0c8 : enemy.type === "bogLurker" ? 0x86b06a : 0xffd19b;
     showStrikeCue(impactPosition, reward);
     spawnImpact(impactPosition, impactColor, enemy.type === "dragon" ? 14 : 10, enemy.health <= 0 ? "kill" : "hit");
@@ -18665,6 +18687,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       hitBy: sourceId, reward, combatKey: combatKey(),
       enemyId: enemy.netId, health: Math.max(0, Math.round(enemy.health)),
       openTime: enemy.openTime, sparkTime: enemy.sparkTime, stunned: enemy.stunned, interrupted,
+      followUp: enemy.followUp ? { id: enemy.followUp.id, time: netRound(enemy.followUp.time) } : undefined,
       kill: enemy.health <= 0,
       count: enemy.type === "dragon" ? 14 : 10
     });
@@ -19926,6 +19949,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // appears in a fight, so the exploration HUD stays quiet.
   function updateCombatCue(tuning) {
     let nearest = Infinity, tip = false, mark = 0, inBurst = false, opening = 0;
+    let followTime = 0, followDot = .8;
     const key = player.character;
     const thrust = key === "sentinel" && sweepProfile("thrust", tuning);
     const f = forwardFromYaw(game.cameraYaw, tmpVec);
@@ -19945,6 +19969,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const dot = (dx * f.x + dz * f.z) / Math.max(.001, d);
       if (thrust && d >= TIP_DISTANCE && inSweep(thrust, d, dot, enemy.radius)) tip = true;
       if (dot > 0 && enemy.openTime > 0) opening = Math.max(opening, enemy.openTime);
+      if (dot > followDot && enemy.followUp && enemy.followUp.id !== online.localId) {
+        followDot = dot;
+        followTime = enemy.followUp.time;
+      }
     }
     const ranged = key === "wizard" || key === "ranger";
     const onFoot = !atBell() && !isPlayerMounted();
@@ -19968,6 +19996,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       label = "Burst now · +30";
       fill = mark / SPARK_TIME;
       tone = "spark";
+    } else if (followTime > 0) {
+      label = "Follow up · +" + FOLLOW_GAIN + " each";
+      fill = followTime / FOLLOW_TIME;
+      tone = "team";
     } else if (opening) {
       label = "Opening · +50%";
       fill = opening / OPEN_TIME;

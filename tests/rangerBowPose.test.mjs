@@ -36,7 +36,7 @@ function close(a, b) { assert.ok(a.distanceTo(b) < 1e-6, `endpoint separation ${
 
 test("all three Ranger kits have two shared string boxes that join tips and the drawn midpoint", () => {
   const build = builders(); const update = createRangerBowPoseSystem({ THREE }); let cachedGeometry;
-  for (const kit of ["ranger_ash_bow", "ranger_crownring_recurve", "ranger_briarstring_bow"]) {
+  for (const kit of ["ranger_ash_bow", "ranger_roadwarden_bow", "ranger_crownring_recurve", "ranger_briarstring_bow"]) {
     const weapon = build(kit); const a = actor(weapon); const string = update(a, 1);
     assert.equal(string.upper.geometry, string.lower.geometry);
     if (cachedGeometry) assert.equal(string.upper.geometry, cachedGeometry); else cachedGeometry = string.upper.geometry;

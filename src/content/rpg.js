@@ -107,6 +107,15 @@ export const equipmentDefs = {
       kitMoveSpeedMul: 1.05
     }
   },
+  ranger_roadwarden_bow: {
+    character: "ranger",
+    name: "Roadwarden Bow",
+    summary: "More Focus · Parting Shot every 3.5 s",
+    tuning: {
+      partingCooldown: 3.5,
+      kitManaBonus: 12
+    }
+  },
   ranger_crownring_recurve: {
     character: "ranger",
     name: "Crownring Recurve",
@@ -140,6 +149,26 @@ export const equipmentDefs = {
       moulinetRadius: 3.5
     }
   },
+  sentinel_roadwarden_glaive: {
+    character: "sentinel",
+    name: "Roadwarden Glaive",
+    summary: "Faster, cheaper Moulinet · Shorter thrust",
+    tuning: {
+      moulinetVigorCost: 19,
+      moulinetCooldown: 0.9,
+      thrustRange: 3.25
+    }
+  },
+  sentinel_briarfall_bill: {
+    character: "sentinel",
+    name: "Briarfall Bill",
+    summary: "Faster, cheaper Pull · Costlier Shove",
+    tuning: {
+      hookVigorCost: 16,
+      hookCooldown: 4.5,
+      shoveVigorCost: 19
+    }
+  },
   sentinel_crownring_partisan: {
     character: "sentinel",
     name: "Crownring Partisan",
@@ -148,7 +177,7 @@ export const equipmentDefs = {
       thrustDamageBonus: 2,
       thrustRange: 4,
       shoveVigorCost: 19,
-      skewerDamageMin: 46,
+      skewerDamageMin: 52,
       kitHealthBonus: 6,
       kitMoveSpeedMul: 0.96
     }
@@ -165,6 +194,31 @@ export const equipmentDefs = {
       kitManaBonus: 10,
       kitMoveSpeedMul: 0.97
     }
+  }
+};
+
+// Every class earns one alternative per kit quest. Use the same rewards
+// when restoring older saves, without changing the player's equipped kit.
+export const questGear = {
+  raiders: {
+    kits: {
+      knight: "knight_roadwarden_blade", wizard: "wizard_wayfinder_focus",
+      ranger: "ranger_roadwarden_bow", sentinel: "sentinel_roadwarden_glaive"
+    }
+  },
+  cityWrits: { perk: "crownford_drill" },
+  crownringTrial: {
+    kits: {
+      knight: "knight_crownring_maul", wizard: "wizard_stormcall_rod",
+      ranger: "ranger_crownring_recurve", sentinel: "sentinel_crownring_partisan"
+    }
+  },
+  briarStalkers: {
+    kits: {
+      knight: "knight_briarfall_hookblade", wizard: "wizard_briar_focus",
+      ranger: "ranger_briarstring_bow", sentinel: "sentinel_briarfall_bill"
+    },
+    perk: "briarfall_pathcraft"
   }
 };
 
@@ -214,7 +268,7 @@ export const defaultCombatTuning = {
   burstDamageMin: 16,
   burstDamageSpread: 5,
   arrowFocusCost: rangerArrowFocusCost,
-  arrowDamageMin: 14,
+  arrowDamageMin: 15,
   arrowDamageSpread: 5,
   arrowDamageBonus: 0,
   arrowSpeed: 26,
@@ -230,7 +284,7 @@ export const defaultCombatTuning = {
   // Sentinel halberd kit. Vigor reuses the mana fields. Thrust is the free
   // bread-and-butter poke; everything else spends vigor.
   thrustRange: 3.6,
-  thrustDamageMin: 16,
+  thrustDamageMin: 15,
   thrustDamageSpread: 5,
   thrustDamageBonus: 0,
   thrustKnockback: 0.35,
@@ -254,7 +308,7 @@ export const defaultCombatTuning = {
   skewerVigorCost: 32,
   skewerCooldown: 8,
   skewerRange: 6.0,
-  skewerDamageMin: 42,
+  skewerDamageMin: 48,
   skewerDamageSpread: 9,
   // Level 5-9 kit expansion. Utility slot (F key): resolve / frostbind / parting / hook.
   // Payoff slot (C key): sweep / stormcrown / heartseeker / skewer.
@@ -370,7 +424,7 @@ export const abilityDescriptions = {
   potion: "Set a healing draught at your heels that you or any wounded companion can claim; it heals more, recharges faster, and reaches farther as you level.",
   frostbind: "Loose a straight bolt of binding frost that pierces through a line of enemies and holds each one in place for a breath.",
   stormcrown: "Blast a wider circle and detonate lightning marks just like Arcane Burst.",
-  arrow: "Quick hits return 3 Focus. Wait 1.2 s between shots and stand still for the last 0.4 s for a free arrow at 185% damage.",
+  arrow: "Quick hits return 3 Focus. Wait 1.2 s between shots and stand still for the last 0.4 s for a free arrow at 220% damage.",
   roll: "Dodge for 0.32 s. Stop for 0.4 s after rolling to finish a full draw.",
   pierce: "Drive an ember-tipped shaft through a whole line of enemies, leaving each one burning for a moment.",
   parting: "Knock enemies away and spring back. Stop for 0.4 s on landing to finish a full draw.",

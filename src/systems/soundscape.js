@@ -63,13 +63,13 @@ export function pitch(theme, degree) {
 // vibrato, and bronze has deliberately inharmonic partials.
 const samples = {
   lute: [220, 2.4], flute: [330, 3.6], strings: [146.83, 4.5],
-  shawm: [220, 2.8], bell: [440, 3.6], drum: [90, .9], click: [160, .28]
+  shawm: [220, 2.8], bell: [440, 3.6], drum: [90, .9], click: [160, .28], spell: [180, .56]
 };
 export function sample(name, rate = 24000) {
   const [root, span] = samples[name];
   const values = new Float32Array(Math.floor(span*rate));
   const random = seededRandom("suncrest-" + name);
-  let soft = 0;
+  let soft = 0, breath = 0;
   for (let i = 0; i < values.length; i++) {
     const t = i/rate, p = t*root*tau;
     const noise = random()*2-1;
@@ -90,6 +90,14 @@ export function sample(name, rate = 24000) {
     } else if (name === "bell") {
       v = (.63*sin(p)+.32*sin(2.008*p)+.27*sin(p*.5))*Math.exp(-1.85*t)
         + (.41*sin(2.72*p)+.24*sin(4.11*p)+.19*sin(6.77*p)+.1*noise)*Math.exp(-6*t);
+    } else if (name === "spell") {
+      // A breath gathering around two sliding voices. The upper voice
+      // evaporates first, leaving room for the next cast and the hit.
+      breath += (soft - breath) * .19;
+      const sweep = p * .76 + 23 * (1 - Math.exp(-17 * t));
+      const bloom = sin(Math.PI * clamp(t / .41)) ** 2;
+      v = (1.28 * breath + .39 * sin(sweep)) * Math.exp(-6.8 * t)
+        + bloom * (.13 * sin(sweep * 1.5 + 5 * t) + .06 * sin(2 * sweep + .4 * sin(t * 33)));
     } else if (name === "drum") {
       v = sin(p+6*(1-Math.exp(-51*t)))*Math.exp(-7*t)
         + .43*sin(1.54*p)*Math.exp(-14*t) + soft*.84*Math.exp(-39*t);
@@ -325,6 +333,7 @@ export function soundscape(ctx, buses) {
     index++;
     next=now+start+(beats+(!battle && index%4===0 ? 2 : 0))*step;
   }
+  const spellVariation = seededRandom("witchlight");
   function cue(name, amount) {
     const play = (instrument,freq,start,gain,length=1.35) =>
       note(instrument,freq,start,length,amount*gain,0,"sfx");
@@ -374,9 +383,7 @@ export function soundscape(ctx, buses) {
         play("bell",587.33,.12,.064);
         break;
       case "lightning":
-        play("click",344,0,.115);
-        play("bell",880,0,.067,.23);
-        play("drum",104,.035,.065);
+        play("spell", 173 + spellVariation() * 14, 0, .045, .48);
         break;
       default: return false;
     }

@@ -102,7 +102,7 @@ test("every tune resolves up and down an octave, including mountain pentatonics"
 });
 
 test("instrument buffers have quiet endpoints, headroom and repeatable waveforms", () => {
-  for (const name of ["lute","flute","strings","shawm","bell","drum","click"]) {
+  for (const name of ["lute","flute","strings","shawm","bell","drum","click","spell"]) {
     const data = sample(name);
     assert.deepEqual(data,sample(name));
     const peak = data.reduce((m,v)=>Math.max(m,Math.abs(v)),0);

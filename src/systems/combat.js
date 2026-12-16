@@ -1,4 +1,6 @@
 // Combat rules shared by local and replicated attacks. Timers are simulation seconds.
+export const FOLLOW_TIME = 2.5;
+export const FOLLOW_GAIN = 6;
 export const OPEN_TIME = 1.35;
 export const SPARK_TIME = 3.5;
 export const DRAW_TIME = 1.2;
@@ -93,6 +95,7 @@ export function tickEnemyCombat(enemy, dt) {
   if (enemy.openTime > 0) enemy.openTime = Math.max(0, enemy.openTime - dt);
   if (enemy.sparkTime > 0) enemy.sparkTime = Math.max(0, enemy.sparkTime - dt);
   if (enemy.hitGrace > 0) enemy.hitGrace = Math.max(0, enemy.hitGrace - dt);
+  if (enemy.followUp && (enemy.followUp.time -= dt) <= 0) enemy.followUp = null;
 }
 
 // A single direct hit takes the opening. A skill can create the next
@@ -111,7 +114,7 @@ export function resolveStrike(enemy, attack, distance, damage) {
     stun = .65;
     label = "Riposte";
   } else if (technique === "draw") {
-    damage *= 1.85;
+    damage *= 2.2;
     label = "Full draw";
   } else if (tip) {
     damage *= 1.65;
@@ -149,7 +152,9 @@ export function resolveStrike(enemy, attack, distance, damage) {
   if (action === "slash") guard = attack.tuning.guardOnSlashHit;
   if (attack.rewarded) guard = mana = 0;
   if (guard || mana) attack.rewarded = true;
-  return { damage: Math.round(damage), label, mana, guard, stun };
+  const reward = { damage: Math.round(damage), label, mana, guard, stun };
+  if (tip || surge || technique === "draw" || technique === "riposte") reward.precise = true;
+  return reward;
 }
 
 export function interrupt(enemy, duration) {
@@ -184,5 +189,6 @@ export function resolveCrest(enemy, direction, stun, reward) {
   } else {
     reward.damage = Math.max(1, Math.round(reward.damage * .3));
     reward.label = "Guarded";
+    reward.guarded = true;
   }
 }

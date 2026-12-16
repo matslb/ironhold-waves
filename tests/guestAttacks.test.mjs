@@ -23,7 +23,7 @@ const actions = [
   "tagActiveCombatActor", "updatePlayerProjectiles", "findLightningTarget", "getEnemyAimPosition",
   "enemyBodyHeight", "projectileSegmentHitsEnemy", "removeProjectile", "igniteEnemyBurn", "updateEnemyBurn",
   "combatTargets", "resetAbandonedEnemyCombat", "grantExplorationKill", "fieldXp", "updateQuestProgress",
-  "rewardStrike", "applyExplorationEnemyReward", "handleEnemyReward", "explorationRewardForEnemy",
+  "resolveFollowUp", "rewardStrike", "applyExplorationEnemyReward", "handleEnemyReward", "explorationRewardForEnemy",
   "explorationProgressForEnemy", "horizontalDistanceSq", "arenaListIncludes"
 ];
 const bodies = actions.map(name => {
@@ -429,6 +429,122 @@ test("an impact changes the right monster before the next frame, exactly once", 
   assert.equal(onGuest.group.visible, false);
   assert.equal(witness.game.enemies[0].dead, true);
   assert.deepEqual(guest.confirmations, [true]);
+});
+
+test("a drawn guest arrow and host follow-up restore both pools once across impact replays", () => {
+  for (const trial of [false, true]) {
+    const { host, guest, witness, enemy, queue, flush, windup, contact, fly } = room("ranger", trial);
+    const foe = enemy(.32, -2);
+    const remote = { ...foe };
+    guest.game.enemies.push(remote);
+    windup();
+    contact();
+    fly(.3);
+    assert.equal(foe.followUp.id, "guest");
+    assert.deepEqual(remote.followUp, { id: "guest", time: combat.FOLLOW_TIME });
+    const before = foe.health;
+    host.damageEnemy(foe, 20, v(), 0, "host", host.localAttack("slash"));
+    assert.equal(foe.health, before - 20);
+    assert.equal(foe.followUp, null);
+    const packet = JSON.parse(queue[0]);
+    assert.equal(packet.effect.reward.partner, "guest");
+    assert.equal(guest.player.mana, 40, "wait for the host");
+    guest.handleOnlineMessage({ ...packet, id: "witness" });
+    assert.equal(guest.player.mana, 40);
+    flush();
+    guest.handleOnlineMessage(packet);
+    guest.online.events.incoming({ kind: "state", id: "host", recent: [packet] });
+    assert.equal(remote.followUp, null);
+    assert.equal(host.player.guard, 15 + rpg.defaultCombatTuning.guardOnSlashHit + combat.FOLLOW_GAIN);
+    assert.equal(guest.player.mana, 40 + combat.FOLLOW_GAIN);
+    assert.match(guest.notices.at(-1), /Teamwork.*Focus/);
+    assert.match(host.notices.at(-1), /Teamwork.*Guard/);
+    assert.equal(witness.player.guard, 15);
+    assert.equal(witness.notices.length, 0);
+    assert.deepEqual(guest.confirmations, [false], "a teammate's strike is not a second personal hit");
+  }
+});
+
+test("two guests can follow up without the host receiving a reward, even on the killing blow", () => {
+  const { host, guest, witness, enemy, flush, windup, contact } = room("sentinel");
+  const foe = enemy(0, -3);
+  host.upsertRemotePlayer(witness.serializePlayerState());
+  windup();
+  contact();
+  assert.equal(foe.followUp.id, "guest");
+  guest.player.mana = guest.player.maxMana - 1;
+  host.damageEnemy(foe, foe.health, v(), 0, "witness", witness.localAttack("slash"));
+  flush();
+  assert.equal(foe.dead, true);
+  assert.equal(guest.player.mana, guest.player.maxMana);
+  assert.equal(host.player.guard, 15);
+  assert.equal(witness.player.guard, 15 + rpg.defaultCombatTuning.guardOnSlashHit + combat.FOLLOW_GAIN);
+  assert.deepEqual(witness.confirmations, [true]);
+});
+
+test("interrupts invite a partner but burns, weak shots, guarded hits and the opener cannot claim", () => {
+  const { host, guest, enemy, flush } = room("wizard");
+  const foe = enemy(0, -2);
+  host.upsertRemotePlayer(guest.serializePlayerState());
+  foe.state = "attack";
+  host.damageEnemy(foe, 12, v(), .4, "host", host.localAttack("bash"));
+  assert.equal(foe.followUp.id, "host");
+  combat.tickEnemyCombat(foe, .5);
+  host.damageEnemy(foe, 8, v(), 0, "guest");
+  host.damageEnemy(foe, 20, v(), 0, "guest", { ...guest.localAttack("lightning"), technique: "spent" });
+  host.damageEnemy(foe, 12, v(), 0, "host", { ...host.localAttack("slash"), technique: "riposte" });
+  foe.openTime = foe.stunned = 0;
+  foe.vanguard = true;
+  host.damageEnemy(foe, 20, v(0,0,-1), 0, "guest", guest.localAttack("burst"));
+  assert.equal(foe.followUp.time, combat.FOLLOW_TIME - .5, "no refresh");
+  flush();
+  assert.equal(guest.player.mana, 40);
+  host.damageEnemy(foe, 20, v(0,0,1), 0, "guest", guest.localAttack("burst"));
+  flush();
+  assert.equal(guest.player.mana, 40 + combat.FOLLOW_GAIN);
+  assert.equal(foe.followUp, null);
+});
+
+test("one cleave cannot collect several Overload follow-ups or refresh a consumed window", () => {
+  const { host, guest, enemy, flush } = room("wizard");
+  host.upsertRemotePlayer(guest.serializePlayerState());
+  const foes = [enemy(.4, -1.7), enemy(-.4, -1.7)];
+  const attack = guest.localAttack("burst");
+  for (const foe of foes) {
+    foe.sparkTime = 2;
+    host.damageEnemy(foe, 20, v(), 0, "guest", attack);
+    assert.equal(foe.followUp.id, "guest");
+  }
+  host.releaseAttack(host.localAttack("slash"), host.player.position, 0);
+  flush();
+  assert.equal(guest.player.mana, 40 + 12 + combat.FOLLOW_GAIN);
+  assert.equal(host.player.guard, 15 + rpg.defaultCombatTuning.guardOnSlashHit + combat.FOLLOW_GAIN);
+  assert.equal(foes.filter(foe => foe.followUp).length, 1);
+});
+
+test("a follow-up expires and cannot cross a reset, a reconnect, death or a trial boundary", () => {
+  for (const reason of ["expired", "reset", "rejoin", "dead", "outside", "solo"]) {
+    const { host, guest, enemy, flush } = room("knight", reason === "outside");
+    const foe = enemy(0, -2);
+    if (reason !== "solo") host.upsertRemotePlayer(guest.serializePlayerState());
+    const id = reason === "solo" ? "host" : "guest";
+    host.damageEnemy(foe, 20, v(), 0, id, { ...host.localAttack("slash"), technique: "riposte" });
+    assert.equal(!!foe.followUp, reason !== "solo");
+    if (reason === "expired") combat.tickEnemyCombat(foe, combat.FOLLOW_TIME);
+    if (reason === "reset") host.resetAbandonedEnemyCombat(foe);
+    if (reason === "dead") host.online.remotePlayers.get("guest").health = 0;
+    if (reason === "rejoin") {
+      host.online.remotePlayers.delete("guest");
+      host.upsertRemotePlayer(guest.serializePlayerState());
+    }
+    if (reason === "outside") host.ring.participants = ["host"];
+    const before = host.player.guard;
+    host.damageEnemy(foe, 12, v(), 0, "host", host.localAttack("bash"));
+    flush();
+    assert.equal(host.player.guard, before, reason);
+    assert.ok(!host.notices.some(x => x.includes("Teamwork")), reason);
+    assert.ok(!guest.notices.some(x => x.includes("Teamwork")), reason);
+  }
 });
 
 test("guest contact compensates for transit without releasing twice or hitting early", () => {

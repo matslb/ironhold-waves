@@ -32,7 +32,7 @@ test("Ranger chooses rapid follow-ups or a free paced shot, even on an empty bar
   const ranger = { character: "ranger", mana: tuning.arrowFocusCost };
   resetTechnique(ranger);
   const full = attack("arrow", commitPrimary(ranger, tuning));
-  assert.equal(strike({}, full).damage, 37);
+  assert.equal(strike({}, full).damage, 44);
   assert.equal(ranger.mana, tuning.arrowFocusCost);
   advanceTechnique(ranger, .6);
   const quick = attack("arrow", commitPrimary(ranger, tuning));
@@ -172,7 +172,7 @@ test("basic ranged damage falls off smoothly while full draw and specials keep t
   for (const kind of ["lightning", "arrow"]) {
     assert.deepEqual([12, 16, 20, 28].map(d => strike({}, attack(kind), d).damage), [20, 15, 10, 10]);
   }
-  assert.equal(strike({}, attack("arrow","draw"), 25).damage, 37);
+  assert.equal(strike({}, attack("arrow","draw"), 25).damage, 44);
   for (const kind of ["pierce", "frostbind", "heartseeker"]) {
     assert.equal(strike({}, attack(kind), 26).damage, 20);
   }

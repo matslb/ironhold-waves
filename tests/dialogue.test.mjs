@@ -65,6 +65,7 @@ test("direct questions select a destination by name, profession or service", () 
     ["where can I get a drake?", "Brunna"], ["where are waterskins?", "Saffa"],
     ["Edda Thorn", "Edda Thorn"], ["Sister Edda", "Sister Edda"],
     ["where do I get a Roadwarden Blade?", "Torren"], ["Crownring Maul", "Steward Bryn"],
+    ["Roadwarden Bow", "Torren"], ["Roadwarden Glaive", "Torren"], ["Briarfall Bill", "Edda Thorn"],
     ["where can I learn Pathcraft?", "Edda Thorn"], ["who fits tack?", "Quartermaster Pell"]
   ]) {
     const reply = ask("Nessa", query);

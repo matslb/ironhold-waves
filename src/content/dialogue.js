@@ -514,7 +514,7 @@ export const npcRewardHints = {
     done: "You already carry my greenfire remedy. For sharper gear, Torren watches the trade road."
   },
   "Torren": {
-    text: "If you want travel gear, clear the raiders from the meadow roads. I can put a Roadwarden Blade in a knight's hand and a Wayfinder Focus in a wizard's pack.",
+    text: "Defeat eight roaming threats. I’ll give each class a road kit.",
     ready: "The roads are quiet enough. Come settle the work and I will pass over the road gear.",
     done: "You have the road gear I can offer. Crownford and Briarfall hold the next lessons."
   },
@@ -559,7 +559,7 @@ export const npcRewardHints = {
     done: "You took the fen's old medicine already. If you want a perk, Briarfall and Crownford both teach better habits."
   },
   "Edda Thorn": {
-    text: "Clear six rootmaws to earn kits for knights, wizards and rangers. Everyone learns Pathcraft.",
+    text: "Clear six rootmaws. Every class earns a Briarfall kit and learns Pathcraft.",
     ready: "The timber road breathed easier this morning. Come claim the Briarfall kits and Pathcraft lesson.",
     done: "Briarfall gear favors control over swagger. Crownring gear favors risk, and Crownford drill trims ability costs."
   },
@@ -601,11 +601,11 @@ export const npcRewardHints = {
 };
 
 export const biomeRewardHints = {
-  meadow: "Meadow rewards start close: Mira brews a health boon, Sella improves potion practice, Rowan offers a horse, and Torren unlocks road gear for knights and wizards.",
+  meadow: "Mira brews a health boon, Sella improves potion practice, Rowan offers a horse and Torren unlocks road gear for every class.",
   desert: "Amara offers a health boon for clearing spiders. Saffa’s waterskins earn a Dune Courser. Ask Ilyas about Siltwell’s first clear.",
   mountain: "The peaks hold two prizes: Kael's dragon hunt teaches guard and magica, while Brunna's roost can earn a Skyhatched Drake mount.",
   swamp: "Mistfen pays in survival: Mirel's wisp work grants health and magica, and Noll's shrine bells bring a full restore and recovery potion.",
-  briar: "Rootmaws unlock three Briarfall kits, Pathcraft for every class and health, guard and magica boons.",
+  briar: "Rootmaws unlock four Briarfall kits, Pathcraft for every class and health and resource boons.",
   city: "Ask the marshal in Crownford about Drill and Sister Edda about the sanctuary. In Crownring, Pell fits tack and Bryn offers arena kits."
 };
 
@@ -1045,7 +1045,7 @@ function selectCanonResponse(input, context, packet) {
   let query = words(input.slice(0, 360)).replace(/^(?:please |hey |hi |hello )/, "");
   // Strip a salutation without turning “Rowan Vale” into “Vale”.
   const address = aliases.find(([key]) => query === key || query.startsWith(key + " "));
-  if (address && address[1] === name && address[0] !== query && !query.startsWith("roadwarden blade")) {
+  if (address && address[1] === name && address[0] !== query && !/^roadwarden (blade|bow|glaive)\b/.test(query)) {
     query = query.slice(address[0].length + 1);
   }
   const fact = id => loreBible.facts.find(fact => fact.id === id).text;
@@ -1056,8 +1056,8 @@ function selectCanonResponse(input, context, packet) {
     return directions(next, true);
   }
   // Equipment names take priority over shared titles such as Roadwarden.
-  const gear = /\b(roadwarden blade|wayfinder focus|road gear)\b/.test(query) ? "Torren"
-    : /\b(briarfall kits?|briar focus|briarstring|hookblade|pathcraft)\b/.test(query) ? "Edda Thorn"
+  const gear = /\b(roadwarden (blade|bow|glaive)|wayfinder focus|road gear|road kits?)\b/.test(query) ? "Torren"
+    : /\b(briarfall kits?|briarfall bill|briar focus|briarstring|hookblade|pathcraft)\b/.test(query) ? "Edda Thorn"
     : /\b(crownring kits?|maul|recurve|partisan|stormcall)\b/.test(query) ? "Steward Bryn"
     : /\b(crownford drill)\b/.test(query) ? "Marshal Rowan Vale"
     : /\b(gear|weapons?|kits?)\b/.test(query) && !/\b(arena|crownring|briarfall)\b/.test(query) ? "Torren" : null;

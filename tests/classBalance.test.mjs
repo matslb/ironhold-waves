@@ -2,17 +2,35 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { abilityUnlockLevels, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs } from "../src/content/rpg.js";
-import { helpClassGuide, formatTuningSummary } from "../src/content/help.js";
+import { abilityUnlockLevels, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear, xpForLevel } from "../src/content/rpg.js";
+import { helpClassGuide, formatTuningSummary, helpSourceLabels } from "../src/content/help.js";
+import { advanceTechnique, commitPrimary, recoverResource, resolveStrike, rollDamage, techniqueFor, tickEnemyCombat, sweepProfile, inSweep } from "../src/systems/combat.js";
+import { contactBeat } from "../src/systems/heroMotion.js";
+import { MathUtils, Vector3 } from "../src/vendor/three-0.160.0.module.min.js";
 
 const source = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 
-function setup(character = "knight") {
+function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, helpClassGuide, formatTuningSummary,
-    player: { character, attacking: false, attackCooldown: 0, rollTimer: 0 },
+    progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
+    advanceTechnique, commitPrimary, recoverResource, techniqueFor, contactBeat,
+    keys: new Set(), handheldInput: null, online: { localId: "test" }, clock: { elapsedTime: 0 },
+    playerAimPitch: () => 0, movementInputX: () => 0, movementInputZ: () => 0,
+    hasSigil: () => false, localPlayerInSharedActivity: () => false, arenaRadius: 45,
+    tmpVec: new Vector3(), tmpVec2: new Vector3(), lerp: MathUtils.lerp, clamp: MathUtils.clamp,
+    updatePlayerHealthRegen: noop, poseHero: noop, poseRiderLegs: noop, settleRoll: noop,
+    updateCharacterGrips: noop, updateWizardCastLight: noop, showAbilityLocked: noop,
+    game: { state: "playing", cameraYaw: 0 }, questDialog: { hidden: true }, isPlayerMounted: () => false,
+    sendOnlineAction: noop, captureRangedAim: noop,
+    player: {
+      character, attacking: false, attackCooldown: 0, secondaryCooldown: 0, payoffCooldown: 0, rollTimer: 0,
+      position: new Vector3(), velocity: new Vector3(), yaw: 0, group: { position: new Vector3(), rotation: {} },
+      body: { material: { emissive: { setRGB: noop } } }, castGlow: {}, burstRing: {},
+      hitFlash: { scale: new Vector3(), material: {} }, hurtTimer: 0
+    },
     getCharacterProgress: key => progress[key || character],
     localGodModeEnabled: () => false, handheldMode: false,
     playSfx: noop, showBanner: noop, applyProgressionStats: noop, refreshLocalWeaponModel: noop,
@@ -21,20 +39,25 @@ function setup(character = "knight") {
   for (const name of [
     "characterKey", "defaultCharacterProgress", "validEquipmentForCharacter", "availableEquipmentForCharacter",
     "equippedWeapon", "cycleEquippedWeapon", "kitChangeBlocked", "equipKit", "sanitizedCombatProfile",
-    "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip"
+    "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip",
+    "grantPerkToCharacter", "grantRpgRewardForQuest", "numberOrZero", "getCharacterLevel", "levelFromXp",
+    "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "startSecondaryAbility",
+    "abilityReadyForUse", "startPayoffAbility", "updatePlayer", "forwardFromYaw", "localAttack",
+    "normalizeCharacterProgress", "normalizeProgression", "defaultProgression"
   ]) {
     const start = source.indexOf("  function " + name + "(");
     assert.ok(start >= 0, name);
     vm.runInContext(source.slice(start, source.indexOf("\n  }", start) + 4), game);
   }
   for (const key of Object.keys(defaultWeaponByCharacter)) progress[key] = game.defaultCharacterProgress(key);
+  progress[character].xp = xpForLevel(level);
   return game;
 }
 
 test("starter primaries leave room for precision bonuses and a level-one Wizard combo", () => {
   const { combatTuningFor } = setup();
   for (const [character, skill, average] of [
-    ["knight", "slash", 22], ["sentinel", "thrust", 18], ["wizard", "lightning", 21], ["ranger", "arrow", 16]
+    ["knight", "slash", 22], ["sentinel", "thrust", 17], ["wizard", "lightning", 21], ["ranger", "arrow", 17]
   ]) {
     const tuning = combatTuningFor(character);
     const base = tuning[skill + "DamageMin"] + tuning[skill + "DamageBonus"];
@@ -101,4 +124,132 @@ test("attacks, recovery and rolls lock manual swaps without losing a newly earne
     assert.equal(game.cycleEquippedWeapon(), true);
     assert.equal(game.equippedWeapon(), kit);
   }
+});
+
+// Controlled single-target comparison at 60 Hz. Use the actual player loop and
+// midpoint damage at each contact, assuming every shot lands. Keep spacing
+// constant and exclude travel time, incoming attacks, sigils and consumables.
+function spar(character, level, weaponId = defaultWeaponByCharacter[character], seconds = 18, deliberate = true) {
+  const game = setup(character, level);
+  if (level >= 5) game.grantRpgRewardForQuest("cityWrits");
+  if (level >= 9) game.grantRpgRewardForQuest("briarStalkers");
+  game.grantEquipmentToCharacter(character, weaponId);
+  const tuning = game.combatTuningFor(), actor = game.player;
+  Object.assign(actor, game.progressionStatsFor());
+  actor.mana = actor.maxMana;
+  actor.guard = actor.maxGuard;
+  const distance = character === "sentinel" && deliberate ? 3 : character === "ranger" ? 8 : 2;
+  const foe = {};
+  let total = 0, hits = 0, overloads = 0;
+  game.releaseAttack = attack => {
+    const { action, technique } = attack;
+    const profile = sweepProfile(action, tuning, technique);
+    if (profile) assert.ok(inSweep(profile, distance, 1, .4), weaponId + " " + action);
+    const reward = resolveStrike(foe, attack, distance, rollDamage(action, tuning, () => .5));
+    total += reward.damage;
+    actor.mana = Math.min(actor.maxMana, actor.mana + reward.mana);
+    hits++;
+    if (reward.label === "Overload") overloads++;
+  };
+  for (let frame = 0; frame < seconds * 60; frame++) {
+    if (!actor.attacking) {
+      if (character === "wizard" && deliberate) {
+        if (foe.sparkTime > 0) game.startSecondaryAbility();
+        else if (actor.mana >= tuning.lightningManaCost) game.startAttack();
+      } else if (character !== "ranger" || !deliberate || !actor.drawTime) game.startAttack();
+    }
+    tickEnemyCombat(foe, 1 / 60);
+    game.updatePlayer(1 / 60);
+  }
+  return { dps: total / seconds, hits, overloads, mana: actor.mana };
+}
+
+test("positioning and class techniques pay off at early, mid, late and maximum level", () => {
+  for (const level of [1, 5, 9, 30]) {
+    const knight = spar("knight", level).dps;
+    const tip = spar("sentinel", level).dps;
+    const close = spar("sentinel", level, undefined, 18, false).dps;
+    const ranged = spar("ranger", level).dps;
+    const combo = spar("wizard", level);
+    const bolts = spar("wizard", level, undefined, 18, false).dps;
+    // The shield user wins in close quarters. Precision pokes win at reach,
+    // while the safer full draws stay competitive without beating melee.
+    assert.ok(close < knight && tip > knight && tip < knight * 1.2, "Sentinel " + level);
+    assert.ok(ranged > knight * .72 && ranged < knight, "Ranger " + level);
+    assert.ok(combo.overloads > 0 && combo.dps > bolts * 1.5, "Wizard combo " + level);
+    assert.ok(combo.dps > knight * .75 && combo.dps < knight * 1.6, "Wizard " + level);
+  }
+});
+
+test("at maximum Focus, every bow still rewards a steady draw over continuous Quick Shots", () => {
+  for (const [id, kit] of Object.entries(equipmentDefs)) {
+    if (kit.character !== "ranger") continue;
+    const steady = spar("ranger", 30, id);
+    const rapid = spar("ranger", 30, id, 18, false);
+    assert.ok(rapid.hits > steady.hits && steady.dps > rapid.dps * 1.04, id);
+    assert.ok(steady.mana > rapid.mana, id);
+  }
+});
+
+test("Skewer justifies the recovery time even against perfectly spaced thrusts", () => {
+  for (const [id, kit] of Object.entries(equipmentDefs)) {
+    if (kit.character !== "sentinel") continue;
+    const game = setup("sentinel", 8);
+    game.grantEquipmentToCharacter("sentinel", id);
+    const actor = game.player, tuning = game.combatTuningFor();
+    actor.mana = game.progressionStatsFor().maxMana;
+    assert.equal(game.startPayoffAbility(), true);
+    const damage = rollDamage(actor.attackKind, tuning, () => .5);
+    assert.ok(damage / actor.attackCooldown > spar("sentinel", 8, id).dps * 1.2, id);
+  }
+});
+
+test("kit quests give every class a choice, showing only the active hero's unlocks", () => {
+  const game = setup("sentinel");
+  for (const [id, { kits, perk }] of Object.entries(questGear)) {
+    const names = [kits && equipmentDefs[kits.sentinel].name, perk && perkDefs[perk].name].filter(Boolean);
+    assert.deepEqual([...game.grantRpgRewardForQuest(id)], names);
+    assert.equal(game.grantRpgRewardForQuest(id).length, 0);
+  }
+  for (const [character, starter] of Object.entries(defaultWeaponByCharacter)) {
+    const progress = game.getCharacterProgress(character);
+    assert.equal(progress.equipment.weapon, starter);
+    assert.equal(new Set(progress.unlockedEquipment).size, 4);
+    assert.equal(progress.perks.length, 2);
+    for (const id of progress.unlockedEquipment) assert.ok(helpSourceLabels[id], id);
+  }
+  const tuning = id => game.combatTuningFor(equipmentDefs[id].character, { weaponId: id });
+  const bow = tuning("ranger_roadwarden_bow"), ash = tuning("ranger_ash_bow");
+  assert.ok(bow.partingCooldown < ash.partingCooldown && bow.kitManaBonus > ash.kitManaBonus);
+  assert.ok(bow.arrowSpeed < ash.arrowSpeed && bow.kitMoveSpeedMul < ash.kitMoveSpeedMul);
+  const glaive = tuning("sentinel_roadwarden_glaive"), halberd = tuning("sentinel_ironshod_halberd");
+  assert.ok(glaive.moulinetCooldown < halberd.moulinetCooldown && glaive.thrustRange < halberd.thrustRange);
+  assert.equal(glaive.moulinetVigorCost, 16);
+  const bill = tuning("sentinel_briarfall_bill");
+  assert.ok(bill.hookCooldown < halberd.hookCooldown && bill.hookVigorCost < halberd.hookVigorCost);
+  assert.ok(bill.shoveVigorCost > halberd.shoveVigorCost);
+});
+
+test("legacy clears restore missing kits exactly once without changing current gear or replaying XP", () => {
+  const game = setup();
+  Object.assign(game, {
+    readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
+  });
+  const partisan = "sentinel_crownring_partisan";
+  const saved = {
+    characters: { sentinel: { xp: 123, equipment: { weapon: partisan }, unlockedEquipment: [partisan] } },
+    exploration: { quests: { raiders: { state: "done" }, briarStalkers: { state: "done" }, crownringTrial: { state: "ready" } } }
+  };
+  const first = game.normalizeProgression(saved);
+  const again = game.normalizeProgression(first);
+  assert.deepEqual(again.characters, first.characters);
+  const { sentinel, ranger } = again.characters;
+  assert.equal(sentinel.equipment.weapon, partisan);
+  assert.equal(sentinel.xp, 123);
+  assert.ok(sentinel.unlockedEquipment.includes("sentinel_roadwarden_glaive"));
+  assert.ok(sentinel.unlockedEquipment.includes("sentinel_briarfall_bill"));
+  assert.ok(sentinel.perks.includes("briarfall_pathcraft"));
+  assert.ok(ranger.unlockedEquipment.includes("ranger_roadwarden_bow"));
+  assert.ok(!ranger.unlockedEquipment.includes("ranger_crownring_recurve"));
 });
