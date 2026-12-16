@@ -1,3 +1,4 @@
+import { wildQuestDefs } from "../src/systems/wildQuests.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -21,7 +22,7 @@ function questGame() {
   const game = { quests: [], potions: [] };
   const noop = () => {};
   const env = {
-    game, defaultWeaponByCharacter, questGear, ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID,
+    game, wildQuestDefs, defaultWeaponByCharacter, questGear, ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID,
     numberOrZero: value => Number(value) || 0, mergeQuestDialogueOptions,
     player: { position: { x: 0, z: 0 } }, progression: { exploration: {} },
     grantEquipmentToCharacter: (_, id) => game.gear.push(equipmentDefs[id].name),
@@ -40,7 +41,9 @@ function questGame() {
 }
 
 test("every request gives the live target and a short offer", () => {
-  const { quests } = questGame();
+  const all = questGame().quests;
+  const quests = all.filter(q => q.startMethod === "npc");
+  assert.deepEqual(all.filter(q => q.startMethod === "discovery").map(q => q.id), wildQuestDefs.map(def => def.id));
   assert.deepEqual(Object.keys(requests).sort(), quests.map(q => q.id).sort());
   const amounts = "zero one two three four five six seven eight nine ten".split(" ");
   for (const q of quests) {
@@ -56,7 +59,7 @@ test("every request gives the live target and a short offer", () => {
 
 test("offers quote the real XP, stat increases, gear, perks and potion drops", () => {
   const game = questGame();
-  for (const quest of game.quests) {
+  for (const quest of game.quests.filter(q => q.startMethod === "npc")) {
     Object.assign(game, { gear: [], perks: new Set(), boon: {}, potions: [], xp: null });
     game.grant(quest);
     const payout = requests[quest.id][1];

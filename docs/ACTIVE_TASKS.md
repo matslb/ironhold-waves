@@ -26,11 +26,16 @@ Completion rules:
 - Exploration is the primary frame of the game.
 - Crownring trials use the same exploration save. Players can enter through Steward Bryn, a safe solo travel stop or the title shortcut.
 - The bell waits for a sigil choice or retirement. The host chooses for the team. A mid-wave withdrawal forfeits bonuses.
-- Arena defeat means the player is pulled out and wakes at a Crownford infirmary. The online room/session remains alive.
+- Fallen players rise in a churchyard. Visiting a settlement changes the valley checkpoint. A trial or dungeon uses the churchyard nearest its exit.
 - Arena rewards support Exploration with XP, supplies, future reputation, and unlock hooks. Keep exploration quest rewards distinct.
 - Model proportions should be normalized around the player as the scale anchor.
 
 ## Combat and class balance
+
+- [x] Each class has four kits. A precision strike gives an ally 2.5 seconds to follow up for a shared resource refund. Verified with a Knight and Sentinel in Chrome and the class balance tests.
+- [x] Rooms use anonymous Firebase sessions and switch from Realtime Database to WebRTC when possible. The host resolves shared combat. Saves stay local. Run `npm run test:rooms` for emulator checks.
+- [x] Added the hillside chimes, Kingswater lanterns and silver stag. Completed all three and checked saved rewards after reloading.
+- [x] Added first arrival, falling and revival poses. Checked the valley, Crownring and Bellwater exits in Chrome.
 
 - [x] Added ripostes, lightning marks, full draws, long thrusts, guard breaks and shared punish windows. Checked all four classes in Chrome and the Wizard on touch.
 - [x] Matched enemy warnings to committed strikes and spread out vault arrivals. Checked both vaults and six trial waves in the browser simulation. Offline co-op tests cover contact timing, guest defenses and rewards.
@@ -256,7 +261,7 @@ Scope:
 
 Acceptance:
 - Schema plan covers users, characters, quest state, rooms, members, and content versions.
-- The plan says what remains local/MQTT-only.
+- The plan distinguishes local saves from live room state.
 - No secrets or production rule changes are committed in this design slice.
 
 ### T-008: Internal Performance Overlay
@@ -365,7 +370,7 @@ Reviewer: Multiplayer / Netcode Agent
 Status: `[~] Active`
 
 Done evidence:
-- Peer-broadcast text chat between players in the same online room, built on the existing MQTT layer. No host authority: every client renders the messages it receives, and the local sender echoes its own message at send time (the central `handleOnlineMessage` drops self-id messages, so the echo is added in `submitChatInput`).
+- Room chat travels through the host over the current gameplay connection. Every client renders the messages it receives, and the local sender echoes its own message at send time (the central `handleOnlineMessage` drops self-id messages, so the echo is added in `submitChatInput`).
 - New message kind on the shared transport. `sendOnlineMessage` already stamps `id`, `mode`, `roomPhase`, and `sentAt`, so the chat payload only adds the chat-specific fields:
 
 ```js
@@ -450,7 +455,7 @@ Status: `[x] Done`
 
 Done evidence:
 - Players slowly regenerate health while exploring out of combat. Recent damage, active attacks/projectiles, nearby enemies, and shared combat activities suppress the regen delay.
-- Entering a town now sets that town center as the ordinary exploration death respawn point. The checkpoint persists by town id plus local fallback coordinates, and is restored when the exploration world is rebuilt.
+- Entering a town binds the player to its churchyard. The checkpoint persists by town id plus local fallback coordinates, and is restored when the exploration world is rebuilt.
 - Wilds respawn pacing is faster: base refill delay, jitter, tier delay multipliers, and cleared-zone bonus caps were reduced so emptied areas recover sooner.
 - Death now wipes only XP earned inside the current level. The player never drops a level, and unlocked stats/abilities remain stable.
 - Crownring reward notes were corrected: online Crownring combat uses shared wave-clear XP, not per-kill payouts. Exploration enemy kill credit remains host-resolved by final damage source.
@@ -458,7 +463,7 @@ Done evidence:
 
 Acceptance:
 - Out-of-combat exploration healing occurs only after combat pressure clears.
-- Entering a different town changes the exploration death respawn point to that town center.
+- Entering a different town changes the checkpoint to its churchyard.
 - Wilds feel busier over time without respawning directly on players.
 - Dying at any level never reduces the character level.
 - Online kill/reward copy matches host-authoritative behavior.

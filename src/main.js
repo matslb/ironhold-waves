@@ -13,6 +13,11 @@ import {
   commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, STEADY_TIME, QUICK_RANGE,
   rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, resolveCrest
 } from "./systems/combat.js";
+import { wildQuestDefs, createWildQuests } from "./systems/wildQuests.js";
+import { passageView } from "./systems/passageView.js";
+import { posePassage, passageDuration } from "./systems/heroPassage.js";
+import { buildChurchyards } from "./systems/churchyards.js";
+import { buildWildSites } from "./systems/wildSites.js";
 import { woodland, leaves } from "./systems/woodland.js";
 import { townSite, formerTown, fordApproach, ringApproach } from "./systems/townSites.js";
 import { dressTrails } from "./systems/windArt.js";
@@ -1096,6 +1101,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const ENEMY_COMBAT_RESET_MIN_RADIUS = 12;
 
   const scene = new THREE.Scene();
+  const passage = passageView(THREE, scene);
   const brush = createBrushwork(scene);
   const weather = valleyWind();
   const flock = swifts();
@@ -2634,17 +2640,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           || (!!game.exploration.horse && (game.exploration.horse.mountId || "horse") === "horse");
       }
     }
-    if (game.mode === "exploration" && game.state === "playing" && !localPlayerInSharedActivity()) {
-      const local = explorationLocalPosition(player.position, new THREE.Vector3());
+    const grave = player.passage?.yard;
+    if (grave || (game.mode === "exploration" && game.state === "playing" && !localPlayerInSharedActivity())) {
+      const local = explorationLocalPosition(grave ? grave.position : player.position, new THREE.Vector3());
       exploration.position = {
         x: Math.round(local.x * 100) / 100,
         z: Math.round(local.z * 100) / 100
       };
       exploration.resources = {
         character: player.character,
-        health: Math.round(player.health * 10) / 10,
-        guard: Math.round(player.guard * 10) / 10,
-        mana: Math.round(player.mana * 10) / 10
+        health: grave ? player.maxHealth : Math.round(player.health * 10) / 10,
+        guard: grave ? player.maxGuard : Math.round(player.guard * 10) / 10,
+        mana: grave ? player.maxMana : Math.round(player.mana * 10) / 10
       };
       progression.activeGame = {
         mode: "exploration",
@@ -2671,7 +2678,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       quest.state = ["available", "active", "ready", "done"].includes(savedQuest.state) ? savedQuest.state : quest.state;
       quest.heard = heardOffer({ ...savedQuest, giver:quest.giver }, saved.contacts);
-      if (quest.heard && !saved.contacts.includes(quest.giver)) saved.contacts.push(quest.giver);
+      if (quest.type !== "wild" && quest.heard && !saved.contacts.includes(quest.giver)) saved.contacts.push(quest.giver);
       quest.progress = clamp(Math.floor(numberOrZero(savedQuest.progress)), 0, quest.target);
       if (quest.progress >= quest.target && quest.state === "active") {
         quest.state = "ready";
@@ -2976,7 +2983,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (player.character === "knight" && !hasAbility("bash")) {
       return "Level " + level + " knight. " + nextUnlockText() + ".";
     }
-    return "Follow quest markers and return to the giver for rewards.";
+    return "Follow the gold arrow or choose a trail in your journal.";
   }
 
   function defaultArenaActivity() {
@@ -3062,7 +3069,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       readyCopy: "Bellwater return bell is open",
       encounterCopy: "Bellwater chamber sealed - clear the sluice",
       clearCopy: "Bellwater chamber cleared",
-      defeatCopy: "Recovered at the Bellwater grate",
       completeCopy: "Returned from the Underworks",
       yieldCopy: "Rang out from the Underworks",
       serviceBody: "Crownford's wall has drains under it older than my better hammers. Storm silt jammed the sluices, then things with teeth found the dry ledges. Clear the bell chambers, keep to the stone, and come back with your boots full of water instead of blood.",
@@ -3071,9 +3077,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       result: {
         victoryTitle: "Daylight Again",
         victoryFlavor: "The sluice runs clear behind you. You climb out of the dark with Crownford's noise overhead.",
-        defeatTitle: "Hauled To The Grate",
-        defeatFlavor: "Rough hands pull you up through the old grate. The Underworks keep what you earned this level.",
-        defeatWhere: "You wake at the Bellwater grate",
+        defeatTitle: "The Sluice Closes",
+        defeatFlavor: "The last lamp goes out beneath Bellwater.",
         withdrawTitle: "Rang Out",
         withdrawFlavor: "The return bell answers and the grate swings open. The chamber stays sealed behind you, its trouble unspent.",
         endedTitle: "The Bell Calls You Out",
@@ -3096,7 +3101,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       readyCopy: "Siltwell well bell is open",
       encounterCopy: "Siltwell chamber sealed - clear the wellstone",
       clearCopy: "Siltwell chamber cleared",
-      defeatCopy: "Recovered at the Siltwell shade post",
       completeCopy: "Returned from Siltwell Cistern",
       yieldCopy: "Rang out from Siltwell Cistern",
       serviceBody: "The old cistern keeps the desert road alive when the wells run mean. Spiders webbed the rope slots, and bone-things woke where the water should be. If you go in, clear the chamber fast and pull the well bell before the sand changes its mind.",
@@ -3105,9 +3109,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       result: {
         victoryTitle: "The Well Runs Clear",
         victoryFlavor: "The wellstone chamber stands quiet behind you. You come up out of the cool dark into the desert glare.",
-        defeatTitle: "Dragged Into The Light",
-        defeatFlavor: "You wake at the shade post with sand in your teeth. The cistern keeps what you earned this level.",
-        defeatWhere: "You wake at the Siltwell shade post",
+        defeatTitle: "Below the Dunes",
+        defeatFlavor: "Sand covers the last of your tracks.",
         withdrawTitle: "Rang Out",
         withdrawFlavor: "The well bell answers and the rope draws you up. The wellstone keeps its trouble for another day.",
         endedTitle: "The Bell Calls You Up",
@@ -3431,11 +3434,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (info.lost) rows.push({ text: info.lost + " bonus XP forfeited", muted: true });
     const base = { kicker: "The Crownring", rows };
     if (reason === "defeat" && info.personalFall) {
-      rows.push({ text: "You wake at the Crownford infirmary", muted: true });
+      rows.push({ text: player.passage?.yard?.name || "Crownring Churchyard", muted: true });
       return Object.assign(base, {
         tone: "defeat",
-        title: "Carried From The Sand",
-        flavor: "The stewards pull you clear before the Crownring keeps more than your pride. You wake under the infirmary beams.",
+        title: "The Last Bell",
+        flavor: "The crowd falls silent. Your earned XP is safe.",
         duration: 4.2,
         sfx: "arenaDefeat"
       });
@@ -3495,7 +3498,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       });
     }
     if (reason === "defeat" && info.personalFall) {
-      const rows = [{ text: copy.defeatWhere || def.defeatCopy, muted: true }];
+      const rows = [{ text: player.passage?.yard?.name || "Churchyard", muted: true }];
       if (info.penalty) {
         rows.push({ text: "Level " + info.penalty.level + " progress lost", muted: true });
       }
@@ -3594,7 +3597,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       personalFall: defeated && (endInfo?.personalFall ?? player.health <= 0)
     });
     const returnPosition = defeated
-      ? crownfordInfirmaryPosition()
+      ? player.passage?.yard?.position || crownfordInfirmaryPosition()
       : new THREE.Vector3(activity.localReturnPosition?.x ?? activity.returnPosition?.x ?? game.exploration.spawn.x, 0, activity.localReturnPosition?.z ?? activity.returnPosition?.z ?? game.exploration.spawn.z);
     setArenaVisible(false);
     applyOutdoorAtmosphere();
@@ -3682,7 +3685,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
     const fallback = dungeonRecoveryPosition(def.id);
     const returnPosition = defeated
-      ? fallback
+      ? player.passage?.yard?.position || fallback
       : new THREE.Vector3(activity.localReturnPosition?.x ?? activity.returnPosition?.x ?? fallback.x, 0, activity.localReturnPosition?.z ?? activity.returnPosition?.z ?? fallback.z);
     setDungeonVisible(false);
     applyOutdoorAtmosphere();
@@ -3728,7 +3731,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const prevExitOpen = activity.exitOpen;
     if (!sameActivity) Object.assign(activity, defaultArenaActivity());
     activity.seed = Number(snapshot.seed) >>> 0;
-    activity.redraws = clamp(Math.floor(numberOrZero(snapshot.redraws)), 0, 3);
+    activity.redraws = clamp(Math.floor(numberOrZero(snapshot.redraws)), 0, 4);
     activity.redrawn = !!snapshot.redrawn;
     activity.sigils = Array.isArray(snapshot.sigils)
       ? snapshot.sigils.filter(id => Object.hasOwn(sigils, id)).slice(-2) : [];
@@ -3976,6 +3979,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startCrownringArenaActivity() {
+    if (player.passage?.kind === "death" || player.passage?.kind === "rise") return false;
     if (game.mode !== "exploration" || game.state !== "playing") {
       return false;
     }
@@ -4176,6 +4180,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startDungeonActivity(dungeonId = BELLWATER_DUNGEON_ID) {
+    if (player.passage?.kind === "death" || player.passage?.kind === "rise") return false;
     if (game.mode !== "exploration" || game.state !== "playing") {
       return false;
     }
@@ -4330,7 +4335,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const redraw = document.getElementById("redraw");
 
   function unlockedRedraws(discovered) {
-    return Math.ceil(beacons.filter(mark => discovered.has(mark.id)).length / 2);
+    const stag = progression.exploration.quests.stag?.state === "done";
+    return Math.ceil(beacons.filter(mark => discovered.has(mark.id)).length / 2) + (stag ? 1 : 0);
   }
 
   function atBell() {
@@ -4529,6 +4535,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.atlas = null;
     game.exploration.windRun = null;
     game.exploration.lightGates = null;
+    game.exploration.churchyards?.dispose();
+    game.exploration.churchyards = null;
+    game.exploration.wildSites?.dispose();
+    game.exploration.wildSites = null;
+    game.exploration.wildQuests = null;
     game.exploration.waterways?.dispose();
     game.exploration.waterways = null;
     doorHint.hidden = true;
@@ -8282,6 +8293,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       talkPrompt.hidden = false;
       return;
     }
+    const task = game.exploration.wildQuests?.prompt(player.position);
+    if (task && !game.exploration.windRun) {
+      talkKey.textContent = "E";
+      talkAction.textContent = task;
+      talkTarget.textContent = "";
+      talkPrompt.hidden = false;
+      return;
+    }
     const horse = nearestHorse();
     if (horse) {
       talkKey.textContent = "R";
@@ -9104,6 +9123,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function updateCompass() {
     const run=game.exploration.windRun;
     compass.classList.toggle("racing",!!run);
+    if (localPlayerInSharedActivity()) compass.classList.remove("watching");
     if (run) compass.style.setProperty("--gust", Math.ceil(run.boost/6*100)+"%");
     if (localPlayerInSharedActivity()) {
       let nearest = null, queued = null;
@@ -9140,7 +9160,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const next = run ? waypoint : gateWaypoint(player.position, trail?.aim || waypoint, [city, arenaCity]);
     const { angle, distance } = bearingTo(player.position, next, game.cameraYaw);
     compassArrow.style.transform = "rotate(" + angle + "rad)";
-    const label = run ? run.next+"/"+(run.trail.gates.length-1)+" · "+run.seconds.toFixed(1)+"s · "+Math.round(distance)+" m"
+    const wild = game.exploration.wildQuests;
+    const task = !run && route?.questId && wild?.hint(getQuest(route.questId));
+    const holding = route?.questId === "stag" && wild?.stillness > 0;
+    compass.classList.toggle("watching", !!holding);
+    if (holding) compass.style.setProperty("--gust", (wild.stillness * 100).toFixed(1) + "%");
+    const label = holding ? "Stand still · Reading tracks"
+      : task ? task + (distance > 3.5 ? " · " + Math.round(distance) + " m" : "")
+      : run ? run.next+"/"+(run.trail.gates.length-1)+" · "+run.seconds.toFixed(1)+"s · "+Math.round(distance)+" m"
       : trail ? route.label+" · "+Math.round(trail.remaining)+" m by road"
       : next.label + " · " + Math.round(distance) + " m";
     if (compassText.textContent !== label) compassText.textContent = label;
@@ -9430,6 +9457,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const row = document.createElement("div");
       row.className = "quest-row";
       row.style.setProperty("--quest-color", questColor(quest.id).hex);
+      if (quest.type === "wild") {
+        row.textContent = quest.title + " · " + quest.progress + "/" + quest.target;
+        questLogItems.appendChild(row);
+        continue;
+      }
       const hint = questLocationHint(quest);
       row.textContent = quest.state === "ready"
         ? quest.title + "  ·  Return to " + quest.giver
@@ -9441,6 +9473,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function questColor(id) {
     const colors = {
+      chimes: { hex: "#ffd889", fill: "rgba(255, 216, 137, .18)", stroke: "#ffd889" },
+      lanterns: { hex: "#ffa766", fill: "rgba(255, 167, 102, .18)", stroke: "#ffa766" },
+      stag: { hex: "#a6fff1", fill: "rgba(166, 255, 241, .18)", stroke: "#a6fff1" },
       herbs: { hex: "#9fffd1", fill: "rgba(159, 255, 209, 0.18)", stroke: "rgba(159, 255, 209, 0.78)" },
       horse: { hex: "#ffd889", fill: "rgba(255, 216, 137, 0.18)", stroke: "rgba(255, 216, 137, 0.78)" },
       raiders: { hex: "#ff9f5d", fill: "rgba(255, 159, 93, 0.16)", stroke: "rgba(255, 159, 93, 0.72)" },
@@ -9511,6 +9546,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function questMapAreas(quest) {
     const color = questColor(quest.id);
+    if (quest.type === "wild") {
+      const point = game.exploration.wildQuests?.target(quest);
+      return point ? [{ x: point.x, z: point.z, radius: 4, color }] : [];
+    }
     if (quest.state === "ready") {
       const giver = questGiverPosition(quest);
       return giver ? [{ ...giver, radius: 10, color, ready: true }] : [];
@@ -10229,6 +10268,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       )
     );
+    for (const def of wildQuestDefs) {
+      const quest = createQuest(def.id, def.title, def.giver, def.body, def.objective, def.reward,
+        "wild", def.target, { rewardXp: def.rewardXp });
+      quest.startMethod = "discovery";
+      game.quests.push(quest);
+    }
   }
 
   function addExplorationVillage(group, x, z, random, index, biome = "meadow") {
@@ -10926,6 +10971,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function isExplorationBlocked(localX, localZ) {
+    if (game.exploration.churchyards?.reserved(localX, localZ)) return true;
+    if (game.exploration.wildSites?.reserved(localX, localZ)) return true;
     if (Math.abs(localZ)>70 && windTrails.some(t=>Math.hypot(localX-t.x,localZ-t.z)<20 ||
         Math.hypot(localX-t.chime.x,localZ-t.chime.z)<9 ||
         t.gates.some(g=>Math.hypot(localX-g.x,localZ-g.z)<7))) return true;
@@ -11550,6 +11597,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addBriarMarkers(group, briarBiome, random);
     addBellwaterUnderworksPoi(group, random);
     addSiltwellCisternPoi(group, desertBiome, random);
+    game.exploration.churchyards = buildChurchyards(group, {
+      world: game.exploration, ground: explorationGroundLocalY,
+      blocked: isExplorationBlocked, collider: addExplorationCollider
+    });
 
     for (let i = 0; i < 260; i += 1) {
       const point = randomExplorationPoint(random, 16, HEARTLAND_RADIUS - 28, (x, z) => biomeAt(x, z) === "meadow");
@@ -11619,6 +11670,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addExplorationFlowers(group, random, 160);
     addHerbClusters(group, random);
 
+    // Resolve the landmarks before the host rolls enemies. Every player
+    // sees the same clearings and still keeps personal discoveries.
+    game.exploration.wildSites = buildWildSites(group, {
+      ground: explorationGroundLocalY, blocked: isExplorationBlocked
+    });
+
+    game.exploration.wildQuests = createWildQuests(game.exploration.wildSites, game.quests);
+
     // Shared actors come from the host. Enemy rolls are the final use of
     // the seeded stream, after all scenery and items have been placed.
     if (canSimulateSharedWorld()) populateValleyEnemies(random);
@@ -11637,6 +11696,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.doors = entrances(group,game.exploration);
     settleFieldObjects();
     const excludeRoots = [
+      game.exploration.wildSites?.root, game.exploration.churchyards.root,
       ...game.exploration.lookouts.flatMap(item => [item.spindle, item.rotor]),
       ...game.npcs.map(npc => npc.group),
       ...game.questItems.map(item => item.group),
@@ -11660,7 +11720,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function populateValleyEnemies(random) {
     // Meadow: the roaming brawler stays the staple; some spawns are converted
     // to ranged Bandit Archers so the region has a close + distance pairing.
-    const enemySeedFilter = (x, z) => !isEnemySeedNearRoad(x, z);
+    const enemySeedFilter = (x, z) => !isEnemySeedNearRoad(x, z) && !game.exploration.churchyards.reserved(x, z, 24);
     for (let i = 0; i < 26; i += 1) {
       const point = randomExplorationPoint(random, 35, HEARTLAND_RADIUS - 32, (x, z) => biomeAt(x, z) === "meadow" && enemySeedFilter(x, z));
       const world = explorationToWorld(point.x, point.z);
@@ -12828,7 +12888,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const world = helpSection("Dangers Of The Valley");
     helpParagraph(world, "Enemies grow tougher the farther you roam from the homestead. Near spawn they are prowlers; past the midlands they are veterans with amber health bars, and the far reaches hold dread beasts with red health bars - bigger, faster, harder-hitting, and worth far more XP.");
     helpParagraph(world, "Golden diamonds mark five beacons. Follow the sails east of the homestead, then take the ridge roads between the outer regions. Each beacon pays 25 XP on discovery and unlocks solo travel from towns, home and other beacons. Dismount and wait for danger to pass first.");
-    helpParagraph(world, "Follow the compass to the gate to enter a walled city. Entering a town sets your respawn on its main street. A trial defeat takes you to the infirmary and a dungeon defeat to its entrance.");
+    helpParagraph(world, "Entering a town binds you to its churchyard. If you fall in the wilds or a dungeon, you lose progress toward the next level. You keep every level and kit.");
     helpList(world, [
       { label: "White HP bar", text: "prowler. Safe pickings near home." },
       { label: "Amber HP bar", text: "veteran. Tougher, meaner, 1.6x XP." },
@@ -12842,7 +12902,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       { text: "Magica and Focus regenerate 85% faster in the ring. A perfect guard or a ward can preserve your flawless bonus." },
       { keys: handheldMode ? "Tap" : "1–3", label: "Choose", text: "start the wave. The compass tracks your nearest foe. A dragon leads every fourth wave." },
       { text: "Each clear saves base XP. Lose no HP for 10 bonus XP. Take a Blood oath for a rear ambush and faster foes worth another half of the base reward in bonus XP." },
-      { keys: handheldMode ? "Menu" : "Y", label: "Yield", text: "retire at a bell to bank all bonuses. Leaving mid-wave or falling forfeits the bonus. A fall sends you to the Crownford infirmary." },
+      { keys: handheldMode ? "Menu" : "Y", label: "Yield", text: "retire at a bell to bank all bonuses. Leaving mid-wave or falling forfeits the bonus. If you fall, you rise in the churchyard by the ring." },
       { text: "Online, the host chooses the team’s sigils and oath. Each player earns their own flawless bonus. Late arrivals join at the next bell." }
     ]);
 
@@ -13051,7 +13111,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else if (trialPhase) {
       overlayCopy.textContent = "Crownring trials  ·  Best wave " + getCharacterProgress().bestWave;
       const n = unlockedRedraws(new Set(progression.exploration.discovered));
-      setSessionNote(n ? "Beacon redraws per run  ·  " + n : "Draft sigils and earn XP. Discover valley beacons to unlock redraws.");
+      setSessionNote(n ? "Redraws per run  ·  " + n : "Draft sigils and earn XP. Discover valley beacons to unlock redraws.");
     } else if (soloPhase) {
       overlayCopy.textContent = "Choose your hero for a new solo journey.";
       setSessionNote("");
@@ -13206,6 +13266,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function returnToLanding(message = "") {
     saveProgress();
+    finishPassage();
     game.state = "menu";
     game.pausedFromPlay = false;
     keys.clear();
@@ -13428,6 +13489,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       mode: game.mode,
       playing: game.state === "playing" || game.state === "paused",
       worldWire: 1,
+      passage: player.passage ? { kind: player.passage.kind, time: netRound(player.passage.time) } : undefined,
       vx: netRound(player.velocity?.x || 0),
       vz: netRound(player.velocity?.z || 0),
       character: player.character,
@@ -14181,7 +14243,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function applyWorldSnapshot(world) {
-    if (!world || online.role !== "join") {
+    if (!world || online.role !== "join" || player.passage?.kind === "death") {
       return;
     }
     const previousPhase = online.roomPhase;
@@ -15007,6 +15069,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     remote.blocking = !!state.guarding;
     remote.motion.parry = clamp(numberOrZero(state.parryPose), 0, .28);
     remote.health = state.health ?? remote.health;
+    const stage = state.passage;
+    if (stage && Object.hasOwn(passageDuration, stage.kind)) {
+      const elapsed = remote.passage?.kind === stage.kind ? remote.passage.time : 0;
+      remote.passage = { kind: stage.kind, time: Math.max(elapsed, numberOrZero(stage.time)) };
+    } else {
+      remote.passage = null;
+    }
     remote.maxHealth = state.maxHealth ?? remote.maxHealth;
     // Honor the joiner's dodge: store when their reported i-frame window ends
     // on the host clock. We trust the full reported remainder (it is already
@@ -15106,10 +15175,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const riderEase = 1 - Math.pow(0.0001, dt);
       if (!remote.mounted) poseRiderLegs(remote, false, 0, riderEase);
       updateRemoteActionPose(remote, dt);
-      poseHero(remote, dt, clock.elapsedTime, remote.group.position.x - before.x, remote.group.position.z - before.z, remote.mounted);
-      if (remote.mounted) updateMountedPlayerPose(dt, remote);
-      updateCharacterGrips(remote);
-      settleRoll(remote);
+      if (remote.passage) {
+        const stage = remote.passage;
+        stage.time = Math.min(stage.time + dt, passageDuration[stage.kind]);
+        posePassage(remote, stage.kind, stage.time, quietMotion.checked);
+        updateCharacterGrips(remote);
+      } else {
+        poseHero(remote, dt, clock.elapsedTime, remote.group.position.x - before.x, remote.group.position.z - before.z, remote.mounted);
+        if (remote.mounted) updateMountedPlayerPose(dt, remote);
+        updateCharacterGrips(remote);
+        settleRoll(remote);
+      }
       if (remote.horse) {
         remote.horse.group.visible = remote.group.visible && !!remote.hasHorse;
         if (remote.hasHorse) {
@@ -15401,7 +15477,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (activity && !arenaListIncludes(activity.participants, id)) return null;
     const local = id === online.localId;
     const actor = local ? player : online.remotePlayers.get(id);
-    if (!actor || !(actor.health > 0) || (!local && actor.playing !== true)) return null;
+    if (!actor || actor.passage || !(actor.health > 0) || (!local && actor.playing !== true)) return null;
     return {
       id, local,
       position: local ? actor.position : actor.targetPosition || actor.group.position,
@@ -16753,6 +16829,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function resetGame() {
+    finishPassage();
     if (!isJoinedClient()) {
       dayClock.reset();
       daySyncedAt = -Infinity;
@@ -16838,7 +16915,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       else if (!route && !progression.exploration.guidanceSeen) route = { person:"Sella" };
       updateQuestMarkers();
       updateQuestLog();
-      showBanner(explorationGuidanceText(), 3.2);
+      if (!progression.exploration.guidanceSeen && game.menuPhase !== "trialSetup" && !isJoinedClient()) {
+        startPassage("arrival", "Crownford Valley", "The Homestead", { guidance: explorationGuidanceText() });
+        updateCamera(1);
+      } else {
+        showBanner(explorationGuidanceText(), 3.2);
+      }
       progression.exploration.guidanceSeen = true;
       saveProgress();
     } else {
@@ -19110,6 +19192,66 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  function wildFeedback(event) {
+    if (!event) return;
+    const quest = getQuest(event.id);
+    let text = event.text;
+    if (event.note) {
+      playTone(event.note, .95, { gain: .055, attack: .025 });
+      playTone(event.note * 2.01, .52, { gain: .015, attack: .018 });
+    } else if (event.discovered && event.id === "chimes") {
+      [262, 392, 330].forEach((pitch, i) => playTone(pitch, .7, { delay: i * .32, gain: .038, attack: .04 }));
+      text = "The Hill’s Reply · Low, high, middle";
+    }
+    if (event.completed) {
+      if (event.id === "lanterns") player.health = player.maxHealth;
+      if (event.id === "chimes") {
+        player.guard = player.maxGuard;
+        player.mana = player.maxMana;
+      }
+      if (route?.questId === quest.id) resetRoute();
+      awardExplorationXp(quest.rewardXp);
+      text = quest.reward + " · +" + fieldXp(quest.rewardXp) + " XP";
+      playSfx("quest", .85);
+      spawnImpact(player.group.position, 0xffdc88, 22, "boon");
+    } else if (event.changed) {
+      // Discovering a trail in passing should not displace a pinned route.
+      // Taking action here starts guidance to the next checkpoint.
+      if (!route || !event.discovered || route.person === "Sella" && !getQuest("villages").heard) route = { questId: quest.id };
+      if (event.point) spawnImpact(event.point, event.id === "lanterns" ? 0xffb461 : 0xa6fff1, 8, "boon");
+      if (!event.note && event.id !== "chimes") playSfx("ui", .55);
+    }
+    if (event.changed) {
+      if (!event.completed) saveProgress();
+      updateQuestLog();
+      updateQuestMarkers();
+    }
+    showBanner(text, event.completed ? 3.5 : event.discovered ? 2.8 : 1.25);
+    if (event.completed) maybeCelebrateAllQuestsComplete();
+  }
+
+  function useWildSite() {
+    const wild = game.exploration.wildQuests;
+    if (game.exploration.windRun || !wild?.prompt(player.position) || localPlayerInSharedActivity()) return false;
+    wildFeedback(wild.interact(player.position));
+    return true;
+  }
+
+  function updateWildSites(dt) {
+    const { wildSites, wildQuests, windRun } = game.exploration;
+    if (!wildSites || !wildQuests) return;
+    if (!windRun && game.state === "playing" && questDialog.hidden && benchDialog.hidden && !visit.active && !signs.active) {
+      wildFeedback(wildQuests.update(dt, player.position, {
+        mounted: isPlayerMounted(), attacking: player.attacking, rolling: player.rollTimer > 0
+      }));
+    }
+    wildSites.update(clock.elapsedTime, {
+      chimes: getQuest("chimes").progress,
+      lanterns: getQuest("lanterns").progress + 1,
+      stag: getQuest("stag").progress
+    }, quietMotion.checked);
+  }
+
   function nearStart() {
     const world=game.exploration;
     if (world.windRun || game.mode!=="exploration" || localPlayerInSharedActivity()) return;
@@ -19247,12 +19389,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (!alreadyDiscovered) {
         game.exploration.discovered.add(village.id);
         spawnImpact(new THREE.Vector3(village.x, explorationGroundWorldY(village.x, village.z), village.z), 0xffd889, 24);
-        showBanner(villageDisplayName(village) + " found " + discoveredVillageCount() + "/" + game.exploration.villages.length + " - respawn set");
+        showBanner(villageDisplayName(village) + " found " + discoveredVillageCount() + "/" + game.exploration.villages.length + " · Churchyard bound");
         awardExplorationXp(20);
         syncVillageQuestProgress({ silent: false, updateUi: true });
         saveProgress();
       } else if (respawnChanged) {
-        showBanner("Respawn set: " + villageDisplayName(village), 2.3);
+        showBanner(villageDisplayName(village) + " · Churchyard bound", 2.3);
         saveProgress();
       }
     }
@@ -19377,7 +19519,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const remainingActivityEnemies = activityId
       ? game.enemies.some(enemy => !enemy.dead && enemy.activityId === activityId)
       : game.enemies.length > 0;
-    if (!remainingActivityEnemies && simulationActive()) {
+    if (!remainingActivityEnemies && simulationActive() && player.passage?.kind !== "death") {
       if (dungeonActivityActive()) {
         completeDungeonActivity();
         return;
@@ -19488,7 +19630,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function applyPlayerDamage(damage, guardDamage, direction, extraPush) {
-    if (atBell()) return;
+    if (atBell() || player.passage) return;
     // Dodge i-frames: a well-timed roll fully evades. This is a time window
     // (not a position test), so it stays fair under latency and is what the
     // host honors for joiners who dodged on their own screen.
@@ -19558,48 +19700,107 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function handlePlayerDefeat() {
-    resetTechnique(player);
-    game.exploration.windRun=null;
-    // The Crownring stakes only the unbanked purse.
-    if (localPlayerInArenaActivity()) {
-      endCrownringArenaActivity("defeat");
-      return;
+  function finishPassage() {
+    const previous = player.passage;
+    player.passage = null;
+    passage.close();
+    if (previous?.guidance) showBanner(previous.guidance, 3.2);
+  }
+
+  function startPassage(kind, label, detail, data = {}) {
+    player.passage = { kind, time: 0, ...data };
+    passage.show(kind, label, detail);
+    player.velocity.set(0, 0, 0);
+    player.attacking = player.blockHeld = player.blocking = false;
+    player.hurtTimer = player.rollTimer = player.parryWindow = player.resolveTimer = 0;
+    player.hitFlash.visible = false;
+    if (player.resolveAura) player.resolveAura.visible = false;
+    if (player.castGlow) player.castGlow.visible = false;
+    if (player.burstRing) player.burstRing.visible = false;
+    player.body.material.emissive?.setRGB(0, 0, 0);
+    if (kind === "death") {
+      playTone(142, .91, { endFrequency: 74, attack: .06, gain: .064 });
+      playNoise(.31, { filterType: "lowpass", frequency: 450, gain: .08, delay: .51 });
+    } else {
+      const tones = kind === "arrival" ? [220, 330, 440, 494] : [147, 220, 294];
+      tones.forEach((pitch, i) => playTone(pitch, .9, {
+        delay: i * .22, gain: .031, attack: .09, endFrequency: pitch * 1.004
+      }));
     }
-    const penalty = applyDeathLevelPenalty();
-    if (localPlayerInDungeonActivity()) {
+  }
+
+  function handlePlayerDefeat() {
+    if (player.passage) return;
+    resetTechnique(player);
+    keys.clear();
+    handheldInput?.reset();
+    closeBenchDialog();
+    if (chat.open) closeChatInput();
+    game.exploration.windRun = null;
+    parkHorseNear(player.position);
+    clearPlayerProjectiles();
+    const arena = localPlayerInArenaActivity(), dungeon = localPlayerInDungeonActivity();
+    const world = game.exploration;
+    const yard = arena ? world.churchyards.find("", crownfordInfirmaryPosition())
+      : dungeon ? world.churchyards.find("", dungeonRecoveryPosition(activeDungeonDefinition().id))
+      : world.churchyards.find(world.respawnTownId, currentExplorationRespawnPosition());
+    // The Crownring stakes only its unbanked purse. Record other losses at
+    // the blow so closing the page during the animation cannot undo them.
+    const penalty = arena ? null : applyDeathLevelPenalty();
+    player.health = 0;
+    startPassage("death", "Fallen", characterDisplayName(), { yard, penalty });
+    saveProgress();
+    sendOnlineMessage({ kind: "state", state: serializePlayerState() });
+  }
+
+  function revive({ yard, penalty }) {
+    startPassage("rise", yard.name, "Return to the living", { yard });
+    const arena = localPlayerInArenaActivity(), dungeon = localPlayerInDungeonActivity();
+    if (arena) endCrownringArenaActivity("defeat");
+    else if (dungeon) {
       pendingActivityDeathPenalty = penalty;
       endDungeonActivity("defeat");
-      return;
-    }
-    if (game.mode === "exploration" || online.connected) {
+    } else {
       player.health = player.maxHealth;
       player.guard = player.maxGuard;
       player.mana = player.maxMana;
-      if (game.mode === "exploration") {
-        player.position.copy(currentExplorationRespawnPosition());
-        constrainExplorationPlayer();
-        parkHorseNear(player.position);
-      } else {
-        const angle = Math.random() * TAU;
-        const radius = 7 + Math.random() * 9;
-        player.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-      }
-      player.velocity.set(0, 0, 0);
-      player.hurtTimer = 0;
-      player.group.position.copy(player.position);
+      player.position.copy(yard.position);
+      constrainExplorationPlayer();
+      parkHorseNear(player.position);
       brush.clear();
-      spawnImpact(player.position, 0xf7df9a, 22, "boon");
-      showBanner(penalty
-        ? "Respawned - level " + penalty.level + " progress lost"
-        : "Respawned", penalty ? 3 : 1.8);
-      if (game.mode === "exploration") {
-        saveProgress();
-      }
-      sendOnlineMessage({ kind: "state", state: serializePlayerState() });
+      if (penalty) player.passage.guidance = "Level " + penalty.level + " · Progress to next level lost";
+    }
+    player.invulnTimer = 2;
+    player.group.position.copy(player.position);
+    player.group.position.y = explorationGroundWorldY(player.position.x, player.position.z);
+    game.cameraYaw = player.yaw = player.group.rotation.y = yard.yaw;
+    game.cameraPitch = VALLEY_PITCH;
+    updateCamera(1);
+    saveProgress();
+    sendOnlineMessage({ kind: "state", state: serializePlayerState() });
+  }
+
+  function advancePassage(dt) {
+    let stage = player.passage;
+    const quiet = quietMotion.checked;
+    if (stage.kind === "arrival" && (movementInputX() || movementInputZ() || player.attacking)) {
+      finishPassage();
       return;
     }
-    endGame();
+    stage.time += dt;
+    if (stage.time >= passageDuration[stage.kind]) {
+      if (stage.kind !== "death") {
+        finishPassage();
+        return;
+      }
+      revive(stage);
+      stage = player.passage;
+    }
+    player.group.position.y = explorationGroundWorldY(player.position.x, player.position.z);
+    player.group.rotation.y = player.yaw;
+    posePassage(player, stage.kind, stage.time, quiet);
+    updateCharacterGrips(player);
+    passage.paint(player.group.position, stage.kind, stage.time / passageDuration[stage.kind], quiet);
   }
 
   // Swept hit test for enemy projectiles vs a player: the projectile's travel
@@ -19808,7 +20009,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
   function updateCamera(dt) {
-    if (!game.pointerActive) {
+    if (!game.pointerActive && !player.passage) {
       if (keys.has("KeyQ")) game.cameraYaw += dt * 1.8;
       if (keys.has("KeyE")) game.cameraYaw -= dt * 1.8;
     }
@@ -19821,11 +20022,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const seat = mounted ? progress : 1 - progress;
     const pitch = lerp(clamp(game.cameraPitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX),
       clamp(game.cameraPitch, CAMERA_PITCH_MOUNTED_MIN, CAMERA_PITCH_MOUNTED_MAX), seat);
-    const headHeight = lerp(1.35, 1.85, seat);
-    const orbitDistance = lerp(8.18, 9.69, seat);
-    const shoulderX = lerp(CAMERA_SHOULDER_X, CAMERA_SHOULDER_X_MOUNTED, seat);
-    cameraShoulderVec.set(shoulderX, headHeight - Math.sin(pitch) * orbitDistance, Math.cos(pitch) * orbitDistance);
-    cameraShoulderVec.applyAxisAngle(up, game.cameraYaw);
+    const stage = quietMotion.checked ? null : player.passage;
+    const falling = stage?.kind === "death";
+    const arrival = stage?.kind === "arrival";
+    const blend = stage ? Math.abs((falling ? 0 : 1) - smoothstep(0, passageDuration[stage.kind], stage.time)) : 0;
+    const headHeight = lerp(1.35, 1.85, seat) - (falling ? .62 : .22) * blend;
+    const orbitDistance = lerp(8.18, 9.69, seat) + (arrival ? 4 : -2.3) * blend;
+    const shoulderX = lerp(CAMERA_SHOULDER_X, CAMERA_SHOULDER_X_MOUNTED, seat) * (1 - blend);
+    const tilt = pitch - (arrival ? .2 : .06) * blend;
+    cameraShoulderVec.set(shoulderX, headHeight - Math.sin(tilt) * orbitDistance, Math.cos(tilt) * orbitDistance);
+    cameraShoulderVec.applyAxisAngle(up, game.cameraYaw + (arrival ? -.42 : .18) * blend);
     const anchorY = game.mode === "exploration"
       ? explorationGroundWorldY(anchor.x, anchor.z)
       : 0;
@@ -20149,8 +20355,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       startAttack();
     }
     const joinedWorld = isJoinedClient();
-    updatePlayer(dt);
-    if (game.mode==="exploration" && !localPlayerInSharedActivity()) updateTrails(dt);
+    if (player.passage) advancePassage(dt);
+    if (!player.passage) updatePlayer(dt);
+    if (!player.passage && game.mode === "exploration" && !localPlayerInSharedActivity()) {
+      updateTrails(dt);
+      updateWildSites(dt);
+    }
     if (!nearView) brush.hero(player, isPlayerMounted());
     if (joinedWorld) {
       if (game.mode === "exploration") {
@@ -20171,7 +20381,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         brush.enemy(enemy, STRIKE_AT[enemy.attackType]);
       }
     }
-    updatePotions(dt);
+    if (!player.passage) updatePotions(dt);
   }
 
   function stepCombat(dt) {
@@ -20230,7 +20440,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateCompass();
       if (game.mode === "exploration") {
         updateBellwaterDrainage();
-        if (!localPlayerInSharedActivity()) {
+        if (!player.passage && !localPlayerInSharedActivity()) {
           updateExplorationGoals();
           updateQuestItems(dt);
           updateHerbNodes(dt);
@@ -20274,7 +20484,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           banner.classList.remove("visible");
         }
       }
-      updateActivityResult(dt);
+      if (!player.passage) updateActivityResult(dt);
     } else {
       if (simulationActive()) {
         stepCombat(dt);
@@ -20302,6 +20512,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (mount) mount.visible = false;
     }
     if (game.explorationGroup?.visible) {
+      game.exploration.churchyards.update(player.position);
       for (const npc of game.npcs) clearLens(npc.group, .78, 2.9);
       if (!mount) clearLens(game.exploration.horse?.group, 1.1, 3.5);
     }
@@ -20316,7 +20527,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function canUseHandheldControls() {
-    return !signs.active && !visit.active && !handheldIsPortrait() && game.state === "playing" && !atBell() && questDialog.hidden && benchDialog.hidden
+    return (!player.passage || player.passage.kind === "arrival") && !signs.active && !visit.active && !handheldIsPortrait() && game.state === "playing" && !atBell() && questDialog.hidden && benchDialog.hidden
       && !chat.open && completionScreen.hidden && handheldJournal.hidden;
   }
 
@@ -20444,7 +20655,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const npc = nearestNpc(), bench = nearestPotionBench();
         if (npc) openNpcDialog(npc);
         else if (bench) openBenchDialog(bench);
-        else if (nearestHorse()) toggleHorseMount();
+        else if (!useWildSite() && nearestHorse()) toggleHorseMount();
       }
     }
   }
@@ -20605,6 +20816,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         return;
       }
       if (event.defaultPrevented || signs.key(event) || visit.key(event)) return;
+      if (game.state === "playing" && player.passage) {
+        if (player.passage.kind === "arrival") finishPassage();
+        else if (!["Escape", "KeyV"].includes(event.code)) {
+          event.preventDefault();
+          return;
+        }
+      }
       if (!questDialog.hidden) {
         conversation.handleKey(event);
         return;
@@ -20750,6 +20968,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           openNpcDialog(npc);
           return;
         }
+        if (!event.repeat && !nearestPotionBench() && useWildSite()) {
+          event.preventDefault();
+          return;
+        }
       }
       keys.add(event.code);
       if (event.code === "Space") {
@@ -20800,6 +21022,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     window.addEventListener("mousedown", event => {
       if (!canUseHandheldControls()) return;
+      if (player.passage?.kind === "arrival") finishPassage();
       if (event.target !== renderer.domElement && event.target !== document.body) return;
       if (!completionScreen.hidden || event.sourceCapabilities?.firesTouchEvents) return;
       if (event.button === 0) {

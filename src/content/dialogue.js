@@ -60,7 +60,7 @@ export const loreBible = {
     { id: "roads", tags: ["world", "roads", "travel"], text: "Old roads connect the settlements. Carved waymarks and roadside supply stops keep travelers honest and alive." },
     { id: "crownford", tags: ["city", "crownford"], text: "Crownford is a civic river-and-castle city of pale stone, timber upper floors, tiled roofs, and broad disciplined streets." },
     { id: "crownring", tags: ["city", "arena", "crownring"], text: "The Crownring stands east of Crownford. Steward Bryn takes names at the arena. Retire between waves to keep your bonus." },
-    { id: "infirmary", tags: ["city", "arena", "sanctuary"], text: "Fall in the Crownring and you wake at the infirmary near Physicker Maud. She has little patience for anyone who ignores the yield bell." },
+    { id: "infirmary", tags: ["city", "arena", "sanctuary"], text: "Fall in the Crownring and you wake in the churchyard outside the walls. Yield at the bell to keep your purse." },
     { id: "marshal", tags: ["city", "crownford", "arena"], text: "Marshal Rowan Vale, a former knight, keeps Crownford's roads and writs. He measures people by what they read and ride, not what they boast." },
     { id: "desert", tags: ["desert", "spiders"], text: "The southern dunes hold buried cisterns and well-stones. Man-sized dune spiders web the water paths shut when no one fights back." },
     { id: "siltwell", tags: ["desert", "cistern", "siltwell", "dungeon"], text: "Siltwell Cistern sits at the northeast fringe of Amber Dunes, where a sealed wellstone chamber keeps the road's old waterwork from failing." },
@@ -977,7 +977,7 @@ function serviceReply(query, context, service, wantsReward) {
         : "A Bellwater clear earns each of you " + BELLWATER_DUNGEON_CLEAR_XP + " XP. Your first adds three to health, guard and magica.";
     }
     if (/\b(retreat|out|exit|quit|yield|leave|fall|lose|die|death)\b/.test(query)) {
-      return "Ring out early and you leave the chamber reward behind. Fall and you wake outside, with your progress toward the next level lost.";
+      return "Ring out early and you leave the chamber reward behind. Fall and you wake in the nearest churchyard, with your progress toward the next level lost.";
     }
     if (/\b(inside|expect|down there|dangers?|monsters?|enemies|threats?|fight|beasts?)\b/.test(query)) {
       return siltwell

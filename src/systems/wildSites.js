@@ -1,0 +1,358 @@
+import * as THREE from "../vendor/three-0.160.0.module.min.js";
+import { channel, rivers, waterline } from "./watershed.js";
+
+const V = THREE.Vector3;
+const brass = 0xf4bb56, bronze = 0xc67137, ink = 0x28364d, bark = 0x623947;
+const ice = 0xa6fff1, jade = 0x47c7b8, cream = 0xfff2cd, fire = 0xff9235;
+const kingswater = x => channel(rivers[0], x);
+
+// Authored routes, adjusted on the baked valley mesh. Search without drawing
+// from the world RNG so every party member finds the same bells and tracks.
+export function wildSitePoints({ ground, blocked }) {
+  function place(x, z, fits = () => true, approach = null) {
+    let best, score = Infinity;
+    for (let i = 0; i < 256; i++) {
+      const r = Math.sqrt(i) * .72, angle = i * 2.399963;
+      if (r > score) break;
+      const u = x + Math.sin(angle) * r, v = z + Math.cos(angle) * r;
+      if (!fits(u,v) || blocked(u,v)) continue;
+      const y = ground(u,v);
+      const slope = Math.max(Math.abs(ground(u+.7,v) - ground(u-.7,v)), Math.abs(ground(u,v+.7) - ground(u,v-.7)));
+      let cost = r + Math.max(0, slope - .37) * 7;
+      // Existing trees can hide a site even when its footing is clear.
+      // Stop short of the lane itself, which the scatter test also blocks.
+      if (approach) {
+        const dx = approach[0]-u, dz = approach[1]-v, length = Math.hypot(dx,dz);
+        for (let s=1; s<length-3; s+=1.1) {
+          if (blocked(u+dx*s/length,v+dz*s/length)) {
+            cost += 7;
+            break;
+          }
+        }
+      }
+      if (cost < score) {
+        best = new V(u,y,v);
+        score = cost;
+      }
+    }
+    return best;
+  }
+
+  const tree = place(-36, 4);
+  const chimes = [];
+  if (tree) {
+    for (const a of [.3, 2.4, 4.5]) {
+      const point = place(tree.x+Math.cos(a)*4.8, tree.z+Math.sin(a)*4.8, (x,z) => {
+        const d = Math.hypot(x-tree.x,z-tree.z);
+        return d > 3.8 && d < 6.5 && chimes.every(p => Math.hypot(p.x-x,p.z-z) > 6.6);
+      });
+      if (point) chimes.push(point);
+    }
+  }
+  // From the west bend of the King's Bridge road, follow the north bank.
+  const lanterns = [-12,-27,-42,-56].map((x,i) => place(x,kingswater(x)-(i ? 10.5 : 13.6),
+    (u,v) => Math.abs(u-x) < 5 && kingswater(u)-v >= 9 && kingswater(u)-v <= 14 &&
+      (i > 0 || Math.hypot(u+7,v-37)<8.8), i ? null : [-7,37]));
+  const stag = [];
+  for (const [x,z] of [[43,-64],[53,-70],[65,-71],[74,-78],[84,-82]]) {
+    const prev = stag.at(-1);
+    stag.push(place(x,z,(u,v) => Math.abs(x-u)<5 && Math.abs(z-v)<6 &&
+      (!prev || Math.hypot(prev.x-u,prev.z-v)>7.4)));
+  }
+  if (chimes.length < 3 || lanterns.includes(undefined) || stag.includes(undefined)) return null;
+  return { tree, chimes, lanterns, stag };
+}
+
+// Bake each moving part as a single cut-paper silhouette with vertex colours.
+// Only the bells, flames, tracks and animal need independent transforms.
+function workshop(root) {
+  const stone = new THREE.MeshStandardMaterial({ flatShading:true, vertexColors:true, roughness:.92 });
+  const glow = new THREE.MeshBasicMaterial({ vertexColors:true });
+  const facets = new THREE.IcosahedronGeometry(1);
+  const cut = new THREE.OctahedronGeometry(1);
+  const round = new THREE.CylinderGeometry(1,1,1,9).toNonIndexed();
+  const dye = new THREE.Color(), point = new V(), up = new V(0,1,0);
+  const rotation = new THREE.Quaternion(), euler = new THREE.Euler();
+
+  function carve(origin, draw, bright = false) {
+    const xyz = [], rgb = [];
+    function stamp(shape, x,y,z, w,h,d, tint, top=1) {
+      dye.setHex(tint);
+      const pos = shape.attributes.position;
+      for (let i=0; i<pos.count; i++) {
+        point.fromBufferAttribute(pos,i);
+        const k = point.y > 0 ? top : 1;
+        point.set(point.x*w*k,point.y*h,point.z*d*k).applyQuaternion(rotation);
+        xyz.push(x+point.x,y+point.y,z+point.z);
+        rgb.push(dye.r,dye.g,dye.b);
+      }
+    }
+    function oval(x,y,z,w,h,d,tint,tilt=0,yaw=0,shape=facets) {
+      rotation.setFromEuler(euler.set(0,yaw,tilt,"YXZ"));
+      stamp(shape,x,y,z,w,h,d,tint);
+    }
+    function rod(a,b,r,tint,end=r) {
+      point.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+      const length = point.length();
+      rotation.setFromUnitVectors(up,point.normalize());
+      stamp(round,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,length,r,tint,end/r);
+    }
+    const band = (y,r,h,tint,end=r) => rod([0,y,0],[0,y+h,0],r,tint,end);
+    draw(oval,rod,band,cut);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position",new THREE.Float32BufferAttribute(xyz,3));
+    geo.setAttribute("color",new THREE.Float32BufferAttribute(rgb,3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo,bright ? glow : stone);
+    mesh.position.copy(origin);
+    mesh.receiveShadow = !bright;
+    root.add(mesh);
+    return mesh;
+  }
+
+  function dispose() {
+    for (const part of root.children) part.geometry.dispose();
+    stone.dispose();
+    glow.dispose();
+    root.removeFromParent();
+  }
+  return { carve, dispose };
+}
+
+function chimeTree({ tree, chimes }, carve) {
+  carve(tree,(oval,rod,band) => {
+    rod([0,-1,0],[-.35,2.7,.2],.88,bark,.55);
+    rod([-.35,2.5,.2],[.35,5.8,-.25],.61,bark,.34);
+    rod([.32,5.5,-.22],[-.65,9.3,.3],.38,bark,.16);
+    band(.78,.92,.13,brass);
+    band(.99,.89,.065,bronze);
+    oval(-.7,9,.25,3.9,1.25,2.65,0xd94947,-.13);
+    oval(-1.35,9.74,.46,2.7,.98,2.2,0xff9151,-.13);
+    for (const p of chimes) {
+      const { x,y,z } = p.clone().sub(tree);
+      const h = y+5.72;
+      const crook = [x*.6,h-.7,z*.6];
+      rod([.1,3.7,0],crook,.41,bark,.29);
+      rod(crook,[x*1.12,h+.16,z*1.12],.3,bark,.12);
+      rod(crook,[x*.75,h+1.32,z*.75],.24,bark,.1);
+      oval(x*.76,h+1.31,z*.76,2.34,.98,2.2,0xae3947);
+      oval(x*.86,h+1.85,z*.84,2.12,.83,1.87,0xf5663e);
+      oval(x*.88,h+2.31,z*.89,1.34,.56,1.33,0xffb948);
+      rod([x,h,z],[x,y+4.64,z],.049,brass);
+    }
+  });
+  return chimes.map((p,i) => {
+    const size = 1.26 - .26*i;
+    const bell = carve(p,(oval,rod,band) => {
+      band(-.24,.19,.29,brass,.11);
+      band(-.52,.5*size,.31,bronze,.16);
+      band(-.52-.84*size,.66*size,.86*size,bronze,.48*size);
+      band(-.54-.84*size,.69*size,.1,brass);
+      band(-.8-.84*size,.84*size,.26,bronze,.64*size);
+      band(-.85-.84*size,.86*size,.11,brass);
+      band(-.88-.84*size,.79*size,.035,ink);
+      for(let j=0;j<=i;j++) band(-.6-.13*j,.57*size,.055,brass);
+    });
+    bell.position.y += 4.64;
+    const clapper = carve(p,(oval,rod,band,cut) => {
+      const y = -.82-.84*size;
+      band(y-.48,.052,.52,brass);
+      oval(0,y-.5,0,.21,.34,.21,cream,0,0,cut);
+      oval(0,y-.89,0,.15,.33,.15,[0xff9554,0x67ffe1,0xffa3db][i],0,0,cut);
+    },true);
+    clapper.position.copy(bell.position);
+    const lit = carve(p,(oval,rod,band) => {
+      band(-.78-.84*size,.84*size,.2,cream,.71*size);
+      band(-.9-.84*size,.8*size,.04,brass);
+    },true);
+    lit.position.copy(bell.position);
+    lit.name = "chime-" + i;
+    return { bell, clapper, lit };
+  });
+}
+
+function memorial(lanterns, carve) {
+  return lanterns.map((p,i) => {
+    const shrine = i===3;
+    const height = shrine ? 2.05 : 1.31;
+    const column = carve(p,(oval,rod,band) => {
+      band(-.58,.78,.89,ink,.6);
+      band(.31,.48,height-.31,0x537680,.3);
+      band(height-.11,.67,.15,brass,.75);
+      oval(0,height+.64,0,.43,.68,.43,0x43969e);
+      band(height+1.26,.99,.48,0x165769,.35);
+      band(height+1.24,1.04,.1,ink,.95);
+      band(height+1.74,.31,.35,brass,.03);
+      for (const side of [-1,1]) {
+        rod([.55*side,height,0],[.55*side,height+1.26,0],.072,ink);
+        if (!shrine) continue;
+        const cap = [side*1.55,4.85,0];
+        rod([side*1.04,-1,0],cap,.32,ink,.15);
+        rod(cap,[side*.78,5.95,0],.18,brass,.05);
+        rod([side*1.13,2.7,0],[side*2.05,3.96,0],.16,brass,.035);
+        oval(side*1.72,3.45,0,.33,.88,.22,0x19ac9c,-side*.55);
+      }
+    });
+    if (shrine) {
+      const incoming = lanterns[i-1];
+      column.rotation.y = Math.atan2(incoming.x-p.x,incoming.z-p.z);
+    }
+    const flame = carve(p,(oval,rod,band,cut) => {
+      oval(0,0,0,.48,.74,.48,fire);
+      oval(0,.04,0,.56,.47,.56,cream,0,0,cut);
+      band(-.4,.43,.07,brass);
+      band(.32,.43,.07,brass);
+    },true);
+    flame.name = "lantern-" + i;
+    const boat = carve(p,(oval,rod,band,cut) => {
+      oval(0,0,0,.81,.24,.46,brass,0,0,cut);
+      oval(0,.37,0,.26,.55,.24,cream,0,0,cut);
+      for(const s of [-1,1]) oval(s*.39,.16,0,.15,.53,.32,fire,-s*.94,0,cut);
+    },true);
+    boat.position.set(p.x, waterline(p.x)+.17, kingswater(p.x)-2.4);
+    return {flame,boat,height:p.y+height+.64};
+  });
+}
+
+function antlers(rod,y,z,scale) {
+  for (const s of [-1,1]) {
+    const a = (x,h,d) => [s*x*scale,y+h*scale,z+d*scale];
+    rod(a(.2,0,0),a(.75,.66,-.16),.11*scale,brass,.08*scale);
+    rod(a(.75,.66,-.16),a(1.52,1.04,-.38),.095*scale,brass,.062*scale);
+    rod(a(1.52,1.04,-.38),a(1.83,1.81,-.22),.07*scale,cream,.007);
+    rod(a(.68,.61,-.16),a(.49,1.49,.32),.076*scale,cream,.007);
+    rod(a(1.14,.86,-.24),a(1.16,1.88,.02),.07*scale,cream,.008);
+    rod(a(1.15,1.41,-.1),a(.91,1.76,-.03),.046*scale,cream,.007);
+  }
+}
+
+function hart(stag, ground, carve) {
+  const end = stag.at(-1), prev = stag.at(-2);
+  const heading = Math.atan2(prev.x-end.x,prev.z-end.z);
+  const body = carve(end,(oval,rod) => {
+    oval(0,1.44,0,.54,.68,1.34,jade);
+    oval(0,1.58,.63,.54,.75,.63,0x68e3d2);
+    rod([0,1.72,.61],[0,2.77,1.1],.5,ice,.28);
+    oval(0,1.59,-.81,.5,.63,.57,jade);
+    oval(0,1.83,-1.3,.18,.23,.39,cream);
+    for (const s of [-1,1]) {
+      for (const front of [true,false]) {
+        const x = s*.27, z = (front ? .72 : -.8) + s*.19;
+        const u = end.x+x*Math.cos(heading)+z*Math.sin(heading);
+        const v = end.z+z*Math.cos(heading)-x*Math.sin(heading);
+        const knee = [x,.66,front ? .64 : -1.02];
+        rod([x,1.49,front ? .6 : -.7],knee,front ? .18 : .29,jade,.087);
+        rod(knee,[x,ground(u,v)-end.y-.09,z],.084,ice,.064);
+      }
+      for(let j=0;j<5;j++) oval(s*.475,1.66+.1*(j%2),.39-j*.22,.075,.073,.082,cream);
+    }
+  });
+  body.name = "silver-stag";
+  body.rotation.y = heading;
+  const head = carve(end,(oval,rod) => {
+    oval(0,0,.13,.36,.43,.46,ice);
+    oval(0,-.11,.46,.25,.26,.41,cream);
+    oval(0,-.12,.79,.17,.1,.1,ink);
+    for (const side of [-1,1]) {
+      oval(side*.27,.035,.37,.07,.065,.083,ink);
+      oval(side*.41,.23,-.04,.14,.37,.12,jade,-side*1.06);
+    }
+    antlers(rod,.18,.05,1);
+  });
+  head.position.add(new V(0,2.78,1.1).applyAxisAngle(new V(0,1,0),heading));
+  const crown = carve(head.position,(oval,rod,band,cut) => {
+    oval(0,0,0,.34,.57,.22,brass,0,0,cut);
+    for (const s of [-1,1]) oval(s*.68,-.2,0,.12,.19,.12,ice,0,0,cut);
+  },true);
+  crown.name = "stag-crown";
+  crown.position.y += 2.2;
+  return { body,head,heading,crown };
+}
+
+function tracks(stag, ground, carve) {
+  carve(stag[0],(oval,rod,band) => {
+    band(-.7,.64,1.22,ink,.42);
+    band(.52,.31,1.63,bark,.21);
+    band(1.9,.33,.19,brass);
+    antlers(rod,1.93,0,.85);
+    oval(0,2.38,0,.33,.57,.31,ice);
+  });
+  return stag.map((p,i) => {
+    const next = stag[i+1] || p;
+    const dx = next.x-p.x, dz = next.z-p.z;
+    const yaw = Math.atan2(dx,dz);
+    const steps = Math.max(1,Math.round(Math.hypot(dx,dz)/1.3));
+    return carve(p,(oval,rod,band,cut) => {
+      for(let j=0; j<steps; j++) {
+        const drift = j%2 ? .24 : -.24;
+        const u = dx*j/steps+Math.cos(yaw)*drift, v = dz*j/steps-Math.sin(yaw)*drift;
+        for (const s of [-1,1]) {
+          const x = u+s*.093*Math.cos(yaw), z = v-s*.093*Math.sin(yaw);
+          oval(x,ground(p.x+x,p.z+z)-p.y+.06,z,.077,.082,.23,j%2 ? ice : jade,0,yaw+s*.19);
+        }
+      }
+      if (i < stag.length-1) {
+        for(const s of [-1,1]) oval(.46*s,.41,0,.125,.39,.13,ice,-s*.32,0,cut);
+        oval(0,.8,0,.16,.38,.13,cream,0,0,cut);
+      }
+    },true);
+  });
+}
+
+export function buildWildSites(group, { ground, blocked }) {
+  const root = new THREE.Group();
+  const local = wildSitePoints({ ground, blocked });
+  if (!local) return null;
+  const { carve, dispose } = workshop(root);
+  const bells = chimeTree(local, carve);
+  const lamps = memorial(local.lanterns, carve);
+  const prints = tracks(local.stag, ground, carve);
+  const animal = hart(local.stag, ground, carve);
+  const all = [local.tree,...local.chimes,...local.lanterns,...local.stag];
+  // Keep later woodland scatter off the connecting trail as well as the
+  // stations. Footprints should lead through a clearing, never into a trunk.
+  for (const path of [[new V(-7,0,37),...local.lanterns],local.stag]) {
+    for (let j=1;j<path.length;j++) {
+      const a=path[j-1], b=path[j], n=Math.ceil(a.distanceTo(b)/4);
+      for(let k=1;k<n;k++) all.push(a.clone().lerp(b,k/n));
+    }
+  }
+  const world = points => points.map(p => p.clone().add(group.position));
+  group.add(root);
+
+  function reserved(x,z) {
+    for (const p of all) if ((x-p.x)**2+(z-p.z)**2 < 9) return true;
+    return false;
+  }
+
+  // Counts are lit bells, lit lanterns including the source, and reached tracks.
+  function update(time, { chimes=0, lanterns=0, stag=0 }={}, reduced=false) {
+    const t = reduced ? 0 : time;
+    for (let i=0;i<bells.length;i++) {
+      const { bell,clapper,lit } = bells[i];
+      lit.visible = chimes > [0,2,1][i];
+      const swing = reduced ? 0 : Math.sin(t*(1.2+i*.41)+i)*(lit.visible ? .095 : .03);
+      bell.rotation.z = clapper.rotation.z = lit.rotation.z = swing;
+    }
+    for (let i=0;i<lamps.length;i++) {
+      const { flame,boat,height } = lamps[i];
+      flame.visible = i===0 || i<lanterns;
+      flame.position.y = height + .038*Math.sin(t*4+i);
+      flame.rotation.y = t*.6;
+      boat.visible = i<lanterns;
+      boat.rotation.z = .07*Math.sin(t*1.3+i);
+    }
+    for (let i=0;i<prints.length;i++) prints[i].visible = i <= stag && (i >= stag-1 || stag===5);
+    animal.body.visible = animal.head.visible = stag>=3;
+    animal.head.rotation.y = animal.heading + .24*Math.sin(t*.75);
+    animal.head.rotation.x = .12*Math.cos(t*.94);
+    animal.crown.visible = stag===5;
+    animal.crown.rotation.y = t*1.36;
+  }
+
+  update(0);
+  return {
+    root, reserved, update, dispose,
+    chimes: world(local.chimes), lanterns: world(local.lanterns), stag: world(local.stag)
+  };
+}

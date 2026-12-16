@@ -1,5 +1,6 @@
 import { smoothstep } from "../src/core/math.js";
 import { createBrushwork, sunSeal } from "../src/systems/brushwork.js";
+import { passageDuration, posePassage } from "../src/systems/heroPassage.js";
 import { poseHero, settleRoll, contactBeat } from "../src/systems/heroMotion.js";
 import { createArmGripSolver } from "../src/systems/characterGrip.js";
 import { createValleyFolk } from "../src/systems/valleyFolk.js";
@@ -267,7 +268,7 @@ const actions = {
   sentinel: ["hook", "skewer", "thrust", "shove", "moulinet"]
 };
 
-function animatedHero(character, remote = false) {
+function animatedHero(character, remote = false, weaponId) {
   const { refs, group, build, context } = hero(character, remote);
   const actor = Object.assign(refs, { group, character });
   const grip = (side, z, y = 0) => ({ side, point: { x: 0, y, z } });
@@ -277,6 +278,16 @@ function animatedHero(character, remote = false) {
     leftShieldGrip: grip(-1, 0, -.15), rightShaftGrip: grip(1, 0)
   });
   const update = build("updateCharacterGrips");
+  if (weaponId) {
+    const pivot = actor.weaponPivot || actor.bowPivot || actor.staffPivot || actor.swordPivot;
+    actor.weaponGroup = context.buildWeaponModel(weaponId);
+    pivot.clear().add(actor.weaponGroup);
+  }
+  actor.passage = (kind, t, quiet) => {
+    posePassage(actor, kind, t, quiet);
+    update(actor);
+    actor.group.updateMatrixWorld(true);
+  };
   actor.frame = (dt, time, dx = 0, dz = 0) => {
     poseRiderLegs(actor, false, 0, 1);
     poseHero(actor, dt, time, dx, dz);
@@ -285,6 +296,104 @@ function animatedHero(character, remote = false) {
   };
   return actor;
 }
+
+test("the body falls in stages, the cemetery pose matches it, and recovery gives control back", () => {
+  for (const character of Object.keys(actions)) {
+    const a = animatedHero(character), b = animatedHero(character, true);
+    const sample = (actor, kind, t) => {
+      actor.passage(kind, t);
+      return [actor.motion.neck, actor.rightLeg.userData.rideRig.knee, actor.leftLeg.userData.ankle,
+        actor.leftArm.userData.gripRig.hand, actor.rightArm.userData.gripRig.hand].map(part => point(part));
+    };
+    const start = sample(a, "death", 0);
+    const knee = sample(a, "death", .54);
+    const down = sample(a, "death", passageDuration.death);
+    assert.ok(knee[1].y < .18 && knee[0].y > 1.24, character + " catches one knee");
+    assert.ok(down[0].y < 1 && down[0].z < knee[0].z - .3, character + " folds over the knee");
+    const revive = sample(a, "rise", 0);
+    const ally = sample(b, "death", passageDuration.death);
+    for (let i = 0; i < down.length; i++) {
+      close(down[i].distanceTo(revive[i]), 0, "no cut between locations");
+      close(down[i].distanceTo(ally[i]), 0, "same joint targets on a teammate");
+    }
+    const standing = sample(a, "rise", passageDuration.rise);
+    for (let i = 0; i < start.length; i++) close(standing[i].distanceTo(start[i]), 0, "returns to rest");
+    const fresh = animatedHero(character);
+    sample(a, "arrival", .3);
+    a.frame(1/60, 3);
+    fresh.frame(1/60, 3);
+    for (const part of ["leftLeg", "rightLeg", "body", "leftArm", "rightArm"]) {
+      close(point(a[part]).distanceTo(point(fresh[part])), 0, character + " interrupted pose");
+    }
+  }
+});
+
+test("arrival has a landing and a class flourish, while reduced motion keeps feet grounded", () => {
+  for (const character of Object.keys(actions)) {
+    const actor = animatedHero(character), { motion } = actor;
+    const pivot = actor.bowPivot || actor.swordPivot || actor.staffPivot;
+    actor.passage("arrival", 0);
+    assert.ok(motion.turn.position.y > 1.65, character);
+    actor.passage("arrival", .46);
+    assert.ok(motion.turn.position.y < 1.19, "knees take the impact");
+    actor.passage("arrival", .95);
+    const salute = point(pivot);
+    const hand = point(actor.rightArm.userData.gripRig.hand);
+    actor.passage("arrival", passageDuration.arrival);
+    assert.ok(point(pivot).distanceTo(salute) > .25, character + " salute");
+    if (character === "ranger") assert.ok(hand.y > 1.95, "scans the horizon");
+    for (const t of [0, .25, .52, .95, 1.4]) {
+      actor.passage("arrival", t, true);
+      close(motion.turn.position.y, 1.26, "reduced motion skips the jump");
+      close(motion.waist.rotation.x, 0, "no landing recoil");
+    }
+  }
+});
+
+test("all passage poses keep boots, cloaks and held equipment above the ground without grip drift", () => {
+  for (const [id, { character }] of Object.entries(equipmentDefs)) {
+    const actor = animatedHero(character, false, id);
+    const pivot = actor.bowPivot || actor.swordPivot || actor.staffPivot;
+    const arm = character === "ranger" ? actor.leftArm : actor.rightArm;
+    actor.group.position.set(2, 3, -4);
+    actor.group.rotation.y = .93;
+    actor.health = 0;
+    actor.attackTimer = .16;
+    for (const [kind, duration] of Object.entries(passageDuration)) {
+      for (let i = 0; i <= 30; i++) {
+        const time = i * duration / 30;
+        actor.passage(kind, time);
+        const floor = new THREE.Box3().setFromObject(actor.motion.turn, true).min.y;
+        assert.ok(floor >= 2.99999, id + " clips the ground during " + kind + " at " + time);
+        if (kind !== "arrival" || time >= .34) close(floor, 3, "the planted foot holds weight");
+        const handle = point(pivot, 0, 0, ["knight", "ranger"].includes(character) ? -.1 : 0);
+        close(point(arm.userData.gripRig.hand).distanceTo(handle), 0, id + " grip");
+        for (const link of [actor.leftArm, actor.rightArm]) {
+          const rig = link.userData.gripRig;
+          assert.ok(point(link).distanceTo(point(rig.hand)) <= rig.upperLength + rig.lowerLength + .001, id);
+        }
+      }
+    }
+    assert.equal(actor.health, 0);
+    assert.equal(actor.attackTimer, .16);
+    close(actor.group.rotation.y, .93, "yaw stays with gameplay");
+  }
+});
+
+test("a Ranger interrupted at full draw releases the bow and can seek a pose without accumulating drift", () => {
+  const actor = animatedHero("ranger");
+  Object.assign(actor, { attacking: true, attackKind: "arrow", attackDuration: 1, attackTimer: contactBeat.arrow });
+  actor.frame(1/60, 1);
+  const string = actor.weaponGroup.userData.bowString;
+  assert.equal(string.arrow.visible, true);
+  actor.passage("death", .73);
+  assert.equal(string.arrow.visible, false);
+  assert.equal(string.holding, false);
+  const bow = point(actor.bowPivot), hand = point(actor.rightArm.userData.gripRig.hand);
+  for (let i = 0; i < 55; i++) actor.passage("death", .73);
+  close(point(actor.bowPivot).distanceTo(bow), 0, "held bow");
+  close(point(actor.rightArm.userData.gripRig.hand).distanceTo(hand), 0, "free hand");
+});
 
 test("actor and ally actions match at preparation, contact and recovery without grip drift", () => {
   for (const [character, moves] of Object.entries(actions)) {
