@@ -35,7 +35,7 @@
   text-shadow: none;
 }
 #questDialog::backdrop { background: linear-gradient(#081b3540, #10213508 30%, #0714279e); }
-#questDialog[hidden], #questDialog [hidden], #peopleBook[hidden] { display: none; }
+#questDialog[hidden], #questDialog [hidden] { display: none; }
 .conversation-sheet {
   display: grid;
   grid-template-columns: 21% 43% 36%;
@@ -105,7 +105,7 @@
 #choicesTitle { margin: 0 0 8px; color: var(--paper); }
 #choicesTitle::after { content: ""; flex: 1; height: 4px; background: repeating-linear-gradient(120deg,#cb9f65a6 0 1px,transparent 1px 4px); }
 #dialogueTopics { display: grid; gap: 5px; }
-#questDialog button, #contactList button {
+#questDialog button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -126,7 +126,7 @@
   touch-action: manipulation;
   pointer-events: auto;
 }
-#dialogueTopics button, #contactList button {
+#dialogueTopics button {
   padding: 5px 10px;
   text-align: left;
   justify-content: flex-start;
@@ -143,7 +143,7 @@
   border-right: 2px solid var(--rule); border-bottom: 2px solid var(--rule);
   margin: 0 3px 0 auto;
 }
-#dialogueTopics small, #contactList small {
+#dialogueTopics small {
   display: block;
   color: #bad6dc;
   font: 600 12px/1.24 system-ui,sans-serif;
@@ -167,7 +167,7 @@
   font-weight: 900;
 }
 #questDialog button:disabled { opacity: .64; cursor: default; }
-#questDialog button:is(:focus-visible,:hover):not(:disabled), #contactList button:is(:hover,[aria-pressed=true]) {
+#questDialog button:is(:focus-visible,:hover):not(:disabled) {
   background: #226058;
   color: #fff6d2;
   border-color: var(--paper);
@@ -179,9 +179,6 @@
 #askForm { display: flex; gap: 6px; margin: 3px 0 9px; }
 #askText { width: 100%; min-width: 0; padding: 6px 8px; color: var(--night); background: #fff1c9; font: 16px Georgia,serif; }
 #askText::placeholder { color: #4f5c61; }
-#peopleBook { margin: 0 0 16px; }
-#peopleBook summary { color: var(--paper); font: bold 17px Georgia,serif; cursor: pointer; padding: 9px 0; }
-#contactList { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(205px,100%),1fr)); gap: 5px; }
 
 @media (max-width: 880px), (max-height: 590px) {
   #questDialog { --gutter: 13px; bottom: max(10px,env(safe-area-inset-bottom)); }

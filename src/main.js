@@ -1,3 +1,7 @@
+import { heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
+import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
+import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
+import { renderJournalGear } from "./systems/journalGear.js";
 import {
   OPEN_TIME, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
   commitPrimary, techniqueFor, advanceTechnique, resetTechnique,
@@ -41,7 +45,7 @@ import { groundHeight, paintValley, paveRoad, tintRoad } from "./systems/terrain
 import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
 import { beacons, ridgeRoads, beaconAt, buildBeacon } from "./systems/beacons.js?v=20261216-river";
 import { draft, encounter, payout, sigils, sigilStrike } from "./systems/crownring.js?v=20261216-duel";
-import { bearingTo, mapPin, waypointFor, travelRestriction } from "./systems/wayfinding.js?v=20261216-talk";
+import { bearingTo, waypointFor, travelRestriction } from "./systems/wayfinding.js?v=20261216-talk";
 import * as THREE from "./vendor/three-0.160.0.module.min.js";
 import {
   abilityDescriptions,
@@ -255,7 +259,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const fullscreenButtons = [...document.querySelectorAll("[data-fullscreen-toggle]")];
   const fullscreenHint = document.getElementById("fullscreenHint");
   const handheldMenuButtons = ["Journal", "Kit", "Mount", "Yield"].map(name => document.getElementById("handheld" + name + "Button"));
-  const journalNodes = [minimapPanel, questLog, kitReadout, potionInventory, buffsPanel, roomRoster];
+  const journalNodes = [potionInventory, roomRoster];
   const journalHomes = journalNodes.map(node => ({ node, parent: node.parentNode, next: node.nextSibling }));
   let handheldMode = detectHandheldInput(window, navigator);
   let handheldInput = null;
@@ -2180,6 +2184,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         quests: {},
         discovered: [],
         contacts: [],
+        leads: [],
         survey: null,
         records: {},
         townLayout: 2,
@@ -2252,13 +2257,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           continue;
         }
         const state = ["available", "active", "ready", "done"].includes(quest.state) ? quest.state : "available";
-        base.exploration.quests[id] = { state, progress: Math.max(0, Math.floor(numberOrZero(quest.progress))) };
+        base.exploration.quests[id] = {
+          state,
+          heard: typeof quest.heard === "boolean" ? quest.heard : undefined,
+          progress: Math.max(0, Math.floor(numberOrZero(quest.progress)))
+        };
       }
     }
     base.exploration.records = readRecords(sourceExploration.records);
     base.exploration.townLayout = sourceExploration.townLayout===2 ? 2 : 1;
     base.exploration.ledger = readLedger(sourceExploration.ledger);
     base.exploration.contacts = knownContacts(sourceExploration.contacts);
+    base.exploration.leads = readLeads(sourceExploration.leads);
     if (base.exploration.contacts.includes(sourceExploration.trackedPerson)) {
       base.exploration.trackedPerson = sourceExploration.trackedPerson;
     }
@@ -2654,7 +2664,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         .map(item => item.waymarkIndex);
       exploration.quests = {};
       for (const quest of game.quests) {
-        exploration.quests[quest.id] = { state: quest.state, progress: quest.progress };
+        exploration.quests[quest.id] = { state: quest.state, heard: quest.heard, progress: quest.progress };
       }
       exploration.discovered = Array.from(game.exploration.discovered || []);
       exploration.trackedPerson = route?.person || "";
@@ -2707,6 +2717,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         continue;
       }
       quest.state = ["available", "active", "ready", "done"].includes(savedQuest.state) ? savedQuest.state : quest.state;
+      quest.heard = heardOffer({ ...savedQuest, giver:quest.giver }, saved.contacts);
+      if (quest.heard && !saved.contacts.includes(quest.giver)) saved.contacts.push(quest.giver);
       quest.progress = clamp(Math.floor(numberOrZero(savedQuest.progress)), 0, quest.target);
       if (quest.progress >= quest.target && quest.state === "active") {
         quest.state = "ready";
@@ -2880,6 +2892,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     applyStoredPotion(item);
     saveProgress();
     updateHud();
+    if (!handheldJournal.hidden) showJournalGear();
     return true;
   }
 
@@ -7346,6 +7359,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       progress: 0,
       state: "available",
       startMethod: "npc",
+      heard: false,
       rewardXp: Math.max(0, Math.floor(numberOrZero(options.rewardXp || 50))),
       prerequisite: options.prerequisite || null,
       dialogue: options.dialogue && typeof options.dialogue === "object" ? options.dialogue : {},
@@ -8220,6 +8234,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.blockHeld = player.blocking = false;
     player.velocity.set(0,0,0);
     talkPrompt.hidden = doorHint.hidden = true;
+    learnPlace(progression.exploration, "house-" + door.id);
     visit.open(door);
     document.exitPointerLock?.();
     saveProgress();
@@ -8341,10 +8356,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function rememberResident(name) {
     const contacts = progression.exploration.contacts;
-    if (Object.hasOwn(villagerLeads, name) && !contacts.includes(name)) {
-      contacts.push(name);
-      saveProgress();
-    }
+    if (Object.hasOwn(villagerLeads, name) && !contacts.includes(name)) contacts.push(name);
   }
 
   function localOffer(npc) {
@@ -8365,7 +8377,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.blocking = false;
     player.velocity.x = player.velocity.z = 0;
     playSfx("ui", 0.7);
+    const offer = getQuest(npc.questId);
+    if (offer && !offer.heard) {
+      offer.heard = true;
+      if (route?.person === npc.name && questPrerequisiteMet(offer)) route = { questId:offer.id };
+    }
     rememberResident(npc.name);
+    saveProgress();
     paintSpeaker(npc);
     showConversationPage();
     document.exitPointerLock?.();
@@ -8442,7 +8460,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function followLead(next) {
-    if (next.person) rememberResident(next.person);
     chooseRoute(next);
     closeQuestDialog();
     showBanner("Tracking · " + (waypoint?.label || next.label || next.person || "Valley herbs"), 1.35);
@@ -9100,24 +9117,33 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const compass = document.getElementById("compass");
   const compassArrow = document.getElementById("compassArrow");
   const compassText = document.getElementById("compassText");
-  const destinations = document.getElementById("destinations");
   const travelList = document.getElementById("travelList");
   const journalHint = document.getElementById("journalHint");
   let route = null;
   let waypoint = null;
 
   function resetRoute() {
-    const quest = game.quests.find(q => q.state === "ready") || game.quests.find(q => q.state === "active")
-      || game.quests.find(q => q.id === "villages" && q.state === "available");
+    const quest = game.quests.find(q => q.state === "ready") || game.quests.find(q => q.state === "active");
     route = quest ? { questId: quest.id } : null;
   }
 
   function chooseRoute(next) {
     game.exploration.windRun=null;
     route = next;
+    if (next?.person) rememberResident(next.person);
+    // Only a chosen sign or directions count. Merely listing an option at a
+    // signpost or in a conversation must not reveal all its destinations.
+    if (next?.label && !next.house) {
+      const world = game.exploration;
+      const place = [...world.villages, ...world.lookouts].find(p => p.name === next.label);
+      if (place) learnPlace(progression.exploration, place.id);
+    }
     updateQuestMarkers();
     saveProgress();
     updateQuestLog();
+    if (!handheldJournal.hidden && waypoint && next?.label !== "Map marker") {
+      nearbyMap = preferNearbyMap();
+    }
     refreshDestinations();
     playSfx("ui", 0.7);
   }
@@ -9214,7 +9240,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function travelTo(id) {
-    if (handheldJournal.hidden || game.state !== "paused") return;
+    if (handheldJournal.hidden || game.state !== "paused" || game.exploration.windRun) return;
     const stops = settlementRoutes();
     const current = currentSettlement(stops);
     const stop = stops.find(entry => entry.id === id);
@@ -9238,136 +9264,169 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     playSfx("travel", 0.85);
   }
 
-  function journalButton(parent, label, action, selected = false) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "secondary";
-    button.textContent = label;
-    if (parent !== travelList) button.setAttribute("aria-pressed", String(selected));
-    button.addEventListener("click", action);
-    parent.append(button);
-    return button;
+  const journalMap = document.getElementById("journalMap");
+  const mapScale = document.getElementById("mapScale");
+  const journalTabs = Array.from(document.querySelectorAll("#journalTabs [role=tab]"));
+  let journalDirect = false;
+  let nearbyMap = true;
+
+  function turnPage(tab, focus = false) {
+    for (const button of journalTabs) {
+      const selected = tab === button;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
+    }
+    journalDetails.scrollTop = 0;
+    if (focus) tab.focus({preventScroll:true});
   }
 
-  function refreshPeople(activity) {
-    const list = document.getElementById("contactList");
-    const focus = [...list.children].indexOf(document.activeElement);
-    const contacts = progression.exploration.contacts.map(resident).filter(Boolean);
-    document.getElementById("peopleBook").hidden = activity || !contacts.length;
-    document.getElementById("contactCount").textContent = "· " + contacts.length;
-    list.replaceChildren();
-    if (activity) return;
-    for (const npc of contacts) {
-      const selected = route?.person === npc.name;
-      const button = journalButton(list, "", () => chooseRoute(selected ? null : { person: npc.name }), selected);
-      const copy = document.createElement("span");
-      copy.textContent = npc.name;
-      const detail = document.createElement("small");
-      detail.textContent = localOffer(npc) + " · " + travelHint(player.position, npc.group.position);
-      copy.append(detail);
-      button.append(copy);
+  function preferNearbyMap() {
+    if (!waypoint || horizontalDistanceSq(player.position, waypoint) < 50**2) return true;
+    const {origin, atlas} = game.exploration;
+    // A distant quest in fog gives a bearing, not a blank, zoomed-out map.
+    return !route?.point && !atlas?.known(waypoint.x - origin.x, waypoint.z - origin.z);
+  }
+
+  function drawAtlas() {
+    const world = game.exploration;
+    if (handheldJournal.hidden || localPlayerInSharedActivity()) return;
+    const contacts = progression.exploration.contacts.map(resident).filter(Boolean)
+      .map(npc => ({ name:npc.name, point:npc.group.position }));
+    const allies = [...online.remotePlayers.values()].filter(p => p.playing && p.group).map(p => p.group.position);
+    drawJournalMap(journalMap, {
+      world, player:player.position, yaw:game.cameraYaw, waypoint, route, nearby:nearbyMap,
+      allies, contacts, stamps:progression.exploration.ledger.stamps
+    });
+    mapScale.textContent = nearbyMap ? "View valley" : "Zoom in";
+    mapScale.setAttribute("aria-label", nearbyMap ? "Show the entire valley" : "Show the area around you");
+    const charted = world.atlas.percent() || (world.atlas.count() ? "<1" : 0);
+    document.getElementById("surveyReadout").textContent = nearbyMap ? "Nearby" : charted + "% charted";
+  }
+
+  function showJournalGear() {
+    const root = document.getElementById("journalGear");
+    const character = player.character;
+    const equipped = equippedWeapon();
+    const {abilities} = helpClassGuide.find(c => c.character === character);
+    const costs = Object.keys(defaultCombatTuning).filter(key => key.endsWith("Cost") &&
+      abilities.some(a => key.startsWith(a.id)));
+    const label = key => key[0].toUpperCase() + key.slice(1).replace(/(Vigor|Mana|Guard|Focus)Cost$/, "");
+    const kits = availableEquipmentForCharacter(character).map(id => {
+      const {name, summary} = equipmentDefs[id];
+      const tuning = combatTuningFor(character, { weaponId:id });
+      return { id, name, summary, detail:costs.map(key => label(key) + " " + tuning[key]).join(" · ") };
+    });
+    const perks = getCharacterProgress().perks.map(id => {
+      const {name, tuning} = perkDefs[id];
+      return { name, summary:costs.filter(key => key in tuning)
+        .map(key => label(key) + " −" + (defaultCombatTuning[key]-tuning[key])).join(" · ") };
+    });
+    renderJournalGear(root, {
+      character, health:player.health, maxHealth:player.maxHealth, equipped, kits, perks, blocked:kitChangeBlocked(),
+      resource:({knight:"Guard", wizard:"Magica", ranger:"Focus", sentinel:"Vigor"})[character] + "  " +
+        (player.maxGuard ? Math.ceil(player.guard) + " / " + player.maxGuard : Math.ceil(player.mana) + " / " + player.maxMana),
+      equip(id) {
+        if (!equipKit(character,id)) return;
+        showJournalGear();
+        root.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      }
+    });
+    const effects = document.getElementById("journalEffects");
+    effects.replaceChildren();
+    const craft = crafts[progression.exploration.ledger.trade];
+    const entries = activeEffectEntries().filter(e => e.label !== equipmentDefs[equipped].name &&
+      !perks.some(perk => perk.name === e.label));
+    if (craft && !localPlayerInSharedActivity()) entries.unshift({label:craft.boon, value:craft.effect});
+    for (const {label, value} of entries) {
+      const effect = document.createElement("p");
+      effect.textContent = label + " · " + value;
+      effects.append(effect);
     }
-    list.children[focus]?.focus({ preventScroll: true });
+  }
+
+  function canEnterTrial() {
+    return game.exploration.discovered.has("crownring") || getCharacterProgress().bestWave > 0 ||
+      progression.exploration.contacts.some(name => resident(name)?.serviceType === "crownring");
   }
 
   function refreshDestinations() {
     if (handheldJournal.hidden) return;
-    const currentFocus = [...destinations.children].indexOf(document.activeElement);
-    const trails = document.getElementById("trailList");
-    trails.replaceChildren();
-    document.getElementById("trailSection").hidden = localPlayerInSharedActivity();
-    const windList=document.getElementById("windList");
-    windList.replaceChildren();
-    document.getElementById("windBook").hidden=localPlayerInSharedActivity();
-    destinations.replaceChildren();
-    travelList.replaceChildren();
-    const activity = localPlayerInSharedActivity();
-    refreshPeople(activity);
-    journalHint.textContent = activity ? "Return to the valley to set a course."
-      : route?.road ? route.label + " · " + Math.round(trailAhead(route.road,player.position).remaining) + " m by road"
-      : waypoint ? waypoint.label + " · " + Math.round(bearingTo(player.position, waypoint, game.cameraYaw).distance) + " m" : "Select a destination or mark the map.";
-    const running=game.exploration.windRun;
-    const clear=document.getElementById("clearRoute");
-    clear.disabled=!route && !running;
-    clear.textContent=running ? "End race" : "Clear marker";
-    if (running) journalHint.textContent=running.trail.name+" · "+running.seconds.toFixed(1)+"s · ★ "+running.trail.gold+"s";
-    if (!activity) {
-      for (const q of game.quests) {
-        if (q.state === "done" || (q.state === "available" && !questPrerequisiteMet(q))) continue;
-        const selected = route?.questId === q.id;
-        const label = q.state === "ready" ? "Return to " + q.giver
-          : q.state === "available" ? q.giver + " · " + q.title : q.title + " · " + q.progress + "/" + q.target;
-        journalButton(destinations, label, () => chooseRoute(selected ? null : { questId: q.id }), selected);
-      }
-      const world = game.exploration;
-      for (const mark of world.lookouts) {
-        const selected = route?.label === mark.name;
-        const found = world.discovered.has(mark.id);
-        journalButton(trails, (found ? "◆ " : "◇ ") + mark.name,
-          () => selected ? chooseRoute(null) : followRoad(mark), selected);
-      }
-      const notes=document.getElementById("chimeNotes");
-      const bonus=roadBonus(world.discovered);
-      notes.replaceChildren();
-      if (bonus) {
-        const totals=document.createElement("li");
-        totals.textContent="Wind chimes "+bonus/5+"/4 · +"+bonus+"% road speed on foot";
-        notes.append(totals);
-      }
-      const records=progression.exploration.records;
-      document.getElementById("windCount").textContent=Object.keys(records).length+"/4";
-      for (const t of windTrails) {
-        const selected=route?.trail===t.id;
-        const time=records[t.id];
-        const symbol=time<=t.gold ? "★ " : world.discovered.has(t.id) ? "◆ " : "◇ ";
-        const from=beacons.find(b=>b.id===t.from).name;
-        const btn=journalButton(windList,symbol+t.name,()=>selected?chooseRoute(null):markStart(t),selected);
-        const note=document.createElement("small");
-        note.textContent=from+" · "+(time?time.toFixed(1)+"s / ":"")+"★ "+t.gold+"s";
-        btn.append(note);
-        if (world.discovered.has(t.id) && !world.discovered.has(t.chime.id)) {
-          const clue=document.createElement("li");
-          clue.textContent=t.chime.hint;
-          notes.append(clue);
-        }
-      }
-      const landmarks = [
-        { name:"Homestead", point:world.spawn },
-        world.city, world.arenaCity, ...world.villages.slice(0,6),
-        ...world.dungeonPois.map(poi => ({ name:poi.name, point:dungeonRecoveryPosition(poi.id) }))
-      ];
-      for (const next of landmarks) {
-        const selected=route?.label===next.name;
-        journalButton(destinations,next.name,()=>selected?chooseRoute(null):followRoad(next),selected);
-      }
-    }
-    destinations.children[currentFocus]?.focus({ preventScroll: true });
-    const ledger = progression.exploration.ledger;
-    const craft = crafts[ledger.trade];
     const world = game.exploration;
-    document.getElementById("surveyReadout").textContent = world.atlas ? world.atlas.percent()+"% charted · "+ledger.stamps.length+"/42 stamps" : "";
-    document.getElementById("ledgerHelp").hidden = activity;
-    document.getElementById("stampStatus").textContent = (craft ? craft.boon+" · "+craft.effect : "No boon equipped") + " · Sight "+surveyRadius()+" m";
-    const rooms = document.getElementById("roomList");
-    rooms.replaceChildren();
-    if (!activity) {
-      const nearby = world.doors.filter(door => horizontalDistanceSq(door,player.position)<50**2);
-      for (const door of nearby) {
-        const point = { x:door.x + 1.98*door.nx, z:door.z + 1.98*door.nz };
-        const tag = ledger.stamps.includes(door.id) ? "◆ " : "◇ ";
-        journalButton(rooms,tag+door.name+" · "+crafts[door.trade].boon,()=>chooseRoute({point,label:door.name}));
+    const save = progression.exploration;
+    const activity = localPlayerInSharedActivity();
+    const running = world.windRun;
+    handheldJournal.classList.toggle("in-activity", activity);
+    for (const tab of journalTabs) tab.hidden = activity && tab.id !== "gearTab";
+    const status = document.getElementById("journalActivity");
+    status.hidden = !activity;
+    if (activity) {
+      const arena = localPlayerInArenaActivity();
+      const title = document.createElement("strong");
+      title.textContent = arena ? "Crownring · Wave " + Math.max(1, game.wave) : activeDungeonDefinition().name;
+      status.replaceChildren(title);
+      if (arena) {
+        const ring = world.arenaActivity;
+        const details = document.createElement("span");
+        details.textContent = [trialReadout.textContent, ring.pot && ring.pot + " XP at stake"].filter(Boolean).join(" · ");
+        status.append(details);
       }
+      turnPage(document.getElementById("gearTab"));
+      return;
     }
+    const focused = document.activeElement;
+    const focusKey = focused.dataset.entry;
+    const parent = focused.parentElement;
+    journalHint.textContent = running ? running.trail.name + " · " + running.seconds.toFixed(1) + " s · ★ " + running.trail.gold + " s"
+      : route?.road ? route.label + " · " + Math.round(trailAhead(route.road,player.position).remaining) + " m by road"
+      : waypoint ? waypoint.label + " · " + travelHint(player.position,waypoint) : "Select a destination or mark the map.";
+    const clear = document.getElementById("clearRoute");
+    clear.hidden = !route && !running;
+    clear.textContent = running ? "End race" : "Clear";
+    drawAtlas();
+    const contacts = save.contacts.map(resident).filter(Boolean);
+    const places = knownPlaces(world, save, windTrails, contacts);
     const stops = settlementRoutes();
     const current = currentSettlement(stops);
-    const reason = travelBlocker(current);
+    const reason = running ? "End race to change route." : travelBlocker(current);
+    document.getElementById("journalRegion").textContent = current?.name || "Suncrest Vale";
+    const quests = knownQuests(game.quests, questPrerequisiteMet, route?.questId);
+    const completed = game.quests.filter(q => q.state === "done");
+    const guide = !getQuest("villages")?.heard && !completed.length ? "Sella" : null;
+    renderQuests({quests, completed, guide, route, select:chooseRoute, xp:fieldXp});
+    renderContacts({contacts, player:player.position, offer:npc => {
+      const job = getQuest(npc.questId);
+      return job && !job.heard ? villagerLeads[npc.name].role : localOffer(npc);
+    }, route, select:chooseRoute});
+    renderPlaces({world, places, save, player:player.position, route, select:chooseRoute, follow:followRoad,
+      race:markStart, recovery:dungeonRecoveryPosition, sight:surveyRadius(), redraws:unlockedRedraws(world.discovered)});
     const trial = document.getElementById("travelTrial");
-    trial.hidden = !!reason;
-    trial.textContent = "Enter Crownring  ·  Best " + getCharacterProgress().bestWave;
-    document.getElementById("travelHint").textContent = reason || (stops.length === 1
-      ? "Discover settlements to unlock return journeys." : "From " + current.name + " · Choose a stop to travel now.");
+    trial.hidden = !!reason || !canEnterTrial();
+    for (const group of document.querySelectorAll("#placesPage details:not(#travelBook)")) {
+      group.querySelector("summary span").textContent = group.querySelectorAll("[data-entry]").length;
+    }
+    const travelBook = document.getElementById("travelBook");
+    travelBook.hidden = stops.length === 1 && trial.hidden;
+    travelBook.querySelector("summary span").textContent = reason ? "Unavailable" : current.name;
+    trial.textContent = "Enter Crownring · Best " + getCharacterProgress().bestWave;
+    document.getElementById("travelHint").textContent = reason;
+    document.getElementById("travelHint").hidden = !reason;
+    travelList.replaceChildren();
     if (!reason) for (const stop of stops) {
-      if (stop !== current) journalButton(travelList, stop.name, () => travelTo(stop.id));
+      if (stop === current) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary";
+      button.textContent = stop.name;
+      button.addEventListener("click", () => travelTo(stop.id));
+      travelList.append(button);
+    }
+    for (const button of journalDetails.querySelectorAll("[data-entry]")) {
+      button.disabled = !!running;
+      if (focusKey && button.dataset.entry === focusKey && button.parentElement === parent) {
+        button.focus({preventScroll:true});
+        if (parent.id === "questEntries") button.scrollIntoView({block:"nearest"});
+      }
     }
   }
 
@@ -9900,8 +9959,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     ctx.setTransform(MINIMAP_DPR, 0, 0, MINIMAP_DPR, 0, 0);
     ctx.clearRect(0, 0, size, size);
-    // Keep a north-up local view under the player. The paused atlas stays
-    // at world scale so that picking a map point remains the inverse transform.
+    // Keep the HUD north-up. The journal has its own detailed, zoomable map.
     const local = game.state==="playing";
     const zoom = local ? game.exploration.radius / 125 : 1;
     const focus = local ? player.position : origin;
@@ -12670,9 +12728,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     const basics = helpSection("The Game");
     helpParagraph(basics, "Ironhold is an exploration RPG. Walk the valley, discover villages and Crownford, and take quests by talking to named NPCs. Quests reward XP, boons, perks, and weapon kits.");
-    helpParagraph(basics, "Accept work to track its next objective. Villagers can also mark a destination, brew potions, call a mount or help change kits. Questions stay on this device. Find people again in World & Gear under People & services.");
+    helpParagraph(basics, "Accept work to track its next objective. Villagers can also mark a destination, brew potions, call a mount or help change kits. Questions stay on this device. The Field Journal remembers people you meet and offers you hear.");
     helpParagraph(basics, "Leveling up unlocks new abilities. Progress saves locally on this browser every few seconds. Online sessions share one world: the host owns the room, friends join with the four digit code, and your character progress travels with you. " + (handheldMode ? "Tap Chat to read and message your party; Send submits and Close returns to play." : "In an online room, press Enter to chat with your party - recent messages appear in the upper left and fade during play."));
-    helpParagraph(basics, (handheldMode ? "The map in World & Gear" : "The minimap in the lower right") + " shows discovered terrain, roads, quest areas, and a compass. Your arrow sits at the center of attention; online teammates appear as small colored dots, pinned to the rim when they roam far away.");
+    helpParagraph(basics, (handheldMode ? "The journal map" : "The minimap in the lower right") + " shows discovered terrain, roads, quest areas, and a compass. Your arrow sits at the center of attention; online teammates appear as small colored dots, pinned to the rim when they roam far away.");
     helpParagraph(basics, "The valley moves through daylight, golden dusk, moonlit night, and morning over twelve minutes of play. The time of day appears above the minimap. Stars and fireflies emerge after dusk; the host keeps everyone's sky in step. The cycle pauses with the host, and dungeon interiors keep their own lighting.");
 
     const controls = helpSection("Movement & Controls");
@@ -12685,12 +12743,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     helpList(controls, [
       { keys: "Hold LMB / Space", text: "Repeat your primary attack. Aim with the camera while strafing. A gold hit marker means the target fell." },
       { keys: "Guard", text: "Knights can parry a frontal hit in the first 0.24 seconds of a fresh block. A parry restores up to 12 Guard. Wait 1.25 seconds between attempts." },
-      { keys: "Tab / World", text: "Mark the map or track a quest. The gold arrow shows the direction and distance to the next objective. In solo play, dismount at a safe settlement or your homestead to travel to places you’ve discovered." },
+      { keys: "Tab / World", text: "Open the Field Journal. Select a quest to track it. Use Places to follow a road or travel between visited stops in solo play." },
       { keys: "W A S D", text: "Move. Click the game once to capture the mouse for camera look." },
       { keys: "Mouse / Q / E", text: "Look around. Vertical mouse-look tilts the camera and angles ranged shots up or down; Q / E turn the camera when the mouse is free." },
       { keys: "E", label: "Talk", text: "speak to the nearest villager or quest giver." },
       { keys: "R", label: "Mount", text: "mount or dismount your active mount once a quest grants one." },
-      { keys: "M", label: "Switch mount", text: "cycle between owned mounts - the horse from Rowan, the hovering Skyhatched Drake from Brunna's roost quest, and the Dune Courser from Saffa's well-road quest in Amber Dunes." },
+      { keys: "M", label: "Switch mount", text: "cycle between your mounts." },
       { keys: "G", label: "Swap kit", text: "cycle between your unlocked weapon kits." },
       { keys: "F", label: "Utility", text: "class utility ability (unlocks level 5)." },
       { keys: "C", label: "Payoff", text: "class payoff ability (unlocks level 7-8)." },
@@ -12700,7 +12758,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       { keys: "Enter", label: "Chat", text: "in an online room, open the one-line chat to message your party. Enter sends, Esc cancels. Movement and attacks are paused while you type." },
       { keys: "Esc", text: "Pause, resume, or close dialogue." },
       { keys: "1–4 / Enter", text: "Pick a lead or confirm the highlighted action. W/S or arrows move focus. Esc goes back." },
-      { keys: "Tab", text: "Find villagers you’ve met or tracked under People & services in the journal." }
+      { keys: "Tab", text: "Use 1–4 to switch journal pages. Press Esc to go back." }
     ]);
 
     const classes = helpSection("Classes & Abilities");
@@ -12737,10 +12795,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ]);
 
     const kits = helpSection("Weapon Kits");
-    helpParagraph(kits, "Kits are sidegrades, not upgrades: each trades something away for a different strength. Earn them from quests and Crownring trials, then " + (handheldMode ? "use Menu > Change kit" : "press G") + " to swap between unlocked kits. Swapping visibly changes your held weapon and nudges your stats - small health, guard, magica, regen, or speed trade-offs on top of the weapon tuning. " + (handheldMode ? "World & Gear shows your equipped kit and its trade-offs." : "Your equipped kit and its trade-offs show in the lower left; hover the panel for exact numbers."));
+    helpParagraph(kits, "Earn kits from quests and trials. Compare and equip them under Gear in the Field Journal.");
     for (const entry of helpClassGuide) {
       const kitItems = Object.entries(equipmentDefs)
-        .filter(([, def]) => def && def.character === entry.character && def.name)
+        .filter(([id, def]) => def.character === entry.character && availableEquipmentForCharacter(entry.character).includes(id))
         .map(([id, def]) => ({
           label: def.name,
           text: (def.summary ? def.summary + " - " : "")
@@ -12755,12 +12813,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     const perks = helpSection("Perks And Permanent Buffs");
     helpParagraph(perks, "Permanent boons stack across characters where the resource exists: health helps everyone, guard helps knights, and magica/focus/vigor helps wizards, rangers, and sentinels.");
-    helpList(perks, Object.entries(perkDefs).map(([id, def]) => ({
+    helpList(perks, Object.entries(perkDefs).filter(([id]) => hasPerk(id)).map(([id, def]) => ({
       label: def.name,
       text: (helpSourceLabels[id] || "earned in the world") + "; " + formatTuningSummary(def.tuning)
     })));
-    helpParagraph(perks, "Quest rewards:");
-    helpList(perks, helpPermanentRewardItems);
+    const knownRewards = helpPermanentRewardItems.filter(item => game.quests.some(q =>
+      q.title === item.label && (q.state === "done" || canTrackQuest(q, questPrerequisiteMet))));
+    if (knownRewards.length) {
+      helpParagraph(perks, "Quest rewards");
+      helpList(perks, knownRewards);
+    }
 
     const brewing = helpSection("Herbs And Potion Benches");
     helpParagraph(brewing, "Valley herbs grow in small leafy tufts across every biome - walk over one to pick it. You can carry up to " + HERB_POUCH_CAP + "; picked tufts regrow after a couple of minutes. Herbs are personal: in an online room everyone gathers their own.");
@@ -12796,7 +12858,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ]);
 
     const dungeons = helpSection("Shared Dungeons");
-    helpParagraph(dungeons, "Shared dungeons are sealed party chambers opened by local service NPCs. Bellwater Underworks starts from Mason Vale in Crownford or the Bellwater scout at the grate; Siltwell Cistern starts from Ilyas at the desert-fringe wellstone.");
+    helpParagraph(dungeons, "Speak to a keeper to enter a dungeon. Discovered entrances appear under Places.");
     helpList(dungeons, [
       { text: "Six enemies enter in pairs when solo and trios in a party. Clear a group early and the compass points to the next gate." },
       { keys: handheldMode ? "Menu" : "Y", label: "Ring out", text: "leave this dungeon without claiming the clear reward." },
@@ -16757,7 +16819,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const { trackedPerson, trackedQuest } = progression.exploration;
       const savedQuest = getQuest(trackedQuest);
       if (trackedPerson && resident(trackedPerson)) route = { person: trackedPerson };
-      else if (savedQuest && savedQuest.state !== "done") route = { questId: trackedQuest };
+      else if (canTrackQuest(savedQuest, questPrerequisiteMet)) route = { questId: trackedQuest };
+      else if (!route && !progression.exploration.guidanceSeen) route = { person:"Sella" };
       updateQuestMarkers();
       updateQuestLog();
       showBanner(explorationGuidanceText(), 3.2);
@@ -19061,6 +19124,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       route=null;
       updateQuestLog();
     }
+    for (const poi of world.dungeonPois) {
+      if (world.discovered.has(poi.id)) continue;
+      const dx = player.position.x - world.origin.x - poi.localX;
+      const dz = player.position.z - world.origin.z - poi.localZ;
+      if (dx*dx + dz*dz < poi.radius**2) {
+        world.discovered.add(poi.id);
+        saveProgress();
+        showBanner(poi.name + " · Added to Places");
+      }
+    }
     const mark = beaconAt(player.position.x - world.origin.x, player.position.z - world.origin.z, 7);
     if (mark && !world.discovered.has(mark.id)) {
       world.discovered.add(mark.id);
@@ -20293,22 +20366,30 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function openHandheldJournal() {
-    if (game.state === "playing") openSessionMenu();
+    journalDirect = game.state === "playing";
+    if (journalDirect) openSessionMenu();
     if (game.state !== "paused") return;
     closeHelpPanel();
     updateHud();
     updateQuestLog();
-    for (const node of journalNodes) {
-      if (node === minimapPanel) document.getElementById("atlas").prepend(node);
-      else if (node === questLog) journalDetails.prepend(node);
-      else journalDetails.append(node);
-    }
-    document.getElementById("handheldProgress").textContent = "Level " + getCharacterLevel() + " · " + xpReadout.title
-      + " · " + discoveredVillageCount() + "/" + game.exploration.villages.length + " settlements";
+    for (const node of journalNodes) document.getElementById("gearPage").append(node);
+    const level = getCharacterLevel();
+    document.getElementById("journalLevel").textContent = characterDisplayName(player.character) + " · Level " + level;
+    const earned = getCharacterProgress().xp - xpForLevel(level);
+    const span = xpForLevel(level + 1) - xpForLevel(level);
+    document.getElementById("handheldProgress").textContent = Number.isFinite(span) ? earned + " / " + span + " XP" : "Max level";
+    document.getElementById("journalFill").style.transform = xpFill.style.transform;
     handheldJournal.hidden = false;
-    journalDetails.scrollTop = 0;
-    refreshDestinations();
     startCard.hidden = true;
+    nearbyMap = preferNearbyMap();
+    turnPage(document.getElementById(game.exploration.windRun ? "placesTab" : "questsTab"));
+    refreshDestinations();
+    for (const group of document.querySelectorAll("#placesPage details")) {
+      group.open = (group.id === "routeList" && group.querySelectorAll("[data-entry]").length <= 3)
+        || !!group.querySelector('[aria-pressed="true"]');
+    }
+    showJournalGear();
+    handheldJournal.focus({preventScroll:true});
   }
 
   function closeHandheldJournal() {
@@ -20316,6 +20397,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const { node, parent, next } of journalHomes) parent.insertBefore(node, next?.parentNode === parent ? next : null);
     handheldJournal.hidden = true;
     startCard.hidden = false;
+    updateActiveBuffsPanel(game.state === "paused");
   }
 
   function beginPlay() {
@@ -20412,6 +20494,30 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         playSfx("uiBack", 1);
         dismissCompletionScreen();
         return;
+      }
+      if (!handheldJournal.hidden && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (event.code === "Escape" || (event.code === "Tab" && !event.shiftKey && document.activeElement === handheldJournal)) {
+          event.preventDefault();
+          if (journalDirect || event.code === "Tab") resumeSession();
+          else {
+            closeHandheldJournal();
+            document.getElementById("handheldJournalButton").focus({preventScroll:true});
+          }
+          return;
+        }
+        if (/^Digit[1-4]$/.test(event.code)) {
+          const tab = journalTabs[Number(event.code.at(-1))-1];
+          if (!tab.hidden) turnPage(tab, true);
+          return;
+        }
+        if (event.key.startsWith("Arrow") && document.activeElement === handheldJournal) {
+          event.preventDefault();
+          const tabs = journalTabs.filter(tab => !tab.hidden);
+          const current = tabs.findIndex(tab => tab.tabIndex === 0);
+          const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+          turnPage(tabs[(current + step + tabs.length) % tabs.length], true);
+          return;
+        }
       }
       if (game.state === "playing" && atBell() && event.code !== "Escape") {
         if (event.code === "KeyY") {
@@ -20654,19 +20760,44 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     });
 
-    document.getElementById("clearRoute").addEventListener("click", () => chooseRoute(null));
-    questMap.addEventListener("click", event => {
-      if (handheldJournal.hidden || localPlayerInSharedActivity()) return;
-      const rect = questMap.getBoundingClientRect();
-      const point = mapPin((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height,
-        game.exploration.origin, game.exploration.radius, MINIMAP_LOGICAL_SIZE);
+    for (const tab of journalTabs) {
+      tab.addEventListener("click", () => {
+        playSfx("uiMove", .7);
+        turnPage(tab, true);
+      });
+    }
+    document.getElementById("journalTabs").addEventListener("keydown", event => {
+      const tabs = journalTabs.filter(tab => !tab.hidden);
+      const i = tabs.indexOf(event.target);
+      if (i < 0 || !["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+        : (i + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      turnPage(tabs[next], true);
+    });
+    document.getElementById("clearRoute").addEventListener("click", () => {
+      chooseRoute(null);
+      handheldJournal.focus({preventScroll:true});
+    });
+    mapScale.addEventListener("click", () => {
+      nearbyMap = !nearbyMap;
+      drawAtlas();
+    });
+    journalMap.addEventListener("click", event => {
+      if (handheldJournal.hidden || localPlayerInSharedActivity() || game.exploration.windRun) return;
+      const rect = journalMap.getBoundingClientRect();
+      const point = journalMapPin((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height,
+        game.exploration, player.position, nearbyMap);
       if (point) chooseRoute({ point, label: "Map marker" });
     });
     document.getElementById("handheldMenuButton").addEventListener("click", openSessionMenu);
     document.getElementById("handheldWorldButton").addEventListener("click", openHandheldJournal);
     handheldChatButton.addEventListener("click", openChatInput);
     document.getElementById("handheldJournalButton").addEventListener("click", openHandheldJournal);
-    document.getElementById("handheldJournalBack").addEventListener("click", closeHandheldJournal);
+    document.getElementById("handheldJournalBack").addEventListener("click", () => {
+      closeHandheldJournal();
+      resumeButton.focus({preventScroll:true});
+    });
     document.getElementById("handheldJournalResume").addEventListener("click", resumeSession);
     document.getElementById("handheldKitButton").addEventListener("click", () => { resumeSession(); cycleEquippedWeapon(); });
     document.getElementById("handheldMountButton").addEventListener("click", () => { resumeSession(); cycleActiveMount(); });
@@ -20686,7 +20817,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
 
     document.getElementById("travelTrial").addEventListener("click", () => {
-      if (game.state !== "paused" || handheldJournal.hidden || travelBlocker(currentSettlement(settlementRoutes()))) return;
+      if (game.state !== "paused" || handheldJournal.hidden || !canEnterTrial() ||
+          game.exploration.windRun || travelBlocker(currentSettlement(settlementRoutes()))) return;
       resumeSession(false);
       startCrownringArenaActivity();
     });

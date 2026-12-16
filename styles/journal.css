@@ -1,0 +1,165 @@
+/* Suncrest field journal. The atlas and page tabs stay put as the list scrolls. */
+body:has(#handheldJournal:not([hidden])) #hud { visibility: hidden; }
+#overlay:has(#handheldJournal:not([hidden])) {
+  background: #020e20ae;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+#overlay:has(#handheldJournal:not([hidden])) > .buffs-panel { display: none; }
+#handheldJournal:not([hidden]) {
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr);
+  width: min(1130px, 100%);
+  height: min(748px, 90dvh);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: clamp(20px, 3.2vw, 40px);
+  gap: clamp(18px, 3.2vh, 30px);
+  outline: none;
+  text-align: left;
+  color: var(--ink);
+  font: 15px/1.45 "Avenir Next", system-ui, sans-serif;
+  text-shadow: none;
+}
+#handheldJournal [hidden] { display: none !important; }
+#handheldJournal button { text-transform: none; font-size: 14px; }
+#handheldJournal :is(button,summary):focus-visible { outline: solid 2px #ffdc83; outline-offset: -3px; }
+.journal-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid #efa95366;
+  padding-bottom: 22px;
+}
+.journal-head h2 { margin: 0 auto 0 0; color: var(--paper); font: bold clamp(23px, 2.4vw, 32px)/1.15 Georgia,serif; }
+.book-mark, #journalTabs svg { stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.book-mark { width: 38px; color: var(--brass); }
+.journal-xp { display: grid; grid-template-columns: 1fr auto; gap: 6px 22px; font-size: 13px; margin-right: 18px; }
+.journal-xp strong { color: var(--paper); }
+.journal-xp span, #journalDetails p { color: #bcd5d5; }
+.journal-xp i, .task-progress { grid-column: 1 / -1; height: 4px; background: #061326; }
+.journal-xp b { display: block; height: 100%; background: #ffc662; transform-origin: left; }
+#handheldJournalResume { min-width: 130px; }
+#handheldJournalResume span { margin-left: 10px; font-size: 11px; }
+#handheldJournalBody, .journal-leaf, #atlas { display: grid; min-height: 0; min-width: 0; }
+#handheldJournalBody { grid-template-columns: 44% minmax(0,1fr); gap: clamp(24px,4vw,58px); }
+#atlas { grid-template-rows: auto minmax(0,1fr) auto; gap: 14px; }
+.map-controls, .route-strip { display: flex; align-items: center; gap: 12px; min-width: 0; justify-content: space-between; }
+#surveyReadout { margin: 0; font: 700 13px Georgia, serif; color: var(--paper); letter-spacing: .045em; }
+#journalCompass { display: grid; place-items: center; min-height: 0; container-type: size; }
+#journalMap { width: min(100cqw, 100cqh); height: auto; cursor: crosshair; filter: drop-shadow(0 7px 10px #0006); }
+.route-strip { min-height: 46px; padding: 0 0 0 10px; border-left: 2px solid var(--brass); }
+.route-strip svg { width: 20px; color: var(--gold); flex: none; }
+#journalHint { color: #ffe6af; margin: 0 auto 0 0; font-weight: 600; }
+#handheldJournal #clearRoute, #handheldJournal #mapScale { padding: 0 14px; font-size: 13px; min-height: 40px; }
+.journal-leaf { grid-template-rows: auto minmax(0,1fr); gap: 24px; }
+#journalTabs { display: flex; border-bottom: 1px solid #e6b85e52; gap: 6px; }
+#journalTabs [role=tab] {
+  display: flex; flex: 1; justify-content: center; align-items: center; gap: 8px;
+  min-width: 0; padding: 0 0 12px; margin-bottom: -1px;
+  border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  color: #b0ccce; font-weight: 650; background: transparent;
+}
+#journalTabs svg { width: 21px; flex: none; }
+#journalTabs [role=tab]:hover { color: white; }
+#journalTabs [role=tab][aria-selected=true] { border-color: #ffc66a; color: #ffda86; }
+#journalDetails { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #97763d transparent; touch-action: pan-y; }
+#journalDetails [role=tabpanel] { padding: 0 4px 8px 0; }
+#journalDetails h3 { color: var(--paper); font: bold 20px/1.2 Georgia,serif; margin: 0 0 14px; }
+#journalDetails p { margin: 12px 0; }
+#placesPage details { border-bottom: 1px solid #97c1ce44; }
+#placesPage details[open] { padding-bottom: 16px; }
+#placesPage summary { padding: 14px 4px; color: var(--paper); font: bold 17px Georgia,serif; cursor: pointer; }
+#placesPage summary span { margin-left: 8px; font: 600 13px system-ui; color: #a9d2ca; }
+#placesPage summary::marker { color: var(--brass); font-size: 12px; }
+#placesPage details p { margin: 0 0 12px; }
+#travelBook summary { color: #8fe7d3; }
+.journal-print {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  min-height: clamp(110px, 20vh, 182px);
+  background: linear-gradient(15deg, #091929 1%, #052031cc 25%, transparent 70%),
+    url("../assets/textures/suncrest.jpg") center 28% / cover;
+  border: 1px solid #d5ab61a3;
+  padding: 20px 24px;
+  margin-bottom: 22px;
+  text-shadow: 0 2px 3px #051024;
+}
+#journalRegion { text-transform: uppercase; color: #ffd078; font-size: 12px; letter-spacing: .12em; font-weight: 800; }
+#journalDetails #questSummary { margin: 4px 0 0; font-size: clamp(24px,2vw,30px); color: #fff0cb; }
+#questEntries, #journalContacts, #roomList, #trailList, #destinations, #windList { display: grid; gap: 10px; }
+#handheldJournal .journal-entry {
+  display: grid; grid-template-columns: 10px minmax(0,1fr) auto; gap: 4px 14px; align-items: center;
+  padding: 16px 18px; width: 100%; text-align: left;
+  background: #14334a91; border: 1px solid #96a49d52; font-weight: 500;
+}
+.journal-entry::before { content: ""; grid-row: 1 / 3; width: 8px; height: 8px; border: 1.5px solid var(--brass); transform: rotate(45deg); }
+.journal-entry strong { grid-column: 2; color: var(--ink); font: bold 18px/1.2 Georgia,serif; }
+.journal-entry small { grid-column: 2; font-size: 14px; line-height: 1.4; color: #c3d8d9; }
+.journal-entry span { grid-column: 3; grid-row: 1 / 3; color: var(--paper); font-size: 13px; font-weight: bold; }
+.journal-entry em { grid-column: 2 / -1; margin-top: 6px; font: 600 13px/1.45 system-ui,sans-serif; color: #ffda8c; }
+#handheldJournal .journal-entry[aria-pressed=true] { border-color: #ecc067; background: #20524f9c; }
+.journal-entry:is([aria-pressed=true],[data-state=ready])::before { background: #ffcf72; }
+.task-progress { grid-column: 2 / -1; margin-top: 8px; background: linear-gradient(90deg,#5ed8ba var(--done),#061b2a var(--done)); }
+#handheldJournal button.secondary:not([role=tab],:disabled):hover { border-color: var(--paper); background-color: #245566; }
+#completedBook { margin: 24px 0 0; }
+#completedBook summary { color: var(--paper); cursor: pointer; padding: 10px 0; }
+#travelList { display: flex; gap: 8px; flex-wrap: wrap; }
+#travelTrial { margin-top: 10px; }
+#gearPage :is(.potion-inventory,.room-roster):not([hidden]) { display: grid; position: static; pointer-events: auto; width: auto; max-width: none; margin-top: 18px; }
+#gearPage .potion-slot { height: 48px; }
+#handheldJournal.in-activity:not([hidden]) { width: min(820px,100%); height: auto; }
+#handheldJournal.in-activity .journal-xp { display: none; }
+#journalActivity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; justify-content: space-between; margin: 0 0 14px; }
+#journalActivity strong { font: bold 19px Georgia, serif; color: var(--paper); }
+#journalActivity span { color: #a0eddb; font-size: 14px; }
+#handheldJournal.in-activity #atlas, #handheldJournal.in-activity #journalTabs { display: none; }
+#handheldJournal.in-activity #handheldJournalBody { grid-template-columns: minmax(0,1fr); }
+#handheldJournal.in-activity .journal-leaf { grid-template-rows: minmax(0,1fr); }
+@media (max-width: 880px) {
+  .journal-xp { display: none; }
+  #journalTabs svg { display: none; }
+  #handheldJournalBody { grid-template-columns: 39% minmax(0,1fr); gap: 18px; }
+  .journal-entry strong { font-size: 16px; }
+}
+@media (max-height: 660px), (max-width: 710px) {
+  #handheldJournal:not([hidden]) { height: 100%; gap: 12px; padding: 15px 20px; }
+  .journal-head { padding-bottom: 9px; gap: 10px; }
+  .journal-head h2 { font-size: 22px; }
+  .book-mark { width: 28px; }
+  .journal-head button, #handheldJournal #mapScale, #handheldJournal #clearRoute { min-height: 36px; padding: 0 10px; }
+  #handheldJournalResume { min-width: auto; }
+  #atlas, .journal-leaf { gap: 6px; }
+  #journalTabs button[role=tab] { padding: 0 0 5px; min-height: 36px; font-size: 13px; }
+  #handheldJournal .journal-entry { padding: 11px 12px; gap: 3px 10px; }
+  .journal-print { min-height: 80px; padding: 12px 16px; margin-bottom: 10px; }
+  #journalDetails #questSummary { font-size: 21px; }
+  #questsPage:has(#questEntries .journal-entry:nth-child(2)) .journal-print { display: none; }
+  #placesPage summary { padding-block: 12px; }
+  #journalDetails p { margin: 6px 0; font-size: 13px; }
+  .route-strip { min-height: 36px; padding-left: 4px; gap: 6px; }
+  .route-strip svg { display: none; }
+  #journalHint, #surveyReadout { font-size: 12px; }
+  .journal-entry small { font-size: 13px; }
+}
+@media (max-width: 670px) {
+  #journalTabs button[role=tab] { font-size: 12px; }
+  .map-controls { gap: 4px; }
+  #handheldJournal #mapScale { padding: 0 6px; }
+  #journalDetails .journal-entry span { font-size: 11px; }
+  .journal-entry::before { display:none; }
+  #handheldJournal .journal-entry { grid-template-columns: 0 minmax(0,1fr) auto; padding-left: 2px; }
+}
+@media (max-width: 550px) {
+  .book-mark, #handheldJournalResume span { display:none; }
+  .journal-head h2 { font-size: 18px; }
+  #handheldJournalBody { grid-template-columns: 1fr; grid-auto-rows: max-content; overflow-y: auto; }
+  #journalCompass { height: 190px; }
+  #journalDetails { overflow: visible; }
+  .journal-leaf { grid-template-rows: auto auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #journalDetails [role=tabpanel]:not([hidden]) { animation: journal-turn 150ms ease-out; }
+  @keyframes journal-turn { from { opacity: .5; transform: translateY(4px); } }
+}

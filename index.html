@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="styles/app.css?v=20261216-duel">
   <link rel="stylesheet" href="styles/visit.css?v=20261216-roads">
   <link rel="stylesheet" href="styles/conversation.css?v=20261216-talk">
+  <link rel="stylesheet" href="styles/journal.css">
+  <link rel="stylesheet" href="styles/journalGear.css">
 </head>
 <body>
   <div id="game"></div>
@@ -132,7 +134,7 @@
         </svg>
         <span id="dayPhaseLabel">Daylight</span>
       </div>
-      <span class="map-key">Tab · World &amp; gear</span>
+      <span class="map-key">Tab · Field journal</span>
       <canvas class="minimap-canvas" id="questMap" width="352" height="352" aria-label="World minimap with compass"></canvas>
     </div>
 
@@ -377,7 +379,7 @@
         <button id="resumeButton" hidden>Resume</button>
         <button id="trialsButton" class="secondary" type="button" hidden>Crownring</button>
         <button id="helpButton" class="secondary" hidden>Help</button>
-        <button id="handheldJournalButton" class="secondary" type="button" hidden>World &amp; gear</button>
+        <button id="handheldJournalButton" class="secondary" type="button" hidden>Field journal</button>
         <button id="handheldKitButton" class="secondary" type="button" hidden>Change kit</button>
         <button id="handheldMountButton" class="secondary" type="button" hidden>Change mount</button>
         <button id="handheldYieldButton" class="secondary" type="button" hidden>Yield activity</button>
@@ -387,36 +389,66 @@
         <button id="restartButton" class="secondary" hidden>Restart</button>
       </div>
     </section>
-    <section id="handheldJournal" class="panel" hidden aria-label="World, quests and gear">
-      <div class="journal-head"><h2>World &amp; Gear</h2><button id="handheldJournalBack" class="secondary" type="button">Back</button></div>
-      <p id="handheldProgress"></p>
+    <section id="handheldJournal" class="panel" hidden tabindex="-1" role="dialog" aria-modal="true" aria-label="Field journal">
+      <header class="journal-head">
+        <svg viewBox="0 0 36 36" aria-hidden="true" class="book-mark"><path d="M18 9Q12 4 3 6V28Q12 26 18 31Q24 26 33 28V6Q24 4 18 9V31M7 11L14 13M7 16L14 18M7 21L12 22M26 10L22 18H25V23H27V18H30Z"/></svg>
+        <h2>Field Journal</h2>
+        <div class="journal-xp"><strong id="journalLevel"></strong><span id="handheldProgress"></span><i><b id="journalFill"></b></i></div>
+        <button id="handheldJournalBack" class="secondary" type="button">Menu</button>
+        <button id="handheldJournalResume" type="button">Resume <span aria-hidden="true">▶</span></button>
+      </header>
       <div id="handheldJournalBody">
         <div id="atlas">
-          <p id="surveyReadout"></p>
-          <p id="journalHint" role="status"></p>
-          <button type="button" class="secondary" id="clearRoute">Clear marker</button>
-          <button type="button" id="travelTrial" hidden>Enter Crownring</button>
+          <div class="map-controls">
+            <span id="surveyReadout"></span>
+            <button class="secondary" type="button" id="mapScale"></button>
+          </div>
+          <div id="journalCompass">
+            <canvas width="880" height="880" id="journalMap" aria-label="Map of the surveyed valley. Select a point to place a marker."></canvas>
+          </div>
+          <div class="route-strip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L20 21L12 17L4 21Z" fill="currentColor"/></svg>
+            <p id="journalHint" role="status"></p>
+            <button type="button" class="secondary" id="clearRoute">Clear</button>
+          </div>
         </div>
-        <div id="journalDetails">
-          <section id="ledgerHelp"><h3>House stamps</h3><p id="stampStatus"></p><p>Read roadside signs to follow a trail through the passes. Approach a door and enter on foot. Pick one boon for the valley. Print routes to reveal the map and gain 5 XP per new stamp. Every three stamps extend sight by 1 m.</p><div id="roomList"></div></section>
-          <section id="trailSection"><h3>Beacon trails</h3><p>Find diamonds for 25 XP and fast travel. Beacons 1, 3 and 5 each unlock a Crownring redraw per run.</p><div id="trailList"></div></section>
-          <section id="windBook">
-            <h3>Wind trails · <span id="windCount"></span></h3>
-            <p>Mark a start below. Follow the road to its end for 60 XP, a map reveal and a travel stop.</p>
-            <p>Race from the red arch on foot or mounted. Aim through the centre for longer boosts. The green bar shows wind left. Finish for +3 m sight. Match ★ for 40 XP. Rewards apply once per trail.</p>
-            <div id="windList"></div>
-            <p>Find the hidden chimes for +5% road speed each on foot. Landmarks give clues.</p>
-            <ul id="chimeNotes"></ul>
-          </section>
-          <details id="peopleBook" hidden>
-            <summary>People &amp; services <span id="contactCount"></span></summary>
-            <div id="contactList"></div>
-          </details>
-          <section id="routeList"><h3>Track a quest or place</h3><div id="destinations"></div></section>
-          <section><h3>Fast travel</h3><p id="travelHint"></p><div id="travelList"></div></section>
+        <div class="journal-leaf">
+          <div role="tablist" aria-label="Journal pages" id="journalTabs">
+            <button type="button" class="secondary" id="questsTab" role="tab" aria-controls="questsPage" aria-selected="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20L8 5Q9 2 12 3H21L18 19Q18 21 15 21H5Q2 21 3 17H14Q13 21 16 21M11 8H17M10 12H15"/></svg>Quests</button>
+            <button type="button" class="secondary" id="placesTab" role="tab" aria-controls="placesPage" aria-selected="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20L9 7L12 12L16 4L23 20H2M12 12L16 20M13 10L16 12L19 10"/></svg>Places</button>
+            <button type="button" class="secondary" id="peopleTab" role="tab" aria-controls="peopleBook" aria-selected="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M2 21V19Q3 14 10 14T18 19V21ZM17 5Q22 8 17 11M18 14Q23 15 22 20H20"/></svg>People</button>
+            <button type="button" class="secondary" id="gearTab" role="tab" aria-controls="gearPage" aria-selected="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5L12 2L21 5V11Q21 17 12 22Q3 17 3 11ZM12 2V22M3 10H21"/></svg>Gear</button>
+          </div>
+          <div id="journalDetails">
+            <div id="questsPage" role="tabpanel" aria-labelledby="questsTab">
+              <div class="journal-print"><span id="journalRegion"></span><h3 id="questSummary"></h3></div>
+              <div id="questEntries"></div>
+              <details id="completedBook" hidden><summary></summary><div id="completedList"></div></details>
+            </div>
+            <div id="placesPage" role="tabpanel" aria-labelledby="placesTab" hidden>
+              <details id="travelBook"><summary>Fast travel <span></span></summary><p id="travelHint"></p><div id="travelList"></div>
+                <button type="button" id="travelTrial" hidden>Enter Crownring</button>
+              </details>
+              <details id="routeList"><summary>Mark a route <span></span></summary><div id="destinations"></div></details>
+              <details id="trailSection"><summary>Beacons <span></span></summary><div id="trailList"></div></details>
+              <details id="windBook"><summary>Wind trails <span></span></summary><p id="windCount"></p><div id="windList"></div><ul id="chimeNotes"></ul></details>
+              <details id="ledgerHelp"><summary>Houses <span></span></summary><p id="stampStatus"></p><div id="roomList"></div></details>
+            </div>
+            <div id="peopleBook" role="tabpanel" aria-labelledby="peopleTab" hidden>
+              <h3>People &amp; services</h3><div id="journalContacts"></div>
+            </div>
+            <div id="gearPage" role="tabpanel" aria-labelledby="gearTab" hidden>
+              <div id="journalActivity" hidden></div>
+              <div id="journalGear"></div>
+              <div id="journalEffects"></div>
+            </div>
+          </div>
         </div>
       </div>
-      <button id="handheldJournalResume" type="button">Resume journey</button>
     </section>
     <section class="help-card panel" id="helpPanel" hidden aria-label="How Ironhold works">
       <h2>How Ironhold Works</h2>

@@ -1913,54 +1913,6 @@ button { touch-action: manipulation; }
 }
 .handheld #compass:not([hidden]) { top: calc(58px + env(safe-area-inset-top)); font-size: 11px; max-width: 40vw; padding: 4px 8px; }
 .handheld #compassArrow { width: 14px; }
-#handheldJournal {
-  width: min(940px, 100%);
-  max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  padding: 18px;
-  display: grid;
-  gap: 12px;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-}
-#handheldProgress { margin: 0; font-size: 11px; color: var(--muted); }
-.journal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.journal-head h2 { font-size: 18px; margin: 0; color: #f7df9a; }
-#handheldJournalBody {
-  min-height: 0;
-  display: grid;
-  gap: 18px;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-}
-#atlas, #journalDetails {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  padding: 6px;
-}
-#atlas { text-align: center; }
-#handheldJournal :is(.minimap-panel,.quest-log,.kit-panel,.potion-inventory,.buffs-panel,.room-roster):not([hidden]) {
-  display: grid;
-  position: static;
-  width: auto;
-  pointer-events: auto;
-  max-width: none;
-  margin: 0 0 12px;
-}
-#handheldJournal :is(.map-key,.potion-inventory-head strong) { display: none; }
-#handheldJournal .daylight-readout { width: 100%; }
-#handheldJournal .minimap-canvas { width: min(100%, max(180px, calc(100dvh - 380px))); justify-self: center; height: auto; aspect-ratio: 1; cursor: crosshair; }
-#handheldJournal .potion-slot { height: 48px; }
-#handheldJournal h3 { margin: 0 0 8px; color: #f5cf82; font: 600 18px Georgia, serif; }
-#journalDetails section { margin-bottom: 18px; }
-#destinations, #travelList, #trailList { display: flex; gap: 6px; flex-wrap: wrap; }
-#journalHint, #travelHint { font-size: 13px; color: #e4d5b4; margin: 8px auto; }
-#handheldJournalBody button { font-size: 12px; font-weight: 600; padding: 6px 10px; text-transform: none; }
-:is(#destinations, #trailList, #windList) button[aria-pressed=true] { border-color: #f6c877; color: #ffdf9d; background: #6b4a24a3; }
-@media (max-height: 540px) {
-  #handheldJournal { max-height: calc(100dvh - 24px); padding: 10px; gap: 4px; }
-  #handheldJournalBody { gap: 6px; }
-  #handheldJournal .minimap-canvas { width: min(100%, 48vh); justify-self: center; }
-  #handheldJournal .daylight-readout { display: none; }
-}
 @media (max-width: 600px) {
   .start-card { padding: 16px; }
 
@@ -1971,9 +1923,6 @@ button { touch-action: manipulation; }
   .help-card { max-height: calc(100dvh - 24px); padding: 16px; gap: 10px; min-height: 0; }
   .help-card h2 { font-size: 18px; }
   .completion-card { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
-  #handheldJournalBody { grid-template-columns: 1fr; overflow-y: auto; }
-  #atlas, #journalDetails { overflow: visible; }
-  #handheldJournal .minimap-canvas { width: 210px; justify-self: center; }
 }
 @media (max-height: 500px) and (min-width: 480px) {
   .start-card { padding: 12px 18px; }
@@ -2115,11 +2064,6 @@ body:has(#bell:not([hidden])) #hud { visibility: hidden; }
   .bell-sheet header { margin-bottom: 0; }
 }
 
-#trailSection p { margin: 6px 0 10px; color: #cfdddc; font-size: 13px; }
-#trailList button { color: #f5d491; }
-#windList { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
-#windList button { color: #ffdc8a; text-align: left; }
-#windList small { display: block; margin-top: 4px; font-size: 11px; color: #c4dbda; }
 #hud .panel { background: linear-gradient(160deg, #14282bee, #0d171bec); border-color: #d0ae6e69; }
 #hud .activity-result { background: linear-gradient(155deg, #162f30f7, #081318f7); border-top-color: #f4c876; }
 .result-title { font: 500 30px/1.08 Georgia, serif; }

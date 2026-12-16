@@ -1,3 +1,4 @@
+import { learnPlace } from "./journal.js";
 import { crafts, chartFor, pressChart, sealReach } from "./lodgings.js";
 import { roomArt } from "./roomArt.js";
 
@@ -65,6 +66,7 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
     } else {
       beat = .55;
       const { xp, mapped } = pressChart(ledger,door,game.exploration.atlas,chart.points);
+      learnPlace(data, chart.id);
       if (xp) award(xp);
       const reach = xp && ledger.stamps.length%3===0 ? " · Map reach "+sealReach(ledger.stamps)+" m" : "";
       if (xp) {

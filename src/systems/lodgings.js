@@ -74,5 +74,5 @@ export function chartFor(door, world) {
   const others = towns.filter((_,i)=>i!==home);
   const dest = door.id==="home" ? world.city : door.id==="mill" ? world.arenaCity
     : others[(Math.max(0,home-1)+order)%others.length];
-  return { name:dest.name, points:roadGuide(world,door)(dest) };
+  return { id:dest.id, name:dest.name, points:roadGuide(world,door)(dest) };
 }
