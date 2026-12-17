@@ -57,7 +57,7 @@ import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, 
 import { createMinimap } from "./systems/minimap.js";
 import { EYE_HEIGHT, RETICLE_NDC_Y, SHOULDER_FOV, SIGHT_OFFSET, placeEyes, setPerspective } from "./systems/firstPerson.js";
 import { createFirstPersonHands } from "./systems/firstPersonHands.js";
-import { caverns, caveSection, caveAt, cavePoint, insideCave, caveObstructed, constrainCave, caveObjective, drawCaveMap } from "./systems/caverns.js";
+import { caverns, caveLanding, caveSection, caveAt, cavePoint, insideCave, caveObstructed, constrainCave, caveObjective, drawCaveMap } from "./systems/caverns.js";
 import { caveMouth, caveInterior, disposeCave, dressCaveEnemy } from "./systems/cavernArt.js";
 import { drawDelveMap, inTreasury, rematchRank, delves, gradeDelves, reservedForDelve, delveObstructed, touchSeal, tickSeal } from "./systems/delves.js";
 import { buildDelve } from "./systems/delveArt.js";
@@ -5976,27 +5976,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function addCaveMouths(group) {
     const world = game.exploration;
     for (const plan of caverns) {
-      // Existing seeds may have a tree, path or pond at the landmark.
-      // Find a dry pad without consuming the world's shared random stream.
-      let x, z;
-      for (let i=0;i<3000;i++) {
-        const radius = Math.sqrt(i)*.86;
-        x=plan.x+Math.cos(i*2.39996)*radius;
-        z=plan.z+Math.sin(i*2.39996)*radius;
-        if (isExplorationBlocked(x,z) || overlapsRoad(x,z,5) || !clearFooting(x+world.origin.x,z+world.origin.z,i<2000 ? 5 : 3)) continue;
-        if (Math.abs(explorationGroundLocalY(x,z)-explorationGroundLocalY(x,z+3))<1) break;
-      }
-      const mouth = caveMouth(plan);
-      setExplorationLocalGroundPosition(mouth,x,z);
+      const pad=caveLanding(plan,explorationGroundLocalY,
+        (x,z)=>Math.hypot(x,z)>world.radius-9 || isExplorationBlocked(x,z) || overlapsRoad(x,z,5.4),
+        (x,z,r)=>clearFooting(x+world.origin.x,z+world.origin.z,r));
+      if (!pad) continue;
+      const mouth=caveMouth(plan,pad.rise);
+      mouth.position.set(pad.x,pad.y,pad.z);
+      mouth.rotation.y=pad.yaw;
       group.add(mouth);
-      for (const side of [-1,1]) addExplorationCollider(x+side*2.8,z,1.8,"stone");
-      addExplorationCollider(x,z-.9,1.5,"stone");
-      const entry = explorationToWorld(x,z+2.5);
+      // Index the solid parts separately. One world-aligned box around a
+      // rotated arch would put the camera inside the rock on the way out.
+      const walls=[];
+      for (const [side,forward,r] of [[-3.62,.32,2],[3.62,.32,2],[0,-1.45,2.4]]) {
+        const p=pad.at(side,forward);
+        const c=addExplorationCollider(p.x,p.z,r,"stone");
+        walls.push(new THREE.Box3(new THREE.Vector3(c.x-r,pad.y-1,c.z-r),
+          new THREE.Vector3(c.x+r,pad.y+5.6,c.z+r)));
+      }
+      const entry=explorationToWorld(pad.entry.x,pad.entry.z);
       world.caves.push({
-        plan, mouth, entry, x:world.origin.x+plan.offset, z:world.origin.z,
+        plan, mouth, walls, entry, x:world.origin.x+plan.offset, z:world.origin.z,
         mask:progression.exploration.caveFinds[plan.id] || 0, stocked:false, vacant:0
       });
-      world.dungeonPois.push({id:plan.id,name:plan.name,localX:x,localZ:z+2.5,radius:13,biome:plan.biome,cave:plan});
+      world.dungeonPois.push({id:plan.id,name:plan.name,localX:pad.entry.x,localZ:pad.entry.z,radius:13,biome:plan.biome,cave:plan});
     }
   }
 
@@ -6132,7 +6134,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.velocity.set(0,0,0);
     player.group.position.copy(player.position);
     player.group.position.y=explorationGroundWorldY(player.position.x,player.position.z);
-    game.cameraYaw=player.yaw=player.group.rotation.y=enter ? 0 : Math.PI;
+    game.cameraYaw=player.yaw=player.group.rotation.y=enter ? 0 : site.mouth.rotation.y+Math.PI;
     game.cameraPitch=enter ? -.27 : VALLEY_PITCH;
     followCamera=shoulderRig();
     updateCaves(0,canSimulateSharedWorld());
@@ -11134,6 +11136,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       pine:addMountainPine, oak:addBriarOak, cactus:addDesertCactus, tree:addExplorationTree, rock:addExplorationRock,
       autumn, autumnTip
     });
+    addCaveMouths(group);
     game.exploration.woodland = woodland(group,game.exploration,{
       ...woodlot, height:explorationGroundLocalY, region:biomeAt, blocked:isExplorationBlocked,
       collider:addExplorationCollider, distance:distanceToRoadSegment
@@ -11142,7 +11145,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.doors = entrances(group,game.exploration);
     placeHoards(group);
     settleFieldObjects();
-    addCaveMouths(group);
     // Shared actors come from the host. Enemy rolls are the final use of
     // the seeded stream, after all scenery and items have been placed.
     if (canSimulateSharedWorld()) {
@@ -11160,8 +11162,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       game.exploration.horse?.group,
       game.exploration.waterways.stream, ...game.exploration.delves.flatMap(site=>site.art.dynamic)
     ].filter(Boolean);
-    game.valleyBounds = indexScenery(group, [...excludeRoots, materials.path, laneSurface, materials.reed, materials.dryBrush],
-      game.exploration.woodland.bounds, game.exploration.delves.map(site=>site.art.gate));
+    game.valleyBounds = indexScenery(group, [...excludeRoots, materials.path, laneSurface, materials.reed, materials.dryBrush,
+      ...game.exploration.caves.map(site=>site.mouth)],
+      [...game.exploration.woodland.bounds, ...game.exploration.caves.flatMap(site=>site.walls)],
+      game.exploration.delves.map(site=>site.art.gate));
     game.explorationBatches = buildStaticWorldBatches({ THREE, root: group, cellSize: 32, excludeRoots });
     weather.dressValley(group, [
       woodlot.canopy, materials.pine, materials.pineDeep, materials.pineSnow, materials.broadleaf, materials.broadleafLight,

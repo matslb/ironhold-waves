@@ -5,10 +5,10 @@ import {cutFir,meadowTuft} from "../src/systems/hedgerows.js";
 import {woodland,leaves} from "../src/systems/woodland.js";
 import {indexScenery,safeBoom} from "../src/systems/sightlines.js";
 
-function plant() {
+function plant(caves=[]) {
   const group=new THREE.Group(), trees=[];
   const mat=new THREE.MeshStandardMaterial();
-  const world={seed:"explore-1871",radius:460,origin:{x:180,z:0},
+  const world={seed:"explore-1871",caves,radius:460,origin:{x:180,z:0},
     wilds:{seedPoints:[{x:136,z:40}]},herbNodes:[],villages:[],lakes:[],
     roads:[{fromX:-460,toX:460,fromZ:105,toZ:105,width:4}]};
   const growth=woodland(group,world,{
@@ -33,6 +33,23 @@ test("seeded woods leave the road open and keep the camera outside the trunks",(
   assert.ok(safeBoom(grid,eye,far)<4);
   growth.dispose();
   other.growth.dispose();
+});
+
+test("trunks and ground cover leave the rotated cave approach clear",()=>{
+  const original=plant();
+  const {x,z}=original.trees[0];
+  original.growth.dispose();
+  const {group,trees,growth}=plant([{mouth:{position:{x,z},rotation:{y:Math.PI/2}}}]);
+  assert.ok(!trees.some(t=>t.x>x-2.5 && t.x<x+15 && Math.abs(t.z-z)<3.6));
+  growth.focus({x:x+180,z},false);
+  for (const batch of group.children.slice(3)) {
+    for (let i=0;i<batch.count;i++) {
+      const a=batch.instanceMatrix.array;
+      const dx=a[16*i+12]-x, dz=a[16*i+14]-z;
+      assert.ok(dx<=-2.5 || dx>=6.6 || Math.abs(dz)>=2.65);
+    }
+  }
+  growth.dispose();
 });
 
 test("groves and ground cover share six draws and stay inside the buffers across the valley",()=>{

@@ -66,6 +66,41 @@ export const caverns = plans.map((plan,index) => {
     xp:90+index*45, crowns:24+index*12};
 });
 
+// Search the same spiral on every client without advancing the world seed.
+// Prefer an opening facing the valley and a clear, gently sloping approach.
+export function caveLanding(plan, ground, blocked, clear) {
+  const facing = Math.atan2(-plan.x,-plan.z);
+  let best, lowest = Infinity;
+  for (let i=0;i<3000 || (!best && i<6000);i++) {
+    const radius = Math.sqrt(i)*.86;
+    const x=plan.x+Math.cos(i*2.39996)*radius;
+    const z=plan.z+Math.sin(i*2.39996)*radius;
+    if (blocked(x,z) || !clear(x,z,i<3000 ? 5.4 : 4)) continue;
+    const y=ground(x,z);
+    for (const turn of [0,.65,-.65,1.3,-1.3,Math.PI]) {
+      const yaw=facing+turn, fx=Math.sin(yaw), fz=Math.cos(yaw);
+      const at=(side,forward)=>({x:x+side*fz+forward*fx,z:z-side*fx+forward*fz});
+      const front=at(0,5.2);
+      if (!clear(front.x,front.z,i<3000 ? 2.6 : 1.4)) continue;
+      const rise=(side,forward)=>{
+        const p=at(side,forward);
+        return ground(p.x,p.z)-y;
+      };
+      const slope=Math.max(Math.abs(rise(-4,0)),Math.abs(rise(4,0)),Math.abs(rise(0,2.5))*2,
+        Math.abs(rise(0,5.2)),Math.abs(rise(0,-3)),Math.abs(rise(-2,3)),Math.abs(rise(2,3)));
+      // Include the view from the shoulder camera, beyond the flagstones.
+      const view=at(0,10.5);
+      const sightline=Math.max(0,Math.abs(rise(0,8))-1.25,rise(0,12)-1.6,rise(0,16)-2.5);
+      const score=slope+sightline+Math.abs(turn)*.24+radius*.028+(clear(view.x,view.z,3.1) ? 0 : 2.5);
+      if (score>=lowest) continue;
+      best={x,z,y,yaw,at,rise,entry:at(0,2.5)};
+      lowest=score;
+    }
+    if (lowest<=.9+radius*.028) break;
+  }
+  return best;
+}
+
 export function caveSection(plan, d) {
   const t = clamp(d,0,plan.length)/2;
   const i = Math.min(plan.sections.length-2,Math.floor(t));

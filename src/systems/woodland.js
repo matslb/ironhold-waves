@@ -147,9 +147,19 @@ export function woodland(root,world,{fir,grass,fern,tuft,wood,canopy,height,regi
     if(Math.hypot(x,z)<312 || Math.abs(z)<120) return region(x,z);
     return z<0 ? (x<0?"desert":"briar") : (x<0?"swamp":"mountain");
   }
+  // Leave the stone paths bare and keep the longer camera approach free of trunks.
+  const paths=(world.caves || []).map(({mouth})=>({
+    x:mouth.position.x,z:mouth.position.z,dx:Math.sin(mouth.rotation.y),dz:Math.cos(mouth.rotation.y)
+  }));
+  function onApproach(x,z,reach,width) {
+    return paths.some(p=>{
+      const a=x-p.x,b=z-p.z,d=a*p.dx+b*p.dz;
+      return d>-2.5 && d<reach && Math.abs(a*p.dz-b*p.dx)<width;
+    });
+  }
   const neighbours=new Map();
   function plantTree(x,z) {
-    if(Math.hypot(x,z)<22 || Math.hypot(x,z)>world.radius-7 || onRoad(x,z,3.6) || blocked(x,z)) return;
+    if(Math.hypot(x,z)<22 || Math.hypot(x,z)>world.radius-7 || onRoad(x,z,3.6) || onApproach(x,z,15,3.6) || blocked(x,z)) return;
     const type=climate(x,z), y=height(x,z);
     if(type==="desert" || y>27 || Math.abs(height(x+1,z)-height(x-1,z))>1.8 ||
        Math.abs(height(x,z+1)-height(x,z-1))>1.8) return;
@@ -207,7 +217,7 @@ export function woodland(root,world,{fir,grass,fern,tuft,wood,canopy,height,regi
   const local={x:0,z:0};
   function patch(x,z,edge=false) {
     if (reservedForDelve(x,z,2) || world.churchyards?.reserved(x,z) || world.wildSites?.reserved(x,z)) return;
-    if(Math.hypot(x,z)>world.radius || (Math.abs(x)<14 && Math.abs(z)<8) || onRoad(x,z,.68)) return;
+    if(Math.hypot(x,z)>world.radius || (Math.abs(x)<14 && Math.abs(z)<8) || onRoad(x,z,.68) || onApproach(x,z,6.6,2.65)) return;
     local.x=world.origin.x+x;
     local.z=world.origin.z+z;
     if(world.villages.some(t=>inSettlement(local,t)) || bankDistance(x,z)<7) return;

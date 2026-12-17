@@ -1,6 +1,7 @@
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 import { seededRandom } from "../core/math.js";
 import { caveSection } from "./caverns.js";
+import { carveEntrance } from "./caveEntrance.js";
 
 // Batch the rock, glints and formations by material. All measurements are
 // local to the cave mouth, including the sloped floor sampled by combat.
@@ -43,21 +44,21 @@ function stonework(random) {
     });
     return root;
   }
-  return {face,spire,finish};
+  return {tri,face,spire,finish};
 }
 
-export function caveMouth(plan) {
-  const random = seededRandom(plan.id);
-  const {face,spire,finish}=stonework(random);
-  for (const side of [-1,1]) {
-    for (let i=0;i<4;i++) spire(side*(2.35+i*.66),-2,-.5+random(),1.6,.5,7-i*.86,plan.rock,false,-side*.65);
-    spire(side*1.55,0,1.1,.25,0,2,plan.glow,true,side*.34);
-    spire(side*1.94,0,1.22,.19,0,1.23,plan.accent,true,side*.22);
-  }
-  spire(0,3,-.38,2.86,1,2.5,plan.rock,false,.32,.67);
-  face([-2,-1,0],[2,-1,0],[2,3.7,0],[-2,3.7,0],0x080911,true);
-  spire(0,3.4,1.15,.44,0,.95,plan.glow,true);
-  return finish();
+export function caveMouth(plan, ground=()=>0) {
+  const random=seededRandom(plan.id);
+  const art=stonework(random);
+  carveEntrance(plan,ground,art,random);
+  const root=art.finish();
+  root.traverse(node=>{
+    if (node.material?.isMeshStandardMaterial) {
+      node.castShadow=true;
+      node.receiveShadow=true;
+    }
+  });
+  return root;
 }
 
 export function caveInterior(plan) {
