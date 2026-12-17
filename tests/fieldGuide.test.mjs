@@ -26,13 +26,13 @@ test("hero guides match the five action slots and cover every skill once", () =>
 test("hero pages use the viewed hero’s unlocks, discounted costs and input mode", () => {
   const wizard = helpClassGuide.find(p => p.character === "wizard");
   const ranger = helpClassGuide.find(p => p.character === "ranger");
-  const progress = { level: 7, tuning: { ...defaultCombatTuning, burstManaCost: 15 } };
+  const progress = { level: 8, tuning: { ...defaultCombatTuning, burstManaCost: 15 } };
   const spells = guideSkills(wizard, progress, true);
   assert.deepEqual(spells.map(s => s.control), ["Bolt", "Burst", "Draught", "Frost", "Storm"]);
   assert.deepEqual(spells.filter(s => s.locked).map(s => s.id), ["stormcrown"]);
   assert.equal(spells[1].cost, 15);
   const arrows = guideSkills(ranger, progress, false);
   assert.equal(arrows[1].control, "RMB / K");
-  assert.ok(arrows.every(s => !s.locked));
+  assert.deepEqual(arrows.filter(s => s.locked).map(s => s.id), ["heartseeker"]);
   assert.ok(guideSkills(wizard, { ...progress, level: 1, unlocked: true }, true).every(s => !s.locked));
 });

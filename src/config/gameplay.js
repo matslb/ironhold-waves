@@ -37,7 +37,7 @@ export const PLAYER_REGEN_DELAY = 7.5;
 export const PLAYER_REGEN_RATE = 1.8;
 export const PLAYER_REGEN_THREAT_RADIUS = 18;
 export const POTION_INVENTORY_CAPACITY = 3;
-export const POTION_SLOT_UNLOCK_LEVELS = [2, 5, 8];
+export const POTION_SLOT_UNLOCK_LEVELS = [2, 11, 21];
 // Gatherable valley herbs: personal counted material capped low so the pouch
 // stays a light first inventory boundary instead of loot spam.
 export const HERB_POUCH_CAP = 9;

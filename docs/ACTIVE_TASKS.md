@@ -45,6 +45,9 @@ Completion rules:
 
 ## Combat and class balance
 
+- [x] Each hero learns abilities at levels 3, 8 and 15 and improves them through level 30. Quest kits work on receipt and gain a second bonus at 5, 13 or 20. Frost kits improve at 26. Quest perks reach rank four at 27 and 29.
+- [x] Ten Crownring waves without bonuses earn 95 crowns, enough for the first kit at 85. Kits enter the market through level 28. Check the cost of switching classes against the shared purse when tuning prices in `marketKits.js`. The market and class balance tests cover purchases, training and combat through the cap.
+
 - [x] Each class has five original kits and ten market weapons. Verified all 40 purchases and combat effects in the market kit tests.
 - [x] A precision strike gives an ally 2.5 seconds to follow up for a shared resource refund. Verified with a Knight and Sentinel in Chrome and the class balance tests.
 - [x] Rooms use anonymous Firebase sessions and switch from Realtime Database to WebRTC when possible. The host resolves shared combat. Saves stay local. Run `npm run test:rooms` for emulator checks.
@@ -524,7 +527,7 @@ Support: UI / UX, Multiplayer / Netcode, QA / Playtest
 Status: `[x] Done`
 
 Done evidence:
-- Exploration progression now stores a compact three-slot potion pouch, with slots unlocking at levels 2, 5, and 8.
+- Exploration progression now stores a compact three-slot potion pouch, with slots unlocking at levels 2, 11, and 21.
 - Ordinary field/full potions picked up at full health are stored when an unlocked slot is open; wounded players still consume pickups immediately.
 - Wizard Healing Draughts remain shared support drops that can be consumed by the caster or any wounded player, and are not pocketed at full health.
 - Stored potions render in fixed HUD slots with vial icons, locked slot labels, and `H`/click use.

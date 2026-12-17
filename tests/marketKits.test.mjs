@@ -31,8 +31,8 @@ function hit(id, enemy, options={}) {
 
 for (const [character,weapon] of Object.entries(defaultWeaponByCharacter)) {
   test(character+" can preview, buy and re-equip ten personal weapons without duplicating purchases",()=>{
-    const context = { character, weapon, level:3, busy:false };
-    let purse = readPurse({balance:1000});
+    const context = { character, weapon, level:30, busy:false };
+    let purse = readPurse({balance:3000});
     const state = marketState(purse,context);
     assert.equal(state.equippedName,equipmentDefs[weapon].name);
     const kits = state.items.filter(it=>it.category==="Kits");
@@ -44,10 +44,10 @@ for (const [character,weapon] of Object.entries(defaultWeaponByCharacter)) {
       assert.equal(tradeItem(purse,kit.id,{...context,busy:true}),null);
       assert.equal(tradeItem(readPurse({balance:kit.price-1}),kit.id,context),null);
       const balance = purse.balance;
-      if (["bash","pierce"].includes(kit.trigger)) {
-        assert.equal(tradeItem(purse,kit.id,{...context,level:1}),null);
-      }
-      assert.equal(tradeItem(purse,kit.id,context).owned,false);
+      assert.equal(tradeItem(purse,kit.id,{...context,level:kit.level-1}),null);
+      assert.equal(tradeItem(purse,kit.id,{...context,level:undefined}),null);
+      assert.equal(purse.balance,balance);
+      assert.equal(tradeItem(purse,kit.id,{...context,level:kit.level}).owned,false);
       purse = readPurse(JSON.parse(JSON.stringify(purse)));
       assert.equal(tradeItem(purse,kit.id,{...context,weapon:kit.id}),null);
       assert.equal(tradeItem(purse,kit.id,context).owned,true);
@@ -68,7 +68,7 @@ for (const [character,weapon] of Object.entries(defaultWeaponByCharacter)) {
       })[character]});
     }
     assert.equal(precise("cinder").affix,"cinder");
-    assert.equal(enemy.burn,9);
+    assert.equal(enemy.burn,6);
     const gale = hit(id("gale"),foe());
     assert.equal(gale.affix,"gale");
     assert.ok(gale.guard>=4 || gale.mana>=4);

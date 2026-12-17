@@ -47,7 +47,7 @@ function engraving(id) {
   return icon;
 }
 
-export function renderJournalGear(root, { character, health, maxHealth, resource, kits, equipped, apparel = [], worn, perks, blocked, equip }) {
+export function renderJournalGear(root, { next, character, health, maxHealth, resource, kits, equipped, apparel = [], worn, perks, blocked, equip }) {
   const hero = element("header", "gear-hero");
   const portrait = element("span", "crest");
   portrait.dataset.hero = character;
@@ -59,6 +59,7 @@ export function renderJournalGear(root, { character, health, maxHealth, resource
     element("span", "gear-hp", hp + " / " + maxHealth + " HP"), life,
     element("span", "gear-held", resource));
   root.replaceChildren(hero);
+  if (next) root.append(element("p", "gear-reason", "Next · " + next));
 
   if (blocked && (kits.length > 1 || apparel.length > 1)) {
     const reason = typeof blocked === "string" ? blocked : "Finish your move before changing gear.";
@@ -98,7 +99,7 @@ export function renderJournalGear(root, { character, health, maxHealth, resource
   if (perks.length) {
     const effects = element("dl", "gear-perks");
     for (const perk of perks) {
-      effects.append(element("dt", "gear-name", perk.name), element("dd", "gear-effect", perk.summary));
+      effects.append(element("dt", "gear-name", perk.name + " " + perk.rank), element("dd", "gear-effect", perk.summary));
     }
     root.append(element("h3", "gear-heading", "Perks"), effects);
   }

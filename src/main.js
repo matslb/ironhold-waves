@@ -76,6 +76,7 @@ import { draft, encounter, payout, sigils, sigilStrike } from "./systems/crownri
 import { bearingTo, waypointFor, travelRestriction } from "./systems/wayfinding.js?v=20261216-talk";
 import * as THREE from "./vendor/three-0.160.0.module.min.js";
 import {
+  maxLevel, trainedTuning, trainingFor, perkAtLevel,
   abilityDisplayNames,
   abilityUnlockLevels,
   defaultCombatTuning,
@@ -1848,7 +1849,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       normalized.equipment.apparel = normalized.unlockedApparel.includes(worn) || worn === "" ? worn : normalized.unlockedApparel[0] || "";
     }
     normalized.perks = Array.isArray(entry.perks)
-      ? entry.perks.filter(id => !!perkDefs[id]).filter((id, index, values) => values.indexOf(id) === index)
+      ? entry.perks.filter(id => Object.hasOwn(perkDefs, id)).filter((id, index, values) => values.indexOf(id) === index)
       : [];
     return normalized;
   }
@@ -1992,14 +1993,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return mountId === "drake" ? 1.36 : mountId === "courser" ? 1.2 : hasRoadwardenTack() ? 1.28 : 1.38;
   }
 
-  function sanitizedCombatProfile(character, weaponId, perks = []) {
+  function sanitizedCombatProfile(character, weaponId, perks = [], level = 1) {
     const key = characterKey(character);
     const fallbackWeapon = defaultWeaponByCharacter[key];
     const safeWeapon = validEquipmentForCharacter(key, weaponId) ? weaponId : fallbackWeapon;
     const safePerks = Array.isArray(perks)
-      ? perks.filter(id => !!perkDefs[id]).filter((id, index, values) => values.indexOf(id) === index).slice(0, 8)
+      ? perks.filter(id => Object.hasOwn(perkDefs, id)).filter((id, index, values) => values.indexOf(id) === index).slice(0, 8)
       : [];
-    return { character: key, weaponId: safeWeapon, perks: safePerks };
+    return { character: key, weaponId: safeWeapon, perks: safePerks, level: clamp(Math.floor(numberOrZero(level)), 1, maxLevel) };
   }
 
   function combatTuningFor(character = player.character, options = {}) {
@@ -2007,20 +2008,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const profile = sanitizedCombatProfile(
       key,
       options.weaponId || equippedWeapon(key),
-      Array.isArray(options.perks) ? options.perks : getCharacterProgress(key).perks || []
+      Array.isArray(options.perks) ? options.perks : getCharacterProgress(key).perks || [],
+      options.level ?? getCharacterLevel(key)
     );
-    const kit = equipmentDefs[profile.weaponId];
-    const tuning = { ...defaultCombatTuning, ...kit.tuning };
-    if (kit.affix) tuning.kit = kit;
-    // A perk saves the same amount on every kit. Learning another perk
-    // must never raise a cost or erase the equipped kit's drawback.
-    for (const perkId of profile.perks) {
-      for (const [skill, price] of Object.entries(perkDefs[perkId].tuning || {})) {
-        const discount = defaultCombatTuning[skill] - price;
-        tuning[skill] = Math.max(1, tuning[skill] - discount);
-      }
-    }
-    return tuning;
+    return trainedTuning(equipmentDefs[profile.weaponId], profile.perks, profile.level);
   }
 
   function grantEquipmentToCharacter(character, equipmentId, autoEquip = true) {
@@ -2106,14 +2097,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return (weapon ? weapon.name : "Starter Kit") + (perkName ? " + " + perkName : "") + tackName;
   }
 
-  function currentKitTooltip() {
+  function currentKitTooltip(tuning = combatTuningFor()) {
     const definition = equipmentDefs[equippedWeapon()];
     if (!definition) {
       return "";
     }
-    const tuning = combatTuningFor();
     const abilities = helpClassGuide.find(entry => entry.character === definition.character).abilities;
-    const effects = { ...definition.tuning };
+    const effects = {};
+    for (const key of Object.keys(definition.tuning)) effects[key] = tuning[key];
+    if (definition.upgrade && getCharacterLevel() >= definition.upgrade.level) {
+      for (const key of Object.keys(definition.upgrade.changes)) effects[key] = tuning[key];
+    }
     for (const [key, value] of Object.entries(tuning)) {
       if (key.endsWith("Cost") && abilities.some(ability => key.startsWith(ability.id))) {
         effects[key] = value;
@@ -2404,7 +2398,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function levelFromXp(xp) {
     let level = 1;
     const total = Math.max(0, Math.floor(numberOrZero(xp)));
-    while (level < 30 && total >= xpForLevel(level + 1)) {
+    while (level < maxLevel && total >= xpForLevel(level + 1)) {
       level += 1;
     }
     return level;
@@ -2465,51 +2459,42 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function characterLevelUnlocks(character) {
-    const pouchSlots = potionSlotUnlocks();
-    if (character === "wizard") {
-      return sortUnlocks([
-        ...pouchSlots,
-        { level: 1, name: "Healing Draught" },
-        { level: 3, name: "Healing Draught II" },
-        { level: abilityUnlockLevel("burst"), name: abilityDisplayName("burst") },
-        { level: 5, name: "Frostbind Bolt (F)" },
-        { level: 7, name: "Healing Draught III" },
-        { level: 8, name: "Crown of Storms (C)" }
-      ]);
+    const { abilities } = helpClassGuide.find(hero => hero.character === character);
+    const { unlockedEquipment, unlockedApparel, perks } = getCharacterProgress(character);
+    const unlocks = [...potionSlotUnlocks(), ...trainingFor(character)];
+    for (const { id } of abilities) {
+      unlocks.push({ level: abilityUnlockLevel(id), name: abilityDisplayName(id) });
     }
-    if (character === "ranger") {
-      return sortUnlocks([
-        ...pouchSlots,
-        { level: 3, name: "Flaming Arrow" },
-        { level: 5, name: "Parting Shot (F)" },
-        { level: 7, name: "Heartseeker (C)" }
-      ]);
+    for (const id of perks) {
+      const perk = perkDefs[id];
+      perk.levels.slice(1).forEach((level, i) => unlocks.push({level, name:perk.name + " " + (i + 2)}));
     }
-    if (character === "sentinel") {
-      return sortUnlocks([
-        ...pouchSlots,
-        { level: 3, name: "Moulinet" },
-        { level: 5, name: "Billhook Pull (F)" },
-        { level: 8, name: "Skewer Charge (C)" }
-      ]);
+    for (const [id, kit] of Object.entries(equipmentDefs)) {
+      if (kit.character !== character) continue;
+      if (kit.upgrade && unlockedEquipment.includes(id)) {
+        unlocks.push({level:kit.upgrade.level, name:kit.name + " upgrade"});
+      }
+      if (kit.level && !unlockedEquipment.includes(id)) unlocks.push({level:kit.level, name:kit.name + " in Market"});
     }
-    return sortUnlocks([
-      ...pouchSlots,
-      { level: 3, name: "Shield bash" },
-      { level: 5, name: "Warden's Resolve (F)" },
-      { level: 8, name: "Sweeping Cut (C)" }
-    ]);
+    for (const id of marketApparel) {
+      const item = apparelDefs[id];
+      if (!unlockedApparel.includes(id)) unlocks.push({level:item.level, name:item.name + " in Market"});
+    }
+    return sortUnlocks(unlocks);
   }
 
   function nextUnlockText(character = player.character) {
     const level = getCharacterLevel(character);
-    const next = characterLevelUnlocks(character).find(unlock => unlock.level > level);
-    return next ? next.name + " at level " + next.level : "Stats improve each level";
+    const unlocks = characterLevelUnlocks(character);
+    const next = unlocks.find(unlock => unlock.level > level);
+    if (!next) return "Max level";
+    const names = unlocks.filter(step => step.level === next.level).map(step => step.name);
+    return names.join(" · ") + " at level " + next.level;
   }
 
   function levelRewardText(level, character = player.character) {
     const unlocked = characterLevelUnlocks(character).filter(unlock => unlock.level === level).map(unlock => unlock.name);
-    return unlocked.length ? unlocked.join(" and ") + " unlocked" : "Stats increased";
+    return unlocked.length ? unlocked.join(" · ") : "Stats increased";
   }
 
   function wizardPotionTier(level = getCharacterLevel("wizard"), tuning = combatTuningFor("wizard")) {
@@ -2524,7 +2509,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function progressionStatsFor(character = player.character) {
     const level = getCharacterLevel(character);
-    const steps = Math.max(0, level - 1);
+    // Quest boons and gear add flat stats. Taper passive growth so
+    // late gear still matters and the cost of a missed attack stays visible.
+    const steps = Math.min(level - 1, 6) + Math.max(0, level - 7) * .5;
     const boons = progression.exploration.boons || { health: 0, guard: 0, mana: 0 };
     const kit = combatTuningFor(character);
     let stats;
@@ -2533,8 +2520,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       stats = {
         maxHealth: 48 + steps * 4 + (boons.health || 0),
         maxGuard: 0,
-        maxMana: 72 + steps * 8 + (boons.mana || 0),
-        manaRegen: 14 + steps * 0.55,
+        maxMana: 72 + steps * 6 + (boons.mana || 0),
+        manaRegen: 14 + steps * 0.35,
         potionCooldownMax: Math.max(kit.wizardPotionCooldownFloor, potion.cooldown - (progression.exploration.potionCooldownBonus || 0))
       };
     } else if (character === "ranger") {
@@ -2565,12 +2552,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         potionCooldownMax: 18
       };
     }
+    stats.maxHealth = Math.floor(stats.maxHealth);
+    stats.maxGuard = Math.floor(stats.maxGuard);
+    stats.maxMana = Math.floor(stats.maxMana);
     // Equipped-kit stat identity (small sidegrade modifiers).
     const worn = getCharacterProgress(character).equipment.apparel;
     const apparel = worn && apparelDefs[worn];
     stats.maxHealth += (kit.kitHealthBonus || 0) + (apparel?.health || 0);
     stats.kitMoveSpeedMul = (kit.kitMoveSpeedMul || 1) * (apparel?.speed || 1);
-    stats.guardRegen = 22 * (apparel?.regen || 1);
+    stats.guardRegen = (22 + steps * .25) * (apparel?.regen || 1);
     stats.potionHealing = apparel?.healing || 1;
     if (stats.maxGuard > 0) {
       stats.maxGuard += kit.kitGuardBonus || 0;
@@ -3958,10 +3948,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateHud();
   }
 
-  // Death penalty: dying wipes XP earned inside the current level only. XP
-  // falls back to the current level's threshold, so levels and unlocks remain
-  // stable. Returns null when nothing was lost (already at the current level
-  // floor, or outside exploration progression).
+  // Losing a fight costs a quarter of progress, at most one hard hunt.
   function applyDeathLevelPenalty() {
     if (game.mode !== "exploration") {
       return null;
@@ -3969,14 +3956,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const characterProgress = getCharacterProgress();
     const beforeLevel = levelFromXp(characterProgress.xp);
     const targetXp = xpForLevel(beforeLevel);
-    if (characterProgress.xp <= targetXp) {
+    if (beforeLevel === maxLevel || characterProgress.xp <= targetXp) {
       return null;
     }
-    characterProgress.xp = targetXp;
+    const lost = Math.min(60, Math.ceil((characterProgress.xp - targetXp) / 4));
+    characterProgress.xp -= lost;
     game.exploration.xp = characterProgress.xp;
     applyProgressionStats(false);
     updateHud();
-    return { level: beforeLevel };
+    return { level: beforeLevel, lost };
   }
 
   function makeCone(radius, height, segments, material, x, y, z) {
@@ -8780,20 +8768,27 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const { equipment, unlockedApparel } = getCharacterProgress();
     const apparel = unlockedApparel.map(id => ({ id, ...apparelDefs[id] }));
     const {abilities} = helpClassGuide.find(c => c.character === character);
-    const costs = Object.keys(defaultCombatTuning).filter(key => key.endsWith("Cost") &&
-      abilities.some(a => key.startsWith(a.id)));
-    const label = key => key[0].toUpperCase() + key.slice(1).replace(/(Vigor|Mana|Guard|Focus)Cost$/, "");
+    const costs = abilities.flatMap(({id, touch}) => {
+      const key = Object.keys(defaultCombatTuning).find(key => key.startsWith(id) && key.endsWith("Cost"));
+      return key ? [{key, label:touch, unlock:abilityUnlockLevel(id)}] : [];
+    });
+    const level = getCharacterLevel(character);
     const kits = availableEquipmentForCharacter(character).map(id => {
-      const {name, summary, detail, affix} = equipmentDefs[id];
+      const {name, summary, detail, affix, upgrade} = equipmentDefs[id];
       const tuning = combatTuningFor(character, { weaponId:id });
-      return { id, name, summary, affix, detail:detail || costs.map(key => label(key) + " " + tuning[key]).join(" · ") };
+      const bonus = upgrade ? (level < upgrade.level ? "Lv " + upgrade.level : "Trained") + " · " + upgrade.summary : "";
+      const prices = costs.map(({key, label, unlock}) =>
+        label + " " + tuning[key] + (unlock > level ? " (Lv " + unlock + ")" : "")).join(" · ");
+      return { id, name, summary, affix, detail:[detail, prices, bonus].filter(Boolean).join(" · ") };
     });
     const perks = getCharacterProgress().perks.map(id => {
-      const {name, tuning} = perkDefs[id];
-      return { name, summary:costs.filter(key => key in tuning)
-        .map(key => label(key) + " −" + (defaultCombatTuning[key]-tuning[key])).join(" · ") };
+      const {name, rank, next, savings} = perkAtLevel(id, level);
+      const effects = costs.filter(({key}) => key in savings).map(({key, label}) => label + " −" + savings[key]);
+      if (next) effects.push("Next rank at Lv " + next);
+      return { name, rank, summary:effects.join(" · ") };
     });
     renderJournalGear(root, {
+      next:level < maxLevel ? nextUnlockText(character) : "",
       character, health:player.health, maxHealth:player.maxHealth, equipped, kits, perks, blocked:kitChangeBlocked(),
       apparel, worn: equipment.apparel,
       resource:({knight:"Guard", wizard:"Magica", ranger:"Focus", sentinel:"Vigor"})[character] + "  " +
@@ -12155,7 +12150,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         level: fresh ? 1 : getCharacterLevel(character), unlocked: LOCAL_GOD_MODE,
         weaponId, perks, kits: fresh ? [weaponId] : availableEquipmentForCharacter(character),
         apparel: fresh ? [] : getCharacterProgress(character).unlockedApparel,
-        tuning: combatTuningFor(character, { weaponId, perks })
+        tuning: combatTuningFor(character, { weaponId, perks, level: fresh ? 1 : getCharacterLevel(character) })
       };
     },
     rewards: () => game.menuPhase === "soloSetup" ? [] : helpPermanentRewardItems.filter(item =>
@@ -12249,7 +12244,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       for (const perkId of getCharacterProgress().perks || []) {
         const perk = perkDefs[perkId];
         if (perk) {
-          entries.push({ label: perk.name, value: "reduced ability costs" });
+          entries.push({ label: perk.name, value: "Rank " + perkAtLevel(perkId, getCharacterLevel()).rank });
         }
       }
       const armor = barding[progression.exploration.purse.armor];
@@ -13772,16 +13767,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const inArena = message.activityType === "arena"
       && arenaActivityActive()
       && arenaListIncludes(game.exploration.arenaActivity.participants, message.id);
-    // Host authority: clamp the requester's claimed heal/radius to the Tier III
-    // maxima so a client cannot author an over-heal.
-    const healCap = defaultCombatTuning.wizardPotionHealT3;
-    const radiusCap = defaultCombatTuning.wizardPotionRadiusT3;
-    const reqHeal = clamp(numberOrZero(message.healAmount) || defaultCombatTuning.wizardPotionHealT1, 1, healCap);
-    const reqRadius = clamp(numberOrZero(message.pickupRadius) || defaultCombatTuning.wizardPotionRadiusT1, 0.9, radiusCap);
+    if (remote.character !== "wizard" || remote.level < abilityUnlockLevels.potion) return;
+    const tier = wizardPotionTier(remote.level, defaultCombatTuning);
     game.potions.push(createHealthPotion(x, z, {
       kind: "wizard",
-      healAmount: reqHeal,
-      pickupRadius: reqRadius,
+      healAmount: tier.heal,
+      pickupRadius: tier.radius,
       activityType: inArena ? "arena" : "",
       activityId: inArena ? game.exploration.arenaActivity.activityId : ""
     }));
@@ -14353,11 +14344,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       remote.iframeExpiresAt = clock.elapsedTime + clamp(numberOrZero(state.iframe), 0, DODGE_IFRAME_SECONDS);
     }
     remote.viewDelay = clamp(numberOrZero(state.viewDelay), 0, REMOTE_LAG_COMP_MAX);
-    remote.level = clamp(Math.floor(numberOrZero(state.level) || 1), 1, 30);
+    remote.level = clamp(Math.floor(numberOrZero(state.level) || 1), 1, maxLevel);
     if (remote.nameTag) {
       updateNameTag(remote.nameTag, state.name || "Player", remote.health, remote.maxHealth);
     }
-    const claimedProfile = sanitizedCombatProfile(nextCharacter, state.weaponId, state.perks);
+    const claimedProfile = sanitizedCombatProfile(nextCharacter, state.weaponId, state.perks, state.level);
     remote.combatProfile = claimedProfile;
     remote.weaponId = remote.combatProfile.weaponId;
     remote.perks = remote.combatProfile.perks.slice();
@@ -14602,7 +14593,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     remote.visualShot = null;
     remote.shotPower = shotPower(action, state);
     if (!canSimulateSharedWorld() && isProjectileAction(action)) {
-      const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks);
+      const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks, state.level);
       remote.visualShot = {
         action, sourceId: state.id, shotPower: remote.shotPower,
         technique: techniqueFor(action, state.technique, remote.shotPower),
@@ -14695,7 +14686,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!remote?.playing || remote.mounted || remote.health <= 0 || atBell()) return;
     if (activity && !arenaListIncludes(activity.participants, state.id)) return;
     if (state.combatKey !== undefined && state.combatKey !== combatKey()) return;
-    const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks);
+    const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks, state.level);
     const power = shotPower(action, state);
     const attack = {
       action, sourceId: state.id, combatKey: combatKey(),
@@ -19168,7 +19159,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       parkHorseNear(player.position);
       brush.clear();
       kitEffects.clear();
-      if (penalty) player.passage.guidance = "Level " + penalty.level + " · Progress to next level lost";
+      if (penalty) player.passage.guidance = "Level " + penalty.level + " · Lost " + penalty.lost + " XP";
     }
     player.invulnTimer = 2;
     player.group.position.copy(player.position);
@@ -19764,6 +19755,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       saveHint.hidden = game.mode !== "exploration";
     }
     updatePotionInventoryUi();
+    const tuning = combatTuningFor();
     if (game.mode === "exploration") {
       const xp = getCharacterProgress().xp;
       const levelBaseXp = xpForLevel(level);
@@ -19772,14 +19764,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const xpSpan = Math.max(1, nextLevelXp - levelBaseXp);
       const xpPct = Number.isFinite(xpSpan) ? clamp(xpIntoLevel / xpSpan, 0, 1) : 1;
       xpFill.style.transform = "scaleX(" + xpPct.toFixed(3) + ")";
-      xpReadout.title = xpIntoLevel + " / " + xpSpan + " XP to level " + (level + 1);
+      xpReadout.title = level === maxLevel ? "Max level" : xpIntoLevel + " / " + xpSpan + " XP to level " + (level + 1);
       kitText.textContent = currentKitText();
       const kitDefinition = equipmentDefs[equippedWeapon()];
       if (kitStats) {
         kitStats.hidden = !kitDefinition || !kitDefinition.summary;
         kitStats.textContent = kitDefinition && kitDefinition.summary ? kitDefinition.summary : "";
       }
-      kitReadout.title = currentKitTooltip();
+      kitReadout.title = currentKitTooltip(tuning);
     } else {
       xpFill.style.transform = "scaleX(0)";
       kitText.textContent = "";
@@ -19789,7 +19781,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       kitReadout.title = "";
     }
-    const tuning = combatTuningFor();
     updateAbilityLocks();
     attackIcon.classList.toggle("active", player.draw?.kind === "arrow" || player.attacking && (player.attackKind === "slash" || player.attackKind === "lightning" || player.attackKind === "arrow" || player.attackKind === "thrust"));
     blockIcon.classList.toggle("active", wizard ? player.attacking && player.attackKind === "burst" : ranger ? player.rollTimer > 0 : sentinel ? player.attacking && player.attackKind === "shove" : player.blocking);

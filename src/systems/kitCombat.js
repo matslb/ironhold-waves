@@ -42,7 +42,7 @@ export function resolveKitStrike(enemy, attack, reward, distance, sourceId, worl
   switch (affix) {
     case "cinder":
       if (reward.damage >= enemy.health) return;
-      world.ignite(enemy, {pierceBurnTicks:3, pierceBurnTickDamage:3, pierceBurnTickInterval:.5}, sourceId);
+      world.ignite(enemy, {pierceBurnTicks:3, pierceBurnTickDamage:2, pierceBurnTickInterval:.5}, sourceId);
       label = "Burn";
       break;
     case "gale":

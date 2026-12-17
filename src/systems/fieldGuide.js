@@ -1,5 +1,5 @@
 import { actionIcons, helpClassGuide, helpSourceLabels } from "../content/help.js?v=20261216-duel";
-import { defaultCombatTuning, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, apparelDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
+import { trainingFor, perkAtLevel, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, apparelDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
 import { FOLLOW_GAIN, FOLLOW_TIME } from "./combat.js";
 
 const controlsIcon = '<svg viewBox="0 0 32 32"><rect x="2" y="7" width="28" height="19" rx="2"/><path d="M7 12h1m4 0h1m4 0h1m4 0h2M7 17h1m4 0h1m4 0h1m4 0h2M11 21h10"/></svg>';
@@ -89,22 +89,29 @@ function renderHero(body, page, progress, touch) {
     const def = equipmentDefs[id] || apparelDefs[id];
     const line = el("p");
     line.append(el("strong", "", def.name), " · " + def.summary + (def.detail ? " · " + def.detail : "") + " (" + helpSourceLabels[id] + ")");
+    if (def.upgrade) line.append(" · Lv " + def.upgrade.level + " · " + def.upgrade.summary);
     gear.append(line);
   }
   for (const id of perks) {
     const def = perkDefs[id];
     if (!def) continue;
+    const { rank, next, savings } = perkAtLevel(id, level);
     const effects = abilities.flatMap(skill => {
-      const cost = Object.keys(def.tuning).find(k => k.startsWith(skill.id) && k.endsWith("Cost"));
-      return cost ? [skill.touch + " −" + (defaultCombatTuning[cost] - def.tuning[cost]) + " " + resource] : [];
+      const cost = Object.keys(savings).find(k => k.startsWith(skill.id) && k.endsWith("Cost"));
+      return cost ? [skill.touch + " −" + savings[cost] + " " + resource] : [];
     });
     if (effects.length) {
       const line = el("p");
-      line.append(el("strong", "", def.name), " · " + effects.join(" · "));
+      line.append(el("strong", "", def.name + " " + rank), " · " + effects.join(" · ") + (next ? " · Next rank at Lv " + next : ""));
       gear.append(line);
     }
   }
   list.append(gear);
+  const practice = disclosure("Class training", "Permanent upgrades for every kit", gearIcon);
+  for (const step of trainingFor(character)) {
+    practice.append(el("p", level >= step.level ? "guide-stat" : "", "Lv " + step.level + " · " + step.name));
+  }
+  list.append(practice);
   layout.append(intro, list);
   body.append(layout);
 }
@@ -145,7 +152,7 @@ function renderWorld(body, rewards, touch) {
       "Raised shields cut frontal damage by 70% and block marks and Burst stuns. Flank or wait for a swing."],
     ["Healing & revival", "Brew at a well. Revive in a churchyard.", actionIcons.potion,
       "Walk over herbs to collect them. At a potion bench, spend 3 for 32 HP or 7 for a full heal. Rest indoors to heal and choose a boon.",
-      "Visit a town to bind its churchyard. Falling in the wilds or a dungeon costs progress toward the next level. You keep levels and gear."],
+      "Visit a town to bind its churchyard. Falling outside the Crownring costs a quarter of the XP earned this level, up to 60 XP. You keep levels and gear."],
     ["Co-op", "Join by room code. Follow an ally’s hit.", partyIcon,
       "Share the host’s four digits. Online play continues in menus. Your progress saves in this browser.",
       "Green chevrons give you " + FOLLOW_TIME + " seconds to land a hit. Both players recover up to " + FOLLOW_GAIN + " resource points.",
@@ -156,7 +163,7 @@ function renderWorld(body, rewards, touch) {
     ["Valley Market", "Spend crowns in your journal.", actionIcons.slash,
       "Walk or ride near fallen enemies to collect your crowns. Allies who helped get their own drops.",
       "Quests and trials pay directly. Complete treasure sets at beacons and in dungeon side halls for extra crowns.",
-      "Kits belong to one class. Each swing or shot can trigger one kit effect. Outfits, apparel and mount gear are shared."],
+      "Your hero needs the listed level to buy a kit or apparel. Each swing or shot can trigger one kit effect. Kits belong to one class. Apparel and outfits are shared."],
     ["Dungeons", "Clear the halls. Find both seals.", actionIcons.slash,
       "Ask Mason Vale in Crownford for directions. Walk in or out at any time. Claim the altar after the last kill for XP and a first-clear boon.",
       "Read the sealed door for a clue. Each player can loot the hidden cache and equip the find in Gear.",

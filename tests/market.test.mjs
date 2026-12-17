@@ -1,8 +1,10 @@
+import { payout } from "../src/systems/crownring.js";
+import { xpForLevel, maxLevel } from "../src/content/rpg.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { hoards, credit, readPurse, collectHoard, marketState, tradeItem, questPay, wavePay, altarPay, vaultPay } from "../src/systems/market.js";
 
-const ready = { hasMount:true, apparel:"", busy:false };
+const ready = { hasMount:true, level:30, apparel:"", busy:false };
 
 test("old saves receive completed quest pay once and invalid purchases can't equip", () => {
   const quests = { a:{state:"done"}, b:{state:"ready"} };
@@ -40,10 +42,13 @@ test("treasure is personal, persists across reloads, and each set pays a single 
   assert.equal(guest.balance,purse.balance);
 });
 
-test("first vault pays for useful gear, high tier items reward exploring or taking an oath", () => {
+test("one vault starts a savings goal, further quests and oaths pay for gear", () => {
   const purse = readPurse();
   credit(purse,altarPay(1)+vaultPay);
-  assert.ok(tradeItem(purse,"sash",ready));
+  assert.equal(tradeItem(purse,"sash",ready),null);
+  credit(purse,5*questPay);
+  assert.equal(tradeItem(purse,"sash",{...ready,level:4}),null);
+  assert.ok(tradeItem(purse,"sash",{...ready,level:5}));
   assert.equal(tradeItem(purse,"plate",ready),null);
   assert.ok(wavePay(3,true,true)>wavePay(3,true,false));
   assert.ok(wavePay(3,true,false)>wavePay(3,false,false));
@@ -74,4 +79,38 @@ test("market checks ownership, mount, timing and price before spending, then swi
   assert.equal(saved.coat,"orchid");
   assert.equal(saved.balance,0);
   assert.equal(tradeItem(saved,"constructor",ready),null);
+});
+
+test("ten-wave runs fund the first kit, then leave meaningful spending choices through level 30", () => {
+  const purse = readPurse();
+  const stock = marketState(purse,{...ready,character:"knight"}).items;
+  const kits = stock.filter(item => item.category === "Kits");
+  const apparel = stock.filter(item => item.category === "Apparel");
+  for (const [i, kit] of kits.entries()) {
+    if (i) assert.ok(kit.level > kits[i-1].level && kit.price > kits[i-1].price);
+  }
+  let xp = 0;
+  for (let run = 1; xp < xpForLevel(maxLevel); run++) {
+    assert.ok(run <= 14);
+    for (let wave = 1; wave <= 10; wave++) {
+      xp += payout(wave,false,false).xp;
+      credit(purse,wavePay(wave,false,false));
+    }
+    if (run === 1) {
+      assert.ok(xp >= xpForLevel(kits[0].level) && xp < xpForLevel(8));
+      assert.ok(purse.balance >= kits[0].price && purse.balance < kits[1].price);
+      assert.ok(apparel.every(item => item.price > purse.balance));
+    }
+  }
+  const total = items => items.reduce((sum, item) => sum + item.price, 0);
+  assert.ok(purse.balance > total(apparel) + kits[0].price + kits.at(-1).price);
+  assert.ok(purse.balance < total(kits));
+});
+
+test("a purchase level never blocks re-equipping an old kit or shared apparel", () => {
+  const purse = readPurse({owned:["knight_void","bracers"]});
+  const context = {...ready,character:"knight",level:1};
+  assert.ok(tradeItem(purse,"knight_void",context).owned);
+  assert.ok(tradeItem(purse,"bracers",{...context,character:"wizard"}).owned);
+  assert.equal(purse.balance,0);
 });

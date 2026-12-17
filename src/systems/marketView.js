@@ -117,9 +117,9 @@ export function createMarketView({ root, preview, select, trade, close }) {
       row.setAttribute("aria-pressed", entry.id === item.id);
       const price = row.lastElementChild;
       row.setAttribute("aria-label", entry.name + ", " +
-        (entry.equipped ? "equipped" : entry.owned ? "owned" : entry.price + " crowns"));
-      price.textContent = entry.equipped ? "Equipped" : entry.owned ? "Owned" : entry.price;
-      if (!entry.owned) price.prepend(icon("coin"));
+        (entry.equipped ? "equipped" : entry.owned ? "owned" : entry.price + " crowns" + (entry.locked ? ", level " + entry.level : "")));
+      price.textContent = entry.equipped ? "Equipped" : entry.owned ? "Owned" : entry.locked ? "Lv " + entry.level : entry.price;
+      if (!entry.owned && !entry.locked) price.prepend(icon("coin"));
       price.classList.toggle("market-worn", entry.equipped);
     }
 
@@ -139,7 +139,7 @@ export function createMarketView({ root, preview, select, trade, close }) {
     balance.textContent = state.balance;
     const short = item.price - state.balance;
     action.disabled = !!(item.equipped || item.blocked || (!item.owned && short > 0));
-    action.textContent = item.blocked || (item.equipped ? "Equipped"
+    action.textContent = item.blocked ? item.blocked + (item.locked ? " · " + item.price + " crowns" : "") : (item.equipped ? "Equipped"
       : item.owned ? "Equip" : short > 0 ? "Need " + short + " more crown" + (short === 1 ? "" : "s")
       : "Buy & equip · " + item.price + " crowns");
     if (kit && !item.equipped && !notice && state.equippedName) {

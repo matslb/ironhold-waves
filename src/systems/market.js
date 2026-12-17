@@ -16,11 +16,11 @@ export const barding = {
 
 const stock = [
   ["plain", "Outfits", "House colors", 0, "Your original colors"],
-  ["pine", "Outfits", "Pinewatch", 25, "Evergreen cloth & gilt trim"],
-  ["rose", "Outfits", "Redthorn", 50, "Crimson & midnight blue"],
-  ["star", "Outfits", "Starwarden", 95, "Indigo & starlit silver"],
-  ["sash", "Apparel", apparelDefs.sash.name, 35, apparelDefs.sash.summary],
-  ["bracers", "Apparel", apparelDefs.bracers.name, 55, apparelDefs.bracers.summary],
+  ["pine", "Outfits", "Pinewatch", 65, "Evergreen cloth & gilt trim"],
+  ["rose", "Outfits", "Redthorn", 130, "Crimson & midnight blue"],
+  ["star", "Outfits", "Starwarden", 260, "Indigo & starlit silver"],
+  ...Object.entries(apparelDefs).filter(([, item]) => item.price)
+    .map(([id, item]) => [id, "Apparel", item.name, item.price, item.summary, item.level]),
   ["saddle", "Coats", "Natural coat", 0, "Your mount’s original colors"],
   ["pearl", "Coats", "River Pearl", 35, "Ivory & turquoise"],
   ["ember", "Coats", "Embermane", 60, "Charcoal & fire gold"],
@@ -28,7 +28,7 @@ const stock = [
   ["unarmored", "Armor", "Travel saddle", 0, "Standard riding speed"],
   ["scale", "Armor", barding.scale.name, 65, barding.scale.summary],
   ["plate", "Armor", barding.plate.name, 85, barding.plate.summary]
-].map(([id, category, name, price, summary]) => ({id, category, name, price, summary}));
+].map(([id, category, name, price, summary, level = 1]) => ({id, category, name, price, summary, level}));
 stock.unshift(...Object.entries(marketKits).map(([id, kit]) => ({id, category:"Kits", ...kit})));
 const slots = {Kits:"weapon", Outfits:"skin", Coats:"coat", Armor:"armor", Apparel:"apparel"};
 export const marketApparel = stock.filter(item => item.category === "Apparel").map(item => item.id);
@@ -96,11 +96,15 @@ export function marketState(purse, {character, weapon, level, apparel, hasMount,
     const needsMount = !hasMount && (slot === "coat" || slot === "armor");
     const current = slot === "weapon" ? weapon : slot === "apparel" ? apparel : purse[slot];
     const equipped = !needsMount && current === (item.price ? item.id : "");
-    const unlock = abilityUnlockLevels[item.trigger] || 1;
+    // The level gates the purchase. Shared apparel and earlier purchases
+    // remain wearable by their owners after a class change or save import.
+    const owned = !item.price || purse.owned.includes(item.id);
+    const unlock = Math.max(item.level || 1, abilityUnlockLevels[item.trigger] || 1);
+    const locked = !owned && (!Number.isFinite(level) || level < unlock) && unlock > 1;
     const blocked = busy ? "Finish your move first"
-      : level < unlock ? "Unlocks at level " + unlock
+      : locked ? "Unlocks at level " + unlock
       : needsMount ? "Earn a mount from Rowan" : "";
-    return { ...item, equipped, owned: !item.price || purse.owned.includes(item.id), blocked };
+    return { ...item, level:unlock, equipped, owned, locked, blocked };
   });
   const held = equipmentDefs[weapon];
   return {balance:purse.balance, items, notice, character, equippedName:held?.name, equippedSummary:held?.summary};

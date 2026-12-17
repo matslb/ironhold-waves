@@ -21,8 +21,8 @@ export const defaultWeaponByCharacter = {
 // A cache unlocks its contents for all heroes. Each hero can wear one
 // piece of apparel alongside their chosen weapon.
 export const apparelDefs = {
-  sash: { name: "Wayfarer Sash", summary: "+25% healing from small potions", healing: 1.25 },
-  bracers: { name: "Copper Bracers", summary: "+12% resource recovery", regen: 1.12 },
+  sash: { level:5, price:105, name: "Wayfarer Sash", summary: "+25% healing from small potions", healing: 1.25 },
+  bracers: { level:13, price:210, name: "Copper Bracers", summary: "+12% resource recovery", regen: 1.12 },
   tide: { name: "Tideguard Mantle", summary: "+8 max HP", health: 8 },
   sun: { name: "Dune Boots", summary: "+6% speed on foot", speed: 1.06 }
 };
@@ -53,8 +53,7 @@ export const equipmentDefs = {
     summary: "Long reach · More Guard per hit",
     tuning: {
       slashRange: 2.88,
-      guardOnSlashHit: 9,
-      kitGuardBonus: 6
+      guardOnSlashHit: 7
     }
   },
   knight_crownring_maul: {
@@ -63,10 +62,10 @@ export const equipmentDefs = {
     summary: "Heavy hits · No Guard on slash",
     tuning: {
       slashRange: 2.32,
-      slashDamageBonus: 4,
+      slashDamageBonus: 3,
       slashKnockback: 0.62,
       guardOnSlashHit: 0,
-      bashDamageMin: 23,
+      bashDamageMin: 21,
       bashKnockback: 0.88,
       kitHealthBonus: 8,
       kitMoveSpeedMul: 0.96
@@ -79,10 +78,10 @@ export const equipmentDefs = {
     tuning: {
       slashRange: 2.43,
       slashKnockback: 0.54,
-      bashDamageMin: 21,
+      bashDamageMin: 20,
       bashKnockback: 1.08,
       bashVelocity: 8.8,
-      kitMoveSpeedMul: 1.05
+      kitMoveSpeedMul: 1.03
     }
   },
   wizard_oak_staff: {
@@ -100,8 +99,7 @@ export const equipmentDefs = {
     summary: "More range · Faster Magica regen",
     tuning: {
       lightningLife: 2.86,
-      lightningManaCost: 16,
-      kitManaRegenMul: 1.14
+      kitManaRegenMul: 1.06
     }
   },
   wizard_briar_focus: {
@@ -110,9 +108,8 @@ export const equipmentDefs = {
     summary: "Stronger Burst · Costlier bolts",
     tuning: {
       lightningManaCost: 20,
-      burstManaCost: 20,
-      burstDamageMin: 20,
-      kitHealthBonus: 6
+      burstManaCost: 22,
+      burstDamageMin: 19
     }
   },
   ranger_ash_bow: {
@@ -128,10 +125,10 @@ export const equipmentDefs = {
   ranger_roadwarden_bow: {
     character: "ranger",
     name: "Roadwarden Bow",
-    summary: "More Focus · Parting Shot every 3.5 s",
+    summary: "More Focus · Faster Parting Shot",
     tuning: {
-      partingCooldown: 3.5,
-      kitManaBonus: 12
+      partingCooldown: 4.5,
+      kitManaBonus: 6
     }
   },
   ranger_crownring_recurve: {
@@ -139,9 +136,9 @@ export const equipmentDefs = {
     name: "Crownring Recurve",
     summary: "Heavier hits · Costlier shots",
     tuning: {
-      arrowDamageBonus: 3,
-      arrowFocusCost: 15,
-      pierceDamageMin: 36,
+      arrowDamageBonus: 2,
+      arrowFocusCost: 14,
+      pierceDamageMin: 33,
       kitManaBonus: 6,
       kitMoveSpeedMul: 0.96
     }
@@ -152,9 +149,8 @@ export const equipmentDefs = {
     summary: "Cheaper rolls and fire arrows",
     tuning: {
       arrowLife: 2,
-      pierceFocusCost: 27,
-      rollFocusCost: 18,
-      kitManaRegenMul: 1.08
+      pierceFocusCost: 29,
+      rollFocusCost: 20
     }
   },
   sentinel_ironshod_halberd: {
@@ -172,8 +168,8 @@ export const equipmentDefs = {
     name: "Roadwarden Glaive",
     summary: "Faster, cheaper Moulinet · Shorter thrust",
     tuning: {
-      moulinetVigorCost: 19,
-      moulinetCooldown: 0.9,
+      moulinetVigorCost: 22,
+      moulinetCooldown: 1.05,
       thrustRange: 3.25
     }
   },
@@ -182,9 +178,9 @@ export const equipmentDefs = {
     name: "Briarfall Bill",
     summary: "Faster, cheaper Pull · Costlier Shove",
     tuning: {
-      hookVigorCost: 16,
-      hookCooldown: 4.5,
-      shoveVigorCost: 19
+      hookVigorCost: 19,
+      hookCooldown: 5.5,
+      shoveVigorCost: 17
     }
   },
   sentinel_crownring_partisan: {
@@ -192,10 +188,10 @@ export const equipmentDefs = {
     name: "Crownring Partisan",
     summary: "Long reach · Costlier Shove",
     tuning: {
-      thrustDamageBonus: 2,
+      thrustDamageBonus: 1,
       thrustRange: 4,
       shoveVigorCost: 19,
-      skewerDamageMin: 52,
+      skewerDamageMin: 56,
       kitHealthBonus: 6,
       kitMoveSpeedMul: 0.96
     }
@@ -215,7 +211,7 @@ export const equipmentDefs = {
   [frostKits.ranger]: {
     character: "ranger",
     name: "Snowfin Bow",
-    summary: "Cheaper rolls · Seeker every 3 s · Slower arrows",
+    summary: "Cheaper rolls · Faster Seeker · Slower arrows",
     tuning: { rollFocusCost: 16, heartseekerCooldown: 3, arrowSpeed: 23 }
   },
   [frostKits.sentinel]: {
@@ -229,10 +225,10 @@ export const equipmentDefs = {
     name: "Stormcall Rod",
     summary: "Heavy bolts · Weak homing",
     tuning: {
-      lightningDamageBonus: 4,
-      lightningManaCost: 22,
+      lightningDamageBonus: 3,
+      lightningManaCost: 20,
       lightningTurnRate: 0.32,
-      stormcrownDamageMin: 50,
+      stormcrownDamageMin: 46,
       kitManaBonus: 10,
       kitMoveSpeedMul: 0.97
     }
@@ -265,29 +261,58 @@ export const questGear = {
   }
 };
 
-// Entries show the price of each ability with this perk alone on the base
-// kit. Each discount also applies to kit-specific prices and stacks once.
+// Quests teach rank I immediately. Subsequent ranks are personal and
+// retroactive. Store total discounts so kit surcharges always survive.
 export const perkDefs = {
   crownford_drill: {
     name: "Crownford Drill",
-    tuning: {
-      bashGuardCost: 25,
-      burstManaCost: 21,
-      pierceFocusCost: 29,
-      partingFocusCost: 20,
-      shoveVigorCost: 14
+    levels: [1, 9, 19, 27],
+    discounts: {
+      bashGuardCost: [1, 2, 3, 4],
+      burstManaCost: [1, 2, 2, 3],
+      pierceFocusCost: [1, 2, 3, 4],
+      shoveVigorCost: [1, 2, 2, 3],
+      sweepGuardCost: [0, 0, 1, 2],
+      stormcrownManaCost: [0, 0, 2, 4],
+      heartseekerFocusCost: [0, 0, 2, 3],
+      skewerVigorCost: [0, 0, 2, 3]
     }
   },
   briarfall_pathcraft: {
     name: "Briarfall Pathcraft",
-    tuning: {
-      bashGuardCost: 27,
-      burstManaCost: 22,
-      rollFocusCost: 20,
-      moulinetVigorCost: 21
+    levels: [1, 11, 21, 29],
+    discounts: {
+      bashGuardCost: [1, 2, 2, 2],
+      sweepGuardCost: [0, 0, 1, 2],
+      burstManaCost: [1, 1, 2, 2],
+      frostbindManaCost: [0, 2, 3, 4],
+      rollFocusCost: [1, 2, 2, 3],
+      partingFocusCost: [0, 1, 2, 3],
+      moulinetVigorCost: [1, 2, 2, 3],
+      hookVigorCost: [0, 1, 2, 3]
     }
   }
 };
+
+// Build each rank once. Combat and the journal use the same discounts.
+function perkRanks({name, levels, discounts}) {
+  return levels.map((level, index) => {
+    const savings = {};
+    for (const [key, amounts] of Object.entries(discounts)) {
+      if (amounts[index]) savings[key] = amounts[index];
+    }
+    return { name, level, rank:index + 1, next:levels[index + 1], savings };
+  });
+}
+
+const ranks = Object.fromEntries(Object.entries(perkDefs).map(([id, perk]) => [id, perkRanks(perk)]));
+
+export function perkAtLevel(id, level) {
+  const choices = ranks[id];
+  let index = choices.length - 1;
+  while (index > 0 && level < choices[index].level) index--;
+  return choices[index];
+}
 
 export const defaultCombatTuning = {
   slashRange: 2.55,
@@ -351,9 +376,9 @@ export const defaultCombatTuning = {
   skewerVigorCost: 32,
   skewerCooldown: 8,
   skewerRange: 6.0,
-  skewerDamageMin: 48,
+  skewerDamageMin: 52,
   skewerDamageSpread: 9,
-  // Level 5-9 kit expansion. Utility slot (F key): resolve / frostbind / parting / hook.
+  // Utility slot (F key): resolve / frostbind / parting / hook.
   // Payoff slot (C key): sweep / stormcrown / heartseeker / skewer.
   resolveCooldown: 16,
   resolveDuration: 4,
@@ -394,8 +419,8 @@ export const defaultCombatTuning = {
   wizardPotionRadiusT1: 1.0,
   wizardPotionRadiusT2: 1.4,
   wizardPotionRadiusT3: 1.8,
-  wizardPotionTier2Level: 3,
-  wizardPotionTier3Level: 7,
+  wizardPotionTier2Level: 9,
+  wizardPotionTier3Level: 19,
   wizardPotionSplashHeal: 14,
   wizardPotionCooldownFloor: 7,
   // Kit stat identity defaults (overridden per kit in equipmentDefs).
@@ -414,19 +439,19 @@ export const abilityUnlockLevels = {
   block: 1,
   roll: 1,
   shove: 1,
-  potion: 1,
+  potion: 3,
   bash: 3,
   pierce: 3,
   moulinet: 3,
   burst: 1,
-  resolve: 5,
-  parting: 5,
-  frostbind: 5,
-  hook: 5,
-  heartseeker: 7,
-  sweep: 8,
-  stormcrown: 8,
-  skewer: 8
+  resolve: 8,
+  parting: 8,
+  frostbind: 8,
+  hook: 8,
+  heartseeker: 15,
+  sweep: 15,
+  stormcrown: 15,
+  skewer: 15
 };
 
 export const abilityDisplayNames = {
@@ -476,7 +501,126 @@ export const abilityDescriptions = {
   skewer: "Line up a group before charging. The lunge staggers every foe it hits."
 };
 
+// A quest or chest grants the weapon to the party. Only the trained
+// portion depends on the wielder's level. Values add to the base kit.
+function trainKits(kits, level, bonuses) {
+  for (const [hero, id] of Object.entries(kits)) {
+    const [summary, changes] = bonuses[hero];
+    equipmentDefs[id].upgrade = { level, summary, changes };
+  }
+}
+
+trainKits(questGear.raiders.kits, 5, {
+  knight: ["+2 Guard per slash · +6 max Guard", {guardOnSlashHit:2, kitGuardBonus:6}],
+  wizard: ["−1 bolt cost · +8% base recovery", {lightningManaCost:-1, kitManaRegenMul:.08}],
+  ranger: ["+6 Focus · −1s Parting Shot", {kitManaBonus:6, partingCooldown:-1}],
+  sentinel: ["−3 Moulinet cost · −0.15s cooldown", {moulinetVigorCost:-3, moulinetCooldown:-.15}]
+});
+trainKits(questGear.briarStalkers.kits, 13, {
+  knight: ["+4 Bash damage · +2% speed", {bashDamageMin:4, kitMoveSpeedMul:.02}],
+  wizard: ["−2 Burst cost · +6 HP", {burstManaCost:-2, kitHealthBonus:6}],
+  ranger: ["−2 Roll & Flaming Arrow cost · +8% recovery", {rollFocusCost:-2, pierceFocusCost:-2, kitManaRegenMul:.08}],
+  sentinel: ["−3 Pull cost · −1s cooldown", {hookVigorCost:-3, hookCooldown:-1}]
+});
+trainKits(questGear.crownringTrial.kits, 20, {
+  knight: ["+2 Slash · +5 Bash damage", {slashDamageBonus:2, bashDamageMin:5}],
+  wizard: ["+2 bolt · +6 Storm damage", {lightningDamageBonus:2, stormcrownDamageMin:6}],
+  ranger: ["+2 arrow · +5 Flaming Arrow damage", {arrowDamageBonus:2, pierceDamageMin:5}],
+  sentinel: ["+2 Thrust · +6 Skewer damage", {thrustDamageBonus:2, skewerDamageMin:6}]
+});
+trainKits(frostKits, 26, {
+  knight: ["+1s Resolve · +8 Guard", {resolveDuration:1, kitGuardBonus:8}],
+  wizard: ["+0.5s Frostbind stun · +8 Magica", {frostbindStun:.5, kitManaBonus:8}],
+  ranger: ["+6 Heartseeker damage · +8 Focus", {heartseekerDamageMin:6, kitManaBonus:8}],
+  sentinel: ["+0.25s Shove stun · +8 Vigor", {shoveStun:.25, kitManaBonus:8}]
+});
+
+// Training applies to every weapon, including starters. Keep each class's
+// signature timing, resource constraints and tradeoffs intact.
+const training = {
+  knight: [
+    [7, "Bash +3 damage", {bashDamageMin:3}],
+    [9, "Slash +1 damage", {slashDamageBonus:1}],
+    [17, "Resolve +1s duration", {resolveDuration:1}],
+    [19, "Slash +1 damage", {slashDamageBonus:1}],
+    [20, "Sweep +4 damage", {sweepDamageMin:4}],
+    [23, "Slash +1 damage", {slashDamageBonus:1}],
+    [25, "Resolve −2s cooldown", {resolveCooldown:-2}],
+    [30, "Sweep +4 damage · +0.5 m", {sweepDamageMin:4, sweepRange:.5}]
+  ],
+  wizard: [
+    [7, "Burst +3 damage", {burstDamageMin:3}],
+    [17, "Frostbind +0.4s stun", {frostbindStun:.4}],
+    [20, "Storm +4 damage", {stormcrownDamageMin:4}],
+    [23, "Bolt +2 damage", {lightningDamageBonus:2}],
+    [25, "Frostbind −0.5s cooldown", {frostbindCooldown:-.5}],
+    [30, "Storm +5 damage · +0.8 m", {stormcrownDamageMin:5, stormcrownRadius:.8}]
+  ],
+  ranger: [
+    [7, "Flaming Arrow +1 burn per tick", {pierceBurnTickDamage:1}],
+    [9, "Arrow +1 damage", {arrowDamageBonus:1}],
+    [17, "Parting Shot +6 damage", {partingDamageMin:6}],
+    [19, "Arrow +1 damage", {arrowDamageBonus:1}],
+    [20, "Heartseeker +4 damage", {heartseekerDamageMin:4}],
+    [23, "Arrow +1 damage", {arrowDamageBonus:1}],
+    [25, "Parting Shot −0.5s cooldown", {partingCooldown:-.5}],
+    [30, "Heartseeker +6 damage · −0.5s cooldown", {heartseekerDamageMin:6, heartseekerCooldown:-.5}]
+  ],
+  sentinel: [
+    [7, "Moulinet +4 damage", {moulinetDamageMin:4}],
+    [9, "Thrust +1 damage", {thrustDamageBonus:1}],
+    [17, "Pull +1 m reach", {hookRange:1}],
+    [19, "Thrust +1 damage", {thrustDamageBonus:1}],
+    [20, "Skewer +4 damage", {skewerDamageMin:4}],
+    [23, "Shove +4 damage", {shoveDamageMin:4}],
+    [25, "Pull −1s cooldown", {hookCooldown:-1}],
+    [30, "Skewer +6 damage · +1 m", {skewerDamageMin:6, skewerRange:1}]
+  ]
+};
+
+export function trainingFor(character) {
+  const steps = training[character].map(([level, name]) => ({level, name}));
+  if (character === "wizard") {
+    const t = defaultCombatTuning;
+    steps.push(
+      {level:t.wizardPotionTier2Level, name:"Healing Draught II · " + t.wizardPotionHealT2 + " HP"},
+      {level:t.wizardPotionTier3Level, name:"Healing Draught III · " + t.wizardPotionHealT3 + " HP · +"+t.wizardPotionSplashHeal+" to caster"}
+    );
+    steps.sort((a,b) => a.level - b.level);
+  }
+  return steps;
+}
+
+export function trainedTuning(kit, perks, level) {
+  const tuning = { ...defaultCombatTuning, ...kit.tuning };
+  if (kit.affix) tuning.kit = kit;
+  function apply(changes) {
+    for (const [key, amount] of Object.entries(changes)) {
+      tuning[key] = Math.round((tuning[key] + amount) * 100) / 100;
+    }
+  }
+  if (kit.upgrade && level >= kit.upgrade.level) apply(kit.upgrade.changes);
+  for (const [required, , changes] of training[kit.character]) {
+    if (level >= required) apply(changes);
+  }
+  for (const id of perks) {
+    for (const [key, discount] of Object.entries(perkAtLevel(id, level).savings)) {
+      tuning[key] = Math.max(1, tuning[key] - discount);
+    }
+  }
+  return tuning;
+}
+
+export const maxLevel = 30;
+
+// Keep the first five thresholds, then grow each new level by 12 XP.
+// Thresholds never exceed the former curve, so saved XP keeps its value.
+const thresholds = [0, 0];
+for (let level = 1; level < maxLevel; level++) {
+  const cost = 65 + 20 * Math.min(level - 1, 4) + 12 * Math.max(level - 5, 0);
+  thresholds.push(thresholds[level] + cost);
+}
+
 export function xpForLevel(level) {
-  const steps = Math.max(0, Math.floor(level) - 1);
-  return steps * 65 + (steps * (steps - 1) / 2) * 20;
+  return thresholds[Math.max(1, Math.floor(level))] ?? Infinity;
 }

@@ -79,7 +79,7 @@ function peer(id, character, queue, trial) {
     playerAimPitch: () => 0, firstPersonMode, camera, handheldMode: false, EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET,
     aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
     huntPay,
-    equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => 10,
+    equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => player.level ?? 15,
     isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
     createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
       targetPosition: v(), horse: { group: new THREE.Group() }, renderedMountId: "horse" }),
@@ -168,7 +168,7 @@ test("a guest riposte cleaves at contact and refunds the equipped blade's guard 
   for (const foe of targets) assert.ok(500 - foe.health >= rpg.defaultCombatTuning.slashDamageMin * 2.25);
   assert.equal(behind.health, 500);
   assert.equal(queued.health, 500);
-  assert.equal(guest.player.guard, 15 + rpg.equipmentDefs.knight_roadwarden_blade.tuning.guardOnSlashHit);
+  assert.equal(guest.player.guard, 15 + guest.combatTuningFor().guardOnSlashHit);
   assert.deepEqual(guest.confirmations, [false, false]);
   assert.match(guest.notices[0], /Riposte/);
   assert.equal(host.player.guard, 15);
@@ -888,6 +888,7 @@ test("a guest's nock, release strength and resulting hit agree across the room",
     const damage = [];
     for (const [hold, moving] of [[.14, false], [.43, false], [1, true], [1, false]]) {
       const { guest, host, witness, contact, fly, enemy, flush } = room("ranger", true);
+      if (kind === "arrow") guest.player.level = 1;
       const target = enemy(.32, -6);
       guest.player.velocity = v(moving ? 4 : 0, 0, 0);
       combat.beginDraw(guest.player, kind);
@@ -915,5 +916,18 @@ test("a guest's nock, release strength and resulting hit agree across the room",
     assert.ok(damage[0] < damage[1] && damage[1] < damage[2] && damage[2] < damage[3], kind + " " + damage);
     if (kind === "arrow") assert.deepEqual(damage, [4, 12, 23, 37]);
     else assert.ok(damage[3] - damage[2] <= 2);
+  }
+});
+
+test("the host resolves training from the attacking guest's level", () => {
+  for (const [level, refund] of [[4, 7], [5, 9]]) {
+    const {guest, host, enemy, windup, contact} = room("knight");
+    host.player.level = level === 4 ? 30 : 1;
+    guest.player.level = level;
+    guest.player.weapon = "knight_roadwarden_blade";
+    enemy(0, -2);
+    windup();
+    contact();
+    assert.equal(guest.player.guard, 15 + refund);
   }
 });

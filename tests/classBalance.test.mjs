@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { abilityUnlockLevels, apparelDefs, frostKits, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear, xpForLevel } from "../src/content/rpg.js";
+import { POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY } from "../src/config/gameplay.js";
+import {
+  abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel, abilityUnlockLevels,
+  apparelDefs, frostKits, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear, xpForLevel
+} from "../src/content/rpg.js";
 import { helpClassGuide, formatTuningSummary, helpSourceLabels } from "../src/content/help.js";
 import { advanceDraw, beginDraw, shotPower, advanceTechnique, commitPrimary, recoverResource, resolveStrike, rollDamage, techniqueFor, tickEnemyCombat, sweepProfile, inSweep } from "../src/systems/combat.js";
 import { contactBeat } from "../src/systems/heroMotion.js";
@@ -16,7 +20,8 @@ function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
-    readPurse, marketApparel,
+    readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
+    POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY,
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
     advanceDraw, beginDraw, shotPower, canUseHandheldControls: () => true,
@@ -42,6 +47,7 @@ function setup(character = "knight", level = 1) {
     saveProgress: noop, sendOnlineMessage: noop, serializePlayerState: noop, updateHud: noop
   });
   for (const name of [
+    "potionSlotsUnlockedForLevel", "characterLevelUnlocks", "potionSlotUnlocks", "sortUnlocks", "abilityDisplayName", "nextUnlockText", "applyDeathLevelPenalty",
     "characterKey", "defaultCharacterProgress", "validEquipmentForCharacter", "availableEquipmentForCharacter",
     "equippedWeapon", "cycleEquippedWeapon", "kitChangeBlocked", "equipKit", "sanitizedCombatProfile",
     "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip", "hasDelveGear", "claimDelveGear",
@@ -82,8 +88,8 @@ test("each starter retains a unique advantage over every unlock even with both p
     if (weaponId === defaultWeaponByCharacter[character]) continue;
     const perks = Object.keys(perkDefs);
     const skill = advantage[character];
-    const initial = combatTuningFor(character, { perks })[skill];
-    const alternative = combatTuningFor(character, { weaponId, perks })[skill];
+    const initial = combatTuningFor(character, { perks, level:maxLevel })[skill];
+    const alternative = combatTuningFor(character, { weaponId, perks, level:maxLevel })[skill];
     assert.ok(skill.endsWith("Cost") ? initial < alternative : initial > alternative, weaponId);
   }
 });
@@ -92,23 +98,23 @@ test("perk discounts stack once in either order and preserve kit discounts and p
   const { combatTuningFor } = setup();
   const perks = ["crownford_drill", "briarfall_pathcraft"];
   for (const [weaponId, expected] of Object.entries({
-    knight_arming_sword: { bashGuardCost: 16 },
-    knight_roadwarden_blade: { bashGuardCost: 22 },
+    knight_arming_sword: { bashGuardCost: 18 },
+    knight_roadwarden_blade: { bashGuardCost: 24 },
     wizard_briar_focus: { burstManaCost: 15 },
     wizard_oak_staff: { burstManaCost: 19 },
-    ranger_briarstring_bow: { pierceFocusCost: 24, rollFocusCost: 16 },
-    sentinel_ironshod_halberd: { shoveVigorCost: 12 },
-    sentinel_crownring_partisan: { shoveVigorCost: 17 }
+    ranger_briarstring_bow: { pierceFocusCost: 23, rollFocusCost: 15 },
+    sentinel_ironshod_halberd: { shoveVigorCost: 11 },
+    sentinel_crownring_partisan: { shoveVigorCost: 16 }
   })) {
     for (const order of [perks, [perks[1], ...perks, "unknown"]]) {
-      const tuning = combatTuningFor(equipmentDefs[weaponId].character, { weaponId, perks: order });
+      const tuning = combatTuningFor(equipmentDefs[weaponId].character, { weaponId, perks: order, level:maxLevel });
       for (const [key, value] of Object.entries(expected)) assert.equal(tuning[key], value, weaponId);
     }
   }
 });
 
 test("kit readout shows the active class's final ability costs", () => {
-  const game = setup("wizard");
+  const game = setup("wizard", maxLevel);
   game.grantEquipmentToCharacter("wizard", "wizard_briar_focus");
   game.getCharacterProgress().perks = Object.keys(perkDefs);
   const text = game.currentKitTooltip();
@@ -181,7 +187,7 @@ function spar(character, level, weaponId = defaultWeaponByCharacter[character], 
 }
 
 test("positioning and class techniques pay off at early, mid, late and maximum level", () => {
-  for (const level of [1, 5, 9, 30]) {
+  for (const level of [1, 5, 9, 15, 20, 23, 27, 30]) {
     const knight = spar("knight", level).dps;
     const tip = spar("sentinel", level).dps;
     const close = spar("sentinel", level, undefined, 18, false).dps;
@@ -210,13 +216,13 @@ test("at maximum Focus, every bow still rewards a steady draw over continuous Qu
 test("Skewer justifies the recovery time even against perfectly spaced thrusts", () => {
   for (const [id, kit] of Object.entries(equipmentDefs)) {
     if (kit.character !== "sentinel") continue;
-    const game = setup("sentinel", 8);
+    const game = setup("sentinel", abilityUnlockLevels.skewer);
     game.grantEquipmentToCharacter("sentinel", id);
     const actor = game.player, tuning = game.combatTuningFor();
     actor.mana = game.progressionStatsFor().maxMana;
     assert.equal(game.startPayoffAbility(), true);
     const damage = rollDamage(actor.attackKind, tuning, () => .5);
-    assert.ok(damage / actor.attackCooldown > spar("sentinel", 8, id).dps * 1.2, id);
+    assert.ok(damage / actor.attackCooldown > spar("sentinel", abilityUnlockLevels.skewer, id).dps * 1.2, id);
   }
 });
 
@@ -234,7 +240,7 @@ test("kit quests give every class a choice, showing only the active hero's unloc
     assert.equal(progress.perks.length, 2);
     for (const id of progress.unlockedEquipment) assert.ok(helpSourceLabels[id], id);
   }
-  const tuning = id => game.combatTuningFor(equipmentDefs[id].character, { weaponId: id });
+  const tuning = id => game.combatTuningFor(equipmentDefs[id].character, { weaponId: id, level:maxLevel });
   const bow = tuning("ranger_roadwarden_bow"), ash = tuning("ranger_ash_bow");
   assert.ok(bow.partingCooldown < ash.partingCooldown && bow.kitManaBonus > ash.kitManaBonus);
   assert.ok(bow.arrowSpeed < ash.arrowSpeed && bow.kitMoveSpeedMul < ash.kitMoveSpeedMul);
@@ -338,4 +344,110 @@ test("a reload restores purchased weapons only to their class and rejects unowne
   assert.ok(!again.characters.ranger.unlockedEquipment.includes("ranger_void"));
   assert.ok(!again.characters.sentinel.unlockedEquipment.includes("wizard_rime"));
   assert.equal(again.exploration.purse.balance,17);
+});
+
+test("every level offers an unlock, training or a new market choice on a complete journey", () => {
+  for (const {character, abilities} of helpClassGuide) {
+    const game = setup(character);
+    for (const id of Object.keys(questGear)) game.grantRpgRewardForQuest(id);
+    game.claimDelveGear("frost");
+    const progress = game.getCharacterProgress();
+    const unlocks = game.characterLevelUnlocks(character);
+    let previous = game.progressionStatsFor();
+    for (let level = 2; level <= maxLevel; level++) {
+      const threshold = xpForLevel(level);
+      assert.equal(game.levelFromXp(threshold - 1), level - 1);
+      assert.equal(game.levelFromXp(threshold), level);
+      assert.ok(threshold <= (level - 1) * (65 + (level - 2) * 10), "old saves keep their levels");
+      const step = unlocks.find(entry => entry.level === level);
+      assert.ok(step, character + " level " + level);
+      assert.ok(game.nextUnlockText().includes(step.name));
+      progress.xp = threshold;
+      for (const {id} of abilities) assert.equal(game.hasAbility(id), level >= abilityUnlockLevels[id]);
+      const stats = game.progressionStatsFor();
+      assert.ok(stats.maxHealth > previous.maxHealth);
+      assert.ok(stats.maxGuard + stats.maxMana > previous.maxGuard + previous.maxMana);
+      previous = stats;
+    }
+    assert.equal(game.levelFromXp(99999), maxLevel);
+    assert.equal(game.nextUnlockText(), "Max level");
+  }
+});
+
+test("quest and chest bonuses activate once, only on the right kit and at its training level", () => {
+  for (const [id, kit] of Object.entries(equipmentDefs)) {
+    if (!kit.upgrade) continue;
+    const {level, changes} = kit.upgrade;
+    const base = trainedTuning({...kit, upgrade:null}, [], level);
+    assert.deepEqual(trainedTuning(kit, [], level - 1), trainedTuning({...kit, upgrade:null}, [], level - 1));
+    const active = trainedTuning(kit, [], level);
+    for (const [key, amount] of Object.entries(changes)) {
+      assert.ok(Math.abs(active[key] - base[key] - amount) < .0001, id + " " + key);
+    }
+    assert.deepEqual(trainedTuning(kit, [], level), active);
+  }
+});
+
+test("all perk ranks improve every hero without making any kit's skills free or unaffordable", () => {
+  for (const {character, abilities} of helpClassGuide) {
+    const game = setup(character);
+    const costs = Object.keys(defaultCombatTuning).filter(key =>
+      key.endsWith("Cost") && abilities.some(({id}) => key.startsWith(id)));
+    for (const [id, perk] of Object.entries(perkDefs)) {
+      let previous = 0;
+      for (const level of perk.levels) {
+        const {savings} = perkAtLevel(id, level);
+        const total = costs.reduce((sum, key) => sum + (savings[key] || 0), 0);
+        assert.ok(total > previous, id + " " + character + " " + level);
+        previous = total;
+      }
+    }
+    const progress = game.getCharacterProgress();
+    progress.perks = Object.keys(perkDefs);
+    for (const [id, kit] of Object.entries(equipmentDefs)) {
+      if (kit.character !== character) continue;
+      progress.equipment.weapon = id;
+      for (let level = 1; level <= maxLevel; level++) {
+        progress.xp = xpForLevel(level);
+        const tuning = game.combatTuningFor();
+        const stats = game.progressionStatsFor();
+        for (const key of costs) assert.ok(tuning[key] > 0 && tuning[key] <= (stats.maxGuard || stats.maxMana), id);
+      }
+    }
+  }
+});
+
+test("a fall takes a bounded share of current progress and never costs a level", () => {
+  const game = setup();
+  Object.assign(game.game, {mode:"exploration", exploration:{}});
+  for (const [level, earned, lost] of [[1,0,0], [2,1,1], [5,100,25], [20,300,60], [30,500,0]]) {
+    const progress = game.getCharacterProgress();
+    progress.xp = xpForLevel(level) + earned;
+    assert.equal(game.applyDeathLevelPenalty()?.lost || 0, lost);
+    assert.equal(progress.xp, xpForLevel(level) + earned - lost);
+    assert.equal(game.getCharacterLevel(), level);
+  }
+});
+
+test("draught and pouch improvements are staggered and apply at the displayed level", () => {
+  const wizard = setup("wizard");
+  for (let level = 1; level <= maxLevel; level++) {
+    wizard.getCharacterProgress().xp = xpForLevel(level);
+    const tier = wizard.wizardPotionTier();
+    assert.equal(tier.tier, level < 9 ? 1 : level < 19 ? 2 : 3);
+    assert.equal(tier.splash > 0, level >= 19);
+    assert.equal(wizard.potionSlotsUnlockedForLevel(level), level < 2 ? 0 : level < 11 ? 1 : level < 21 ? 2 : 3);
+  }
+});
+
+test("starter and paid kits stay competitive in sustained single-target combat at the cap", () => {
+  for (const character of Object.keys(defaultWeaponByCharacter)) {
+    const baseline = spar(character, maxLevel).dps;
+    for (const [id, kit] of Object.entries(equipmentDefs)) {
+      if (kit.character !== character) continue;
+      const ratio = spar(character, maxLevel, id).dps / baseline;
+      assert.ok(ratio >= .8 && ratio <= 1.3, id + " " + ratio);
+      if (kit.affix === "cinder") assert.ok(ratio > 1, id);
+    }
+  }
 });
