@@ -7,54 +7,54 @@ export const STRIKE_AT = Object.freeze({
 export const DRAGON_VOLLEY_TIMES = Object.freeze([STRIKE_AT.fire, .68, .86]);
 export const DRAGON_VOLLEY_SPREAD = Object.freeze([0, .25, -.25]);
 
-const slash = { kind: "slash", duration: 1.05, arc: .91, reach: 1.85, damage: 19, guard: 25, push: 0, cooldown: .49 };
-const heavy = { kind: "heavy", duration: 1.54, arc: .57, reach: 2.15, damage: 36, guard: 49, push: .22, cooldown: .73 };
+const slash = { kind: "slash", duration: .97, arc: .91, reach: 1.85, damage: 19, guard: 25, push: 0, cooldown: .49 };
+const heavy = { kind: "heavy", duration: 1.36, arc: .57, reach: 2.15, damage: 36, guard: 49, push: .22, cooldown: .56 };
 const swings = {
-  barbarian: { slash, heavy },
+  barbarian: { slash, heavy: { ...heavy, stun: .48 } },
   bellDiver: {
-    slash: { ...slash, duration: 1.22, reach: 2.04, arc: 1.13, guard: 34 },
+    slash: { ...slash, duration: 1.09, reach: 2.04, arc: 1.13, guard: 34 },
     // The wave breaks beyond the diver's fists. Roll in to punish.
-    heavy: { ...heavy, duration: 1.85, arc: Math.PI, inner: 2.15, reach: 5.6, damage: 25, guard: 44, push: .45 }
+    heavy: { ...heavy, duration: 1.85, arc: Math.PI, inner: 2.15, stun: .5, reach: 5.6, damage: 25, guard: 44, push: .45 }
   },
   sunScorpion: {
-    slash: { ...slash, duration: 1.07, arc: 1.23, damage: 15 },
+    slash: { ...slash, duration: .98, arc: 1.23, damage: 15 },
     heavy: { ...heavy, duration: 1.34, arc: .32, reach: 3.26, damage: 23, guard: 32 }
   },
   frostHart: {
-    slash: { ...slash, duration: 1.28, arc: 1.45, reach: 2.56, damage: 22, guard: 35 },
+    slash: { ...slash, duration: 1.12, arc: 1.45, reach: 2.56, damage: 22, guard: 35 },
     // The circle stays where its target stood at commitment.
     heavy: { ...heavy, duration: 1.72, arc: Math.PI, atTarget: true, reach: 1.85, damage: 25, guard: 38, cooldown: 1.04 }
   },
   bonewarden: {
-    slash: { ...slash, duration: 1.11, arc: .4, damage: 21 },
-    heavy: { ...heavy, duration: 1.47, arc: 1.18, damage: 29, guard: 43 }
+    slash: { ...slash, duration: .97, arc: .4, damage: 21 },
+    heavy: { ...heavy, duration: 1.28, arc: 1.18, damage: 29, guard: 43 }
   },
   bogLurker: {
-    slash: { ...slash, duration: 1.21, arc: 1.19, damage: 21 },
-    heavy: { ...heavy, duration: 1.89, arc: Math.PI, reach: 2.36, damage: 28, guard: 40 }
+    slash: { ...slash, duration: 1.07, arc: 1.19, damage: 21 },
+    heavy: { ...heavy, duration: 1.64, stun: .56, arc: Math.PI, reach: 2.36, damage: 28, guard: 40 }
   },
   briarBeast: {
-    slash: { ...slash, duration: 1.1, arc: .67 },
-    heavy: { ...heavy, duration: 1.65, arc: .46, reach: 2.65, guard: 56, push: .42 }
+    slash: { ...slash, duration: .99, arc: .67 },
+    heavy: { ...heavy, duration: 1.46, stun: .6, arc: .46, reach: 2.65, guard: 56, push: .42 }
   }
 };
 
 const shot = { arc: .2, reach: 3.2, ranged: true, aimHeight: .95 };
 const specials = {
-  lunge: { kind: "lunge", duration: .99, arc: .63, reach: 1.3, damage: 17, guard: 23, push: .18, cooldown: .56 },
-  pulse: { kind: "pulse", duration: 1.24, arc: Math.PI, reach: 2.65, damage: 17, guard: 25, push: .16, cooldown: .76 },
-  draw: { ...shot, kind: "draw", duration: 1.15, cooldown: 1.1, variant: "arrow", speed: 23, life: 1.7,
+  lunge: { kind: "lunge", duration: .94, arc: .63, reach: 1.3, damage: 17, guard: 23, push: .18, cooldown: .48 },
+  pulse: { kind: "pulse", duration: 1.09, arc: Math.PI, reach: 2.65, damage: 17, guard: 25, push: .16, cooldown: .57 },
+  draw: { ...shot, kind: "draw", duration: .99, cooldown: .78, variant: "arrow", speed: 23, life: 1.7,
     damage: 16, guard: 22, muzzle: [-.5, 1.55, -.5], sound: "arrow" },
-  spit: { ...shot, kind: "spit", duration: 1.08, cooldown: .95, variant: "venom", speed: 16, life: 2.4,
+  spit: { ...shot, kind: "spit", duration: .96, cooldown: .71, variant: "venom", speed: 16, life: 2.4,
     damage: 18, guard: 24, muzzle: [0, .75, -.85], sound: "wispPulse" },
-  hex: { ...shot, kind: "hex", duration: 1.23, cooldown: 1.09, variant: "hex", speed: 14, life: 3,
+  hex: { ...shot, kind: "hex", duration: 1.08, cooldown: .82, variant: "hex", speed: 14, life: 3,
     damage: 16, guard: 24, muzzle: [0, 1, 0], sound: "wispPulse" },
-  fire: { ...shot, kind: "fire", duration: 1.62, cooldown: 1.13, variant: "fire", arc: .29, speed: 9.5, life: 3.8,
+  fire: { ...shot, kind: "fire", duration: 1.5, cooldown: .96, variant: "fire", arc: .29, speed: 9.5, life: 3.8,
     damage: 24, guard: 40, muzzle: [0, .28, -2.02], sound: "dragonFire" }
 };
 
 const venomFan = {
-  ...specials.spit, duration: 1.39, arc: .41, cooldown: 1.12, speed: 13, life: 1.52,
+  ...specials.spit, duration: 1.26, arc: .41, cooldown: .89, speed: 13, life: 1.52,
   damage: 12, guard: 19, muzzle: [0, 1.42, -.77], spread: [0, .36, -.36]
 };
 
@@ -156,6 +156,51 @@ export function pursuitSpeed(enemy, distance) {
   const run = Math.min(1, Math.max(0, (distance - 3) / 5));
   const rushing = enemy.hitGrace > 0 && !enemy.desiredRange && enemy.type !== "wisp";
   return Math.min(7.4, rushing ? Math.max(5.9, pace) + 1.65 * run : pace + 2.15 * run);
+}
+
+// Only react to visible windups or shots already in flight. The step uses
+// ordinary movement and collision, so a wide swing or a corner can catch it.
+export function tryEvade(enemy, target, distance, toward, shots, wallBetween, bodyHeight) {
+  if (enemy.type !== "banditArcher" && enemy.type !== "sandViper" && enemy.type !== "spider") return false;
+  if (enemy.state !== "chase" || enemy.evadeCooldown > 0 || enemy.openTime > 0
+      || enemy.stunned > 0 || enemy.chill > 0) return false;
+
+  let x = 0, z = 0;
+  if ((target.swing === "slash" || target.swing === "thrust") && distance < 3.8
+      && Math.sin(target.yaw) * toward.x + Math.cos(target.yaw) * toward.z > .45) {
+    // Get out of sword reach, or cut across a narrow spear thrust.
+    const side = enemy.stepSide || 1;
+    const back = target.swing === "slash" ? .92 : .36;
+    const across = Math.sqrt(1 - back * back) * side;
+    x = -toward.x * back - toward.z * across;
+    z = -toward.z * back + toward.x * across;
+  } else if (shots?.length) {
+    for (const shot of shots) {
+      if (shot.visualOnly || shot.hitIds?.has(enemy)) continue;
+      const p = shot.group.position, v = shot.velocity;
+      const dx = enemy.position.x - p.x, dz = enemy.position.z - p.z;
+      const speed = Math.hypot(v.x, v.z);
+      // Incoming fire from behind the foe rewards flanking in co-op.
+      if (speed < 1 || v.x * toward.x + v.z * toward.z >= 0) continue;
+      const time = (dx * v.x + dz * v.z) / (speed * speed);
+      if (time < .12 || time > Math.min(.34, shot.life)) continue;
+      const miss = (dz * v.x - dx * v.z) / speed;
+      const height = p.y + time * v.y - enemy.group.position.y;
+      if (Math.abs(miss) > enemy.radius + shot.radius || height < -shot.radius
+          || height > bodyHeight(enemy) + shot.radius
+          || wallBetween(p, enemy.position)) continue;
+      const side = Math.abs(miss) > .08 ? Math.sign(miss) : enemy.stepSide || 1;
+      x = -v.z * side / speed;
+      z = v.x * side / speed;
+      break;
+    }
+  }
+  if (!x && !z) return false;
+  enemy.stepSide = -(enemy.stepSide || 1);
+  enemy.stepTime = .2;
+  enemy.evadeCooldown = enemy.type === "spider" ? 4 : 3.2;
+  enemy.velocity.set(x * 9, 0, z * 9);
+  return true;
 }
 
 // A first hit can draw one idle ally. Do not spread the alert through a

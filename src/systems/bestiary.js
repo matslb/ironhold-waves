@@ -120,8 +120,24 @@ export function createBestiary(THREE, shared) {
     }, false);
   }
 
-  function updateInlays(enemy, allyTime = 0, followTime = 0) {
+  function updateInlays(enemy, allyTime = 0, followTime = 0, covered = false) {
     const root = enemy.healthRoot;
+    if (covered && !root.userData.shield) {
+      const shield = carve("guard-badge", ({fold, gem}) => {
+        for (const [size, z, colour] of [[1,0,ink],[.85,.005,0x90edff],[.64,.01,0x1856a1]]) {
+          const point = (x,y) => [x*size,y*size,z];
+          fold(colour, [0,0,z], [point(-.15,.1),point(0,.16),point(.15,.1),
+            point(.13,-.06),point(0,-.18),point(-.13,-.06)]);
+        }
+        gem(bone,0,0,.016,.04,.07,-.005);
+      }, false);
+      root.userData.shield = shield;
+      root.add(shield);
+    }
+    if (root.userData.shield) {
+      root.userData.shield.visible = covered;
+      root.userData.shield.position.set(enemy.sparkTime > 0 ? -.27 : 0, .254, .02);
+    }
     for (const key of ["ally", "followUp"]) {
       const time = key === "followUp" ? followTime : followTime > 0 ? 0 : allyTime;
       if (!root.userData[key]) {
@@ -143,7 +159,7 @@ export function createBestiary(THREE, shared) {
       const badge = root.userData[key];
       badge.visible = enemy[key] > 0;
       if (badge.visible) {
-        badge.position.x = enemy.openTime > 0 && enemy.sparkTime > 0 ? (spark ? .27 : -.27) : 0;
+        badge.position.x = (covered || enemy.openTime > 0) && enemy.sparkTime > 0 ? (spark ? .27 : -.27) : 0;
         badge.scale.setScalar(.6 + .4 * Math.min(1, enemy[key] * 3));
       }
     }
@@ -187,7 +203,7 @@ export function createBestiary(THREE, shared) {
   }
 
   // A folded blue kite with brass rails and an ivory rising sun. It
-  // closes down to a narrow lozenge just as the red windup appears.
+  // folds away as the enemy drops its guard.
   function crestGuard() {
     const mesh = carve("crest-guard", ({ fold, panel, triangle, gem }) => {
       for (const [size, z, colour] of [[1,0,ink],[.92,-.014,brass],[.83,-.028,0x103459]]) {

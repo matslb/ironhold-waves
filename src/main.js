@@ -69,7 +69,7 @@ import { sculptHero, crestRelief, poseRiderLegs } from "./systems/suncrestHeroes
 import { createBestiary } from "./systems/bestiary.js?v=20261216-duel";
 import {
   DRAGON_VOLLEY_TIMES, DRAGON_VOLLEY_SPREAD, STRIKE_AT, canTrackShot,
-  enemyMove, inStrikeZone, nextEnemyMove, pursuitSpeed, alertPatrol, scaleValleyEnemy
+  enemyMove, inStrikeZone, nextEnemyMove, tryEvade, pursuitSpeed, alertPatrol, scaleValleyEnemy
 } from "./systems/enemyTactics.js";
 import { groundHeight, paintValley, paveRoad, tintRoad } from "./systems/terrain.js?v=20261216-air";
 import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
@@ -1621,6 +1621,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     rollTimer: 0,
     invulnTimer: 0,
     hurtTimer: 0,
+    stunTime: 0,
+    stunGrace: 0,
     combatRegenDelay: 0,
     parryWindow: 0,
     parryRecovery: 0,
@@ -2857,6 +2859,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function useStoredPotionAtIndex(index = 0) {
+    if (player.stunTime > 0) return false;
     const inventory = storedPotions();
     if (index >= unlockedPotionSlotCount()) {
       showBanner("Potion slot unlocks at level " + potionSlotUnlockLevel(index), 1.8);
@@ -3349,7 +3352,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.nextWaveIn = 0;
     player.position.copy(returnPosition);
     player.velocity.set(0, 0, 0);
-    player.hurtTimer = 0;
+    player.hurtTimer = player.stunTime = player.stunGrace = 0;
     if (defeated) {
       player.health = player.maxHealth;
       player.guard = player.maxGuard;
@@ -7321,6 +7324,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function toggleHorseMount() {
+    if (player.stunTime > 0) return false;
     const horse = game.exploration.horse;
     if (!horse || game.mode !== "exploration" || game.state !== "playing") {
       return false;
@@ -14036,7 +14040,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const { guard, parryWindow, invulnTimer } = player;
     const ward = activity?.ward;
     const { x, z } = player.position;
-    applyPlayerDamage(message.damage || 0, message.guardDamage || 0, direction, message.extraPush || 0);
+    applyPlayerDamage(message.damage || 0, message.guardDamage || 0, direction, message.extraPush || 0, message.stun);
     // Defeat can already have sent a respawn or activity-leave message.
     if (activity !== activeCombatActivity() || player.position.x !== x || player.position.z !== z) return;
     const outcome = invulnTimer > 0 ? "evade"
@@ -14985,6 +14989,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!actor || actor.passage || !(actor.health > 0) || (!local && actor.playing !== true)) return null;
     return {
       id, local,
+      swing: local ? player.attacking && !player.attackHitDone && player.attackKind
+        : !actor.actionAnimHitDone && actor.actionAnim,
+      yaw: local ? player.yaw : actor.attackAimYaw,
       position: local ? actor.position : actor.targetPosition || actor.group.position,
       health: actor.health,
       maxHealth: actor.maxHealth
@@ -15051,6 +15058,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function resetAbandonedEnemyCombat(enemy) {
     enemy.recentHits = null;
+    enemy.stepTime = enemy.evadeCooldown = 0;
+    enemy.stepSide = 1;
     enemy.allyHitUntil = 0;
     enemy.chill = 0;
     enemy.combos = null;
@@ -15094,12 +15103,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return true;
   }
 
-  function applyCombatTargetDamage(target, damage, guardDamage, direction, extraPush) {
+  function applyCombatTargetDamage(target, damage, guardDamage, direction, extraPush, stun) {
     if (!target) {
       return;
     }
     if (target.local) {
-      applyPlayerDamage(damage, guardDamage, direction, extraPush);
+      applyPlayerDamage(damage, guardDamage, direction, extraPush, stun);
       return;
     }
     const remoteTarget = online.remotePlayers.get(target.id);
@@ -15117,6 +15126,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       guardDamage,
       dx: direction.x,
       dz: direction.z,
+      stun,
       extraPush
     });
   }
@@ -16400,7 +16410,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         spawnHorseNearPlayer(false);
       }
     }
-    player.hurtTimer = 0;
+    player.hurtTimer = player.stunTime = player.stunGrace = 0;
     player.invulnTimer = player.parryWindow = player.parryRecovery = player.combatRegenDelay = 0;
     player.recovering = false;
     player.yaw = game.cameraYaw;
@@ -16654,7 +16664,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function dropWizardHealthPotion() {
-    if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted() || player.character !== "wizard" || player.potionCooldown > 0) {
+    if (!abilityReadyForUse() || player.character !== "wizard" || player.potionCooldown > 0) {
       return false;
     }
     if (!hasAbility("potion")) {
@@ -16884,12 +16894,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function updateEnemyPose(enemy, dt) {
     applyActorVisualYaw(enemy.group, enemy.yaw || 0, dt, { snap: enemyVisualYawShouldSnap(enemy) });
     foeArt.pose(enemy, dt, enemy.exploration ? explorationGroundWorldY : null);
-    if (enemy.vanguard || enemy.crest) {
+    const raised = crestRaised(enemy);
+    if (raised || enemy.crest) {
       if (!enemy.crest) {
         enemy.crest = foeArt.crestGuard();
         enemy.group.add(enemy.crest);
       }
-      const raised = crestRaised(enemy);
       const crest = enemy.crest;
       const scale = lerp(crest.scale.x, raised ? 1 : .001, 1 - Math.exp(-dt * 30));
       crest.scale.set(scale, .5 + scale * .5, 1);
@@ -16898,11 +16908,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateEnemyGrips(enemy);
   }
 
-  function updateEnemyHealthBillboard(enemy) {
+  function updateEnemyHealthBillboard(enemy, covered = false) {
     if (enemy.healthRoot) {
       enemy.healthRoot.lookAt(camera.position);
       const followTime = enemy.followUp && enemy.followUp.id !== online.localId ? enemy.followUp.time : 0;
-      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime, followTime);
+      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime, followTime, covered);
     }
     if (enemy.hpFill) {
       enemy.hpFill.scale.x = clamp(enemy.health / enemy.maxHealth, 0, 1);
@@ -16911,7 +16921,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateEnemyHealthBillboards() {
-    let contact = Infinity;
+    let contact = Infinity, stunRisk = false;
     const activityId = localPlayerInSharedActivity() ? activeCombatActivity()?.activityId : "";
     for (const enemy of game.enemies) {
       const distanceSq = horizontalDistanceSq(enemy.position, player.position);
@@ -16925,18 +16935,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           && distanceSq < EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ && !wallBetween(enemy.position,player.position);
       }
       if (!enemy.dead && enemy.group.visible && enemy.healthRoot?.visible) {
-        updateEnemyHealthBillboard(enemy);
+        // At sword range the hero can hide the physical shield. Only show
+        // the badge to players whose frontal strikes would be guarded.
+        const covered = crestCovers(enemy, enemy.position.x - player.position.x,
+          enemy.position.z - player.position.z, Math.sqrt(distanceSq));
+        updateEnemyHealthBillboard(enemy, covered);
         // A close swing can be hidden behind the hero. Echo the earliest
         // real threat at the reticle, even if the attacker is off camera.
         const move = enemyMove(enemy);
         if (!move || move.ranged || enemy.stunned || enemy.attackHitDone) continue;
         if (move.arc !== Math.PI && enemy.targetId !== online.localId) continue;
         const remaining = enemy.attackDuration * STRIKE_AT[move.kind] - enemy.attackTimer;
-        if (remaining > 0 && remaining < contact && inStrikeZone(enemy, move, player.position)) contact = remaining;
+        if (remaining > 0 && inStrikeZone(enemy, move, player.position)) {
+          contact = Math.min(contact, remaining);
+          if (move.stun && player.stunGrace < remaining) stunRisk = true;
+        }
       }
     }
     dangerCue.hidden = !Number.isFinite(contact) || atBell();
     if (!dangerCue.hidden) {
+      dangerCue.classList.toggle("stunning", stunRisk);
       dangerCue.classList.toggle("imminent", contact <= PARRY_WINDOW);
       dangerCue.style.setProperty("--gap", (Math.min(.85, contact) * 41).toFixed(1) + "px");
     }
@@ -17032,8 +17050,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updatePlayer(dt) {
     const mounted = isPlayerMounted();
-    const inputX = game.state === "playing" ? movementInputX() : 0;
-    const inputZ = game.state === "playing" ? movementInputZ() : 0;
+    player.stunTime = Math.max(0, (player.stunTime || 0) - dt);
+    player.stunGrace = Math.max(0, (player.stunGrace || 0) - dt);
+    const canMove = game.state === "playing" && !player.stunTime;
+    const inputX = canMove ? movementInputX() : 0;
+    const inputZ = canMove ? movementInputZ() : 0;
     advanceTechnique(player, dt);
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
     const gale = hasSigil("wind");
@@ -17053,7 +17074,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.potionCooldown = Math.max(0, player.potionCooldown - dt);
       player.blocking = false;
     } else {
-      const wantsBlock = !mounted && (player.blockHeld || keys.has("KeyK") || handheldInput?.state.secondaryHeld);
+      const wantsBlock = !mounted && !player.stunTime && (player.blockHeld || keys.has("KeyK") || handheldInput?.state.secondaryHeld);
       player.blocking = wantsBlock && player.guard > 2 && !player.attacking;
       if (player.blocking) player.yaw = game.cameraYaw;
       else player.parryWindow = 0;
@@ -17106,7 +17127,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.velocity.z = lerp(player.velocity.z, 0, 1 - Math.pow(0.0001, dt));
     }
 
-    if (player.attacking) {
+    if (player.attacking && !player.stunTime) {
       const forward = forwardFromYaw(player.yaw, tmpVec2);
       player.velocity.addScaledVector(forward, dt * (player.character === "wizard" ? 2.0 : player.character === "ranger" ? 0.6 : player.character === "sentinel" ? 3.0 : 4.8));
     }
@@ -17265,7 +17286,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startAttack() {
-    if (player.rollTimer > 0 || player.secondaryBuffer > 0) return;
+    if (player.stunTime > 0 || player.rollTimer > 0 || player.secondaryBuffer > 0) return;
     if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted() || player.attacking || player.attackCooldown > 0 || player.blocking) {
       return;
     }
@@ -17313,7 +17334,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startSecondaryAbility() {
-    if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted()) return;
+    if (!abilityReadyForUse()) return;
     // Buffer a defensive input during the short windup, then let it
     // cut the recovery of a basic attack. It never erases a contact.
     if (player.attacking && ["slash", "arrow", "lightning", "thrust"].includes(player.attackKind)) {
@@ -17367,7 +17388,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startKnightBash() {
-    if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted() || player.character !== "knight" || player.attacking || player.attackCooldown > 0) {
+    if (!abilityReadyForUse() || player.character !== "knight" || player.attacking || player.attackCooldown > 0) {
       return false;
     }
     if (!hasAbility("bash")) {
@@ -17443,7 +17464,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startRangerPierce() {
-    if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted() || player.character !== "ranger" || player.attacking || player.attackCooldown > 0) {
+    if (!abilityReadyForUse() || player.character !== "ranger" || player.attacking || player.attackCooldown > 0) {
       return false;
     }
     if (!hasAbility("pierce")) {
@@ -17459,7 +17480,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startSentinelShove() {
-    if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted() || player.character !== "sentinel" || player.attacking || player.secondaryCooldown > 0) {
+    if (!abilityReadyForUse() || player.character !== "sentinel" || player.attacking || player.secondaryCooldown > 0) {
       return false;
     }
     if (!hasAbility("shove")) {
@@ -17486,7 +17507,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startSentinelMoulinet() {
-    if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted() || player.character !== "sentinel" || player.attacking || player.attackCooldown > 0) {
+    if (!abilityReadyForUse() || player.character !== "sentinel" || player.attacking || player.attackCooldown > 0) {
       return false;
     }
     if (!hasAbility("moulinet")) {
@@ -17512,7 +17533,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function abilityReadyForUse() {
-    return game.state === "playing" && questDialog.hidden && !isPlayerMounted();
+    return game.state === "playing" && questDialog.hidden && !isPlayerMounted() && !(player.stunTime > 0);
   }
 
   // Utility slot (F): Warden's Resolve / Frostbind Bolt / Parting Shot.
@@ -18683,6 +18704,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const distance = Math.max(.001, direction.length());
     direction.multiplyScalar(1 / distance);
 
+    if (enemy.stepTime > 0) return;
     const attack = enemyMove(enemy);
     if (attack) {
       if (canTrackShot(attack, enemy.attackTimer + dt)) {
@@ -18715,6 +18737,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     enemy.state = "chase";
     enemy.yaw = yawFromDirection(direction);
+    if (tryEvade(enemy, target, distance, direction, game.playerProjectiles, wallBetween, enemyBodyHeight)) {
+      spawnImpact(enemy.group.position, 0xbfe9ff, 6, "evade");
+      return;
+    }
     const next = nextEnemyMove(enemy, distance);
     if (next) {
       beginEnemyAttack(enemy, next, distance);
@@ -19206,10 +19232,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else if (move.ranged) launchEnemyOrb(enemy, move);
       else tryHitPlayer(enemy, move, target);
     }
-    if (enemy.attackTimer >= enemy.attackDuration) {
+    if (enemy.attackTimer + 1e-9 >= enemy.attackDuration) {
       enemy.state = "chase";
       enemy.attackType = null;
-      enemy.cooldown = move.cooldown * .85 + Math.random() * .22;
+      enemy.cooldown = move.cooldown * .85 + Math.random() * .14;
       if (move.kind === "fire") openEnemy(enemy);
     }
   }
@@ -19227,7 +19253,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       direction.y = 0;
       if (direction.lengthSq() < .00001) forwardFromYaw(enemy.yaw, direction);
       else direction.normalize();
-      applyCombatTargetDamage(victim, Math.round(move.damage * mul), Math.round(move.guard * mul), direction, move.push);
+      applyCombatTargetDamage(victim, Math.round(move.damage * mul), Math.round(move.guard * mul), direction, move.push, move.stun);
       if (activity && activity !== activeCombatActivity()) return;
     }
     if (radial) {
@@ -19239,7 +19265,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!connected) openEnemy(enemy);
   }
 
-  function applyPlayerDamage(damage, guardDamage, direction, extraPush) {
+  function applyPlayerDamage(damage, guardDamage, direction, extraPush, stun) {
     if (atBell() || player.passage) return;
     // Dodge i-frames: a well-timed roll fully evades. This is a time window
     // (not a position test), so it stays fair under latency and is what the
@@ -19306,7 +19332,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (visit.active && finalDamage > 0) leaveHouse(false);
     if (!questDialog.hidden && finalDamage > 0) closeQuestDialog();
     player.health = Math.max(0, player.health - finalDamage);
-    player.hurtTimer = 0.42;
+    // A shield taking the hit protects even if that hit empties guard.
+    // Keep committed contacts in sync with the host, but drop a held
+    // shot and lock movement and new actions until the stagger ends.
+    if (!guarding && player.health > 0 && finalDamage > 0 && Number.isFinite(stun)
+        && stun > 0 && !(player.stunGrace > 0)) {
+      player.stunTime = Math.min(.6, stun);
+      player.stunGrace = player.stunTime + 2.5;
+      player.draw = null;
+      player.secondaryBuffer = player.parryWindow = 0;
+      player.blocking = false;
+      showDefense("Stunned");
+    }
+    player.hurtTimer = Math.max(.42, player.stunTime || 0);
     player.motion.recoil = clamp(direction.x * Math.cos(player.yaw) - direction.z * Math.sin(player.yaw), -1, 1);
     player.velocity.addScaledVector(direction, 4.4 + extraPush * 7);
     if (player.health <= 0) {
@@ -19327,7 +19365,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     passage.show(kind, label, detail);
     player.velocity.set(0, 0, 0);
     player.attacking = player.blockHeld = player.blocking = false;
-    player.hurtTimer = player.rollTimer = player.parryWindow = player.resolveTimer = 0;
+    player.hurtTimer = player.stunTime = player.stunGrace = player.rollTimer = player.parryWindow = player.resolveTimer = 0;
     player.hitFlash.visible = false;
     if (player.resolveAura) player.resolveAura.visible = false;
     if (player.castGlow) player.castGlow.visible = false;
@@ -19853,8 +19891,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const d = Math.sqrt(d2);
       nearest = Math.min(nearest, d);
       const dot = (dx * f.x + dz * f.z) / Math.max(.001, d);
-      const covered = key === "wizard" && crestCovers(enemy, dx, dz, d);
-      if (tuning.kit && dot > comboDot && enemy.combos && !crestCovers(enemy,dx,dz,d)) {
+      const covered = crestCovers(enemy, dx, dz, d);
+      if (tuning.kit && dot > comboDot && enemy.combos && !covered) {
         const active = enemy.combos.get(online.localId);
         if (active?.affix === tuning.kit.affix) {
           combo = active;
@@ -19874,7 +19912,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         inBurst ||= close;
         if (close === inBurst) mark = Math.max(mark, enemy.sparkTime);
       }
-      if (thrust && d >= TIP_DISTANCE && inSweep(thrust, d, dot, enemy.radius)) tip = true;
+      if (thrust && !covered && d >= TIP_DISTANCE && inSweep(thrust, d, dot, enemy.radius)) tip = true;
       if (dot > 0 && enemy.openTime > 0) opening = Math.max(opening, enemy.openTime);
       if (!covered && dot > followDot && enemy.followUp && enemy.followUp.id !== online.localId) {
         followDot = dot;

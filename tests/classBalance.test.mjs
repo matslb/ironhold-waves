@@ -485,3 +485,24 @@ test("cave fragments survive a restart without replaying first-clear rewards", (
   assert.deepEqual({...result.exploration.dungeonClears},{glowroot:true});
   assert.equal(result.characters.knight.xp,0);
 });
+
+test("stun locks movement, guard and new attacks briefly while recovery keeps ticking", () => {
+  for (const hero of ["knight","ranger","wizard","sentinel"]) {
+    const g = setup(hero, 10), p = g.player;
+    Object.assign(p,g.progressionStatsFor(),{stunTime:.48,stunGrace:2.98,guard:50,utilityCooldown:2});
+    g.movementInputZ = () => -1;
+    g.keys.add("KeyK");
+    g.startAttack();
+    g.startSecondaryAbility();
+    assert.ok(!g.abilityReadyForUse());
+    g.updatePlayer(.25);
+    assert.ok(!p.attacking && !p.draw && !p.blocking && !p.position.length());
+    assert.equal(p.utilityCooldown,1.75);
+    g.movementInputZ = () => 0;
+    g.keys.clear();
+    g.updatePlayer(.25);
+    assert.ok(g.abilityReadyForUse() && p.stunGrace > 2);
+    g.startAttack();
+    assert.ok(p.attacking || p.draw);
+  }
+});

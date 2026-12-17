@@ -2337,6 +2337,22 @@ body.quiet-motion .character-card.selected { transform: none; }
   color: #ff6142;
   filter: drop-shadow(0 1px 1px #150b17) drop-shadow(0 0 2px #150b17);
 }
+#dangerCue strong { display: none; }
+#dangerCue.stunning strong {
+  display: block;
+  position: absolute;
+  top: 27px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  color: #ffe4a1;
+  background: #441826;
+  border: 1px solid #ff925a;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
 #dangerCue.imminent { color: #fff4b1; }
 #dangerCue::before, #dangerCue::after {
   content: "";

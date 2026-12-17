@@ -125,11 +125,12 @@ test("only the defender resolves guard, wards and dodge before peers display a h
     client.player.parryWindow = kind === "parry" ? .11 : 0;
     client.player.invulnTimer = kind === "evade" ? .12 : 0;
     client.ring.ward = kind === "ward";
-    host.applyCombatTargetDamage(host.combatTargetById("guest"), 20, 21, vector(0,0,1), 0);
+    host.applyCombatTargetDamage(host.combatTargetById("guest"), 20, 21, vector(0,0,1), 0, .48);
     assert.equal(host.guest.health, 80);
     assert.equal(host.impacts.length, 0);
     client.handleOnlineMessage(host.sent[0]);
     assert.equal(client.player.health, hp, kind);
+    assert.equal(client.player.stunTime || 0, kind === "hit" ? .48 : 0, kind);
     if (kind === "parry") {
       assert.equal(client.player.riposteTime, RIPOSTE_TIME);
       assert.equal(client.player.attackCooldown, 0);
@@ -207,4 +208,23 @@ test("Citadel Plate protects the rider only while mounted, with equal reductions
     hit();
     assert.equal(f.player.health,53);
   }
+});
+
+test("a depleted block saves against stun, a rear hit cancels draw and repeated hits cannot chain stuns", () => {
+  const {player, applyPlayerDamage} = peer();
+  player.blocking = true;
+  applyPlayerDamage(10,50,vector(0,0,1),0,.48);
+  assert.equal(player.guard,0);
+  assert.ok(!player.stunTime);
+  player.guard = 30;
+  player.draw = {kind:"arrow"};
+  applyPlayerDamage(10,20,vector(0,0,-1),0,.48);
+  assert.equal(player.stunTime,.48);
+  assert.equal(player.draw,null);
+  assert.equal(player.blocking,false);
+  player.stunTime = 0;
+  const hp = player.health;
+  applyPlayerDamage(10,20,vector(0,0,1),0,.6);
+  assert.equal(player.stunTime,0);
+  assert.equal(player.health,hp-10);
 });

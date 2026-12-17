@@ -436,3 +436,15 @@ test("ally chevrons coexist with openings, expire and leave other monsters untou
   update(first);
   assert.equal(first.healthRoot.userData.ally.visible, false);
 });
+
+test("the shield badge leaves marks visible and vanishes for a flanking player", () => {
+  const {build} = fixture();
+  const foe = {...build("createBonewardenModel")(1), health:80, maxHealth:100, sparkTime:1};
+  const update = build("updateEnemyHealthBillboard");
+  update(foe,true);
+  const {shield, sparkTime} = foe.healthRoot.userData;
+  assert.ok(shield.visible && sparkTime.visible && shield.position.x < sparkTime.position.x);
+  update(foe,false);
+  assert.ok(!shield.visible && sparkTime.visible);
+  assert.equal(sparkTime.position.x,0);
+});

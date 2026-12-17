@@ -124,6 +124,11 @@ export function openEnemy(enemy, duration = OPEN_TIME) {
 }
 
 export function tickEnemyCombat(enemy, dt) {
+  if (enemy.evadeCooldown > 0) enemy.evadeCooldown = Math.max(0, enemy.evadeCooldown - dt);
+  if (enemy.stepTime > 0) {
+    enemy.stepTime = Math.max(0, enemy.stepTime - dt);
+    if (!enemy.stepTime) enemy.velocity.multiplyScalar(.22);
+  }
   if (enemy.openTime > 0) enemy.openTime = Math.max(0, enemy.openTime - dt);
   if (enemy.sparkTime > 0) enemy.sparkTime = Math.max(0, enemy.sparkTime - dt);
   if (enemy.hitGrace > 0) enemy.hitGrace = Math.max(0, enemy.hitGrace - dt);
@@ -209,6 +214,7 @@ export function resolveStrike(enemy, attack, distance, damage, covered = false) 
 
 export function interrupt(enemy, duration, action) {
   if (!(duration > 0)) return false;
+  enemy.stepTime = 0;
   enemy.stunned = Math.max(enemy.stunned || 0, duration);
   const attacking = ["attack", "lunge", "pulse", "draw", "spit", "hex", "fire"].includes(enemy.state);
   if (!attacking) return false;
@@ -226,11 +232,15 @@ export function interrupt(enemy, duration, action) {
   return broken;
 }
 
-// Crest guards protect the approach. Starting a swing drops the crest
-// for the full attack, so patient hits also work at level one.
+// Raiders brace early in an overhead blow. Bonewardens keep their
+// shield up almost to contact. Both expose their backs and recovery.
 export function crestRaised(enemy) {
-  return !!enemy.vanguard && !(enemy.stunned > 0 || enemy.openTime > 0)
-    && (enemy.state === "entering" || enemy.state === "chase" || enemy.state === "patrol");
+  if (enemy.stunned > 0 || enemy.openTime > 0) return false;
+  if (enemy.state === "attack" && enemy.attackType === "heavy" && !enemy.attackHitDone) {
+    const brace = enemy.type === "bonewarden" ? .52 : enemy.type === "barbarian" ? .32 : 0;
+    return enemy.attackTimer < enemy.attackDuration * brace;
+  }
+  return !!enemy.vanguard && (enemy.state === "entering" || enemy.state === "chase" || enemy.state === "patrol");
 }
 
 // Incoming vector points from attacker to guard. Combat passes a unit

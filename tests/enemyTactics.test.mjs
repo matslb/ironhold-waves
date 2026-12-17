@@ -4,10 +4,10 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
 import * as tactics from "../src/systems/enemyTactics.js";
-import { openEnemy, tickEnemyCombat, interrupt } from "../src/systems/combat.js";
+import { openEnemy, tickEnemyCombat, interrupt, crestCovers } from "../src/systems/combat.js";
 
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
-const functions = ["forwardFromYaw", "yawFromDirection", "approachEnemyTarget", "prepareEnemyShot",
+const functions = ["enemyBodyHeight", "projectileSegmentHitsEnemy", "forwardFromYaw", "yawFromDirection", "approachEnemyTarget", "prepareEnemyShot",
   "updateEnemyIntent", "beginEnemyAttack", "launchEnemyOrb", "updateEnemyAttack", "tryHitPlayer"];
 const host = functions.map(name => {
   const start = source.indexOf("  function " + name + "(");
@@ -33,7 +33,7 @@ function encounter(type, distance, lastSwing, dt = 1 / 60) {
     game: { wave: 1, fireballs }, playPositionalSfx() {}, spawnImpact() {},
     combatTargetGroundY: actor => actor.position.y, wallBetween: () => false,
     combatTargets: () => targets, activeCombatActivity: () => null,
-    applyCombatTargetDamage: (actor, damage) => hits.push([actor.id,damage]),
+    applyCombatTargetDamage: (actor, damage, guard, direction, push, stun) => hits.push([actor.id,damage,stun]),
     createFireballVisual: data => data, openEnemy(actor) { openEnemy(actor); openings++; }
   };
   runInNewContext(host,context);
@@ -238,4 +238,73 @@ test("valley danger and rematches raise enemy stats without inflating XP on repe
   for (let i=1; i<tiers.length; i++) assert.ok(tiers[i].damageMul > tiers[i-1].damageMul);
   const heavy = tactics.enemyMove({ type:"barbarian", state:"attack", attackType:"heavy" });
   assert.ok(Math.round(heavy.damage * tiers[0].damageMul) < 48, "a fresh Wizard survives a meadow heavy");
+});
+
+test("a raider or bonewarden braces toward the locked heavy, then drops guard before impact", () => {
+  for (const type of ["barbarian","bonewarden"]) {
+    const { enemy, move, until, hits } = encounter(type, 1.6, "slash");
+    until(.25);
+    assert.ok(crestCovers(enemy,0,1));
+    assert.ok(!crestCovers(enemy,0,-1));
+    until(move.duration * .54);
+    assert.ok(!crestCovers(enemy,0,1));
+    assert.equal(hits.length,0);
+    until(move.duration);
+    assert.equal(hits[0][2], type === "barbarian" ? .48 : undefined);
+  }
+});
+
+test("only marked heavy blows can stun and each gives at least 750 ms of warning", () => {
+  for (const [type, distance, previous] of [["barbarian",1.6,"slash"],["briarBeast",2.9],
+    ["bogLurker",1.6],["bellDiver",4]]) {
+    const {move, hits, until} = encounter(type, distance, previous);
+    assert.ok(move.duration * tactics.STRIKE_AT.heavy >= .75);
+    until(move.duration);
+    assert.ok(hits[0][2] >= .45 && hits[0][2] <= .6);
+    assert.ok(!encounter(type, 1.6, "heavy").move.stun);
+  }
+});
+
+test("agile foes physically dodge an incoming arrow but a second shot can hit", () => {
+  for (const hz of [30,60,120]) for (const type of ["banditArcher","sandViper","spider"]) {
+    const context = { ...tactics, clamp:THREE.MathUtils.clamp, tmpVec:new THREE.Vector3(),
+      wallBetween:()=>false, spawnImpact(){}, game:{playerProjectiles:[]} };
+    runInNewContext(host,context);
+    const enemy = { type, state:"chase", radius:.72, velocity:new THREE.Vector3(),
+      position:new THREE.Vector3(), group:new THREE.Group() };
+    const target = {position:new THREE.Vector3(0,0,-8)};
+    const shot = {group:new THREE.Group(), velocity:new THREE.Vector3(0,0,30), life:1, radius:.42};
+    context.game.playerProjectiles.push(shot);
+    const p = shot.group.position;
+    p.set(0,.8,-8);
+    context.updateEnemyIntent(enemy,target,1/hz);
+    assert.ok(enemy.stepTime > 0);
+    for (let i=0;i<hz*.3;i++) {
+      if (i) tickEnemyCombat(enemy,1/hz);
+      enemy.position.addScaledVector(enemy.velocity,1/hz);
+      enemy.velocity.multiplyScalar(.24**(1/hz));
+      const from = p.clone();
+      p.addScaledVector(shot.velocity,1/hz);
+      assert.ok(!context.projectileSegmentHitsEnemy(shot,enemy,from.x,from.y,from.z));
+    }
+    assert.ok(Math.abs(enemy.position.x) > 1.4 && Math.abs(enemy.position.x) < 2.2);
+    p.set(enemy.position.x,.8,0);
+    assert.ok(context.projectileSegmentHitsEnemy(shot,enemy,p.x,p.y,-2));
+    assert.ok(!tactics.tryEvade(enemy,{swing:"slash",yaw:0},2,{x:0,z:1}));
+  }
+});
+
+test("a sidestep requires a real threat and cannot erase an opening, freeze or committed attack", () => {
+  const foe = {type:"spider",state:"chase",velocity:new THREE.Vector3()};
+  const dodge = (overrides, yaw=0, swing="slash") =>
+    tactics.tryEvade({...foe,...overrides},{swing,yaw},2,{x:0,z:1});
+  for (const state of [{state:"lunge"},{openTime:.1},{chill:.2},{stunned:.5},{type:"barbarian"}]) {
+    assert.ok(!dodge(state));
+  }
+  assert.ok(!dodge({},Math.PI));
+  assert.ok(!dodge({},0,"sweep"));
+  assert.ok(dodge({}));
+  assert.ok(foe.velocity.z < -7);
+  assert.ok(dodge({},0,"thrust"));
+  assert.ok(Math.abs(foe.velocity.x) > 7);
 });
