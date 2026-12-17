@@ -2,6 +2,7 @@
 // clothes, riding cloths and the scarves in the stands.
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 
+import { antlers } from "./antlers.js";
 import { createMountFinery } from "./mountFinery.js";
 import { createWoodcraft, ink, gold, cream, red, pine, teal, violet, amber } from "./woodcraft.js";
 
@@ -412,6 +413,76 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
     return seat;
   }
 
+  function hoovedLegs(group, coat, sock, stag=false) {
+    const legs = [];
+    for (const back of [false, true]) {
+      for (const side of [-1, 1]) {
+        const leg = joint(group, side * (stag ? .224 : .266), .889, back ? .578 : -.55);
+        const offset = back ? .082 : -.035;
+        round(leg, coat, 0, -.087, 0, .135, .267, .179);
+        link(leg, coat, [0, -.093, 0], [0, -.43, offset], .124, .063);
+        chip(leg, sock, 0, -.424, offset, .087, .095, .081);
+        const cannon = hinge(leg, 0, -.424, offset);
+        const hoof = hinge(cannon, 0, -.761, 0);
+        leg.knee = cannon.parent;
+        leg.ankle = hoof.parent;
+        link(cannon, sock, [0, -.418, offset], [0, -.761, 0], .065, .049);
+        band(hoof, cream, 0, -.737, 0, .06, .082, .143);
+        band(hoof, ink, 0, -.833, -.025, .079, .098, .112, 1.229, 8);
+        inlay(hoof, "hoof");
+        if (stag) leg.scale.x=.81;
+        legs.push(leg);
+      }
+    }
+    return legs;
+  }
+
+  function stag() {
+    const group = new THREE.Group();
+    const coat=m.stagCoat, silver=m.stagSilver;
+    const body=round(group,coat,0,1.083,.01,.381,.409,.889);
+    round(group,coat,0,1.147,-.532,.355,.434,.48);
+    round(group,coat,0,1.115,.534,.377,.403,.47);
+    const neck=hinge(group,0,1.36,-.576);
+    link(neck,coat,[0,1.23,-.57],[0,2.087,-.962],.346,.177);
+    link(neck,silver,[0,1.16,-.82],[0,2.012,-1.083],.212,.137);
+    for (let i=0;i<4;i++) {
+      chip(neck,silver,0,1.08+i*.143,-1.002-i*.049,.167-i*.017,.197,.105).rotation.x=.26;
+    }
+    round(neck,coat,0,2.095,-1.052,.221,.246,.288);
+    link(neck,silver,[0,2.067,-1.14],[0,1.982,-1.446],.17,.105);
+    round(neck,ink,0,1.99,-1.465,.117,.075,.093);
+    chip(neck,cream,0,2.235,-1.246,.051,.106,.051);
+    for (const s of [-1,1]) {
+      chip(neck,coat,s*.312,2.204,-.958,.104,.251,.086).rotation.z=-s*1.03;
+      chip(neck,cream,s*.34,2.224,-1.008,.071,.173,.051).rotation.z=-s*1.03;
+      round(neck,ink,s*.176,2.129,-1.191,.06,.058,.062);
+      chip(neck,cream,s*.218,2.153,-1.22,.019,.022,.017);
+      for(let i=0;i<5;i++) {
+        chip(group,cream,s*(.354-.01*i),1.227+.074*(i%2),.421+i*.105,.046,.044,.054);
+      }
+      link(neck,ink,[s*.131,2.025,-1.33],[s*.218,1.961,-1.001],.024);
+      link(neck,ink,[s*.218,1.961,-1.001],[s*.319,1.458,-.252],.017);
+      chip(neck,gold,s*.214,1.966,-1.008,.042,.081,.081);
+      link(group,m.darkLeather,[s*.29,1.463,0],[s*.52,1.123,-.071],.034);
+      hoop(group,gold,s*.53,1.053,-.092,.082).rotation.y=Math.PI/2;
+    }
+    // The wild stag faces +Z. Reflect the same rack onto the riding rig.
+    antlers((a,b,r,color,tip)=>link(neck,color,a,b,r,tip,6),2.261,-1.018,.635,-1);
+    const tail=joint(group,0,1.293,.864);
+    chip(tail,teal,0,.033,.109,.129,.143,.233).rotation.x=-.45;
+    chip(tail,cream,0,.006,.16,.122,.097,.238).rotation.x=-.45;
+    const saddle=saddleSeat(group,1.477);
+    saddleCloth(group,teal,.386,1.412,.731);
+    const legs=hoovedLegs(group,coat,silver,true);
+    inlay(group,"stag");
+    inlay(tail,"stagTail");
+    inlay(neck,"stagHead");
+    group.scale.setScalar(1.28);
+    const dress=fit("stag",group,neck,[tail]);
+    return {group,dress,body,legs,tail,saddle,neck:neck.parent,tackDetails:[],tackId:"",seatHeight:1.382};
+  }
+
   function horse() {
     const group = new THREE.Group();
     const coat = m.horseCoat, mane = m.horseMane;
@@ -465,25 +536,7 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
     for (let i = -1; i <= 1; i++) {
       chip(tail, mane, i * .074, -.507, .313, .1, .438 - Math.abs(i) * .058, .127).rotation.x = -.17;
     }
-    const legs = [];
-    for (const back of [false, true]) {
-      for (const side of [-1, 1]) {
-        const leg = joint(group, side * .266, .889, back ? .578 : -.55);
-        const offset = back ? .082 : -.035;
-        round(leg, coat, 0, -.087, 0, .135, .267, .179);
-        link(leg, coat, [0, -.093, 0], [0, -.43, offset], .124, .063);
-        chip(leg, m.horseSock, 0, -.424, offset, .087, .095, .081);
-        const cannon = hinge(leg, 0, -.424, offset);
-        const hoof = hinge(cannon, 0, -.761, 0);
-        leg.knee = cannon.parent;
-        leg.ankle = hoof.parent;
-        link(cannon, m.horseSock, [0, -.418, offset], [0, -.761, 0], .065, .049);
-        band(hoof, cream, 0, -.737, 0, .06, .082, .143);
-        band(hoof, ink, 0, -.833, -.025, .079, .098, .112, 1.229, 8);
-        inlay(hoof, "hoof");
-        legs.push(leg);
-      }
-    }
+    const legs = hoovedLegs(group, coat, m.horseSock);
     inlay(group, "horse");
     inlay(maneRig, "bridle");
     group.scale.setScalar(1.3);
@@ -650,5 +703,5 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
       tackDetails: [], tackId: "", locomotion: "stride", seatHeight: 1.466 };
   }
 
-  return { villager, updateSign, spectator, horse, drake, courser };
+  return { villager, updateSign, spectator, horse, drake, courser, stag };
 }

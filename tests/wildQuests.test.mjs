@@ -4,7 +4,7 @@ import { createWildQuests, wildQuestDefs } from "../src/systems/wildQuests.js";
 import { knownQuests } from "../src/systems/journal.js";
 
 const line = (count, z) => Array.from({ length: count }, (_, i) => ({ x: 50 + i * 16, y: 40 - i * 4, z }));
-const sites = { chimes: line(3, 20), lanterns: line(4, 100), stag: line(5, 200) };
+const sites = { chimes: line(3, 20), lanterns: line(4, 100), stag: line(5, 200), stagBriar: line(5, 300), stagCrown: line(5, 400) };
 
 function start(saved = {}) {
   const quests = wildQuestDefs.map(def => ({ ...def, progress: 0, state: "available", heard: false, ...saved[def.id] }));
@@ -150,4 +150,49 @@ test("the silver trail rewards stillness, ignores camera and altitude, and never
   }
   assert.equal(resumed.stag.state, "done");
   assert.equal(resumed.wild.update(3, sites.stag.at(-1)), undefined);
+});
+
+test("three trails must be followed in order, and the last print grants the stag once",()=>{
+  const {wild,quests}=start();
+  assert.equal(wild.trail.id,"stag");
+  assert.equal(wild.update(.1,sites.stagCrown[0]),undefined);
+  assert.equal(wild.interact(sites.stagBriar[0]),undefined);
+  assert.equal(wild.startTrail().state,"active");
+  assert.equal(wild.startTrail(),wild.trail);
+  for (const [index,id] of ["stag","stagBriar","stagCrown"].entries()) {
+    const quest=wild.trail;
+    assert.equal(quest.id,id);
+    assert.equal(quest.state,"active");
+    assert.ok(quest.heard);
+    assert.deepEqual(knownQuests(quests,()=>true),[quest]);
+    const path=sites[id];
+    for (const [i,point] of path.entries()) {
+      assert.equal(wild.target(quest),point);
+      wild.update(.01,point);
+      wild.update(1.3,point,{mounted:true});
+      assert.equal(quest.progress,i);
+      wild.update(.01,point);
+      const event=wild.update(1.3,point);
+      assert.equal(event.earnedStag===true,index===2 && i===4);
+      if (i===4) {
+        assert.equal(quest.state,"done");
+        assert.equal(event.nextTrail,wild.trail);
+      }
+    }
+  }
+  assert.equal(wild.trail,undefined);
+  assert.equal(wild.startTrail(),undefined);
+  assert.equal(wild.update(3,sites.stagCrown.at(-1)),undefined);
+});
+
+test("a legacy redraw counts as trail one, and a reload keeps the last complete print",()=>{
+  const first={state:"done",progress:5};
+  const resumed=start({stag:first});
+  assert.equal(resumed.wild.trail.id,"stagBriar");
+  assert.equal(resumed.wild.target(resumed.wild.trail),sites.stagBriar[0]);
+  const midway=start({stag:first,stagBriar:{state:"active",progress:3}});
+  assert.equal(midway.wild.target(midway.wild.trail),sites.stagBriar[3]);
+  assert.equal(midway.wild.stillness,0);
+  assert.equal(midway.wild.interact(sites.stag[0]),undefined);
+  assert.equal(midway.wild.interact(sites.stagCrown[0]),undefined);
 });

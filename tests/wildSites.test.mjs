@@ -13,8 +13,8 @@ test("wild routes are deterministic, clear of obstacles and grounded on the same
   assert.deepEqual(a, wildSitePoints(options));
   assert.equal(a.chimes.length, 3);
   assert.equal(a.lanterns.length, 4);
-  assert.equal(a.stag.length, 5);
-  for (const point of [a.tree,...a.chimes,...a.lanterns,...a.stag]) {
+  for(const trail of [a.stag,a.stagBriar,a.stagCrown]) assert.equal(trail.length,5);
+  for (const point of [a.tree,...a.chimes,...a.lanterns,...a.stag,...a.stagBriar,...a.stagCrown]) {
     assert.equal(point.y, ground(point.x,point.z));
     assert.ok(!blocked(point.x,point.z));
   }
@@ -23,7 +23,7 @@ test("wild routes are deterministic, clear of obstacles and grounded on the same
     const bank = channel(rivers[0],p.x) - p.z;
     assert.ok(bank >= 9 && bank <= 14);
   }
-  for (const route of [a.chimes,a.lanterns,a.stag]) {
+  for (const route of [a.chimes,a.lanterns,a.stag,a.stagBriar,a.stagCrown]) {
     for (let i=1; i<route.length; i++) assert.ok(route[i].distanceTo(route[i-1]) > 6);
   }
   const group = new THREE.Group();
@@ -42,7 +42,7 @@ test("the art follows world coordinates, chime order, flame count and stag disco
     assert.ok(art.reserved(local.x,local.z));
     assert.ok(Math.abs(local.y-ground(local.x,local.z))<1e-9);
   }
-  for (const route of [art.lanterns,art.stag]) {
+  for (const route of [art.lanterns,art.stag,art.stagBriar,art.stagCrown]) {
     for(let i=1;i<route.length;i++) {
       const mid = route[i-1].clone().lerp(route[i],.5).sub(group.position);
       assert.ok(art.reserved(mid.x,mid.z));
@@ -71,6 +71,16 @@ test("the art follows world coordinates, chime order, flame count and stag disco
     triangles += pos.count / 3;
   }
   assert.ok(art.root.children.length <= 32 && triangles < 9000);
+  const total=art.root.children.length;
+  for (const trail of ["stagBriar","stagCrown"]) {
+    art.update(21,{trail,stag:4});
+    assert.equal(art.root.children.length,total);
+    const deer=art.root.getObjectByName("silver-stag");
+    assert.ok(deer.visible);
+    assert.ok(deer.getWorldPosition(new THREE.Vector3()).distanceTo(art[trail].at(-1))<.001);
+  }
+  art.update(23,{trail:null});
+  assert.equal(art.root.getObjectByName("silver-stag"),undefined);
   art.dispose();
   assert.equal(group.children.length, 0);
 });

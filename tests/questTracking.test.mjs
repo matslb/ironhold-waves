@@ -30,6 +30,8 @@ function valley() {
     conversation:{render:view => views.push(view)}, dialogueVoice:{stop:noop}, stopForDialog:noop,
     saveProgress:() => saved.push(structuredClone({save, quests:game.quests})),
     playSfx:noop, playTone:noop, spawnImpact:noop, reconcileQuestProgress:noop,
+    player:{group:{position:{}}}, payCrowns:noop, questPay:1, awardExplorationXp:noop, fieldXp:n=>n,
+    maybeCelebrateAllQuestsComplete:noop,
     updateQuestLog:noop, updateQuestMarkers:noop, refreshDestinations:noop, showBanner:noop,
     closeQuestDialog:() => { game.dialogNpc = null; }
   };
@@ -99,4 +101,18 @@ test("a wilderness discovery asks once, then progress cannot take back the compa
   assert.equal(f.route.questId, f.old.id);
   f.chooseRoute({questId:f.wild.id});
   assert.equal(f.trackedQuest(), f.wild);
+});
+
+test("the next stag trail inherits the compass only if the previous trail was selected",()=>{
+  for (const track of [true,false]) {
+    const f=valley();
+    const trail={id:"stag",giver:"Silver hoofprints",state:"active",reward:"redraw",rewardXp:70};
+    const nextTrail={id:"stagBriar",state:"active"};
+    f.game.quests.push(trail,nextTrail);
+    if (track) f.chooseRoute({questId:trail.id});
+    trail.state="done";
+    f.wildFeedback({id:trail.id,completed:true,changed:true,nextTrail:{...nextTrail,giver:"Golden hoofprints"}});
+    assert.equal(f.trackedQuest(),track ? nextTrail : f.old);
+    assert.equal(f.route.questId,f.trackedQuest().id);
+  }
 });

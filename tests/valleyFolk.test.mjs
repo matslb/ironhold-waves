@@ -39,7 +39,7 @@ test("companion rigs keep independent tack, grounded feet and clear wingbeats", 
   horse.tackDetails.forEach(detail => detail.visible = false);
   assert.ok(other.tackDetails.every(detail => detail.visible));
   assert.notEqual(horse.saddle.material, other.saddle.material);
-  for (const [rig, count] of [[horse, 4], [courser, 2], [drake, 4]]) {
+  for (const [rig, count] of [[horse, 4], [courser, 2], [drake, 4], [folk.stag(), 4]]) {
     assert.equal(rig.legs.length, count);
     rig.group.updateMatrixWorld(true);
     assert.ok(bounds(rig.saddle).min.y < bounds(rig.body).max.y);

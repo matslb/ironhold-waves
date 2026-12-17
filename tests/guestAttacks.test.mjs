@@ -1,3 +1,4 @@
+import { mountIds } from "../src/systems/mounts.js";
 import { caveAt } from "../src/systems/caverns.js";
 import { alertPatrol } from "../src/systems/enemyTactics.js";
 import { helpClassGuide } from "../src/content/help.js";
@@ -84,7 +85,7 @@ function peer(id, character, queue, trial) {
     aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
     huntPay,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => player.level ?? 15,
-    isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
+    mountIds, isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
     createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
       targetPosition: v(), horse: { group: new THREE.Group() }, renderedMountId: "horse" }),
     cachedPrimitiveGeometry: (type, args, factory) => factory(), addShadow: mesh => mesh,

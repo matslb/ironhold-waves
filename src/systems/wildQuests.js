@@ -1,3 +1,26 @@
+export const stagTrails = [
+  {
+    id: "stag", title: "The Silver Stag", giver: "Silver hoofprints",
+    body: "Trail 1 of 3 · Follow the silver hoofprints on foot. Stand still beside each one to earn the stag’s trust.",
+    objective: "Read the silver prints", target: 5,
+    reward: "+1 Crownring redraw", rewardXp: 70
+  },
+  {
+    id: "stagBriar", title: "Through the Briars", giver: "Golden hoofprints",
+    body: "Trail 2 of 3 · Find the antler post beyond the first clearing. Pause on foot at each golden print.",
+    objective: "Read the golden prints", target: 5,
+    reward: "Final stag trail", rewardXp: 90
+  },
+  {
+    id: "stagCrown", title: "The Antler Crown", giver: "Violet hoofprints",
+    body: "Trail 3 of 3 · Follow the violet prints on foot. Stand still at the last mark and the Silver Stag will join you.",
+    objective: "Read the violet prints", target: 5,
+    reward: "Silver Stag mount", rewardXp: 115
+  }
+];
+
+export const isStagTrail = id => stagTrails.some(trail=>trail.id===id);
+
 export const wildQuestDefs = [
   {
     id: "chimes", title: "The Hill’s Reply", giver: "Hillside chimes",
@@ -11,12 +34,7 @@ export const wildQuestDefs = [
     objective: "Light the river lanterns", target: 3,
     reward: "Full healing", rewardXp: 55
   },
-  {
-    id: "stag", title: "The Silver Stag", giver: "Silver hoofprints",
-    body: "Follow the silver prints on foot. Stand still beside each one to reveal the next.",
-    objective: "Read the hoofprints", target: 5,
-    reward: "+1 Crownring redraw", rewardXp: 70
-  }
+  ...stagTrails
 ];
 
 const order = [0, 2, 1];
@@ -34,20 +52,32 @@ export function createWildQuests(sites, quests) {
     .filter(def => sites?.[def.id]?.length >= def.target + (def.id === "lanterns" ? 1 : 0))
     .map(def => quests.find(q => q.id === def.id)).filter(Boolean);
   const lanterns = jobs.find(q => q.id === "lanterns");
-  const stag = jobs.find(q => q.id === "stag");
+  // Derive the next leg from completed jobs, including old saves that
+  // finished the original Silver Stag before the other trails existed.
+  const trails = stagTrails.map(({id})=>jobs.find(q=>q.id===id));
+  function nextTrail() {
+    const index = trails.findIndex(q=>q?.state !== "done");
+    const quest = trails[index];
+    if (index>0 && quest?.state==="available") {
+      quest.state="active";
+      quest.heard=true;
+    }
+    return quest;
+  }
+  let stag = nextTrail();
   let ember = 0, quiet = 0, anchor, actions = {};
 
   function target(quest) {
     if (quest?.state !== "active" || !sites?.[quest.id]) return null;
     if (quest.id === "chimes") return sites.chimes[order[quest.progress]];
     if (quest.id === "lanterns") return sites.lanterns[quest.progress + (ember > 0 ? 1 : 0)];
-    if (quest.id === "stag") return sites.stag[quest.progress];
+    if (quest === stag) return sites[quest.id][quest.progress];
     return null;
   }
 
   function hint(quest) {
     if (quest?.state !== "active" || !sites?.[quest.id]) return "";
-    if (actions.mounted) return quest.id === "stag" ? "Dismount by the prints" : "Dismount at the marker";
+    if (actions.mounted) return quest === stag ? "Dismount by the prints" : "Dismount at the marker";
     if (quest.id === "chimes") {
       const index = order[quest.progress];
       return "Ring " + pitch[index] + " · " + sizes[index] + " bell";
@@ -56,7 +86,7 @@ export function createWildQuests(sites, quests) {
       return ember > 0 ? "Light lantern " + (quest.progress + 2) + " · " + Math.ceil(ember) + "s"
         : "Take an ember at lantern " + (quest.progress + 1);
     }
-    if (quest.id === "stag") return "Stand still by the next print";
+    if (quest === stag) return "Stand still at print " + (quest.progress + 1) + "/" + quest.target;
     return "";
   }
 
@@ -66,7 +96,7 @@ export function createWildQuests(sites, quests) {
       if (quest.state !== "available" && (discovery || quest.state !== "active")) continue;
       const points = sites[quest.id];
       for (let index = 0; index < points.length; index++) {
-        if (quest.id === "stag" && index !== quest.progress) continue;
+        if (isStagTrail(quest.id) && (quest !== stag || index !== quest.progress)) continue;
         const point = points[index];
         const gap = distance(position, point);
         if (gap <= radius) {
@@ -131,7 +161,7 @@ export function createWildQuests(sites, quests) {
     const site = nearby(position, reach);
     if (!site || context.mounted) return;
     const found = site.quest.state === "available" && discover(site);
-    if (site.quest.id === "stag") return found || { id: "stag", point: site.point, text: hint(site.quest) };
+    if (site.quest === stag) return found || { id: stag.id, point: site.point, text: hint(stag) };
     const event = site.quest.id === "chimes" ? ring(site) : light(site);
     if (found) return { ...event, discovered: true, changed: true };
     return event;
@@ -169,11 +199,22 @@ export function createWildQuests(sites, quests) {
     if (quiet < quietSeconds) return;
     anchor = null;
     quiet = 0;
-    return advance(stag, print);
+    const event = advance(stag, print);
+    if (event.completed) {
+      stag = nextTrail();
+      if (stag) event.nextTrail = stag;
+      event.earnedStag = trails.every(q=>q?.state==="done");
+    }
+    return event;
   }
 
   return {
     update, prompt, interact, target, hint,
+    get trail() { return stag; },
+    startTrail() {
+      if (stag?.state === "available") discover({quest:stag,point:sites[stag.id][0]});
+      return stag;
+    },
     get emberSeconds() { return ember; },
     get stillness() { return quiet / quietSeconds; }
   };

@@ -1,0 +1,37 @@
+import { stagTrails } from "./wildQuests.js";
+
+// Base speeds are metres per second. Tack modifies the horse alone.
+// Apply terrain first, then the rider's choice of barding and temporary boosts.
+export const mounts = {
+  horse: { name:"Horse", giver:"Rowan", speed:10.4, radius:1.38, terrain:"road", bonus:.20,
+    follow:{followDistance:7, minFollowDistance:4.6, mountDistance:7.6}, quality:"+20% on roads" },
+  drake: { name:"Skyhatched Drake", giver:"Brunna", speed:11.6, radius:1.36,
+    follow:{followDistance:7.4, minFollowDistance:4.9, mountDistance:8}, quality:"+12% speed · No river slowdown" },
+  courser: { name:"Dune Courser", giver:"Saffa", speed:11, radius:1.2, terrain:"desert", bonus:.20,
+    follow:{followDistance:7.8, minFollowDistance:5.2, mountDistance:8.4}, quality:"+6% speed · Extra 20% in the dunes" },
+  stag: { name:"Silver Stag", speed:10.4, radius:1.04, terrain:"wild", bonus:.18,
+    follow:{followDistance:5.8, minFollowDistance:3.9, mountDistance:6.6}, quality:"+18% off road · Fits narrow gaps" }
+};
+export const mountIds = Object.keys(mounts);
+
+// Keep the entire resting distance within reach of the mount action.
+const tackFollow={followDistance:6.4, minFollowDistance:4.2, mountDistance:7};
+export function followDistances(id,tack) {
+  return id==="horse" && tack ? tackFollow : mounts[id].follow;
+}
+
+export function mountUnlocked(save,id) {
+  if (!save || !mountIds.includes(id)) return false;
+  if (id==="stag") return stagTrails.every(t=>save.quests?.[t.id]?.state==="done");
+  return !!save[id+"Unlocked"];
+}
+
+export function mountQuality(id,tack) {
+  return (id==="horse" && tack ? "+8% speed · " : "") + mounts[id].quality;
+}
+
+export function rideSpeed(id,tack,terrain) {
+  const mount=mounts[id];
+  const speed=id==="horse" && tack ? 11.2 : mount.speed;
+  return mount.bonus && terrain===mount.terrain ? speed*(1+mount.bonus) : speed;
+}

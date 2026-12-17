@@ -15,7 +15,7 @@ function meshes(rig) {
   return parts;
 }
 
-for (const type of ["horse", "drake", "courser"]) {
+for (const type of ["horse", "drake", "courser", "stag"]) {
   test(type + " skins tint the hide and markings independently per rider and reset cleanly", () => {
     const mount = folk[type](), other = folk[type]();
     const base = mount.body.material;

@@ -12,6 +12,7 @@ const dyes = {
 // Height, half-width and longitudinal radii at the chest and rump.
 // Keep the saddle, reins, Roadwarden bags, wing roots and tail clear.
 const cuts = {
+  stag:    { y: 1.29, chest: [.405, -.468, .641], rump: [.418, .532, .54] },
   horse:   { y: 1.26, chest: [.454, -.475, .708], rump: [.47, .589, .55] },
   drake:   { y: 1.13, chest: [.44, -.35, .68], rump: [.435, .36, .79] },
   courser: { y: 1.28, chest: [.37, -.35, .49], rump: [.45, .34, .486] }
@@ -59,7 +60,7 @@ function barding(type, id) {
         const lo = i / sections, hi = (i + 1) / sections;
         const mid = (lo + hi) * .5;
         const a = point(lo, top), b = point(hi, top);
-        // Work in fractions of one panel so each cut fits all three rigs.
+        // Work in fractions of one panel so each cut fits all four rigs.
         const panel = (u, drop, relief) => point(lo + (hi - lo) * u, drop, relief);
         if (id === "briarweave") {
           const left = panel(0,.23,.035), right = panel(1,.23,.035);
@@ -172,6 +173,7 @@ function barding(type, id) {
 function headpiece({ chip, link, inlay }, type, id) {
   const crest = new THREE.Group();
   const [y, z, w, h, tilt] = {
+    stag: [2.209, -1.269, .157, .197, .67],
     horse: [1.963, -1.394, .164, .266, .75],
     drake: [1.93, -1.484, .221, .287, .855],
     courser: [1.129, -.439, .137, .179, .806]
@@ -217,6 +219,7 @@ function headpiece({ chip, link, inlay }, type, id) {
 
 export function createMountFinery(m, workshop) {
   const surfaces = new Map([
+    [m.stagCoat, 0], [m.stagSilver, 1],
     [m.horseCoat, 0], [m.horseMane, 1], [m.horseSock, 2],
     [m.drakeScale, 0], [m.drakeBelly, 1],
     [m.courserFeather, 0], [m.courserPlume, 1], [m.courserSkin, 2]

@@ -1,4 +1,5 @@
 import { familiarId, selectedFamiliar } from "../src/systems/familiars.js";
+import { mountIds, mountUnlocked } from "../src/systems/mounts.js";
 import { caverns } from "../src/systems/caverns.js";
 import { resolveKitStrike, tickKitStatus } from "../src/systems/kitCombat.js";
 import {readPurse, marketApparel} from "../src/systems/market.js";
@@ -22,7 +23,7 @@ function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
-    familiarId, selectedFamiliar, caverns, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
+    mountIds, familiarId, selectedFamiliar, caverns, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
     POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY,
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
@@ -536,4 +537,23 @@ test("shared apparel sidegrades affect only the worn slot and the active class r
     const regen = base.maxGuard ? "guardRegen" : "manaRegen";
     assert.equal(feather[regen],base[regen]*1.06);
   }
+});
+
+test("the Silver Stag requires all three trails after reload and grants no other mount",()=>{
+  const game=setup();
+  Object.assign(game, {
+    readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
+  });
+  const quests={};
+  const save={exploration:{quests,activeMountId:"stag"}};
+  for (const id of ["stag","stagBriar","stagCrown"]) {
+    assert.ok(!mountUnlocked(game.normalizeProgression(save).exploration,"stag"));
+    quests[id]={state:"done",progress:5};
+  }
+  const restored=game.normalizeProgression(game.normalizeProgression(save)).exploration;
+  assert.equal(restored.activeMountId,"stag");
+  assert.deepEqual(mountIds.filter(id=>mountUnlocked(restored,id)),["stag"]);
+  delete quests.stagBriar;
+  assert.ok(!mountUnlocked(game.normalizeProgression(save).exploration,"stag"));
 });

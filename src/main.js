@@ -28,7 +28,8 @@ import {
   commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, QUICK_RANGE,
   rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, crestCovers, resolveCrest
 } from "./systems/combat.js";
-import { wildQuestDefs, createWildQuests } from "./systems/wildQuests.js";
+import { mounts, mountIds, mountUnlocked, mountQuality, rideSpeed, followDistances } from "./systems/mounts.js";
+import { wildQuestDefs, createWildQuests, isStagTrail, stagTrails } from "./systems/wildQuests.js";
 import { passageView } from "./systems/passageView.js";
 import { posePassage, passageDuration } from "./systems/heroPassage.js";
 import { buildChurchyards } from "./systems/churchyards.js";
@@ -900,6 +901,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     cityWall: new THREE.MeshStandardMaterial({ color: 0xe9d6a9, map: createMaterialDetailTexture("crownford-stone", "stone", 1.5, 1.5), roughness: 0.88 }),
     cityRoof: new THREE.MeshStandardMaterial({ color: 0x1c405f, map: createMaterialDetailTexture("crownford-slate", "roof", 1.4, 1.4), roughness: 0.86 }),
     stainedGlass: new THREE.MeshBasicMaterial({ color: 0x5bd9cc, transparent: true, opacity: 0.72 }),
+    stagCoat: new THREE.MeshStandardMaterial({color:0x47c7b8, map:createMaterialDetailTexture("stag-hide","hide",1.35,1.35), roughness:.86}),
+    stagSilver: new THREE.MeshStandardMaterial({color:0xb5fff1, roughness:.82}),
     horseCoat: new THREE.MeshStandardMaterial({ color: 0xa1522d, map: createMaterialDetailTexture("horse-hide", "hide", 1.35, 1.35), roughness: 0.86 }),
     horseMane: new THREE.MeshStandardMaterial({ color: 0x201d29, map: createMaterialDetailTexture("horse-mane", "hide", 1, 1.6), roughness: 0.92 }),
     horseSock: new THREE.MeshStandardMaterial({ color: 0x393242, map: createMaterialDetailTexture("horse-sock", "hide", 1, 1), roughness: 0.88 }),
@@ -1684,68 +1687,34 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return currentMountTackId() === ROADWARDEN_TACK_ID;
   }
 
-  const mountDisplayNames = { horse: "Horse", drake: "Skyhatched Drake", courser: "Dune Courser" };
-
-  // Display name of the mount the player would ride right now: the spawned
-  // follow mount if one exists, otherwise the saved active mount id. Route
-  // every mount-state-dependent UI string through this (internal ids stay).
   function activeMountDisplayName() {
-    const horse = game.exploration.horse;
-    const mountId = horse ? horse.mountId || "horse" : currentMountId();
-    return mountDisplayNames[mountId] || "Horse";
-  }
-
-  function mountUnlocked(exploration, mountId) {
-    if (!exploration) {
-      return false;
-    }
-    if (mountId === "drake") {
-      return !!exploration.drakeUnlocked;
-    }
-    if (mountId === "courser") {
-      return !!exploration.courserUnlocked;
-    }
-    return !!exploration.horseUnlocked;
+    return mounts[game.exploration.horse?.mountId || currentMountId()].name;
   }
 
   function currentMountId() {
-    const exploration = progression && progression.exploration;
-    const active = exploration && exploration.activeMountId;
-    if ((active === "drake" || active === "courser") && (mountUnlocked(exploration, active) || localGodModeEnabled())) {
-      return active;
-    }
-    return "horse";
+    const save=progression?.exploration;
+    const active=save?.activeMountId;
+    if (mountIds.includes(active) && (localGodModeEnabled() || mountUnlocked(save,active))) return active;
+    return ownedMountIds()[0] || "horse";
   }
 
   function ownedMountIds() {
-    if (localGodModeEnabled()) {
-      return ["horse", "drake", "courser"];
-    }
-    const exploration = progression && progression.exploration;
-    const owned = [];
-    for (const mountId of ["horse", "drake", "courser"]) {
-      if (mountUnlocked(exploration, mountId)) {
-        owned.push(mountId);
-      }
-    }
-    return owned;
+    if (localGodModeEnabled()) return mountIds.slice();
+    return mountIds.filter(id=>mountUnlocked(progression?.exploration,id));
   }
 
   function mountedMoveSpeed() {
-    const mountId = currentMountId();
-    if (mountId === "drake") {
-      return 11.6;
-    }
-    if (mountId === "courser") {
-      return 11.0;
-    }
-    return hasRoadwardenTack() ? 11.2 : 10.4;
+    const id=game.exploration.horse.mountId;
+    const {origin}=game.exploration;
+    const x=player.position.x-origin.x, z=player.position.z-origin.z;
+    const terrain=id==="courser" ? biomeAt(x,z)
+      : id==="drake" ? "" : overlapsRoad(x,z,.4) ? "road" : "wild";
+    return rideSpeed(id,hasRoadwardenTack(),terrain);
   }
 
   function mountedCollisionRadius() {
-    // Radii track the ~30% larger mount models.
-    const mountId = currentMountId();
-    return mountId === "drake" ? 1.36 : mountId === "courser" ? 1.2 : hasRoadwardenTack() ? 1.28 : 1.38;
+    const id=game.exploration.horse.mountId;
+    return id==="horse" && hasRoadwardenTack() ? 1.28 : mounts[id].radius;
   }
 
   function sanitizedCombatProfile(character, weaponId, perks = [], level = 1) {
@@ -2016,7 +1985,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     base.exploration.horseUnlocked = !!sourceExploration.horseUnlocked;
     base.exploration.drakeUnlocked = !!sourceExploration.drakeUnlocked;
     base.exploration.courserUnlocked = !!sourceExploration.courserUnlocked;
-    base.exploration.activeMountId = sourceExploration.activeMountId === "drake" || sourceExploration.activeMountId === "courser"
+    base.exploration.activeMountId = mountIds.includes(sourceExploration.activeMountId)
       ? sourceExploration.activeMountId
       : "horse";
     base.exploration.mountTackId = sourceExploration.mountTackId === ROADWARDEN_TACK_ID ? ROADWARDEN_TACK_ID : "";
@@ -6922,7 +6891,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!model) {
       return;
     }
-    const activeTackId = tackId === ROADWARDEN_TACK_ID ? ROADWARDEN_TACK_ID : "";
+    const activeTackId = model.tackDetails?.length && tackId === ROADWARDEN_TACK_ID ? ROADWARDEN_TACK_ID : "";
     model.tackId = activeTackId;
     if (model.saddle && model.saddle.material && model.saddle.material.color) {
       model.saddle.material.color.setHex(activeTackId ? 0x3b271c : 0x49301f);
@@ -6947,6 +6916,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function buildMountModel(mountId, tackId = "") {
+    if (mountId === "stag") return valleyFolk.stag();
     if (mountId === "drake") {
       return createDrakeMountModel();
     }
@@ -6966,17 +6936,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     model.armorId = armor;
     model.mountId = mountId;
     const hasTack = model.tackId === ROADWARDEN_TACK_ID;
-    // Follow tuning for the ~30% larger mounts: a comfortable trailing gap
-    // (bigger mounts hang back a touch more), a wide settle band so the
-    // mount idles instead of micro-adjusting, and an R-mount reach that
-    // covers the whole resting ring (mountDistance > followDistance).
-    const followTuning = mountId === "drake"
-      ? { follow: 7.4, min: 4.9, mount: 8.0 }
-      : mountId === "courser"
-        ? { follow: 7.8, min: 5.2, mount: 8.4 }
-        : hasTack
-          ? { follow: 6.4, min: 4.2, mount: 7.0 }
-          : { follow: 7.0, min: 4.6, mount: 7.6 };
     const horse = {
       ...model,
       position: new THREE.Vector3(x, 0, z),
@@ -6984,9 +6943,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       yaw: 0,
       mounted: false,
       walkTime: Math.random() * 10,
-      followDistance: followTuning.follow,
-      minFollowDistance: followTuning.min,
-      mountDistance: followTuning.mount
+      ...followDistances(mountId,hasTack)
     };
     horse.group.position.copy(horse.position);
     scene.add(horse.group);
@@ -6998,15 +6955,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     setHorseTack(horse, currentMountTackId());
-    if ((horse.mountId || "horse") !== "horse") {
-      // Tack visuals/handling only apply to the horse; other mounts keep
-      // their own follow personality.
-      return;
-    }
-    const hasTack = horse.tackId === ROADWARDEN_TACK_ID;
-    horse.followDistance = hasTack ? 6.4 : 7.0;
-    horse.minFollowDistance = hasTack ? 4.2 : 4.6;
-    horse.mountDistance = hasTack ? 7.0 : 7.6;
+    Object.assign(horse, followDistances(horse.mountId,horse.tackId===ROADWARDEN_TACK_ID));
   }
 
   function spawnHorseNearPlayer(showEffects = true) {
@@ -7017,15 +6966,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const side = rightFromYaw(player.yaw, tmpVec).multiplyScalar(-2.2);
     const position = tmpVec2.copy(player.position).add(side);
     game.exploration.horse = createHorse(position.x, position.z);
-    if (showEffects || !localGodModeEnabled()) {
-      if (game.exploration.horse.mountId === "drake") {
-        progression.exploration.drakeUnlocked = true;
-      } else if (game.exploration.horse.mountId === "courser") {
-        progression.exploration.courserUnlocked = true;
-      } else {
-        progression.exploration.horseUnlocked = true;
-      }
-    }
     if (showEffects) {
       spawnImpact(position, 0xffd889, 24);
       saveProgress();
@@ -7049,7 +6989,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function cycleActiveMount() {
-    if (game.mode !== "exploration" || game.state !== "playing") {
+    if (game.mode !== "exploration" || game.state !== "playing" || currentCave()) {
       return false;
     }
     const owned = ownedMountIds();
@@ -7064,7 +7004,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     progression.exploration.activeMountId = next;
     rebuildActiveMount();
     spawnImpact(game.exploration.horse.position, 0x9fffd1, 16, "boon");
-    showBanner("Mount: " + (mountDisplayNames[next] || next));
+    showBanner(mounts[next].name + " · " + mountQuality(next,hasRoadwardenTack()),3);
     playSfx("mount", 0.8);
     saveProgress();
     sendOnlineMessage({ kind: "state", state: serializePlayerState() });
@@ -7805,11 +7745,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function stableRows() {
     const owned = ownedMountIds();
     const rows = [];
-    for (const [id, giver, benefit] of [
-      ["horse", "Rowan", "Road travel"], ["courser", "Saffa", "+6% speed"], ["drake", "Brunna", "+12% speed · Hovers"]
-    ]) {
+    for (const id of mountIds) {
+      const {name,giver}=mounts[id];
       if (owned.includes(id)) {
-        rows.push({ id: "mount", title: "Call " + mountDisplayNames[id], detail: benefit,
+        rows.push({ id: "mount", title: "Call " + name, detail: mountQuality(id,hasRoadwardenTack()),
           action: () => {
             if (!ownedMountIds().includes(id)) return;
             progression.exploration.activeMountId = id;
@@ -7818,8 +7757,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
             sendOnlineMessage({ kind: "state", state: serializePlayerState() });
             playSfx("quest", 0.8);
             closeQuestDialog();
-            showBanner(mountDisplayNames[id] + " is ready to ride");
+            showBanner(name + " is ready to ride");
           } });
+      } else if (id==="stag") {
+        const wild=game.exploration.wildQuests;
+        const trail=wild?.trail;
+        if (trail) rows.push({
+          id:"trackStag", title:"Earn the Silver Stag",
+          detail:"Trail "+(stagTrails.findIndex(t=>t.id===trail.id)+1)+"/3 · "+trail.giver+" · Follow on foot",
+          action:()=>{
+            const next=wild.startTrail();
+            if (!next) return;
+            closeQuestDialog();
+            chooseRoute({questId:next.id});
+            showBanner(next.title+" · Stand still by each print",4);
+          }
+        });
       } else rows.push(trainerRow(giver));
     }
     if (owned.length && !currentMountTackId()) rows.push(trainerRow("Quartermaster Pell"));
@@ -7882,7 +7835,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           task: herbCount() + "/" + HERB_POUCH_CAP + " herbs", reward: storedPotions().length + "/" + slots + " slots filled · " + Math.ceil(player.health) + "/" + player.maxHealth + " HP" };
       }
       case "mounts":
-        return { heading: "Stables", line: ownedMountIds().length ? "Choose a mount. I’ll bring it here." : "Track a trainer, then complete their task to earn a mount.",
+        return { heading: "Stables", line: ownedMountIds().length ? "Choose a mount. I’ll bring it here." : "Find a trainer or follow three sets of hoofprints to earn the Silver Stag.",
           rows: stableRows() };
       case "gear":
         return { heading: "Kits & training", line: notice || "Switch kits here or track someone with an upgrade.",
@@ -8542,7 +8495,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     compassArrow.style.transform = "rotate(" + angle + "rad)";
     const wild = game.exploration.wildQuests;
     const task = !run && route?.questId && wild?.hint(getQuest(route.questId));
-    const holding = route?.questId === "stag" && wild?.stillness > 0;
+    const holding = route?.questId === wild?.trail?.id && wild?.stillness > 0;
     compass.classList.toggle("watching", !!holding);
     if (holding) compass.style.setProperty("--gust", (wild.stillness * 100).toFixed(1) + "%");
     const label = holding ? "Stand still · Reading tracks"
@@ -8994,6 +8947,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       chimes: { hex: "#ffd889", fill: "rgba(255, 216, 137, .18)", stroke: "#ffd889" },
       lanterns: { hex: "#ffa766", fill: "rgba(255, 167, 102, .18)", stroke: "#ffa766" },
       stag: { hex: "#a6fff1", fill: "rgba(166, 255, 241, .18)", stroke: "#a6fff1" },
+      stagBriar: { hex: "#ffce68", fill: "rgba(255, 206, 104, .18)", stroke: "#ffce68" },
+      stagCrown: { hex: "#d5a6ff", fill: "rgba(213, 166, 255, .18)", stroke: "#d5a6ff" },
       herbs: { hex: "#9fffd1", fill: "rgba(159, 255, 209, 0.18)", stroke: "rgba(159, 255, 209, 0.78)" },
       horse: { hex: "#ffd889", fill: "rgba(255, 216, 137, 0.18)", stroke: "rgba(255, 216, 137, 0.78)" },
       raiders: { hex: "#ff9f5d", fill: "rgba(255, 159, 93, 0.16)", stroke: "rgba(255, 159, 93, 0.72)" },
@@ -9014,6 +8969,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function questLocationHint(quest) {
+    if (isStagTrail(quest.id)) return quest.giver+" · On foot";
     if (quest.state === "ready") {
       return "return to " + quest.giver;
     }
@@ -12234,12 +12190,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (isPlayerMounted()) {
         const mountId = (game.exploration.horse && game.exploration.horse.mountId) || currentMountId();
         entries.push({
-          label: "Mounted: " + (mountDisplayNames[mountId] || "Horse"),
-          value: mountId === "drake"
-            ? "+12% ride speed, hovers"
-            : mountId === "courser"
-            ? "+6% ride speed"
-            : hasRoadwardenTack() ? "+8% ride speed" : "base ride speed"
+          label: "Mounted: " + mounts[mountId].name,
+          value: mountQuality(mountId,hasRoadwardenTack())
         });
       }
     }
@@ -14377,7 +14329,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     remote.hasHorse = remote.playing && !!state.hasHorse && game.mode === "exploration";
     remote.mountTackId = state.mountTackId === ROADWARDEN_TACK_ID ? ROADWARDEN_TACK_ID : "";
-    const nextMountId = state.mountId === "drake" || state.mountId === "courser" ? state.mountId : "horse";
+    const nextMountId = mountIds.includes(state.mountId) ? state.mountId : "horse";
     if (remote.horse && remote.renderedMountId !== nextMountId) {
       const mountPosition = remote.horse.group.position.clone();
       const mountYaw = remote.horse.group.rotation.y;
@@ -16195,7 +16147,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.mode === "exploration") {
       restoreSavedResources();
       constrainExplorationPlayer();
-      if (localGodModeEnabled() || progression.exploration.horseUnlocked || progression.exploration.drakeUnlocked || progression.exploration.courserUnlocked) {
+      if (ownedMountIds().length) {
         spawnHorseNearPlayer(false);
       }
     }
@@ -18526,10 +18478,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         player.guard = player.maxGuard;
         player.mana = player.maxMana;
       }
-      finishTracking(quest);
+      // Continue a selected hunt without replacing another tracked quest or a temporary route.
+      if (event.nextTrail && progression.exploration.trackedQuest===quest.id) {
+        progression.exploration.trackedQuest=event.nextTrail.id;
+        if (route?.questId===quest.id) resumeQuestRoute();
+      } else finishTracking(quest);
+      if (event.earnedStag) progression.exploration.activeMountId="stag";
       payCrowns(questPay);
       awardExplorationXp(quest.rewardXp);
       text = quest.reward + " · +" + fieldXp(quest.rewardXp) + " XP";
+      if (event.nextTrail) text += " · Follow the " + event.nextTrail.giver.toLowerCase();
+      if (event.earnedStag) {
+        spawnHorseNearPlayer(false);
+        sendOnlineMessage({kind:"state",state:serializePlayerState()});
+        text = "Silver Stag joined you · +18% off road · +" + fieldXp(quest.rewardXp) + " XP";
+      }
       playSfx("quest", .85);
       spawnImpact(player.group.position, 0xffdc88, 22, "boon");
     } else if (event.changed) {
@@ -18568,7 +18531,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     wildSites.update(clock.elapsedTime, {
       chimes: getQuest("chimes").progress,
       lanterns: getQuest("lanterns").progress + 1,
-      stag: getQuest("stag").progress
+      trail: wildQuests.trail?.id ?? null,
+      stag: wildQuests.trail?.progress ?? 0
     }, quietMotion.checked);
   }
 

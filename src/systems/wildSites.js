@@ -1,3 +1,4 @@
+import { antlers } from "./antlers.js";
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 import { channel, rivers, waterline } from "./watershed.js";
 
@@ -6,12 +7,18 @@ const brass = 0xf4bb56, bronze = 0xc67137, ink = 0x28364d, bark = 0x623947;
 const ice = 0xa6fff1, jade = 0x47c7b8, cream = 0xfff2cd, fire = 0xff9235;
 const kingswater = x => channel(rivers[0], x);
 
+const trailAnchors = {
+  stag: [[43,-64],[53,-70],[65,-71],[74,-78],[84,-82]],
+  stagBriar: [[101,-88],[115,-99],[130,-89],[145,-79],[155,-94]],
+  stagCrown: [[175,-85],[190,-69],[206,-77],[221,-63],[235,-45]]
+};
+
 // Authored routes, adjusted on the baked valley mesh. Search without drawing
 // from the world RNG so every party member finds the same bells and tracks.
 export function wildSitePoints({ ground, blocked }) {
-  function place(x, z, fits = () => true, approach = null) {
+  function place(x, z, fits = () => true, approach = null, attempts = 256) {
     let best, score = Infinity;
-    for (let i = 0; i < 256; i++) {
+    for (let i = 0; i < attempts; i++) {
       const r = Math.sqrt(i) * .72, angle = i * 2.399963;
       if (r > score) break;
       const u = x + Math.sin(angle) * r, v = z + Math.cos(angle) * r;
@@ -53,14 +60,26 @@ export function wildSitePoints({ ground, blocked }) {
   const lanterns = [-12,-27,-42,-56].map((x,i) => place(x,kingswater(x)-(i ? 10.5 : 13.6),
     (u,v) => Math.abs(u-x) < 5 && kingswater(u)-v >= 9 && kingswater(u)-v <= 14 &&
       (i > 0 || Math.hypot(u+7,v-37)<8.8), i ? null : [-7,37]));
-  const stag = [];
-  for (const [x,z] of [[43,-64],[53,-70],[65,-71],[74,-78],[84,-82]]) {
-    const prev = stag.at(-1);
-    stag.push(place(x,z,(u,v) => Math.abs(x-u)<5 && Math.abs(z-v)<6 &&
-      (!prev || Math.hypot(prev.x-u,prev.z-v)>7.4)));
+  // Preserve the original five checkpoints where possible. The two
+  // longer trails bend through separate clearings beyond the first post.
+  const paths = {};
+  const occupied = [];
+  for (const [id, anchors] of Object.entries(trailAnchors)) {
+    const points = [];
+    for (const [x,z] of anchors) {
+      const spaced=(u,v)=>occupied.every(p=>(p.x-u)**2+(p.z-v)**2>7.4**2);
+      const point=place(x,z,(u,v)=>Math.abs(x-u)<5 && Math.abs(z-v)<6 && spaced(u,v))
+        || place(x,z,spaced,null,3200);
+      if (!point) break;
+      points.push(point);
+      occupied.push(point);
+    }
+    if (points.length!==anchors.length) break;
+    paths[id]=points;
   }
-  if (chimes.length < 3 || lanterns.includes(undefined) || stag.includes(undefined)) return null;
-  return { tree, chimes, lanterns, stag };
+  if (!paths.stag && chimes.length<3 && lanterns.includes(undefined)) return null;
+  return { tree, chimes:chimes.length===3 ? chimes : [],
+    lanterns:lanterns.includes(undefined) ? [] : lanterns, ...paths };
 }
 
 // Bake each moving part as a single cut-paper silhouette with vertex colours.
@@ -214,18 +233,6 @@ function memorial(lanterns, carve) {
   });
 }
 
-function antlers(rod,y,z,scale) {
-  for (const s of [-1,1]) {
-    const a = (x,h,d) => [s*x*scale,y+h*scale,z+d*scale];
-    rod(a(.2,0,0),a(.75,.66,-.16),.11*scale,brass,.08*scale);
-    rod(a(.75,.66,-.16),a(1.52,1.04,-.38),.095*scale,brass,.062*scale);
-    rod(a(1.52,1.04,-.38),a(1.83,1.81,-.22),.07*scale,cream,.007);
-    rod(a(.68,.61,-.16),a(.49,1.49,.32),.076*scale,cream,.007);
-    rod(a(1.14,.86,-.24),a(1.16,1.88,.02),.07*scale,cream,.008);
-    rod(a(1.15,1.41,-.1),a(.91,1.76,-.03),.046*scale,cream,.007);
-  }
-}
-
 function hart(stag, ground, carve) {
   const end = stag.at(-1), prev = stag.at(-2);
   const heading = Math.atan2(prev.x-end.x,prev.z-end.z);
@@ -269,15 +276,15 @@ function hart(stag, ground, carve) {
   return { body,head,heading,crown };
 }
 
-function tracks(stag, ground, carve) {
-  carve(stag[0],(oval,rod,band) => {
+function tracks(stag, ground, carve, light, dark) {
+  const marker=carve(stag[0],(oval,rod,band) => {
     band(-.7,.64,1.22,ink,.42);
     band(.52,.31,1.63,bark,.21);
     band(1.9,.33,.19,brass);
     antlers(rod,1.93,0,.85);
-    oval(0,2.38,0,.33,.57,.31,ice);
+    oval(0,2.38,0,.33,.57,.31,light);
   });
-  return stag.map((p,i) => {
+  const prints=stag.map((p,i) => {
     const next = stag[i+1] || p;
     const dx = next.x-p.x, dz = next.z-p.z;
     const yaw = Math.atan2(dx,dz);
@@ -288,15 +295,16 @@ function tracks(stag, ground, carve) {
         const u = dx*j/steps+Math.cos(yaw)*drift, v = dz*j/steps-Math.sin(yaw)*drift;
         for (const s of [-1,1]) {
           const x = u+s*.093*Math.cos(yaw), z = v-s*.093*Math.sin(yaw);
-          oval(x,ground(p.x+x,p.z+z)-p.y+.06,z,.077,.082,.23,j%2 ? ice : jade,0,yaw+s*.19);
+          oval(x,ground(p.x+x,p.z+z)-p.y+.06,z,.077,.082,.23,j%2 ? light : dark,0,yaw+s*.19);
         }
       }
       if (i < stag.length-1) {
-        for(const s of [-1,1]) oval(.46*s,.41,0,.125,.39,.13,ice,-s*.32,0,cut);
+        for(const s of [-1,1]) oval(.46*s,.41,0,.125,.39,.13,light,-s*.32,0,cut);
         oval(0,.8,0,.16,.38,.13,cream,0,0,cut);
       }
     },true);
   });
+  return {marker,prints};
 }
 
 export function buildWildSites(group, { ground, blocked }) {
@@ -304,14 +312,31 @@ export function buildWildSites(group, { ground, blocked }) {
   const local = wildSitePoints({ ground, blocked });
   if (!local) return null;
   const { carve, dispose } = workshop(root);
-  const bells = chimeTree(local, carve);
-  const lamps = memorial(local.lanterns, carve);
-  const prints = tracks(local.stag, ground, carve);
-  const animal = hart(local.stag, ground, carve);
-  const all = [local.tree,...local.chimes,...local.lanterns,...local.stag];
+  const bells = local.chimes.length ? chimeTree(local, carve) : [];
+  const lamps = local.lanterns.length ? memorial(local.lanterns, carve) : [];
+  // Only the current route gets a stag and tracks. Retire its geometry
+  // when the next trail opens or the animal becomes the player's mount.
+  let route;
+  function showTrail(id) {
+    if (route?.id===id || (!route && !id)) return;
+    if (route) {
+      const {marker,prints,animal}=route;
+      for (const mesh of [marker,...prints,animal.body,animal.head,animal.crown]) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+      }
+      route=null;
+    }
+    if (!paths.includes(id)) return;
+    const colors={stag:[ice,jade],stagBriar:[0xffee92,0xffaf35],stagCrown:[0xefd8ff,0xb88bff]};
+    const {marker,prints}=tracks(local[id],ground,carve,...colors[id]);
+    route={id,marker,prints,animal:hart(local[id],ground,carve)};
+  }
+  const paths=Object.keys(trailAnchors).filter(id=>local[id]);
+  const all = [local.tree,...local.chimes,...local.lanterns,...paths.flatMap(id=>local[id])].filter(Boolean);
   // Keep later woodland scatter off the connecting trail as well as the
   // stations. Footprints should lead through a clearing, never into a trunk.
-  for (const path of [[new V(-7,0,37),...local.lanterns],local.stag]) {
+  for (const path of [[new V(-7,0,37),...local.lanterns],...paths.map(id=>local[id])]) {
     for (let j=1;j<path.length;j++) {
       const a=path[j-1], b=path[j], n=Math.ceil(a.distanceTo(b)/4);
       for(let k=1;k<n;k++) all.push(a.clone().lerp(b,k/n));
@@ -326,7 +351,7 @@ export function buildWildSites(group, { ground, blocked }) {
   }
 
   // Counts are lit bells, lit lanterns including the source, and reached tracks.
-  function update(time, { chimes=0, lanterns=0, stag=0 }={}, reduced=false) {
+  function update(time, { chimes=0, lanterns=0, stag=0, trail="stag" }={}, reduced=false) {
     const t = reduced ? 0 : time;
     for (let i=0;i<bells.length;i++) {
       const { bell,clapper,lit } = bells[i];
@@ -342,17 +367,21 @@ export function buildWildSites(group, { ground, blocked }) {
       boat.visible = i<lanterns;
       boat.rotation.z = .07*Math.sin(t*1.3+i);
     }
-    for (let i=0;i<prints.length;i++) prints[i].visible = i <= stag && (i >= stag-1 || stag===5);
+    showTrail(trail);
+    if (!route) return;
+    const {prints,animal}=route;
+    for (let i=0;i<prints.length;i++) prints[i].visible = i <= stag && (i >= stag-1 || stag===prints.length);
     animal.body.visible = animal.head.visible = stag>=3;
     animal.head.rotation.y = animal.heading + .24*Math.sin(t*.75);
     animal.head.rotation.x = .12*Math.cos(t*.94);
-    animal.crown.visible = stag===5;
+    animal.crown.visible = stag>=prints.length-1;
     animal.crown.rotation.y = t*1.36;
   }
 
   update(0);
   return {
     root, reserved, update, dispose,
-    chimes: world(local.chimes), lanterns: world(local.lanterns), stag: world(local.stag)
+    chimes: world(local.chimes), lanterns: world(local.lanterns),
+    ...Object.fromEntries(paths.map(id=>[id,world(local[id])]))
   };
 }

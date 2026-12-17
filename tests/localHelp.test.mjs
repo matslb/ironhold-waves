@@ -1,3 +1,4 @@
+import { mounts, rideSpeed, followDistances } from "../src/systems/mounts.js";
 import { wildQuestDefs } from "../src/systems/wildQuests.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -81,13 +82,36 @@ test("offers quote the real XP, stat increases, gear, perks and potion drops", (
 });
 
 test("mount speed labels match actual riding speeds relative to an untacked horse", () => {
-  const speed = (id, tack = false) => new Function("currentMountId", "hasRoadwardenTack",
-    gameFunction("mountedMoveSpeed") + "\nreturn mountedMoveSpeed();")(() => id, () => tack);
+  const speed = (id, tack = false) => rideSpeed(id, tack, "");
   for (const [quest, mount] of [["roadwardenTack", "horse"], ["skyDrake", "drake"], ["duneCourser", "courser"]]) {
     const increase = Math.round((speed(mount, mount === "horse") / speed("horse") - 1) * 100);
     assert.ok(requests[quest][1].includes("+" + increase + "%"), quest);
     if (mount !== "horse") assert.equal(speed(mount, true), speed(mount));
   }
+});
+
+test("the road horse, desert courser and woodland stag have separate travel advantages",()=>{
+  const ride=new Function("game","player","hasRoadwardenTack","biomeAt","overlapsRoad","rideSpeed","mounts",
+    gameFunction("mountedMoveSpeed")+"\n"+gameFunction("mountedCollisionRadius")+
+    "\nreturn [mountedMoveSpeed(),mountedCollisionRadius()];");
+  const sample=(mountId,terrain,tack=false)=>ride(
+    {exploration:{horse:{mountId},origin:{x:180,z:0}}},{position:{x:210,z:12}},()=>tack,
+    ()=>terrain,()=>terrain==="road",rideSpeed,mounts);
+  for (const [terrain,fastest] of [["road","horse"],["desert","courser"],["forest","stag"]]) {
+    for (const id of Object.keys(mounts)) {
+      if (id!==fastest) assert.ok(sample(id,terrain)[0]<sample(fastest,terrain)[0]);
+      if (id!=="stag") assert.ok(sample(id,terrain)[1]>sample("stag",terrain)[1]);
+      if (id!=="horse") assert.deepEqual(sample(id,terrain,true),sample(id,terrain));
+    }
+  }
+  for (const id of Object.keys(mounts)) for (const tack of [false,true]) {
+    const distances=followDistances(id,tack);
+    assert.ok(distances.minFollowDistance<distances.followDistance);
+    assert.ok(distances.followDistance<distances.mountDistance);
+  }
+  assert.equal(sample("horse","road",true)[0],11.2*1.2);
+  assert.equal(sample("stag","forest")[0],10.4*1.18);
+  assert.equal(sample("drake","river")[0],11.6);
 });
 
 test("a locked task points to its prerequisite, an active task shows progress, a finished one yields to services", () => {
