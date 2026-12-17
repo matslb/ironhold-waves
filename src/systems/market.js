@@ -19,6 +19,10 @@ const stock = [
   ["pine", "Outfits", "Pinewatch", 65, "Evergreen cloth & gilt trim"],
   ["rose", "Outfits", "Redthorn", 130, "Crimson & midnight blue"],
   ["star", "Outfits", "Starwarden", 260, "Indigo & starlit silver"],
+  ["reed", "Outfits", "Reed Heron", 95, "Marsh silk & a white heron", 6],
+  ["kiln", "Outfits", "Kiln Keeper", 155, "Oxhide & a copper flame", 12],
+  ["nautilus", "Outfits", "Choir Diver", 215, "Sea glass & a spiral shell", 18],
+  ["antler", "Outfits", "Pale Hart", 290, "Winter wool & antlers of gold", 24],
   ...Object.entries(apparelDefs).filter(([, item]) => item.price)
     .map(([id, item]) => [id, "Apparel", item.name, item.price, item.summary, item.level]),
   ["saddle", "Coats", "Natural coat", 0, "Your mount’s original colors"],

@@ -3,6 +3,11 @@ import { kitColors } from "../content/marketKits.js";
 
 // Small engraved silhouettes use the same 32-unit grid as the action icons.
 const engravings = {
+  glowroot:"M16 13Q4 0 2 8q1 9 10 10-9 1-7 10l10-6m1-9Q28 0 30 8q-1 9-10 10 9 1 7 10l-10-6M12 4l4 6 4-6m-4 6v16M7 11l3 2m15-2-3 2",
+  amber:"M4 3l9 7h6l9-7-2 12 3 4-8 4-5 6-5-6-8-4 3-4zM6 15l7 4 3 8 3-8 7-4M16 12l2 3-2 2-2-2z",
+  undertow:"M2 7l10 3 4-5 4 5 10-3-6 10-8 6-8-6zM16 23q9 1 4 6M8 12l4 2m12-2-4 2M16 9v9",
+  blackice:"M5 4l8 5h6l8-5-1 10q2 11-10 15Q4 25 6 14zM6 12l10 5 10-5M10 16l2 1m8 0 2-1m-8 2 2 4 2-4",
+  alone:"M4 27Q3 18 13 18a7 7 0 1 1 6 0q10 0 9 9z",
   sash: "M5 10l4-4 18 15-4 5L5 10zm13 12-3 7-2-4-4 1 4-9m4-4 6-7 4 4-6 6M8 11l3-3m9 15 4-4",
   bracers: "M5 7l5-4 14 3 2 5-4 14-6 4-8-4L5 7zm1 3 19 3M8 21l14 2M16 12l3 5-4 4-3-5z",
   tide: "M10 4h12l7 23-7-2-6 3-6-3-7 2L10 4zm0 0q6 8 12 0M9 19q3-4 7 0t7 0M15 9l-3 4 4 3 4-3-3-4",
@@ -47,7 +52,8 @@ function engraving(id) {
   return icon;
 }
 
-export function renderJournalGear(root, { next, character, health, maxHealth, resource, kits, equipped, apparel = [], worn, perks, blocked, equip }) {
+export function renderJournalGear(root, options) {
+  const { next, character, health, maxHealth, resource, kits, equipped, apparel = [], worn, perks, blocked, equip, companions, companion, call, outfits, outfit, dress } = options;
   const hero = element("header", "gear-hero");
   const portrait = element("span", "crest");
   portrait.dataset.hero = character;
@@ -61,27 +67,72 @@ export function renderJournalGear(root, { next, character, health, maxHealth, re
   root.replaceChildren(hero);
   if (next) root.append(element("p", "gear-reason", "Next · " + next));
 
-  if (blocked && (kits.length > 1 || apparel.length > 1)) {
+  const controls = element("div","gear-sections");
+  controls.setAttribute("role","group");
+  controls.setAttribute("aria-label","Gear sections");
+  root.append(controls);
+  function section(label, count) {
+    const button = element("button","secondary",label + (count ? " · " + count : ""));
+    button.type = "button";
+    button.dataset.section = label;
+    button.setAttribute("aria-pressed",String((root.dataset.section || "Loadout") === label));
+    button.addEventListener("click",()=>{
+      root.dataset.section = label;
+      renderJournalGear(root, options);
+      root.querySelector('[data-section="' + label + '"]').focus({preventScroll:true});
+    });
+    controls.append(button);
+  }
+  section("Loadout");
+  section("Outfits");
+  section("Familiars",companions.filter(c=>c.owned).length+"/"+companions.length);
+  if (blocked) {
     const reason = typeof blocked === "string" ? blocked : "Finish your move before changing gear.";
     root.append(element("p", "gear-reason", reason));
   }
-  function itemButton(kit, active, action) {
+  function itemButton(kit, active, action, select = equip) {
     const row = element("button", "gear-kit");
     row.type = "button";
     row.dataset.kit = kit.id;
     row.setAttribute("aria-pressed", String(active));
     // Keep the new selection focusable after the journal redraws.
     if (active) row.setAttribute("aria-disabled", "true");
-    else if (blocked) row.disabled = true;
-    else row.addEventListener("click", () => equip(kit.id));
+    else if (blocked || kit.disabled) row.disabled = true;
+    else row.addEventListener("click", () => select(kit.id));
 
-    const icon = kit.affix ? marketIcon(kit.affix) : engraving(kit.id);
+    const icon = kit.affix ? marketIcon(kit.affix) : kit.marketIcon ? marketIcon(kit.marketIcon) : engraving(kit.id);
+    if (kit.color) icon.style.stroke = "#" + kit.color.toString(16).padStart(6,"0");
     if (kit.affix) icon.style.stroke = "#" + kitColors[kit.affix].toString(16).padStart(6, "0");
     row.append(icon, element("strong", "gear-name", kit.name),
       element("span", "gear-action", action),
       element("span", "gear-effect", kit.summary));
     if (kit.detail) row.append(element("span", "gear-detail", kit.detail));
     return row;
+  }
+  if (root.dataset.section === "Familiars") {
+    const note = companions.every(c=>c.owned)
+      ? "All four rescued. One familiar can travel with you at a time."
+      : "Gather both fragments and defeat the guardian. Rescue your familiar at the last ladder.";
+    root.append(element("p","gear-reason",note));
+    const list = element("div","gear-kits");
+    for (const pet of companions) {
+      const active = companion === pet.id;
+      const action = active ? "Following" : pet.owned ? "Call" : pet.tracked ? "Clear route" : "Route";
+      list.append(itemButton(pet,active,action,call));
+    }
+    if (companion) list.append(itemButton({id:"alone",name:"Travel alone",summary:"Your familiar will wait for your call."},false,"Dismiss",call));
+    root.append(list);
+    return;
+  }
+  if (root.dataset.section === "Outfits") {
+    root.append(element("p","gear-reason","Preview and buy colors in the Market. Your outfit is shared across classes."));
+    const list = element("div","gear-kits gear-wear");
+    for (const item of outfits) {
+      const active = outfit === item.id;
+      list.append(itemButton(item,active,active ? "Worn" : "Wear",dress));
+    }
+    root.append(list);
+    return;
   }
   function choices(items, selected, label, on, off) {
     const list = element("div", items === apparel ? "gear-kits gear-wear" : "gear-kits");

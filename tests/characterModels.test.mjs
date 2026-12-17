@@ -660,3 +660,36 @@ test("each landing cue points to the planted boot across classes and frame rates
     assert.equal(counts[0],counts[1]);
   }
 });
+
+test("new heraldries and apparel fit every class and restore the original silhouette",()=>{
+  const f = fixture();
+  for (const character of Object.keys(defaultWeaponByCharacter)) {
+    const root = new THREE.Group();
+    const {motion} = f.context.createHeroDetails(root,character);
+    function visible(node) {
+      const parts = [];
+      node.traverseVisible(item=>{if(item.isMesh) parts.push(item);});
+      return parts;
+    }
+    const plain = visible(root);
+    const badges = new Set();
+    for (const skin of ["reed","kiln","nautilus","antler"]) {
+      motion.wearSkin(skin);
+      assert.equal(motion.skinId,skin);
+      const badge = visible(motion.mantle).find(mesh=>!plain.includes(mesh));
+      assert.ok(badge);
+      badges.add(badge);
+      const dressed = visible(root);
+      for (const id of ["flaskbelt","gorget","pinions"]) {
+        motion.wearApparel(id);
+        assert.ok(visible(root).length>dressed.length);
+        assert.equal(motion.apparelId,id);
+        motion.wearApparel("");
+        assert.deepEqual(visible(root),dressed);
+      }
+    }
+    assert.equal(badges.size,4);
+    motion.wearSkin("");
+    assert.deepEqual(visible(root),plain);
+  }
+});

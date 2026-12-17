@@ -138,3 +138,23 @@
   #journalGear .gear-perks { grid-template-columns: 1fr; gap: 3px; }
   #journalGear .gear-perks dd { grid-column: 1; margin: 0 0 4px 15px; }
 }
+
+#journalGear .gear-sections {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.45fr;
+  gap: 4px;
+  margin: 10px 0;
+}
+#journalGear .gear-sections button {
+  min-width: 0;
+  padding: 9px 2px;
+  font: bold clamp(12px, 3.6cqi, 16px) Georgia, serif;
+  letter-spacing: normal;
+  text-transform: none;
+}
+#handheldJournal #journalGear .gear-sections button[aria-pressed="true"] {
+  background: var(--carving), #eac077;
+  color: #172935;
+  text-shadow: none;
+  border-color: #ffda92;
+}

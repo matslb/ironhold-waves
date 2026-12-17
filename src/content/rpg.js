@@ -22,6 +22,9 @@ export const defaultWeaponByCharacter = {
 // piece of apparel alongside their chosen weapon.
 export const apparelDefs = {
   sash: { level:5, price:105, name: "Wayfarer Sash", summary: "+25% healing from small potions", healing: 1.25 },
+  flaskbelt: { level:9, price:130, name:"Hedgefolk Belt", summary:"+15% small potion healing, +3% speed on foot", healing:1.15, speed:1.03 },
+  gorget: { level:14, price:155, name:"Bellfounder’s Gorget", summary:"+14 maximum Guard, Magica, Focus or Vigor", reserve:14 },
+  pinions: { level:20, price:180, name:"Gryphon Pinions", summary:"+5 max HP, +6% resource recovery", health:5, regen:1.06 },
   bracers: { level:25, price:210, name: "Copper Bracers", summary: "+12% resource recovery", regen: 1.12 },
   tide: { name: "Tideguard Mantle", summary: "+8 max HP", health: 8 },
   sun: { name: "Dune Boots", summary: "+6% speed on foot", speed: 1.06 }

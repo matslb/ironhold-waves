@@ -1,3 +1,4 @@
+import { familiarId, selectedFamiliar } from "../src/systems/familiars.js";
 import { caverns } from "../src/systems/caverns.js";
 import { resolveKitStrike, tickKitStatus } from "../src/systems/kitCombat.js";
 import {readPurse, marketApparel} from "../src/systems/market.js";
@@ -21,7 +22,7 @@ function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
-    caverns, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
+    familiarId, selectedFamiliar, caverns, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
     POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY,
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
@@ -479,10 +480,16 @@ test("cave fragments survive a restart without replaying first-clear rewards", (
     readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
     normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
   });
-  const saved={exploration:{caveFinds:{glowroot:3,amber:1,blackice:12,unknown:2},dungeonClears:{glowroot:true}}};
+  const saved={exploration:{familiar:"glowroot",caveFinds:{glowroot:3,amber:1,blackice:12,unknown:2},dungeonClears:{glowroot:true}}};
   const result=game.normalizeProgression(game.normalizeProgression(saved));
   assert.deepEqual({...result.exploration.caveFinds},{glowroot:3,amber:1});
   assert.deepEqual({...result.exploration.dungeonClears},{glowroot:true});
+  assert.equal(result.exploration.familiar,"glowroot");
+  for (const bad of ["amber","constructor",["glowroot"],""]) {
+    saved.exploration.familiar = bad;
+    saved.exploration.dungeonClears.amber = "true";
+    assert.equal(game.normalizeProgression(saved).exploration.familiar,"");
+  }
   assert.equal(result.characters.knight.xp,0);
 });
 
@@ -504,5 +511,29 @@ test("stun locks movement, guard and new attacks briefly while recovery keeps ti
     assert.ok(g.abilityReadyForUse() && p.stunGrace > 2);
     g.startAttack();
     assert.ok(p.attacking || p.draw);
+  }
+});
+
+test("shared apparel sidegrades affect only the worn slot and the active class resource",()=>{
+  for (const hero of Object.keys(defaultWeaponByCharacter)) {
+    const game = setup(hero,25), profile = game.getCharacterProgress();
+    const base = game.progressionStatsFor();
+    profile.unlockedApparel.push("flaskbelt","gorget","pinions");
+    assert.ok(game.equipKit(hero,"flaskbelt"));
+    const belt = game.progressionStatsFor();
+    assert.equal(belt.potionHealing,1.15);
+    assert.equal(belt.kitMoveSpeedMul,base.kitMoveSpeedMul*1.03);
+    assert.ok(game.equipKit(hero,"gorget"));
+    const mail = game.progressionStatsFor();
+    assert.equal(mail.potionHealing,1);
+    assert.equal(mail.maxGuard,base.maxGuard ? base.maxGuard+14 : 0);
+    assert.equal(mail.maxMana,base.maxMana ? base.maxMana+14 : 0);
+    assert.ok(game.equipKit(hero,"pinions"));
+    const feather = game.progressionStatsFor();
+    assert.equal(feather.maxHealth,base.maxHealth+5);
+    assert.equal(feather.maxGuard,base.maxGuard);
+    assert.equal(feather.maxMana,base.maxMana);
+    const regen = base.maxGuard ? "guardRegen" : "manaRegen";
+    assert.equal(feather[regen],base[regen]*1.06);
   }
 });

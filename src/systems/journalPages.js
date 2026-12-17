@@ -1,3 +1,4 @@
+import { familiars } from "./familiars.js";
 import { isAcquiredQuest } from "./journal.js";
 import { treasureCount, questPay } from "./market.js";
 import { requests, travelHint } from "../content/localHelp.js";
@@ -106,7 +107,7 @@ export function renderPlaces({world, places, save, player, route, select, follow
   for (const poi of places.dungeons) {
     if (poi.cave) {
       const status = save.dungeonClears[poi.id] ? "Cleared" : "Cavern";
-      road(list,{id:poi.id,name:poi.name,point:recovery(poi.id)},status+" · Lv "+poi.cave.level+" · "+poi.cave.depth+" m deep");
+      road(list,{id:poi.id,name:poi.name,point:recovery(poi.id)},status+" · Lv "+poi.cave.level+" · "+poi.cave.depth+" m · "+familiars[poi.id].name);
       continue;
     }
     const site = world.delves.find(entry => entry.plan.id === poi.id);

@@ -69,7 +69,7 @@ test("market checks ownership, mount, timing and price before spending, then swi
     assert.equal(purse.balance,0);
     assert.equal(tradeItem(purse,item.id,{...ready,apparel:item.id}),null);
   }
-  assert.equal(purse.owned.length,10);
+  assert.equal(purse.owned.length,17);
   assert.ok(tradeItem(purse,"unarmored",ready));
   assert.ok(tradeItem(purse,"plate",ready));
   assert.ok(tradeItem(purse,"pine",ready));

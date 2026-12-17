@@ -11,6 +11,7 @@ import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
 import { roomEvents } from "../src/systems/roomEvents.js";
 import * as combat from "../src/systems/combat.js";
 import * as rpg from "../src/content/rpg.js";
+import { familiarId, familiars, selectedFamiliar, assistTarget } from "../src/systems/familiars.js";
 import { contactBeat } from "../src/systems/heroMotion.js";
 import { sigilStrike } from "../src/systems/crownring.js";
 import { disposeProjectileResources } from "../src/systems/projectileResources.js";
@@ -20,7 +21,7 @@ import { EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET, placeEyes, setPerspective } fr
 // replaces the transport so the action, relay and hit all cross JSON.
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const actions = [
-  "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "releaseBow", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
+  "assistHit", "showAssist", "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "releaseBow", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
   "combatKey", "netRound", "numberOrZero", "messageFromKnownHost", "handleOnlineMessage", "upsertRemotePlayer",
   "characterKey", "validEquipmentForCharacter", "sanitizedCombatProfile", "combatTuningFor", "canSimulateSharedWorld",
   "applyRemoteAction", "triggerRemoteActionPose", "releaseRemoteContact", "updateRemoteActionPose", "endRemoteActionPose",
@@ -72,6 +73,7 @@ function peer(id, character, queue, trial) {
     client: { publish: payload => queue.push(payload) }
   };
   const env = {
+    familiarId, familiars, selectedFamiliar, assistTarget, progression:{exploration:{dungeonClears:{}}},
     wallBetween: (a,b) => game.wallBetween?.(a,b) || false,
     caveAt, alertPatrol, helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
     ...rpg, ...combat, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
@@ -99,7 +101,7 @@ function peer(id, character, queue, trial) {
   const api = new Function(...Object.keys(env), duration + "\n" + bodies +
     "\nreturn { " + actions.join(",") + " };")(...Object.values(env));
   online.events = roomEvents(api.handleOnlineMessage);
-  return { ...api, game, online, player, camera, firstPersonMode, ring, effects, confirmations, notices, xp, drops, quests, clock: env.clock };
+  return { ...api, progression:env.progression, game, online, player, camera, firstPersonMode, ring, effects, confirmations, notices, xp, drops, quests, clock: env.clock };
 }
 
 function room(character, trial = false) {
@@ -949,4 +951,52 @@ test("the first guest hit alerts only the closest visible patrol in the same hal
   assert.equal(near.state, "chase");
   assert.equal(near.hitGrace, 5);
   for (const idle of [outside, hidden, far]) assert.equal(idle.state, "patrol");
+});
+
+test("a guest's rescued fox assists once per cooldown on the host and never earns another sigil strike", () => {
+  const {host,guest,enemy,flush} = room("knight",true);
+  const save = guest.progression.exploration;
+  save.familiar = "amber";
+  assert.equal(guest.serializePlayerState().familiarId,undefined);
+  save.dungeonClears.amber = true;
+  host.upsertRemotePlayer(guest.serializePlayerState());
+  const actor = host.online.remotePlayers.get("guest");
+  assert.equal(actor.familiarId,"amber");
+  const foe = enemy(0,-3);
+  const hit = () => host.damageEnemy(foe,10,v(0,0,-1),0,"guest",guest.localAttack("slash"));
+  hit();
+  assert.equal(foe.health,481);
+  assert.equal(host.ring.strikes.get("guest"),1);
+  assert.equal(actor.bondCooldown,6);
+  hit();
+  assert.equal(foe.health,471);
+  save.dungeonClears.blackice = true;
+  save.familiar = "blackice";
+  host.upsertRemotePlayer(guest.serializePlayerState());
+  hit();
+  assert.equal(foe.health,461);
+  assert.ok(!foe.chill);
+  actor.bondCooldown = 0;
+  hit();
+  assert.equal(foe.health,445);
+  assert.equal(foe.chill,2.5);
+  flush();
+  host.upsertRemotePlayer({...guest.serializePlayerState(),familiarId:"constructor"});
+  assert.equal(actor.familiarId,"");
+});
+
+test("the local ray arcs to an engaged target only following a direct hit", () => {
+  const {host,enemy} = room("knight");
+  const save = host.progression.exploration;
+  save.dungeonClears.undertow = true;
+  save.familiar = "undertow";
+  const a = enemy(0,-3), b = enemy(2,-3), idle = enemy(1,-3);
+  idle.state = "patrol";
+  a.hitGrace = 1; // Already fighting, so no first-hit patrol alert.
+  host.damageEnemy(a,3,v(),0,"host");
+  assert.equal(b.health,500);
+  host.damageEnemy(a,10,v(0,0,-1),0,"host",host.localAttack("slash"));
+  assert.equal(b.health,492);
+  assert.equal(idle.health,500);
+  assert.equal(host.player.bondCooldown,5);
 });

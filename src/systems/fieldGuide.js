@@ -148,7 +148,7 @@ function renderWorld(body, rewards, touch) {
       (touch ? "Tap Talk" : "Press E") + " near a villager. Choose what to track when you accept. " + journal + " → Quests to switch. Other quests still progress.",
       "Read signposts to reveal roads. Visit beacons to unlock solo travel from safe stops."],
     ["Deep caverns", "Find four descents in Places → Mark a route.", worldIcon,
-      "Dismount at the glowing arch. Follow the compass to two gold fragments and defeat the guardian. Climb the last ladder for crowns and XP on your first clear.",
+      "Dismount at the glowing arch. Follow the compass to two gold fragments and defeat the guardian. At the last ladder, rescue a familiar and claim crowns and XP. Call one familiar at a time in Gear. Only direct hits can trigger its combat aid.",
       "Green dots mark ladders. The first two lead out at any time. Keep your fragments when you leave or resume at the entrance. Underground hunts pay crowns directly."],
     ["Combat cues", "Dodge red. Strike gold. Flank blue shields.", actionIcons.block,
       "Leave the red area before it fills. A miss or interrupt exposes a gold diamond. The next hit deals 50% extra damage.",

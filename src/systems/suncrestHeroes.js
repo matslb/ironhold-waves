@@ -1,5 +1,6 @@
 // Shared by the player, party members, and character portraits. Faces look down -Z.
 // Materials keep the world's cloth and metal maps, but use an opaque, flat-cut finish.
+import { apparelDefs } from "../content/rpg.js";
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 
 const finishes = new WeakMap();
@@ -83,6 +84,10 @@ const heraldry = {
 };
 
 const liveries = {
+  reed: { field:0x183435, lining:0x488175, metal:0x718c77, edge:0xffefc8, crest:true },
+  kiln: { field:0x311e2a, lining:0x8f3221, metal:0x713e35, edge:0xffac45, crest:true },
+  nautilus: { field:0x152847, lining:0x12608b, metal:0x447b99, edge:0x7dffe2, crest:true },
+  antler: { field:0x414769, lining:0xc4dcf5, metal:0x827ca7, edge:0xffcf72, crest:true },
   pine: { field: 0x073637, lining: 0x136449, metal: 0x567a72, edge: 0xffd772 },
   rose: { field: 0x121b38, lining: 0xb31f48, metal: 0x575476, edge: 0xffbb97 },
   star: { field: 0x16143d, lining: 0x302777, metal: 0x91a9d7, edge: 0xd2efff }
@@ -442,7 +447,76 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
     return guard;
   }
 
-  let sash, bracers;
+  const originalStitches = embroidery.children.slice();
+  function insignia(id) {
+    // Leave the diagonal strip under the ranger’s quiver unstitched.
+    const panel = put(embroidery,new THREE.Group(),ranger ? -.192 : 0,ranger ? .075 : 0,.03);
+    if (ranger) panel.scale.set(.65,.76,1);
+    const thread = dye(materials.gold,liveries[id].edge);
+    const stitch = (outline,cloth=thread,z=0) => put(panel,crestRelief(cache,outline,cloth,.012),0,0,z);
+    if (id==="reed") {
+      stitch([[-.21,-.16],[-.02,.065],[-.085,.184],[-.025,.27],[.19,.21],[.01,.19],
+        [.084,.042],[.22,.072],[.06,-.072],[.026,-.24],[-.013,-.1]]);
+      facet(panel,ink,-.014,.231,.009,.018,.018,.013);
+      stitch([[-.17,-.25],[-.11,.078],[-.112,-.15]],gold);
+    } else if (id==="kiln") {
+      stitch([[0,-.26],[-.19,-.11],[-.17,.095],[-.09,.023],[-.003,.283],[.18,.04],[.179,-.1]]);
+      stitch([[0,-.177],[-.095,-.07],[.018,.094],[.085,-.066]],ink,.021);
+      facet(panel,ivory,0,-.071,.043,.039,.068,.014);
+    } else if (id==="nautilus") {
+      stitch([[-.2,-.05],[-.147,.152],[.02,.24],[.191,.117],[.216,-.085],[.012,-.249],
+        [-.031,-.188],[.149,-.053],[.131,.091],[.016,.163],[-.091,.105],[-.125,-.03],
+        [-.039,-.097],[.053,-.03],[.026,.066],[.109,.016],[.104,-.055],[-.033,-.162]]);
+      facet(panel,ivory,-.018,.012,.018,.045,.053,.025);
+    } else {
+      for (const side of [-1,1]) {
+        stitch([[0,-.1],[.2,.08],[.23,.268],[.169,.107],[.097,.04],[.102,.189],[.044,.008],
+          [0,-.017]].map(([x,y])=>[side*x,y]),ink);
+      }
+      facet(panel,ink,0,-.121,0,.102,.165,.025);
+      facet(panel,thread,0,-.112,.021,.069,.104,.021);
+    }
+    return panel;
+  }
+
+  function accessory(id) {
+    const ornament = put(group,new THREE.Group());
+    if (id==="flaskbelt") {
+      band(ornament,hide,1,.48,.49,.142,.879);
+      for (const side of [-1,1]) {
+        const bottle = put(ornament,new THREE.Group(),side*.36,.891,-.321);
+        bottle.rotation.z = side*.21;
+        band(bottle,gold,.101,.056,.064,.113);
+        band(bottle,dye(materials.steel,0x23cda2),0,.098,.112,.156);
+        band(bottle,brassRim,-.072,.118,.083,.043);
+        facet(bottle,ivory,0,.006,-.095,.033,.052,.018);
+      }
+    } else if (id==="gorget") {
+      band(ornament,brassRim,1.773,.374,.68,.235,.786,0,-.046);
+      band(ornament,ink,1.67,.661,.69,.045,.8,0,-.045);
+      for (const side of [-1,1]) {
+        facet(ornament,ivory,side*.26,1.735,-.488,.079,.089,.051);
+      }
+      facet(ornament,brassRim,0,1.625,-.569,.162,.188,.063);
+      facet(ornament,dye(materials.steel,0x017a88),0,1.625,-.621,.083,.112,.041);
+    } else {
+      for (const side of [-1,1]) {
+        for (let i=0;i<3;i++) {
+          facet(ornament,i===1 ? brassRim : ivory,side*(.595+.046*i),1.838-.097*i,.028,
+            .102,.317-.022*i,.148).rotation.z = -side*(.79+.21*i);
+        }
+        facet(ornament,brassRim,side*.528,1.779,-.195,.136,.114,.087);
+      }
+    }
+    return [ornament];
+  }
+
+  const brassRim = dye(materials.gold,0xf69a36);
+  const badges = new Map(), accessories = new Map();
+  const fittings = {
+    sash:tieSash, bracers:()=>[forgeBracer(leftArm),forgeBracer(rightArm)],
+    flaskbelt:()=>accessory("flaskbelt"), gorget:()=>accessory("gorget"), pinions:()=>accessory("pinions")
+  };
   function dress() {
     const style = liveries[motion.skinId];
     const edge = typeof palette?.trim === "number" ? border : style?.edge ?? border;
@@ -461,10 +535,11 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
       else if (!knight && !sentinel) cuff.material = hide;
       shank.material = toe.material = id === "sun" ? dye(materials.leather, 0xde7830) : shoe;
     }
-    if (id === "sash") sash ??= tieSash();
-    if (id === "bracers") bracers ??= [forgeBracer(leftArm), forgeBracer(rightArm)];
-    if (sash) for (const part of sash) part.visible = id === "sash";
-    if (bracers) for (const part of bracers) part.visible = id === "bracers";
+    for (const part of originalStitches) part.visible = !style?.crest;
+    if (style?.crest && !badges.has(motion.skinId)) badges.set(motion.skinId,insignia(motion.skinId));
+    for (const [key,part] of badges) part.visible = key === motion.skinId;
+    if (fittings[id] && !accessories.has(id)) accessories.set(id,fittings[id]());
+    for (const [key,parts] of accessories) for (const part of parts) part.visible = key === id;
   }
   motion.skinId = "";
   motion.apparelId = "";
@@ -475,7 +550,7 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
     dress();
   };
   motion.wearApparel = id => {
-    const next = id === "tide" || id === "sun" || id === "sash" || id === "bracers" ? id : "";
+    const next = typeof id === "string" && Object.hasOwn(apparelDefs,id) ? id : "";
     if (motion.apparelId === next) return;
     motion.apparelId = next;
     dress();

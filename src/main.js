@@ -10,6 +10,8 @@ import { isAcquiredQuest, heardOffer, knownQuests, canTrackQuest, knownPlaces, r
 import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
 import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
 import { createFieldGuide } from "./systems/fieldGuide.js";
+import { familiars, familiarId, selectedFamiliar, claimBond, assistTarget, seekGold } from "./systems/familiars.js";
+import { createFamiliar, followHero } from "./systems/familiarArt.js";
 import { renderJournalGear } from "./systems/journalGear.js";
 import { readPurse, marketApparel, marketState, tradeItem, barding, questPay, vaultPay, altarPay, huntPay,
   wavePay, hoards, collectHoard, credit } from "./systems/market.js";
@@ -1904,6 +1906,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         boons: { health: 0, guard: 0, mana: 0 },
         dungeonClears: {},
         caveFinds: {},
+        familiar: "",
         openVaults: [],
         potionInventory: [],
         potionCooldownBonus: 0,
@@ -2028,11 +2031,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     base.exploration.openVaults = readLeads(sourceExploration.openVaults).filter(id => dungeonDefinition(id));
     if (sourceExploration.dungeonClears && typeof sourceExploration.dungeonClears === "object") {
       for (const [id, cleared] of Object.entries(sourceExploration.dungeonClears)) {
-        if (typeof id === "string" && cleared) {
+        if (typeof id === "string" && (familiarId(id) ? cleared === true : cleared)) {
           base.exploration.dungeonClears[id] = true;
         }
       }
     }
+    base.exploration.familiar = selectedFamiliar(base.exploration, sourceExploration.familiar);
     base.exploration.potionInventory = normalizePotionInventory(sourceExploration.potionInventory);
     base.exploration.potionCooldownBonus = clamp(Math.floor(numberOrZero(sourceExploration.potionCooldownBonus)), 0, 8);
     base.exploration.herbs = clamp(Math.floor(numberOrZero(sourceExploration.herbs)), 0, HERB_POUCH_CAP);
@@ -2321,10 +2325,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     stats.guardRegen = (22 + steps * .25) * (apparel?.regen || 1);
     stats.potionHealing = apparel?.healing || 1;
     if (stats.maxGuard > 0) {
-      stats.maxGuard += kit.kitGuardBonus || 0;
+      stats.maxGuard += (kit.kitGuardBonus || 0) + (apparel?.reserve || 0);
     }
     if (stats.maxMana > 0) {
-      stats.maxMana += kit.kitManaBonus || 0;
+      stats.maxMana += (kit.kitManaBonus || 0) + (apparel?.reserve || 0);
       stats.manaRegen *= (kit.kitManaRegenMul || 1) * (apparel?.regen || 1);
     }
     return stats;
@@ -3630,6 +3634,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.explorationBatches?.dispose();
     game.explorationBatches = null;
     for (const site of game.exploration.caves) {
+      site.rescue?.group.removeFromParent();
       if (site.art) disposeCave(site.art.root);
       disposeCave(site.mouth);
     }
@@ -6044,6 +6049,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       if (site!==here) {
         if (site.art) {
+          site.rescue?.group.removeFromParent();
+          site.rescue = null;
           disposeCave(site.art.root);
           site.art=null;
         }
@@ -6053,7 +6060,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         site.art=caveInterior(site.plan);
         site.art.root.position.set(site.plan.offset,0,0);
         game.explorationGroup.add(site.art.root);
+        if (!progression.exploration.dungeonClears[site.plan.id]) {
+          const {plan}=site, rope=plan.ropes[2];
+          site.rescue=createFamiliar(plan.id);
+          const guest=site.rescue.group;
+          guest.position.set(rope.x+1.65,caveSection(plan,rope.d).y+(plan.id==="amber" ? 0 : 1.32),-rope.d+.8);
+          guest.rotation.y=Math.PI;
+          guest.scale.setScalar(1.22);
+          site.art.root.add(guest);
+        }
       }
+      site.rescue?.animate(quietMotion.checked ? 0 : sceneryTime,0,0,0);
       site.art.update(player.position,site,quietMotion.checked ? 0 : sceneryTime);
       if (!site.warned && site.z-player.position.z>site.plan.end-27) {
         site.warned=true;
@@ -6077,7 +6094,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (rope===2 && !progression.exploration.dungeonClears[plan.id]) {
       const ready=mask===3 && site.stocked && !caveGuardian(site);
       return {site,kind:ready ? "claim" : "sealed",action:ready ? "Claim & climb" : "Inspect",
-        label:ready ? fieldXp(plan.xp)+" XP · "+plan.crowns+" crowns" : "Sealed ascent"};
+        label:ready ? "Rescue "+familiars[plan.id].name : "Sealed ascent"};
     }
     return {site,kind:"ascend",action:"Climb",label:"Return to the valley"};
   }
@@ -6104,6 +6121,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       showBanner("Finish your current action first");
       return true;
     }
+    if (kind==="claim" && !claimBond(saved,site,caveGuardian(site))) return true;
     if (enter) {
       site.warned=false;
       game.exploration.discovered.add(plan.id);
@@ -6119,11 +6137,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     followCamera=shoulderRig();
     updateCaves(0,canSimulateSharedWorld());
     updateCamera(1);
-    if (kind==="claim" && !saved.dungeonClears[plan.id]) {
-      saved.dungeonClears[plan.id]=true;
+    if (kind==="claim") {
       payCrowns(plan.crowns);
       awardExplorationXp(plan.xp);
-      showBanner(plan.name+" cleared · +"+fieldXp(plan.xp)+" XP · +"+plan.crowns+" crowns",4);
+      const call = saved.familiar === plan.id ? " follows you" : " rescued · Call in Gear";
+      showBanner(familiars[plan.id].name+call+" · +"+fieldXp(plan.xp)+" XP · +"+plan.crowns+" crowns",5);
     } else showBanner(enter ? plan.name+" · Gather both gold fragments and defeat "+plan.boss : "Back in Suncrest Vale",4);
     playSfx(kind === "claim" ? "level" : "cavern");
     saveProgress();
@@ -8746,7 +8764,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const character = player.character;
     const equipped = equippedWeapon();
     const { equipment, unlockedApparel } = getCharacterProgress();
-    const apparel = unlockedApparel.map(id => ({ id, ...apparelDefs[id] }));
+    const apparel = unlockedApparel.map(id => ({ id, ...apparelDefs[id], marketIcon:apparelDefs[id].price ? id : "" }));
+    const save = progression.exploration;
+    const outfits = currentMarket().items.filter(item => item.category === "Outfits" && item.owned)
+      .map(item => ({...item,marketIcon:item.price ? item.id : "Outfits"}));
+    const companions = caverns.map(({id,name,level,boss}) => {
+      const owned = !!selectedFamiliar(save,id);
+      return {id,...familiars[id],owned,tracked:route?.label===name,
+        detail:owned ? "Rescued · "+name : "Lv "+level+" · "+name+" · "+boss,
+        disabled:!owned && (game.mode !== "exploration" || localPlayerInSharedActivity() || !!game.exploration.windRun)};
+    });
+    function redraw(id) {
+      showJournalGear();
+      root.querySelector('[data-kit="' + id + '"]')?.focus({preventScroll:true});
+    }
     const {abilities} = helpClassGuide.find(c => c.character === character);
     const costs = abilities.flatMap(({id, touch}) => {
       const key = Object.keys(defaultCombatTuning).find(key => key.startsWith(id) && key.endsWith("Cost"));
@@ -8771,12 +8802,36 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       next:level < maxLevel ? nextUnlockText(character) : "",
       character, health:player.health, maxHealth:player.maxHealth, equipped, kits, perks, blocked:kitChangeBlocked(),
       apparel, worn: equipment.apparel,
+      outfits, outfit:save.purse.skin || "plain",
+      dress(id) {
+        if (!outfits.some(o=>o.id===id) || !tradeItem(save.purse,id,shoppingContext())) return;
+        player.motion.wearSkin(save.purse.skin);
+        saveProgress();
+        playSfx("equip");
+        sendOnlineMessage({kind:"state",state:serializePlayerState()});
+        redraw(id);
+      },
+      companions, companion:selectedFamiliar(save),
+      call(id) {
+        if (kitChangeBlocked() || player.health<=0) return;
+        if (id !== "alone" && !selectedFamiliar(save,id)) {
+          const plan = caverns.find(p=>p.id===id);
+          if (!plan || companions.find(p=>p.id===id).disabled) return;
+          if (route?.label===plan.name) chooseRoute(null);
+          else followRoad({id,name:plan.name,point:dungeonRecoveryPosition(id)});
+        } else {
+          save.familiar = selectedFamiliar(save,id);
+          saveProgress();
+          playSfx("equip");
+          sendOnlineMessage({kind:"state",state:serializePlayerState()});
+        }
+        redraw(id==="alone" ? companions.find(p=>p.owned).id : id);
+      },
       resource:({knight:"Guard", wizard:"Magica", ranger:"Focus", sentinel:"Vigor"})[character] + "  " +
         (player.maxGuard ? Math.ceil(player.guard) + " / " + player.maxGuard : Math.ceil(player.mana) + " / " + player.maxMana),
       equip(id) {
         if (!equipKit(character,id)) return;
-        showJournalGear();
-        root.querySelector('[data-kit="' + id + '"]')?.focus({preventScroll:true});
+        redraw(id);
       }
     });
     const effects = document.getElementById("journalEffects");
@@ -12675,6 +12730,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       weaponId: equippedWeapon(),
       apparelId: player.motion?.apparelId || undefined,
       skinId: player.motion?.skinId || undefined,
+      familiarId: selectedFamiliar(progression.exploration) || undefined,
       coatId: horse?.coatId || undefined,
       armorId: horse?.armorId || undefined,
       perks: getCharacterProgress().perks.slice(0, 8),
@@ -13614,6 +13670,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (effect.enemyId) applyEnemyImpact(effect);
       rewardStrike(effect.kill, effect.reward, effect.hitBy);
       const position = new THREE.Vector3(effect.x || 0, effect.y || 0, effect.z || 0);
+      if (effect.assist) showAssist(effect.hitBy,effect.assist,position);
       if (effect.enemyId) showStrikeCue(position, effect.reward);
       spawnImpact(position, effect.color || 0xffffff, effect.count || 10, effect.kill ? "kill" : "hit");
       playPositionalSfx(effect.sfx || "enemyHit", position, effect.sfxIntensity || 0.8, effect.sfxDistance || 42);
@@ -14213,6 +14270,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function removeRemotePlayer(remote) {
+    remote.follower?.group.removeFromParent();
     scene.remove(remote.group);
     if (remote.horse) {
       scene.remove(remote.horse.group);
@@ -14289,6 +14347,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     remote.perks = remote.combatProfile.perks.slice();
     remote.motion.wearApparel?.(state.apparelId);
     remote.motion.wearSkin?.(state.skinId);
+    remote.familiarId = familiarId(state.familiarId);
     if (remote.weaponPivot && remote.renderedWeaponId !== remote.weaponId) {
       remote.renderedWeaponId = remote.weaponId;
       remote.weaponPivot.clear();
@@ -14354,6 +14413,34 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     remote.lastSeen = clock.elapsedTime;
     if (previousCharacter !== remote.character || previousName !== remote.nameTag?.text) updateRoomRoster();
+  }
+
+  function constrainFollower(position) {
+    if (game.mode !== "exploration") return;
+    const cave = caveAt(game.exploration,position);
+    if (cave) constrainCave(cave,position,.45);
+    else if (!activeCombatActivity()) resolveExplorationPosition(position,tmpVec.set(0,0,0),.32);
+  }
+
+  function updateFollower(hero, id, riding, dt) {
+    if (!id && !hero.follower) return;
+    if (hero.follower?.id !== id) {
+      hero.follower?.group.removeFromParent();
+      hero.follower = id ? createFamiliar(id) : null;
+      if (hero.follower) scene.add(hero.follower.group);
+    }
+    const pet = hero.follower;
+    if (!pet) return;
+    const position = hero.group.position;
+    const visible = hero.group.visible && !hero.passage && hero.health > 0 &&
+      (hero === player || horizontalDistanceSq(position,player.position) < 70**2);
+    pet.group.visible = visible;
+    if (!visible) { pet.placed = false; return; }
+    const gold = id === "glowroot" && hero === player && !player.draw && game.mode === "exploration" &&
+      !localPlayerInSharedActivity() && seekGold(position,game.exploration.hoards);
+    followHero(pet,position,hero.group.rotation.y,riding,dt,quietMotion.checked ? 0 : sceneryTime,
+      explorationGroundWorldY,wallBetween,gold,constrainFollower);
+    clearLens(pet.group,.45,id === "amber" ? 1.1 : .55);
   }
 
   function updateRemotePlayers(dt) {
@@ -17994,7 +18081,33 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function damageEnemy(enemy, damage, direction, stun, sourceId, attack = null, distance = 0, push = 0) {
+  function showAssist(sourceId,id,point) {
+    const hero = sourceId === online.localId ? player : online.remotePlayers.get(sourceId);
+    const pet = hero?.follower;
+    if (!pet || pet.id !== id || !pet.group.visible) return;
+    pet.pulse = quietMotion.checked ? 0 : 1;
+    const from = pet.group.position.clone();
+    if (id === "amber") from.y += .64;
+    kitEffects.strike(id==="amber" ? "cinder" : id==="undertow" ? "storm" : "rime",point,from,quietMotion.checked);
+  }
+
+  function assistHit(enemy,sourceId,direction) {
+    const local = sourceId === online.localId;
+    const actor = local ? player : online.remotePlayers.get(sourceId);
+    if (!actor || actor.bondCooldown > 0) return;
+    const id = local ? selectedFamiliar(progression.exploration) : actor.familiarId;
+    if (!id || !familiars[id].damage) return;
+    const owner = combatTargetById(sourceId);
+    if (!owner) return;
+    const target = assistTarget(id,owner.position,enemy,game.enemies,enemyMatchesActiveCombat,wallBetween);
+    if (!target) return;
+    const pet = familiars[id];
+    actor.bondCooldown = pet.cooldown;
+    if (pet.chill) target.chill = Math.max(target.chill || 0,pet.chill);
+    damageEnemy(target,pet.damage,direction,0,sourceId,null,0,0,id);
+  }
+
+  function damageEnemy(enemy, damage, direction, stun, sourceId, attack = null, distance = 0, push = 0, assist = undefined) {
     if (enemy.dead || !canSimulateSharedWorld() || !enemyMatchesActiveCombat(enemy)) return;
     // An ember tick can finish a foe, but never advances Thunder, spends a
     // punish, jolts a target or refunds the same attack a second time.
@@ -18028,7 +18141,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (reward.affix === "void") push = 0;
     }
     const appliedDamage = reward ? reward.damage : damage;
-    if (enemy.exploration && appliedDamage > 0 && enemy.health === enemy.maxHealth && !(enemy.hitGrace > 0)) {
+    if (!assist && enemy.exploration && appliedDamage > 0 && enemy.health === enemy.maxHealth && !(enemy.hitGrace > 0)) {
       alertPatrol(enemy, game.enemies, wallBetween);
     }
     enemy.health -= appliedDamage;
@@ -18051,6 +18164,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (enemy.type !== "dragon") impactPosition.y += enemy.type === "sandViper" ? 0.5 : 0.9;
     rewardStrike(enemy.health <= 0, reward, sourceId);
     const impactColor = enemy.type === "dragon" ? 0xffb15d : enemy.type === "spider" ? 0xd9a648 : enemy.type === "wisp" ? 0x8affd2 : enemy.type === "briarBeast" ? 0xb9d678 : enemy.type === "banditArcher" ? 0xd9c08a : enemy.type === "sandViper" ? 0xc9b06a : enemy.type === "bonewarden" ? 0xe6e0c8 : enemy.type === "bogLurker" ? 0x86b06a : 0xffd19b;
+    if (assist) showAssist(sourceId,assist,impactPosition);
     showStrikeCue(impactPosition, reward);
     spawnImpact(impactPosition, impactColor, enemy.type === "dragon" ? 14 : 10, enemy.health <= 0 ? "kill" : "hit");
     const sfx = enemy.health <= 0 ? "fall" : reward?.guarded ? "block"
@@ -18065,7 +18179,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       y: impactPosition.y || 0,
       z: impactPosition.z,
       color: impactColor,
-      hitBy: sourceId, reward, sfx, combatKey: combatKey(),
+      hitBy: sourceId, reward, sfx, assist, combatKey: combatKey(),
       enemyId: enemy.netId, health: Math.max(0, Math.round(enemy.health)),
       openTime: enemy.openTime, sparkTime: enemy.sparkTime, stunned: enemy.stunned, interrupted,
       followUp: enemy.followUp ? { id: enemy.followUp.id, time: netRound(enemy.followUp.time) } : undefined,
@@ -18091,6 +18205,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Like burn, a secondary arc grants kill credit but cannot proc another
     // kit, spend an opening, interrupt a telegraph or trigger a ring sigil.
     if (arcTarget) damageEnemy(arcTarget, 10, direction, 0, sourceId);
+    if (attack && appliedDamage > 0 && !covered && !reward?.guarded && attack.technique !== "spent") {
+      assistHit(enemy,sourceId,direction);
+    }
   }
 
   // The host owns one fixed deadline per outdoor home. A neighbouring
@@ -19674,6 +19791,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function simulateCombat(dt) {
     brush.advance(dt);
     kitEffects.update(dt);
+    if (player.bondCooldown > 0) player.bondCooldown -= dt;
+    for (const remote of online.remotePlayers.values()) if (remote.bondCooldown > 0) remote.bondCooldown -= dt;
     if (player.secondaryBuffer > 0 && (!player.attacking || player.attackHitDone)) {
       player.secondaryBuffer = 0;
       if (canUseHandheldControls()) startSecondaryAbility();
@@ -19848,6 +19967,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const renderStartedAt = frameStartedAt ? performance.now() : 0;
     const mount = isPlayerMounted() && game.exploration.horse.group;
+    updateFollower(player,selectedFamiliar(progression.exploration),!!mount,dt);
+    for (const remote of online.remotePlayers.values()) updateFollower(remote,remote.familiarId,remote.mounted,dt);
     const riderVisible = player.group.visible, mountVisible = mount && mount.visible;
     if (nearView) {
       player.group.visible = false;

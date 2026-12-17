@@ -42,8 +42,11 @@ export function contactShadows(scene) {
       stamp(game.exploration.horse?.group,1.32);
     }
     if (!floor || !game.exploration.horse?.mounted) stamp(player.group,.81);
+    stamp(player.follower?.group,.48);
     for (const remote of online.remotePlayers.values()) {
-      if (remote.playing) stamp(remote.group,remote.mounted ? 1.3 : .76);
+      if (!remote.playing) continue;
+      stamp(remote.group,remote.mounted ? 1.3 : .76);
+      stamp(remote.follower?.group,.48);
     }
     for (const enemy of game.enemies) {
       if (enemy.dead) continue;
