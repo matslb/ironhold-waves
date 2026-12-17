@@ -97,6 +97,21 @@ test("listener-relative panning, distant rolloff and indoor reflections follow t
   assert.ok(gains[0].value>room && room>field);
 });
 
+test("local and spatial footsteps sit 18 dB below the previous mix without lowering other cues",()=>{
+  for (const name of ["grass","dirt","sand","stone","mud","horse","enemyFoot","spiderStep","slither"]) {
+    const {mix,gains}=fixture();
+    mix.play(name,1);
+    assert.equal(gains.at(-1).value,.125,name);
+    mix.play(name,.5,-.3,.4);
+    assert.equal(gains.at(-1).value,.0625,name);
+  }
+  const {mix,gains}=fixture();
+  for (const name of ["hover","dragonFlap","wispHum","slash","parry","roll","ui"]) {
+    assert.ok(mix.play(name,.8));
+    assert.equal(gains.at(-1).value,.8,name);
+  }
+});
+
 test("crowded steps leave space for combat and repeated sounds reuse the three buffers",()=>{
   const {mix,ctx,voices}=fixture();
   for(let i=0;i<30;i++){

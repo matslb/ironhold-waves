@@ -2,8 +2,9 @@ import { effectNames, renderEffect, sampleRate } from "./foley.js";
 import { seededRandom, smoothstep } from "../core/math.js";
 
 const known = new Set(effectNames);
-const movement = new Set(["grass","dirt","sand","stone","mud","horse","hover",
-  "enemyFoot","spiderStep","slither","dragonFlap","wispHum"]);
+const footsteps = new Set(["grass","dirt","sand","stone","mud","horse","enemyFoot","spiderStep","slither"]);
+const footstepGain = .125; // About −18 dB, including room reflections.
+const movement = new Set([...footsteps,"hover","dragonFlap","wispHum"]);
 const dry = new Set(["ui","uiBack","uiMove","page","crowns"]);
 
 export function directionPan(dx, dz, yaw) {
@@ -76,7 +77,7 @@ export function effectMixer(ctx, output) {
     source.buffer = buffer(name,take);
     source.playbackRate.value = 1+(random()-.5)*(step ? .13 : .053);
     const gain = ctx.createGain();
-    gain.gain.value = amount;
+    gain.gain.value = footsteps.has(name) ? amount * footstepGain : amount;
     let out = source.connect(gain);
     if (distance > .15) {
       const air = ctx.createBiquadFilter();
