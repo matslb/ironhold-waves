@@ -2,6 +2,17 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "saves": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com' && newData.exists()",
+        ".validate": "newData.hasChildren(['revision', 'payload', 'updatedAt']) && newData.getPriority() === null && newData.child('revision').val() === (data.exists() ? data.child('revision').val() + 1 : 1)",
+        "revision": { ".validate": "newData.isNumber() && newData.getPriority() === null" },
+        "updatedAt": { ".validate": "newData.val() === now && newData.getPriority() === null" },
+        "payload": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 262144 && newData.getPriority() === null" },
+        "$other": { ".validate": false }
+      }
+    },
     "coop": {
       "$code": {
         ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && ((!newData.exists() && data.child('host').val() === auth.uid) || ((!data.exists() || data.child('heartbeat').val() < now - 90000) && newData.child('host').val() === auth.uid && newData.child('heartbeat').val() === now && !newData.hasChild('seats') && !newData.hasChild('members') && !newData.hasChild('links')))",

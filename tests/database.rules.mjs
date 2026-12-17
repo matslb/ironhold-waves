@@ -174,3 +174,42 @@ test("a stale room can only be reclaimed empty, with no inherited host or guest 
   assert.equal(await request(guest, "GET", link + "/toGuest"), null);
   await request(next, "DELETE", path);
 });
+
+async function google(id) {
+  const token = JSON.stringify({ sub: id, email: id + "@example.test", email_verified: true });
+  const response = await fetch(auth + "/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ requestUri: "http://localhost",
+      postBody: new URLSearchParams({ providerId: "google.com", id_token: token }).toString(),
+      returnSecureToken: true })
+  });
+  assert.equal(response.status, 200);
+  const { localId, idToken } = await response.json();
+  assert.ok(localId && idToken);
+  return { uid: localId, token: idToken };
+}
+
+test("only the Google owner can read and advance a private save across devices", async () => {
+  const alice = await google("alice"), other = await google("other"), guest = await anonymous();
+  const path = "/saves/" + alice.uid;
+  const save = { revision: 1, payload: '{"version":3}', updatedAt: timestamp };
+  await denied(guest, "PUT", "/saves/" + guest.uid, save);
+  await denied(guest, "GET", "/saves/" + guest.uid);
+  await denied(alice, "PUT", path, { ...save, revision: 2 });
+  await request(alice, "PUT", path, save);
+  for (const stranger of [null, guest, other]) {
+    await denied(stranger, "GET", path);
+    await denied(stranger, "PUT", path, { ...save, revision: 2 });
+  }
+  await denied(alice, "GET", "/saves");
+  await denied(alice, "DELETE", path);
+  const second = await google("alice");
+  assert.equal((await request(second, "GET", path)).payload, save.payload);
+  for (const patch of [{ revision: 3 }, { payload: {} }, { payload: "" }, { payload: "x".repeat(262145) },
+    { extra: true }, { updatedAt: 0 }]) {
+    await denied(second, "PUT", path, { ...save, revision: 2, ...patch });
+  }
+  const write = payload => request(alice, "PUT", path, { ...save, revision: 2, payload }, "race");
+  assert.deepEqual((await Promise.all([write("first"), write("second")])).sort(), [200, 401]);
+  assert.equal((await request(second, "GET", path)).revision, 2);
+});

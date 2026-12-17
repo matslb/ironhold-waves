@@ -3,6 +3,7 @@ import { partyArrival, placePartyMember } from "./systems/partyArrival.js";
 import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
 import { followSample } from "./systems/netMotion.js";
 import { roomEvents } from "./systems/roomEvents.js";
+import { setupSaveMenu } from "./systems/saveMenu.js";
 import { firebaseSession } from "./systems/firebaseSession.js";
 import { createRoomConnection } from "./systems/roomConnection.js";
 import { isAcquiredQuest, heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
@@ -357,6 +358,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
   const keys = new Set();
   let progression = null;
+  let saveMenu;
 
   function isLocalTestingHost() {
     const { hostname, protocol } = window.location;
@@ -2373,7 +2375,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function writeProgressionToStorage() {
     try {
-      localStorage.setItem(saveKey, JSON.stringify(progression));
+      const payload = JSON.stringify(progression);
+      if (saveMenu?.save(payload)) return;
+      localStorage.setItem(saveKey, payload);
       if (saveHint) {
         saveHint.textContent = "Saved locally";
       }
@@ -12396,6 +12400,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (phase !== "pause") closeHandheldJournal();
     startCard.scrollTop = 0;
     game.menuPhase = phase;
+    if (phase === "landing") saveMenu?.landing();
     updateSessionMenu();
     updateHandheldHud();
   }
@@ -20755,6 +20760,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   setGameMode("exploration");
   setMenuPhase("landing");
   setupInput();
+  if (!LOCAL_GOD_MODE) {
+    document.getElementById("saveAccount").hidden = false;
+    saveMenu = setupSaveMenu({
+      guest: () => readSetting(saveKey) ? loadProgression() : null,
+      fresh: defaultProgression,
+      canApply: () => game.menuPhase === "landing" && !sessionIsActive() && !roomIsOpen(),
+      apply(save) {
+        progression = normalizeProgression(save);
+        setPlayerCharacter(savedActiveGame()?.character || "knight", true);
+        updateSessionMenu();
+      },
+      describe(save) {
+        const id = characterKey(save.activeGame?.character);
+        const done = Object.values(save.exploration.quests || {}).filter(q => q?.state === "done").length;
+        return characterDisplayName(id) + " Lv " + levelFromXp(save.characters[id].xp) + " · " + done + " quests";
+      },
+      hint(text) {
+        saveHint.textContent = text;
+        if (game.menuPhase === "pause" && !online.role) overlayCopy.textContent = "Solo journey  ·  " + text;
+      }
+    });
+  }
   window.addEventListener("resize", onResize);
   window.addEventListener("beforeunload", saveProgress);
   updateHud();

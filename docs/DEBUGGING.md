@@ -21,7 +21,7 @@
 ## Browser smoke testing
 
 - Run `npm run serve` and open [the game](http://127.0.0.1:8765/). Reload after edits.
-- Continue restores `ironholdProgressV3` from local storage. The saved position uses local coordinates. Use a fresh browser profile for destructive save checks.
+- Guest play restores `ironholdProgressV3` from local storage. The saved position uses local coordinates. Use a fresh browser profile for destructive save checks.
 - Error hooking before clicking Resume: `window.__errs = []; window.addEventListener('error', e => __errs.push(e.message));` plus wrapping `console.error`. Init failures log `"Ironhold init failed"`.
 - Screenshot workflow: screenshot after every navigation/teleport; the scene is dark in swamp/night — judge geometry by silhouettes and shadows.
 - rAF throttling gotcha: in a background/IDE browser tab, `requestAnimationFrame` is throttled or suspended, and `tick()` clamps `dt` to 0.034s. Anything time-based (camera turn via Q/E, walking via WASD, FPS measurements) crawls or stalls — FPS numbers from a backgrounded tab are meaningless, and "hold key for N ms" automation does almost nothing. Screenshots force a frame, which is often the only reason the sim advances at all.
@@ -29,7 +29,8 @@
 
 ## Online rooms
 
-- Use separate browser sessions. Hosting and the development server load the public Firebase configuration on demand. Anonymous sign-in is required for online play. Saves stay in local storage.
+- Use separate browser sessions. Hosting and the development server load the public Firebase configuration on demand. Room identities are anonymous, including for Google players.
+- Cloud saves use a separate Firebase app and the Google owner's `saves/<uid>` record. Enable Google in Firebase Authentication and authorize the hosting domain. The local account checkpoint includes pending offline changes. Compare revisions before replacing either journey. Sandbox saves never sync.
 - Press `-` to see the route and update rate. Direct uses WebRTC. Firebase carries signals and takes over gameplay traffic if the connection fails. A host with both types shows Mixed.
 - Under `coop/<code>`, the host owns the room and heartbeat. Each guest claims one of seven seats and writes its membership. Each link has separate host and guest inboxes for signals, frames and events. Only the receiver can read its inbox. Room codes are invitations, so share them privately.
 - With the Firebase CLI and Java installed, run `npm run test:rooms` for isolated rules tests. Deploy rules separately from Hosting when they change.

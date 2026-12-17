@@ -1,0 +1,96 @@
+// The payload is the existing JSON save. Storing it as a string preserves
+// empty arrays and nulls, which disappear in a Realtime Database object.
+export function readSave(record) {
+  if (!Number.isSafeInteger(record.revision) || record.revision < 0 ||
+      typeof record.payload !== "string" || record.payload.length > 262144) throw Error("Invalid save");
+  const save = JSON.parse(record.payload);
+  if (save?.version !== 3 || !save.exploration || !save.characters ||
+      !["knight", "ranger", "wizard", "sentinel"].every(id => save.characters[id])) throw Error("Unknown save");
+  return save;
+}
+
+export function createCloudSave({ initial, store, apply, canApply, notify }) {
+  let local = initial, remote, pending, write, error = false;
+  // Exploration timestamps also advance while the player stands still.
+  const content = data => data.replace(/"updatedAt":\d+/, '"updatedAt":0');
+  let connected = false, stopped = false, invalid = false;
+  const conflict = () => remote && remote.revision > local.revision && local.payload !== remote.payload;
+  const status = () => error || invalid ? "error" : !connected ? "offline" : pending ? "saving"
+    : conflict() ? "conflict" : remote === undefined ? "checking" : local.dirty ? "pending" : "synced";
+
+  function cache(record) {
+    local = record;
+    store(local);
+  }
+
+  function adopt() {
+    if (!canApply()) return;
+    apply(readSave(remote));
+    cache({ ...remote, dirty: false });
+  }
+
+  function reconcile() {
+    if (stopped || pending) return;
+    if (remote && remote.revision > local.revision) {
+      if (remote.payload === local.payload) cache({ ...remote, dirty: false });
+      else if (!local.dirty && canApply()) adopt();
+    }
+    notify();
+    if (connected && !error && !invalid && remote !== undefined && local.dirty && !conflict()) flush();
+  }
+
+  // One write at a time. The server enforces exactly revision + 1, including
+  // when two devices save before receiving each other's updates.
+  async function flush() {
+    const sent = pending = local;
+    notify();
+    try {
+      await write(sent.revision + 1, sent.payload);
+      if (stopped) return;
+      cache({ ...local, revision: sent.revision + 1, dirty: sent.payload !== local.payload });
+    } catch {
+      // Realtime Database rolls optimistic events back before rejecting.
+      // An intervening save is a choice for the player, not a retry.
+      error = !conflict();
+    } finally {
+      pending = null;
+      reconcile();
+    }
+  }
+
+  return {
+    status, get local() { return local; }, get remote() { return remote; },
+    connect(send) { write = send; connected = true; error = false; reconcile(); },
+    disconnect() { connected = false; notify(); },
+    fail() { error = true; notify(); },
+    receive(record) {
+      if (stopped) return;
+      try {
+        if (record) readSave(record);
+        if ((record?.revision || 0) < local.revision) throw Error("Unexpected rollback");
+      } catch {
+        invalid = true;
+        remote = undefined;
+        notify();
+        return;
+      }
+      invalid = false;
+      remote = record;
+      // onValue also reports our own optimistic write before the server ACK.
+      if (!pending) reconcile();
+    },
+    save(payload) {
+      if (stopped || content(payload) === content(local.payload)) return;
+      cache({ revision: local.revision, updatedAt: Date.now(), payload, dirty: true });
+      reconcile();
+    },
+    reconcile,
+    resolve(useDevice) {
+      if (!canApply() || !conflict() || pending) return;
+      if (useDevice) cache({ ...local, revision: remote.revision, dirty: true });
+      else adopt();
+      reconcile();
+    },
+    stop() { stopped = true; }
+  };
+}

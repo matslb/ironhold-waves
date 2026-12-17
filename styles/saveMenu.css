@@ -1,0 +1,47 @@
+#saveAccount {
+  display: none;
+  position: fixed;
+  top: max(16px,env(safe-area-inset-top));
+  right: calc(max(16px, env(safe-area-inset-right)) + 54px);
+  padding: 0 14px;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  background: #091c34ef;
+  color: var(--paper);
+  border: 1px solid var(--brass);
+  font-size: 13px;
+}
+#overlay[data-phase="landing"]:has(#helpPanel[hidden]) #saveAccount:not([hidden]) { display: flex; }
+#saveAccount:has(~ #installGame:not([hidden])) { margin-right: 150px; }
+#saveAccount svg { width: 22px; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linejoin: round; }
+#saveAccount[data-warning=true] { color: #ffcf7a; border-color: currentColor; }
+#saveDialog {
+  width: min(380px, 92vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 24px;
+  text-align: center;
+  color: var(--paper);
+  background: var(--folio);
+  border: 1px solid var(--brass);
+  touch-action: pan-y;
+}
+#saveDialog::backdrop { background: #050e1bc9; }
+#saveDialog h2 { margin: 0 0 12px; color: var(--gold); font: 26px Georgia, serif; }
+#saveIdentity { overflow-wrap: anywhere; }
+#saveDialog p, #guestOption, #saveNotice { line-height: 1.5; font-size: 14px; }
+#guestOption:not([hidden]) { display: flex; align-items: center; text-align: left; margin-bottom: 12px; gap: 8px; }
+#copyGuest { accent-color: var(--gold); width: 18px; height: 18px; flex-shrink: 0; }
+#saveDialog button { min-height: 44px; padding: 8px 14px; font-size: 14px; }
+#saveDialog button:disabled { opacity: .65; cursor: default; }
+#saveChoices button { width: 100%; margin: 4px 0; }
+#saveChoices small { display: block; margin-top: 5px; font-weight: normal; }
+#saveNotice { margin: 10px 0; color: var(--gold); }
+.save-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+@media (max-width: 680px), (max-height: 500px) {
+  #saveAccount:has(~ #installGame:not([hidden])) { margin-right: 54px; }
+  #saveAccount { font-size: 12px; padding: 0 9px; }
+  #saveDialog { padding: 14px 18px; }
+  #saveDialog p { margin: 8px 0; }
+}
