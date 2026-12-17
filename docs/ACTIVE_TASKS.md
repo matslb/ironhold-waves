@@ -38,6 +38,7 @@ Completion rules:
 
 ## Dungeon roads and the Valley Market
 
+- [x] Four caverns appear in Places at recommended levels 5, 11, 18 and 25. Verified entrances, fragments, guardians and rewards in Chrome. Tests cover walking routes, saves and co-op attack warnings.
 - [x] Bellwater, Siltwell and Rimehorn connect directly to the valley. Checked their routes, puzzles, guardians, separate co-op loot and saved gear in Chrome and the vault tests.
 - [x] Fallen enemies leave personal crown drops. Verified automatic pickup, saves and co-op credit in Chrome and the crown and guest tests.
 - [x] Repeat dungeon clears add reinforcements and extra altar crowns. Checked Bellwater at ranks 1 and 3 in Chrome.
@@ -45,6 +46,8 @@ Completion rules:
 
 ## Combat and class balance
 
+- [x] Valley patrols respond to nearby attacks. Level gains heal 15% and preserve cooldowns. Crownring scales through wave 30. Checked pursuit at 30, 60 and 120 FPS and wave one in Chrome.
+- [x] Market apparel unlocks at levels 5 and 25. Purchase tests cover both level boundaries.
 - [x] Each hero learns abilities at levels 3, 8 and 15 and improves them through level 30. Quest kits work on receipt and gain a second bonus at 5, 13 or 20. Frost kits improve at 26. Quest perks reach rank four at 27 and 29.
 - [x] Ten Crownring waves without bonuses earn 95 crowns, enough for the first kit at 85. Kits enter the market through level 28. Check the cost of switching classes against the shared purse when tuning prices in `marketKits.js`. The market and class balance tests cover purchases, training and combat through the cap.
 

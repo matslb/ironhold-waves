@@ -121,3 +121,18 @@ test("travel is confined to safe solo stops", () => {
   }
   assert.ok(travelRestriction({atTown:false}));
 });
+
+test("Crownring adds covering fire and keeps scaling after the factory cap", () => {
+  const solo = wave => encounter(wave, false, 1, 42);
+  for (const wave of [7, 9, 12, 20, 30]) {
+    const plan = solo(wave);
+    assert.ok(plan.enemies.some(e => e.type === "banditArcher"));
+    assert.ok(encounter(wave, false, 3, 42).health > plan.health);
+  }
+  for (let wave = 13; wave <= 30; wave++) {
+    assert.ok(solo(wave).health > solo(wave-1).health);
+    assert.ok(solo(wave).damage > solo(wave-1).damage);
+  }
+  assert.equal(solo(31).health, solo(30).health);
+  assert.equal(solo(31).damage, solo(30).damage);
+});

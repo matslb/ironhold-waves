@@ -1,3 +1,5 @@
+import { caverns } from "../src/systems/caverns.js";
+import { dressCaveEnemy } from "../src/systems/cavernArt.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -19,18 +21,19 @@ const factory = functions.map(name => {
 const shared = new Proxy({}, {get:() => new THREE.MeshStandardMaterial()});
 const terrain = (x,z) => x*.1 + z*.074;
 const context = {
-  THREE, ENEMY_SPEED_MULTIPLIER, foeArt:createBestiary(THREE,shared),
+  caverns, dressCaveEnemy, THREE, ENEMY_SPEED_MULTIPLIER, foeArt:createBestiary(THREE,shared),
   scene:new THREE.Scene(), game:{enemies:[]}, online:{}, clock:{elapsedTime:0}, playPositionalSfx(){},
   REMOTE_TELEGRAPH_STATES:new Set(["attack","spit"]), explorationGroundWorldY:terrain,
   assignEnemyId(foe,id) { foe.netId = id || foe.type; }
 };
 runInNewContext(factory,context);
 
-for (const [type,distance] of [["bellDiver",4],["sunScorpion",8],["frostHart",7]]) {
-  test(type + " keeps its rig, dungeon, attack and terrain markings on a late join", () => {
+for (const [type,distance,delveId="vault"] of [["bellDiver",4],["sunScorpion",8],["frostHart",7],
+    ["bellDiver",7,"undertow"],["sunScorpion",9,"amber"],["frostHart",8,"blackice"]]) {
+  test(delveId + " " + type + " keeps its rig, dungeon, attack and terrain markings on a late join", () => {
     const host = context.createEnemyOfType(type,12,2,1);
     assert.equal(host.type,type);
-    Object.assign(host,{delveId:"vault",exploration:true,tier:3,cooldown:0,yaw:.8});
+    Object.assign(host,{delveId,exploration:true,tier:3,cooldown:0,yaw:.8});
     host.radius *= 1.16;
     host.group.scale.setScalar(1.16);
     const move = nextEnemyMove(host,distance);
@@ -41,7 +44,8 @@ for (const [type,distance] of [["bellDiver",4],["sunScorpion",8],["frostHart",7]
     const [state] = decodeWorld(JSON.parse(JSON.stringify(encodeWorld(world)))).enemies;
     const remote = context.createEnemyFromSnapshot(state);
     context.applyEnemySnapshot(remote,state,true);
-    assert.equal(remote.delveId,"vault");
+    assert.equal(remote.delveId,delveId);
+    assert.equal(!!remote.mantle,delveId!=="vault");
     assert.equal(enemyMove(remote),move);
     assert.equal(remote.group.scale.x,host.group.scale.x);
     if (move.atTarget) assert.equal(remote.aimDistance,distance);
@@ -53,7 +57,14 @@ for (const [type,distance] of [["bellDiver",4],["sunScorpion",8],["frostHart",7]
       foe.group.traverse(node => assert.ok(node.matrixWorld.elements.every(Number.isFinite)));
       const cue = foe.telegraph;
       assert.ok(cue.visible);
+      assert.ok(cue.geometry.drawRange.count <= cue.geometry.index.count);
       const points = cue.geometry.attributes.position;
+      if (delveId==="amber") {
+        assert.equal(move.spread.length,5);
+        assert.equal(cue.geometry.drawRange.count,cue.geometry.index.count);
+        const tips = move.spread.map((_,i)=>points.getX(points.count-1-i*26));
+        assert.equal(new Set(tips).size,5);
+      }
       const middle = new THREE.Vector3(12,0,2);
       if (move.atTarget) {
         middle.x -= Math.sin(foe.yaw)*distance;

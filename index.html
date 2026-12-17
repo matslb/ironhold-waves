@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/ironhold-180.png">
   <script defer src="src/install.js"></script>
   <link rel="stylesheet" href="styles/app.css?v=20261216-rooms">
-  <link rel="stylesheet" href="styles/visit.css?v=20261216-roads">
+  <link rel="stylesheet" href="styles/visit.css?v=20261217-stamps">
   <link rel="stylesheet" href="styles/conversation.css?v=20261216-talk">
   <link rel="stylesheet" href="styles/journal.css">
   <link rel="stylesheet" href="styles/journalGear.css">
@@ -48,14 +48,21 @@
     <div id="signRoutes"></div>
     <button id="signClose" type="button">Leave <kbd>Esc</kbd></button>
   </dialog>
-  <section id="visit" aria-label="Inside" hidden>
-    <header><small></small><h2></h2></header>
-    <div id="visitSummary"></div>
-    <button type="button" id="visitExit">Leave <kbd>Esc</kbd></button>
-    <div id="visitStatus" role="status"></div>
+  <section id="visit" aria-labelledby="visitTitle" hidden>
+    <header>
+      <div class="visit-heading"><small></small><h2 id="visitTitle"></h2></div>
+      <div id="visitBoon"></div>
+      <button type="button" id="visitExit">Leave <kbd>Esc</kbd></button>
+    </header>
     <footer>
-      <button type="button" data-station="work"><b>I</b><strong></strong><span></span></button>
-      <button type="button" data-station="press"><b>II</b><strong></strong><span></span></button>
+      <div class="visit-info">
+        <div id="visitStatus" role="status"></div>
+        <div id="visitSummary"></div>
+      </div>
+      <div class="visit-actions">
+        <button type="button" data-station="work"><b aria-hidden="true">1</b><strong></strong><span></span></button>
+        <button type="button" data-station="press"><b aria-hidden="true">2</b><strong></strong><span></span></button>
+      </div>
     </footer>
   </section>
   <div id="hud">
@@ -499,7 +506,12 @@
               <details id="routeList"><summary>Mark a route <span></span></summary><div id="destinations"></div></details>
               <details id="trailSection"><summary>Beacons <span></span></summary><div id="trailList"></div></details>
               <details id="windBook"><summary>Wind trails <span></span></summary><p id="windCount"></p><div id="windList"></div><ul id="chimeNotes"></ul></details>
-              <details id="ledgerHelp"><summary>Houses <span></span></summary><p id="stampStatus"></p><div id="roomList"></div></details>
+              <details id="ledgerHelp">
+                <summary>Houses <span></span></summary>
+                <p>Print a route at each house’s map press to earn its stamp. Every three stamps permanently reveal more of the map as you travel.</p>
+                <p id="stampStatus"></p>
+                <div id="roomList"></div>
+              </details>
             </div>
             <div id="peopleBook" role="tabpanel" aria-labelledby="peopleTab" hidden>
               <h3>People &amp; services</h3><div id="journalContacts"></div>

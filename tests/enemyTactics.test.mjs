@@ -202,3 +202,40 @@ test("Sun Scorpions commit all three venom lanes together and sting at medium ra
   until(move.duration);
   assert.equal(fireballs.length,3);
 });
+
+test("a wounded raider catches a drawing Ranger, while full running or chill breaks pursuit", () => {
+  for (const hz of [30, 60, 120]) {
+    const dt = 1 / hz;
+    const context = { ...tactics, tmpVec2:new THREE.Vector3(), lerp:THREE.MathUtils.lerp };
+    runInNewContext(host, context);
+    const direction = new THREE.Vector3(1,0,0);
+    function chase(speed, chill = 0) {
+      const enemy = { type:"barbarian", radius:.7, speed:2.65, hitGrace:5, velocity:new THREE.Vector3(), chill };
+      let gap = 7;
+      for (let i=0; i<5*hz; i++) {
+        context.approachEnemyTarget(enemy, dt, direction, gap);
+        gap += (speed - enemy.velocity.x) * dt;
+        enemy.velocity.multiplyScalar(Math.pow(.24,dt));
+        if (tactics.nextEnemyMove(enemy, gap)) return true;
+      }
+      return false;
+    }
+    assert.equal(chase(3.6), true);
+    assert.equal(chase(5.8), false);
+    assert.equal(chase(3.6, 5), false);
+  }
+});
+
+test("valley danger and rematches raise enemy stats without inflating XP on repeats", () => {
+  const tiers = [[1,0],[2,0],[3,0],[3,3]].map(([tier, rank]) => {
+    const enemy = { maxHealth:86, speed:3, damageMul:1.045 };
+    tactics.scaleValleyEnemy(enemy, tier, rank);
+    assert.equal(enemy.maxHealth, enemy.health);
+    return enemy;
+  });
+  assert.deepEqual(tiers.map(e => e.xpMul), [1,1.6,2.4,2.4]);
+  assert.deepEqual(tiers.map(e => e.health), [95,148,215,273]);
+  for (let i=1; i<tiers.length; i++) assert.ok(tiers[i].damageMul > tiers[i-1].damageMul);
+  const heavy = tactics.enemyMove({ type:"barbarian", state:"attack", attackType:"heavy" });
+  assert.ok(Math.round(heavy.damage * tiers[0].damageMul) < 48, "a fresh Wizard survives a meadow heavy");
+});

@@ -55,13 +55,27 @@ export function atDoor(doors, point, extra = 0) {
   return closest;
 }
 
-export const sealReach = stamps => 34 + Math.min(14, Math.floor(stamps.length/3));
+export const HOUSE_STAMP_XP = 5;
+const stampsPerMilestone = 3;
+const reachPerMilestone = 2;
+const maxMilestones = 14;
+
+export const sealReach = stamps => 34 + reachPerMilestone * Math.min(maxMilestones, Math.floor(stamps.length/stampsPerMilestone));
+
+export function houseStampProgress(stamps, total) {
+  const count = stamps.length;
+  const remaining = stampsPerMilestone - count % stampsPerMilestone;
+  const progress = count + "/" + total + " house stamps";
+  if (count + remaining > Math.min(total, maxMilestones * stampsPerMilestone)) return progress;
+  return progress + " · " + remaining + " more to reveal the map " + reachPerMilestone + " m farther";
+}
+
 export function pressChart(ledger, door, atlas, road) {
   const before = atlas.count();
   atlas.trace(road, 21);
   const first = !ledger.stamps.includes(door.id);
   if (first) ledger.stamps.push(door.id);
-  return { xp: first ? 5 : 0, mapped: atlas.count() - before };
+  return { xp: first ? HOUSE_STAMP_XP : 0, mapped: atlas.count() - before };
 }
 
 // Rotate the available charts by settlement so the outer villages also

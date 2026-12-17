@@ -1,7 +1,7 @@
 import { isAcquiredQuest } from "./journal.js";
 import { treasureCount, questPay } from "./market.js";
 import { requests, travelHint } from "../content/localHelp.js";
-import { crafts } from "./lodgings.js";
+import { crafts, houseStampProgress } from "./lodgings.js";
 import { roadBonus } from "./windTrails.js";
 
 function line(parent, tag, text, style) {
@@ -104,6 +104,11 @@ export function renderPlaces({world, places, save, player, route, select, follow
   const found = item => world.discovered.has(item.id);
   for (const town of places.towns) road(list, town, found(town) ? "Visited" : "Charted road");
   for (const poi of places.dungeons) {
+    if (poi.cave) {
+      const status = save.dungeonClears[poi.id] ? "Cleared" : "Cavern";
+      road(list,{id:poi.id,name:poi.name,point:recovery(poi.id)},status+" · Lv "+poi.cave.level+" · "+poi.cave.depth+" m deep");
+      continue;
+    }
     const site = world.delves.find(entry => entry.plan.id === poi.id);
     const {count,total} = treasureCount(save.purse,site.plan.theme);
     const detail = save.dungeonClears[poi.id] ? "Cleared" : "Dungeon";
@@ -140,7 +145,8 @@ export function renderPlaces({world, places, save, player, route, select, follow
   rooms.replaceChildren();
   document.getElementById("ledgerHelp").hidden = !places.houses.length;
   const stamps = save.ledger.stamps;
-  document.getElementById("stampStatus").textContent = stamps.length + " stamps · " + sight + " m sight";
+  document.getElementById("stampStatus").textContent = houseStampProgress(stamps, world.doors.length) +
+    " · " + sight + " m map reveal radius";
   const distance = d => Math.hypot(d.x - player.x, d.z - player.z);
   for (const door of places.houses.sort((a,b) => distance(a) - distance(b))) {
     const active = route?.house === door.id;

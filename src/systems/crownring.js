@@ -43,9 +43,11 @@ const labels = { barbarian: "Raider", spider: "Spider", briarBeast: "Briar beast
 export function encounter(wave, risk, partySize, seed) {
   const [title, hint, types, gates] = formations[(wave - 1) % formations.length];
   const roster = [...types];
-  const extra = Math.min(6, Math.floor((wave - 1) / 4) + Math.max(0, partySize - 1));
+  const extra = Math.min(6, Math.floor((wave - 1) / 3) + Math.max(0, partySize - 1));
   for (let i = 0; i < extra; i++) {
-    roster.push(["spider", "barbarian", "briarBeast"][(seed + i + wave) % 3]);
+    // Later waves need covering fire even when the base formation repeats.
+    roster.push(wave >= 7 && i === 0 ? "banditArcher"
+      : ["spider", "barbarian", "briarBeast"][(seed + i + wave) % 3]);
   }
   if (risk) roster.push("spider");
   // Finish the first lesson with a guarded approach. Later groups mix
@@ -60,12 +62,16 @@ export function encounter(wave, risk, partySize, seed) {
     const gate = risk && index === roster.length - 1 ? 2 : gates[index] ?? (index % 4);
     const side = seed % 2 && gate % 2 ? 4 - gate : gate;
     const lane = lanes[side]++;
-    return { type, vanguard, entrance: side + [4, 8, 0, 12][lane % 4], delay: lane * 1.35 + index * 0.35 };
+    return { type, vanguard, entrance: side + [4, 8, 0, 12][lane % 4], delay: lane * 1.1 + index * 0.3 };
   });
+  // The enemy factories stop at wave 12. Continue increasing pressure
+  // through wave 30 without changing attack warnings or the actor cap.
+  const late = Math.min(18, Math.max(0, wave - 12));
   return {
     title, hint, enemies,
     roster: Array.from(counts, ([label, count]) => label + (count > 1 ? " ×" + count : "")).join("  ·  "),
-    health: Math.min(1, 0.54 + (wave - 1) * 0.046) * (1 + Math.max(0, partySize - 1) * 0.15),
+    health: (Math.min(1.1, .72 + (wave - 1) * .04) + late * .015) * (1 + Math.max(0, partySize - 1) * .22),
+    damage: 1.08 + Math.min(wave - 1, 11) * .012 + late * .014,
     speed: risk ? 1.15 : 1
   };
 }

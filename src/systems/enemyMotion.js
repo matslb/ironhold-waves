@@ -1,5 +1,5 @@
 import {
-  STRIKE_AT, DRAGON_VOLLEY_TIMES, DRAGON_VOLLEY_SPREAD, enemyMove, attackReach, canTrackShot
+  STRIKE_AT, DRAGON_VOLLEY_TIMES, DRAGON_VOLLEY_SPREAD, MAX_SHOT_LANES, enemyMove, attackReach, canTrackShot
 } from "./enemyTactics.js";
 export { STRIKE_AT, DRAGON_VOLLEY_TIMES };
 
@@ -38,7 +38,7 @@ function warnings(THREE) {
   const lanesStart = 277;
   function engraving() {
     const geo = new THREE.BufferGeometry();
-    const p = new THREE.BufferAttribute(new Float32Array((lanesStart + 3 * laneSize) * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const p = new THREE.BufferAttribute(new Float32Array((lanesStart + MAX_SHOT_LANES * laneSize) * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const colours = [], indices = [];
     for (let i = 0; i <= 48; i++) {
       colours.push(.25,.032,.03, 1,.12,.04, 1,.5,.15, 1,1,.85, 1,.78,.3);
@@ -60,7 +60,7 @@ function warnings(THREE) {
     }
     // One beam for a single shot, three for a fan. Keep them in the
     // existing pooled geometry so busy waves still cost one draw per tell.
-    for (let lane = 0; lane < 3; lane++) {
+    for (let lane = 0; lane < MAX_SHOT_LANES; lane++) {
       for (let i = 0; i <= laneSegments; i++) {
         const j = lanesStart + lane * laneSize + 2 * i;
         if (i < laneSegments) indices.push(j,j+1,j+2, j+1,j+3,j+2);
@@ -155,13 +155,13 @@ function warnings(THREE) {
       const dx = sin(angle), dz = -cos(angle);
       for (let i = 0; i <= laneSegments; i++) {
         const j = lanesStart + lane * laneSize + 2 * i;
-        const d = (1 + 15 * i / laneSegments) / scale;
+        const d = (1 + Math.max(15,e.aimDistance || 0) * i / laneSegments) / scale;
         const w = (.068 - .038 * i / laneSegments) / scale;
         vertex(j,   mx + dx*d + dz*w, mz + dz*d - dx*w);
         vertex(j+1, mx + dx*d - dz*w, mz + dz*d + dx*w);
       }
     }
-    const hidden = (3 - lanes) * laneSegments * 6 + (radial && !lanes ? 12 : 0);
+    const hidden = (MAX_SHOT_LANES - lanes) * laneSegments * 6 + (radial && !lanes ? 12 : 0);
     mesh.geometry.setDrawRange(0, mesh.geometry.index.count - hidden);
     p.needsUpdate = true;
     mesh.material.opacity = (tracking ? .64 : .79 + .21 * progress) * (1 - ease(end, end + .19, t));

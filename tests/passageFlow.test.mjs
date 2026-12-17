@@ -35,9 +35,10 @@ function run(activity = "") {
     passageDuration, quietMotion: { checked: false }, keys: new Set(), handheldInput: null, chat: {},
     characterDisplayName: () => "Wizard", passage: { show: kind => labels.push(kind), close:noop, paint:noop },
     resetTechnique: noop, closeBenchDialog: noop, parkHorseNear: noop, clearPlayerProjectiles: noop,
-    localPlayerInArenaActivity: () => activity === "arena", currentDelve: () => activity === "dungeon" && {plan:{id:"well"}},
+    localPlayerInArenaActivity: () => activity === "arena",
+    currentCave: () => activity === "cave" && {plan:{id:"amber"}}, currentDelve: () => activity === "dungeon" && {plan:{id:"well"}},
     localPlayerInSharedActivity: () => !!activity, crownfordInfirmaryPosition: () => "arena",
-    dungeonRecoveryPosition: () => "dungeon",
+    dungeonRecoveryPosition: id => id==="amber" ? "cave" : "dungeon",
     currentExplorationRespawnPosition: () => "town", explorationLocalPosition: p => p,
     applyDeathLevelPenalty: () => { charges.push(1); return { level: 3 }; },
     endCrownringArenaActivity: reason => exits.push(["arena", reason]),
@@ -52,7 +53,7 @@ function run(activity = "") {
   return { player, progression, saved, marker, labels, charges, exits, ...api };
 }
 
-for (const activity of ["", "arena", "dungeon"]) {
+for (const activity of ["", "arena", "dungeon", "cave"]) {
   test((activity || "valley") + " fall commits one safe checkpoint before the body moves", () => {
     const f = run(activity);
     f.handlePlayerDefeat();

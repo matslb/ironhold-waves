@@ -33,7 +33,7 @@ export function knownPlaces(world, save, trails, contacts) {
   return {
     towns: world.villages.filter(known),
     beacons: world.lookouts.filter(known),
-    dungeons: world.dungeonPois.filter(p => known(p) || save.dungeonClears[p.id] ||
+    dungeons: world.dungeonPois.filter(p => p.cave || known(p) || save.dungeonClears[p.id] ||
       contacts.some(npc => npc.dungeonId === p.id)),
     races: trails.filter(t => found(t.from) || found(t.id) || save.records[t.id] ||
       world.windRun?.trail.id === t.id || world.atlas?.known(t.gates[0].x, t.gates[0].z)),

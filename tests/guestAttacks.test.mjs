@@ -1,3 +1,5 @@
+import { caveAt } from "../src/systems/caverns.js";
+import { alertPatrol } from "../src/systems/enemyTactics.js";
 import { helpClassGuide } from "../src/content/help.js";
 import { kitColors } from "../src/content/marketKits.js";
 import { resolveKitStrike } from "../src/systems/kitCombat.js";
@@ -71,7 +73,7 @@ function peer(id, character, queue, trial) {
   };
   const env = {
     wallBetween: (a,b) => game.wallBetween?.(a,b) || false,
-    helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
+    caveAt, alertPatrol, helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
     ...rpg, ...combat, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
     clock: { elapsedTime: 1 }, scene: new THREE.Group(), brush: { burst: noop, scatter: noop }, up: v(0,1,0),
     burnTickDirection: v(), clamp: THREE.MathUtils.clamp, REMOTE_LAG_COMP_MAX: .35, ROADWARDEN_TACK_ID: "",
@@ -305,7 +307,9 @@ test("a raised crest denies a guest bolt and Burst until the guard commits", () 
   contact();
   assert.match(guest.notices.at(-1), /Guarded/);
   assert.equal(guest.player.mana, paid);
-  assert.ok(500 - foe.health <= 13);
+  const guarded = roll => ["lightning", "burst"].reduce((sum, skill) =>
+    sum + Math.round(combat.rollDamage(skill, guest.combatTuningFor(), () => roll) * .3), 0);
+  assert.ok(500 - foe.health >= guarded(0) && 500 - foe.health <= guarded(.999));
   assert.equal(foe.velocity.length(), 0);
   assert.ok(!foe.stunned && !foe.openTime && !foe.followUp);
   assert.equal(combat.crestRaised(foe), true);
@@ -930,4 +934,19 @@ test("the host resolves training from the attacking guest's level", () => {
     contact();
     assert.equal(guest.player.guard, 15 + refund);
   }
+});
+
+test("the first guest hit alerts only the closest visible patrol in the same hall", () => {
+  const { host, enemy, windup, contact } = room("knight");
+  const foe = enemy(0, -1.8);
+  foe.delveId = "crypt";
+  const patrol = (z, delveId = "crypt") => Object.assign(enemy(0, z), { state:"patrol", delveId });
+  const outside = patrol(-5, "other"), hidden = patrol(-6), near = patrol(-7), far = patrol(-8);
+  host.game.wallBetween = (a,b) => b === hidden.position;
+  windup();
+  contact();
+  assert.ok(foe.health < foe.maxHealth);
+  assert.equal(near.state, "chase");
+  assert.equal(near.hitGrace, 5);
+  for (const idle of [outside, hidden, far]) assert.equal(idle.state, "patrol");
 });

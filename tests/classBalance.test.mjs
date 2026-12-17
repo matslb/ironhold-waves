@@ -1,3 +1,4 @@
+import { caverns } from "../src/systems/caverns.js";
 import { resolveKitStrike, tickKitStatus } from "../src/systems/kitCombat.js";
 import {readPurse, marketApparel} from "../src/systems/market.js";
 import assert from "node:assert/strict";
@@ -20,7 +21,7 @@ function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
-    readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
+    caverns, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
     POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY,
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
@@ -43,7 +44,7 @@ function setup(character = "knight", level = 1) {
     },
     getCharacterProgress: key => progress[key || character],
     localGodModeEnabled: () => false, handheldMode: false,
-    playSfx: noop, showBanner: noop, applyProgressionStats: noop, refreshLocalWeaponModel: noop,
+    playSfx: noop, showBanner: noop, spawnImpact: noop, refreshLocalWeaponModel: noop,
     saveProgress: noop, sendOnlineMessage: noop, serializePlayerState: noop, updateHud: noop
   });
   for (const name of [
@@ -52,7 +53,7 @@ function setup(character = "knight", level = 1) {
     "equippedWeapon", "cycleEquippedWeapon", "kitChangeBlocked", "equipKit", "sanitizedCombatProfile",
     "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip", "hasDelveGear", "claimDelveGear",
     "grantPerkToCharacter", "grantRpgRewardForQuest", "numberOrZero", "getCharacterLevel", "levelFromXp",
-    "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "releaseBow", "startSecondaryAbility",
+    "applyProgressionStats", "levelRewardText", "awardExplorationXp", "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "releaseBow", "startSecondaryAbility",
     "abilityReadyForUse", "startPayoffAbility", "updatePlayer", "forwardFromYaw", "localAttack",
     "normalizeCharacterProgress", "normalizeProgression", "defaultProgression"
   ]) {
@@ -450,4 +451,37 @@ test("starter and paid kits stay competitive in sustained single-target combat a
       if (kit.affix === "cinder") assert.ok(ratio > 1, id);
     }
   }
+});
+
+test("level gains heal living heroes without refreshing attacks, potions or resources", () => {
+  for (const character of Object.keys(defaultWeaponByCharacter)) {
+    for (const level of [1, 8, 19, 29]) {
+      const g = setup(character, level);
+      Object.assign(g.game, { mode:"exploration", exploration:{} });
+      const p = g.player;
+      Object.assign(p, g.progressionStatsFor(), { potionCooldown:3, attackCooldown:.4, secondaryCooldown:2, attacking:true });
+      p.mana = p.maxMana / 2;
+      p.guard = p.maxGuard / 2;
+      p.health = level === 19 ? 0 : p.maxHealth / 2;
+      g.awardExplorationXp(xpForLevel(level + 1) - xpForLevel(level), false);
+      assert.equal(g.getCharacterLevel(), level + 1);
+      assert.equal(p.health, level === 19 ? 0 : p.maxHealth / 2 + Math.ceil(p.maxHealth * .15));
+      assert.equal(p.guard, p.maxGuard / 2);
+      assert.equal(p.mana, p.maxMana / 2);
+      assert.deepEqual([p.potionCooldown, p.attackCooldown, p.secondaryCooldown, p.attacking], [3,.4,2,true]);
+    }
+  }
+});
+
+test("cave fragments survive a restart without replaying first-clear rewards", () => {
+  const game=setup();
+  Object.assign(game, {
+    readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
+  });
+  const saved={exploration:{caveFinds:{glowroot:3,amber:1,blackice:12,unknown:2},dungeonClears:{glowroot:true}}};
+  const result=game.normalizeProgression(game.normalizeProgression(saved));
+  assert.deepEqual({...result.exploration.caveFinds},{glowroot:3,amber:1});
+  assert.deepEqual({...result.exploration.dungeonClears},{glowroot:true});
+  assert.equal(result.characters.knight.xp,0);
 });

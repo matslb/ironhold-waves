@@ -54,6 +54,8 @@ import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, 
 import { createMinimap } from "./systems/minimap.js";
 import { EYE_HEIGHT, RETICLE_NDC_Y, SHOULDER_FOV, SIGHT_OFFSET, placeEyes, setPerspective } from "./systems/firstPerson.js";
 import { createFirstPersonHands } from "./systems/firstPersonHands.js";
+import { caverns, caveSection, caveAt, cavePoint, insideCave, caveObstructed, constrainCave, caveObjective, drawCaveMap } from "./systems/caverns.js";
+import { caveMouth, caveInterior, disposeCave, dressCaveEnemy } from "./systems/cavernArt.js";
 import { drawDelveMap, inTreasury, rematchRank, delves, gradeDelves, reservedForDelve, delveObstructed, touchSeal, tickSeal } from "./systems/delves.js";
 import { buildDelve } from "./systems/delveArt.js";
 import { indexScenery, shoulderRig, blocksLens } from "./systems/sightlines.js?v=20261216-groves";
@@ -67,7 +69,7 @@ import { sculptHero, crestRelief, poseRiderLegs } from "./systems/suncrestHeroes
 import { createBestiary } from "./systems/bestiary.js?v=20261216-duel";
 import {
   DRAGON_VOLLEY_TIMES, DRAGON_VOLLEY_SPREAD, STRIKE_AT, canTrackShot,
-  enemyMove, inStrikeZone, nextEnemyMove
+  enemyMove, inStrikeZone, nextEnemyMove, pursuitSpeed, alertPatrol, scaleValleyEnemy
 } from "./systems/enemyTactics.js";
 import { groundHeight, paintValley, paveRoad, tintRoad } from "./systems/terrain.js?v=20261216-air";
 import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
@@ -772,7 +774,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     setMusicPaused(document.hidden || (!menu && game.state !== "playing"));
     if (audio.paused || ctx.currentTime < audio.nextSceneCheck) return;
     audio.nextSceneCheck = ctx.currentTime + .095;
-    const vault = !menu && currentDelve();
+    const cave = !menu && currentCave();
+    const vault = cave || (!menu && currentDelve());
     const arena = !menu && !vault && (game.mode !== "exploration" || localPlayerInArenaActivity());
     const outdoors = !menu && !vault && !arena;
     const night = outdoors && describeDayPhase(dayClock.phase).key === "night";
@@ -783,6 +786,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       !enemy.dead && !enemy.activityId && horizontalDistanceSq(enemy.position,player.position) < 18*18);
     let id;
     if (menu) id = "overture";
+    else if (cave) id = cave.plan.id;
     else if (vault) id = vault.plan.theme === "sun" ? "cistern" : vault.plan.theme === "frost" ? fieldTheme("mountain",true) : "underworks";
     else if (arena) id = atBell() ? "vigil" : world.arenaActivity.oath ? "oath" : "crownring";
     else id = night && !danger ? "blueHour" : fieldTheme(biome, danger);
@@ -790,7 +794,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const wet = outdoors ? world.lakes.reduce((value,lake) => {
       const distance = Math.hypot(player.position.x-lake.x,player.position.z-lake.z);
       return Math.max(value, 1-smoothstep(0,22,distance-Math.max(lake.rx,lake.rz)));
-    }, biome==="swamp" ? .45 : 0) : id==="underworks" ? .64 : 0;
+    }, biome==="swamp" ? .45 : 0) : id==="underworks" || id==="undertow" ? .64 : 0;
     const mill = outdoors ? 1-smoothstep(3,20,Math.hypot(x-beacons[0].x,z-beacons[0].z)) : 0;
     audio.ensemble.update(id, score[id] || MUSIC_THEMES[id], {
       town, night, biome, arena, vault, danger, wet, mill, dialog: !questDialog.hidden
@@ -1371,6 +1375,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       city: null,
       arenaCity: null,
       delves: [],
+      caves: [],
       dungeonPois: [],
       respawnTownId: "",
       respawnLocal: null,
@@ -2150,6 +2155,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         mountTackId: "",
         boons: { health: 0, guard: 0, mana: 0 },
         dungeonClears: {},
+        caveFinds: {},
         openVaults: [],
         potionInventory: [],
         potionCooldownBonus: 0,
@@ -2267,6 +2273,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     base.exploration.boons.health = Math.max(0, Math.floor(numberOrZero(sourceBoons.health)));
     base.exploration.boons.guard = Math.max(0, Math.floor(numberOrZero(sourceBoons.guard)));
     base.exploration.boons.mana = Math.max(0, Math.floor(numberOrZero(sourceBoons.mana)));
+    for (const {id} of caverns) {
+      const mask = sourceExploration.caveFinds?.[id];
+      if (Number.isInteger(mask) && mask>=1 && mask<=3) base.exploration.caveFinds[id]=mask;
+    }
     base.exploration.openVaults = readLeads(sourceExploration.openVaults).filter(id => dungeonDefinition(id));
     if (sourceExploration.dungeonClears && typeof sourceExploration.dungeonClears === "object") {
       for (const [id, cleared] of Object.entries(sourceExploration.dungeonClears)) {
@@ -2648,7 +2658,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const grave = player.passage?.yard;
     if (grave || (game.mode === "exploration" && game.state === "playing" && !localPlayerInSharedActivity())) {
-      const local = explorationLocalPosition(grave ? grave.position : player.position, new THREE.Vector3());
+      // Resume at a safe surface entrance, with collected fragments intact.
+      const local = explorationLocalPosition(grave ? grave.position : currentCave()?.entry || player.position, new THREE.Vector3());
       exploration.position = {
         x: Math.round(local.x * 100) / 100,
         z: Math.round(local.z * 100) / 100
@@ -3511,6 +3522,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function dungeonRecoveryPosition(id) {
+    const cave = game.exploration.caves.find(c=>c.plan.id===id);
+    if (cave) return cave.entry.clone();
     const plan = dungeonDefinition(id);
     return explorationToWorld(plan.x,plan.z-5);
   }
@@ -3759,6 +3772,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const health = enemy.vanguard ? Math.max(plan.health, .84) : plan.health;
       enemy.health = enemy.maxHealth = Math.ceil(enemy.maxHealth * health);
       enemy.speed *= plan.speed;
+      enemy.damageMul = (enemy.damageMul || 1) * plan.damage;
       tagArenaActor(enemy);
       setEnemyEntrance(enemy, gate, spawn.delay);
       game.enemies.push(enemy);
@@ -3866,6 +3880,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.valleyBounds = null;
     game.explorationBatches?.dispose();
     game.explorationBatches = null;
+    for (const site of game.exploration.caves) {
+      if (site.art) disposeCave(site.art.root);
+      disposeCave(site.mouth);
+    }
+    game.exploration.caves=[];
     for (const site of game.exploration.delves) site.art.dispose();
     game.exploration.delves = [];
     if (game.explorationGroup) {
@@ -3939,7 +3958,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.xp = characterProgress.xp;
     const afterLevel = getCharacterLevel();
     if (afterLevel > beforeLevel) {
-      applyProgressionStats(true);
+      // A mid-fight level grants a small heal without wiping cooldowns,
+      // refilling resources or cancelling the current attack.
+      const alive = player.health > 0;
+      applyProgressionStats(false);
+      player.health = alive ? Math.min(player.maxHealth, player.health + Math.ceil(player.maxHealth * .15)) : 0;
       showBanner("Level " + afterLevel + " reached - " + levelRewardText(afterLevel), 3);
       spawnImpact(player.position, 0x7ae8ff, 24);
       playSfx("level", 1.2);
@@ -4448,6 +4471,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function explorationGroundLocalY(localX, localZ, offset = 0) {
+    if (localX>700) {
+      const cave=game.exploration.caves.find(c=>Math.abs(localX-c.plan.offset)<75);
+      if (cave) return caveSection(cave.plan,-localZ).y+offset;
+    }
     return walkingHeight(localX, localZ, explorationTerrainHeight) + offset;
   }
 
@@ -6192,6 +6219,171 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addExplorationCollider(x, z, footprint, "rock");
   }
 
+  function addCaveMouths(group) {
+    const world = game.exploration;
+    for (const plan of caverns) {
+      // Existing seeds may have a tree, path or pond at the landmark.
+      // Find a dry pad without consuming the world's shared random stream.
+      let x, z;
+      for (let i=0;i<3000;i++) {
+        const radius = Math.sqrt(i)*.86;
+        x=plan.x+Math.cos(i*2.39996)*radius;
+        z=plan.z+Math.sin(i*2.39996)*radius;
+        if (isExplorationBlocked(x,z) || overlapsRoad(x,z,5) || !clearFooting(x+world.origin.x,z+world.origin.z,i<2000 ? 5 : 3)) continue;
+        if (Math.abs(explorationGroundLocalY(x,z)-explorationGroundLocalY(x,z+3))<1) break;
+      }
+      const mouth = caveMouth(plan);
+      setExplorationLocalGroundPosition(mouth,x,z);
+      group.add(mouth);
+      for (const side of [-1,1]) addExplorationCollider(x+side*2.8,z,1.8,"stone");
+      addExplorationCollider(x,z-.9,1.5,"stone");
+      const entry = explorationToWorld(x,z+2.5);
+      world.caves.push({
+        plan, mouth, entry, x:world.origin.x+plan.offset, z:world.origin.z,
+        mask:progression.exploration.caveFinds[plan.id] || 0, stocked:false, vacant:0
+      });
+      world.dungeonPois.push({id:plan.id,name:plan.name,localX:x,localZ:z+2.5,radius:13,biome:plan.biome,cave:plan});
+    }
+  }
+
+  function currentCave() {
+    return game.mode === "exploration" && caveAt(game.exploration,player.position);
+  }
+
+  function stockCave(site) {
+    const {plan} = site;
+    const random = seededRandom(game.exploration.seed+plan.id);
+    for (const spawn of plan.spawns) {
+      const {x,z} = cavePoint(site,spawn);
+      const enemy = createEnemyOfType(spawn.type,x,z,1+plan.index);
+      enemy.delveId = plan.id;
+      enemy.delveRoom = site;
+      const guardian = spawn.type===plan.guardian;
+      if (guardian) {
+        enemy.scale *= 1.32;
+        enemy.group.scale.setScalar(enemy.scale);
+        enemy.radius *= 1.32;
+      }
+      dressCaveEnemy(enemy,plan);
+      enemy.health = enemy.maxHealth = Math.round(enemy.maxHealth*(guardian ? 2.2+plan.index*.32 : 1+plan.index*.08));
+      if (plan.index===2) enemy.damageMul=(enemy.damageMul || 1)*1.12;
+      seedExplorationEnemy(enemy,new THREE.Vector3(x,0,z),random,guardian ? 19 : 13,1.5);
+    }
+    site.stocked=true;
+    site.vacant=0;
+  }
+
+  function caveGuardian(site) {
+    return game.enemies.find(e=>!e.dead && e.delveId===site.plan.id && e.type===site.plan.guardian);
+  }
+
+  function updateCaves(dt,host) {
+    const world=game.exploration, here=currentCave();
+    const targets=host ? combatTargets() : [];
+    for (const site of world.caves) {
+      if (host) {
+        const occupied=targets.some(t=>caveAt(world,t.position)===site);
+        if (occupied && !site.stocked) stockCave(site);
+        site.vacant=occupied ? 0 : site.vacant+dt;
+        if (site.stocked && site.vacant>90) {
+          for (const e of game.enemies) if (e.delveId===site.plan.id) {
+            scene.remove(e.group);
+            e.dead=true;
+          }
+          site.stocked=false;
+        }
+      }
+      if (site!==here) {
+        if (site.art) {
+          disposeCave(site.art.root);
+          site.art=null;
+        }
+        continue;
+      }
+      if (!site.art) {
+        site.art=caveInterior(site.plan);
+        site.art.root.position.set(site.plan.offset,0,0);
+        game.explorationGroup.add(site.art.root);
+      }
+      site.art.update(player.position,site,quietMotion.checked ? 0 : sceneryTime);
+      if (!site.warned && site.z-player.position.z>site.plan.end-27) {
+        site.warned=true;
+        showBanner(site.plan.boss+" · "+site.plan.hint,4);
+      }
+    }
+  }
+
+  function caveAction() {
+    const site=currentCave();
+    if (!site) {
+      const mouth=game.exploration.caves.find(c=>horizontalDistanceSq(player.position,c.entry)<3.6**2);
+      return mouth && {site:mouth,kind:"descend",action:"Descend",label:mouth.plan.name+" · Lv "+mouth.plan.level};
+    }
+    const {plan,mask}=site;
+    const near=p=>canReachDelvePoint(player.position,cavePoint(site,p),3.4);
+    const index=plan.relics.findIndex((p,i)=>!(mask & (1<<i)) && near(p));
+    if (index>=0) return {site,index,kind:"relic",action:"Gather",label:plan.relic};
+    const rope=plan.ropes.findIndex(near);
+    if (rope<0) return null;
+    if (rope===2 && !progression.exploration.dungeonClears[plan.id]) {
+      const ready=mask===3 && site.stocked && !caveGuardian(site);
+      return {site,kind:ready ? "claim" : "sealed",action:ready ? "Claim & climb" : "Inspect",
+        label:ready ? fieldXp(plan.xp)+" XP · "+plan.crowns+" crowns" : "Sealed ascent"};
+    }
+    return {site,kind:"ascend",action:"Climb",label:"Return to the valley"};
+  }
+
+  function useCaveAction({site,kind,index}) {
+    const {plan}=site;
+    const saved=progression.exploration;
+    if (kind==="relic") {
+      site.mask |= 1<<index;
+      saved.caveFinds[plan.id]=site.mask;
+      spawnImpact(player.group.position,0xffd377,18,"boon");
+      playSfx("beacon",1);
+      showBanner(plan.relic+" · "+(site.mask===3 ? "2/2 · Find the deep ascent" : "1/2"));
+      saveProgress();
+      return true;
+    }
+    if (kind==="sealed") {
+      showBanner(site.mask!==3 ? "Gather both gold fragments · Follow the compass" : "Defeat "+plan.boss);
+      return true;
+    }
+    const enter=kind==="descend";
+    if (isPlayerMounted() || game.exploration.horse?.vault || game.exploration.windRun || player.passage ||
+        player.attacking || player.draw || player.rollTimer>0) {
+      showBanner("Finish your current action first");
+      return true;
+    }
+    if (enter) {
+      site.warned=false;
+      game.exploration.discovered.add(plan.id);
+      const start=cavePoint(site,plan.ropes[0]);
+      player.position.set(start.x,0,start.z);
+      if (route?.label===plan.name) resumeQuestRoute();
+    } else player.position.copy(site.entry);
+    player.velocity.set(0,0,0);
+    player.group.position.copy(player.position);
+    player.group.position.y=explorationGroundWorldY(player.position.x,player.position.z);
+    game.cameraYaw=player.yaw=player.group.rotation.y=enter ? 0 : Math.PI;
+    game.cameraPitch=enter ? -.27 : VALLEY_PITCH;
+    followCamera=shoulderRig();
+    updateCaves(0,canSimulateSharedWorld());
+    updateCamera(1);
+    if (kind==="claim" && !saved.dungeonClears[plan.id]) {
+      saved.dungeonClears[plan.id]=true;
+      payCrowns(plan.crowns);
+      awardExplorationXp(plan.xp);
+      showBanner(plan.name+" cleared · +"+fieldXp(plan.xp)+" XP · +"+plan.crowns+" crowns",4);
+    } else showBanner(enter ? plan.name+" · Gather both gold fragments and defeat "+plan.boss : "Back in Suncrest Vale",4);
+    playSfx("beacon",1);
+    saveProgress();
+    updateHud();
+    updateQuestLog();
+    sendOnlineMessage({kind:"state",state:serializePlayerState()});
+    return true;
+  }
+
   function addValleyDelves(group, random) {
     const world = game.exploration;
     for (const plan of delves) {
@@ -6308,6 +6500,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function wallBetween(a,b) {
+    const cave=caveAt(game.exploration,a);
+    const other=caveAt(game.exploration,b);
+    if (cave!==other) return true;
+    if (cave) return caveObstructed(cave,a,b);
     return delveObstructed(game.exploration.delves,a,b);
   }
 
@@ -6316,6 +6512,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function delveAction() {
+    const cave=caveAction();
+    if (cave) return cave;
     const site = currentDelve();
     if (!site) return null;
     const {plan,mask,remaining} = site;
@@ -6354,6 +6552,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function useDelveAction() {
     const next = delveAction();
     if (!next) return false;
+    if (next.site.plan.sections) return useCaveAction(next);
     const {site,index,kind} = next, {plan} = site;
     if (kind === "clue" || (plan.theme === "sun" && index === 1 && !site.mask)) {
       showBanner(plan.hint,3);
@@ -6403,6 +6602,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (arenaActivityActive()) return;
     const here = currentDelve();
     const host = canSimulateSharedWorld();
+    updateCaves(dt,host);
     for (const site of game.exploration.delves) {
       if (host) {
         tickSeal(site,dt);
@@ -7030,6 +7230,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function spawnHorseNearPlayer(showEffects = true) {
+    if (currentCave()) return;
     if (game.exploration.horse) {
       scene.remove(game.exploration.horse.group);
     }
@@ -7176,6 +7377,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateHorse(dt) {
+    if (currentCave()) return;
     const horse = game.exploration.horse;
     if (!horse) {
       return;
@@ -8522,6 +8724,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       return;
     }
+    const cave=currentCave();
+    if (cave) {
+      compass.classList.remove("watching");
+      const {goal,label}=caveObjective(cave,player.position,caveGuardian(cave));
+      const {angle}=bearingTo(player.position,goal,game.cameraYaw);
+      setUiHidden(compass,game.state!=="playing");
+      compassArrow.style.transform="rotate("+angle+"rad)";
+      compassText.textContent=label;
+      return;
+    }
     const site = currentDelve();
     if (site && !run) {
       const loot = site.mask === 3 && !site.claimed;
@@ -8658,7 +8870,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       .map(npc => ({ name:npc.name, point:npc.group.position }));
     const allies = [...online.remotePlayers.values()].filter(p => p.playing && p.group).map(p => p.group.position);
     drawJournalMap(journalMap, {
-      world, player:player.position, yaw:game.cameraYaw, waypoint, route, nearby:nearbyMap,
+      world, player:currentCave()?.entry || player.position, yaw:game.cameraYaw, waypoint, route, nearby:nearbyMap,
       allies, contacts, stamps:progression.exploration.ledger.stamps
     });
     mapScale.textContent = nearbyMap ? "View valley" : "Zoom in";
@@ -8857,7 +9069,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const stops = settlementRoutes();
     const current = currentSettlement(stops);
     const reason = running ? "End race to change route." : travelBlocker(current);
-    document.getElementById("journalRegion").textContent = currentDelve()?.plan.name || current?.name || "Suncrest Vale";
+    document.getElementById("journalRegion").textContent = currentCave()?.plan.name || currentDelve()?.plan.name || current?.name || "Suncrest Vale";
     const trackedId = save.trackedQuest;
     const quests = knownQuests(game.quests, questPrerequisiteMet, trackedId);
     const completed = game.quests.filter(q => q.state === "done");
@@ -9379,7 +9591,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const { ctx, size, center, mapRadius } = minimap;
     const scale = mapRadius / game.exploration.radius;
     const { atlas, origin } = game.exploration;
-    if (game.state==="playing" && game.exploration.surveyReady)
+    const cave=currentCave();
+    if (!cave && game.state==="playing" && game.exploration.surveyReady)
       atlas?.uncover(player.position.x-origin.x, player.position.z-origin.z, surveyRadius());
     const worldKey = minimapWorldKey();
     if (minimapBase.key !== worldKey) {
@@ -9391,8 +9604,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Cache all world-aligned layers together, including the dungeon and allies.
     const local = game.state==="playing";
     const site = local && currentDelve();
-    minimapPanel.classList.toggle("inside-vault",!!site);
-    const zoom = local ? game.exploration.radius / (site ? 33 : 125) : 1;
+    minimapPanel.classList.toggle("inside-vault",!!site || !!cave);
+    const zoom = local ? game.exploration.radius / (cave ? 42 : site ? 33 : 125) : 1;
     const focus = site ? site.bounds : local ? player.position : origin;
     const project = point => ({
       x:center+(point.x-focus.x)*scale*zoom,
@@ -9417,7 +9630,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     atlas?.cover(ctx,size,scale,atlasDpr);
     ctx.restore();
-    if (site) {
+    if (cave) {
+      drawCaveMap(ctx,cave,project,scale*zoom,game.enemies);
+    } else if (site) {
       drawDelveMap(ctx,site,project,scale*zoom,game.enemies);
     } else if (local && atlas) {
       for (const sign of game.exploration.signs) {
@@ -9458,7 +9673,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     const playerPoint = project(player.position);
-    if (waypoint && !site) drawWaypoint(ctx, project, playerPoint);
+    if (waypoint && !site && !cave) drawWaypoint(ctx, project, playerPoint);
     ctx.restore();
     minimap.refresh(playerPoint, game.cameraYaw, local);
   }
@@ -10535,23 +10750,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // consistent inside it and reserve the dread encounters for the pass.
     const danger = distance / radius;
     const tier = enemy.delveRoom?.plan.tier ?? (danger < .25 ? 1 : danger < .5 ? 2 : 3);
-    const rank = enemy.delveRoom?.rank;
-    if (rank) {
-      enemy.health = enemy.maxHealth = Math.round(enemy.health * (1 + .06 * rank));
-      enemy.damageMul = (enemy.damageMul || 1) * (1 + .05 * rank);
-    }
-    if (tier === 1) {
-      enemy.tier = 1;
-      return;
-    }
+    scaleValleyEnemy(enemy, tier, enemy.delveRoom?.rank);
+    if (tier === 1) return;
     const dread = tier === 3;
-    enemy.tier = tier;
     enemy.vanguard = enemy.type === "barbarian";
-    enemy.health = Math.round(enemy.health * (dread ? 2.1 : 1.45));
-    enemy.maxHealth = enemy.health;
-    enemy.speed *= dread ? 1.22 : 1.12;
-    enemy.damageMul = (enemy.damageMul || 1) * (dread ? 1.85 : 1.4);
-    enemy.xpMul = dread ? 2.4 : 1.6;
     enemy.tierScale = dread ? 1.16 : 1.08;
     enemy.radius *= enemy.tierScale;
     applyEnemyTierVisual(enemy);
@@ -10586,8 +10788,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Wilds Director registry: each original (build-time) seed call records
     // its point so the director can refill it after the enemy dies. Captured
     // before applyEnemyTier so baseHealth/baseSpeed are the pre-tier values
-    // (they already include factory wave rolls and per-seed mods like the
-    // 0.82x barbarian health). Respawned enemies arrive here with a
+    // (including factory wave rolls). Respawned enemies arrive here with a
     // wildsSeedId already set and are not re-registered. Arena enemies never
     // pass through this function, so the registry stays exploration-only.
     if (!enemy.delveId && enemy.wildsSeedId == null) {
@@ -11131,6 +11332,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.doors = entrances(group,game.exploration);
     placeHoards(group);
     settleFieldObjects();
+    addCaveMouths(group);
     const excludeRoots = [
       ...game.exploration.hoards.map(item => item.art.group),
       game.exploration.wildSites?.root, game.exploration.churchyards.root,
@@ -11169,8 +11371,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const point = randomExplorationPoint(random, 35, HEARTLAND_RADIUS - 32, (x, z) => biomeAt(x, z) === "meadow" && enemySeedFilter(x, z));
       const world = explorationToWorld(point.x, point.z);
       const mob = createBarbarian(world.x, world.z, 1 + Math.floor(random() * 3));
-      mob.health *= 0.82;
-      mob.maxHealth = mob.health;
       seedExplorationEnemy(mob, world, random, 14 + random() * 8, 9.5);
     }
     for (let i = 0; i < 14; i += 1) {
@@ -11199,8 +11399,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const point = randomPointInBiome(random, "mountain", 16, enemySeedFilter);
       const world = explorationToWorld(point.x, point.z);
       const dragon = createDragon(world.x, world.z, 1 + Math.floor(random() * 2));
-      dragon.health *= 0.72;
-      dragon.maxHealth = dragon.health;
       dragon.hoverHeight = 2.55 + random() * 0.34;
       dragon.desiredRange = 9.2 + random() * 2.0;
       seedExplorationEnemy(dragon, world, random, 21 + random() * 8, 18);
@@ -13196,6 +13394,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       kills: game.kills,
       nextWaveIn: game.nextWaveIn,
       arenaActivity: serializeArenaActivityState(),
+      caves: game.exploration.caves.filter(s=>s.stocked).map(s=>s.plan.id),
       delves: Object.fromEntries(game.exploration.delves.map(s =>
         [s.plan.id,[s.mask,Math.ceil(s.seconds),s.remaining,s.cycle,s.rank]])),
       enemies: game.enemies.filter(enemy => !enemy.dead).map(serializeEnemyState),
@@ -13328,6 +13527,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.tier = state.tier || enemy.tier || 1;
     enemy.vanguard = !!state.vanguard;
     enemy.delveId = state.delveId || "";
+    if (enemy.delveId && !enemy.mantle) {
+      const cave=caverns.find(plan=>plan.id===enemy.delveId);
+      if (cave) dressCaveEnemy(enemy,cave);
+    }
     enemy.activityType = state.activityType || "";
     enemy.activityId = state.activityId || "";
     enemy.lastWorldSeen = clock.elapsedTime;
@@ -13537,6 +13740,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.nextWaveIn = world.nextWaveIn ?? 0;
     applyArenaActivitySnapshot(world.arenaActivity);
     applyDelveSnapshot(world.delves);
+    for (const site of game.exploration.caves) site.stocked=Array.isArray(world.caves) && world.caves.includes(site.plan.id);
 
     const existing = new Map(game.enemies.map(enemy => [enemy.netId, enemy]));
     for (const state of world.enemies) {
@@ -13880,8 +14084,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function grantExplorationKill(xp, progress, assist, x, z) {
-    // Save the drop alongside the XP, even if the player leaves immediately.
-    game.exploration.crownDrops.add(x, z, huntPay(xp));
+    // Surface drops persist on the map. Bank underground kills immediately
+    // because the save resumes outside the entrance.
+    if (caveAt(game.exploration,{x,z})) payCrowns(huntPay(xp));
+    else game.exploration.crownDrops.add(x, z, huntPay(xp));
     awardExplorationXp(xp);
     if (assist) showDefense("Assist  ·  +" + fieldXp(xp) + " XP");
     for (const questType of progress) updateQuestProgress(questType, 1);
@@ -16770,6 +16976,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function constrainExplorationPlayer() {
+    const cave=currentCave();
+    if (cave) return constrainCave(cave,player.position,.85);
     const local = explorationLocalPosition(player.position, tmpVec);
     const distance = Math.hypot(local.x, local.z);
     const maxRadius = game.exploration.radius;
@@ -16863,7 +17071,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         : player.character === "wizard"
         ? (player.attacking ? 3.1 : 6.65)
         : player.character === "ranger"
-        ? (player.attacking ? 3.6 : 6.9)
+        ? (player.attacking || player.draw ? 3.6 : 6.9)
         : player.character === "sentinel"
         ? (player.attacking ? 4.3 : 6.25)
         : (player.blocking ? 3.1 : player.attacking ? 3.8 : 5.8);
@@ -17947,7 +18155,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         ? projectile.group.position.distanceTo(game.exploration.origin)
         : Math.hypot(projectile.group.position.x, projectile.group.position.z);
       const maxProjectileDistance = game.mode === "exploration" ? game.exploration.radius + 28 : arenaRadius + 14;
-      if (groundHit || projectile.life <= 0 || dist > maxProjectileDistance) {
+      if (groundHit || projectile.life <= 0 || (dist > maxProjectileDistance && !caveAt(game.exploration,projectile.group.position))) {
         spawnImpact(projectile.group.position, impactColor, projectile.expireImpactCount ?? (projectile.type === "arrow" ? 6 : 10), "hit");
         if (projectile.impactSfx && projectile.flaming) {
           playPositionalSfx(projectile.impactSfx, projectile.group.position, 0.4, 30);
@@ -18085,6 +18293,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (reward.affix === "void") push = 0;
     }
     const appliedDamage = reward ? reward.damage : damage;
+    if (enemy.exploration && appliedDamage > 0 && enemy.health === enemy.maxHealth && !(enemy.hitGrace > 0)) {
+      alertPatrol(enemy, game.enemies, wallBetween);
+    }
     enemy.health -= appliedDamage;
     if (appliedDamage > 0 && sourceId && sourceId !== online.localId) enemy.allyHitUntil = clock.elapsedTime + 3;
     if (appliedDamage > 0 && enemy.health > 0 && enemy.exploration && online.role === "host" && online.connected) {
@@ -18361,6 +18572,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       explorationGroundWorldY(targetX, targetZ),
       targetZ
     );
+    if (enemy.delveRoom?.plan.sections) return constrainCave(enemy.delveRoom,enemy.patrolTarget,enemy.radius+.15);
     const local = explorationLocalPosition(enemy.patrolTarget, tmpVec);
     const maxRadius = game.exploration.radius - 4;
     const distance = Math.hypot(local.x, local.z);
@@ -18373,6 +18585,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function constrainExplorationEnemy(enemy) {
+    if (enemy.delveRoom?.plan.sections) return constrainCave(enemy.delveRoom,enemy.position,enemy.radius+.15);
     const origin = game.exploration.origin;
     if (enemy.delveRoom) {
       // Hold the threshold. A rider cannot drag the last guardian across
@@ -18406,17 +18619,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const preferred = wisp ? 4.8 : enemy.desiredRange;
     const desired = tmpVec2.copy(direction);
     if (!preferred) {
-      const pace = enemy.type === "spider" ? 1.02 : enemy.exploration ? .86 : 1;
-      desired.multiplyScalar(distance < enemy.radius + .8 ? 0 : enemy.speed * pace);
+      desired.multiplyScalar(distance < enemy.radius + .8 ? 0 : pursuitSpeed(enemy, distance));
     } else if (distance > preferred + 1.3) {
-      desired.multiplyScalar(enemy.speed);
+      desired.multiplyScalar(pursuitSpeed(enemy, distance - preferred));
     } else {
       // Step off the line when crowded. Backpedalling straight into a wall
       // used to leave archers powerless until the player backed away.
       const close = distance < preferred - 1.5;
       const side = (enemy.bobSeed ?? enemy.walkTime ?? 0) % 2 < 1 ? 1 : -1;
-      desired.set(-direction.z, 0, direction.x).multiplyScalar(side * (close ? .62 : dragon ? .34 : .44));
-      if (close) desired.addScaledVector(direction, -.72);
+      desired.set(-direction.z, 0, direction.x).multiplyScalar(side * (close ? .84 : dragon ? .34 : .44));
+      if (close) desired.addScaledVector(direction, -1.12);
       desired.multiplyScalar(enemy.speed);
     }
     if (enemy.chill > 0) desired.multiplyScalar(.55);
@@ -18715,7 +18927,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function followRoad(destination,label=destination.name,trail=null) {
     const world=game.exploration;
-    const path=roadGuide(world,player.position)(destination);
+    const path=roadGuide(world,currentCave()?.entry || player.position)(destination);
     const road=path.map(p=>explorationToWorld(p.x,p.z));
     chooseRoute({label,trail,point:road.at(-1),road});
   }
@@ -18986,7 +19198,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (enemy.attackTimer >= enemy.attackDuration) {
       enemy.state = "chase";
       enemy.attackType = null;
-      enemy.cooldown = move.cooldown + Math.random() * .39;
+      enemy.cooldown = move.cooldown * .85 + Math.random() * .22;
       if (move.kind === "fire") openEnemy(enemy);
     }
   }
@@ -19132,7 +19344,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     parkHorseNear(player.position);
     clearPlayerProjectiles();
     const arena = localPlayerInArenaActivity();
-    const site = currentDelve();
+    const site = currentCave() || currentDelve();
     const world = game.exploration;
     const yard = arena ? world.churchyards.find("", crownfordInfirmaryPosition())
       : site ? world.churchyards.find("", dungeonRecoveryPosition(site.plan.id))
@@ -19501,8 +19713,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const inValley = game.mode === "exploration" && !localPlayerInSharedActivity();
     const bounds = inValley ? game.valleyBounds : game.arenaGroup.visible ? game.ringBounds : null;
     const eye = lerp(anchorY + headHeight, Math.max(anchorY + headHeight, player.group.position.y + 1.5), seat);
-    const reach = followCamera(camera, look, desired, anchor, eye, bounds,
-      inValley ? explorationGroundWorldY : null, dt);
+    const cave=currentCave();
+    const ground=cave ? (x,z)=>insideCave(cave,{x,z},.65) ? explorationGroundWorldY(x,z) : Infinity
+      : inValley ? explorationGroundWorldY : null;
+    const reach = followCamera(camera, look, desired, anchor, eye, bounds, ground, dt);
     nearView = reach < lerp(1.73, 3.1, seat) + (nearView ? .25 : 0);
   }
 
@@ -19562,6 +19776,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // A player-centered sky cannot be left behind while crossing the valley.
     game.skyGroup.position.set(player.position.x, groundY + 4, player.position.z);
     const biome = biomeAt(player.position.x - game.exploration.origin.x, player.position.z - game.exploration.origin.z);
+    const cave=currentCave();
+    if (cave) {
+      dayNightSystem.update({outdoor:false});
+      game.skyGroup.visible=false;
+      flock.update(sceneryTime,false);
+      scene.background.setHex(cave.plan.mist);
+      scene.fog.color.copy(scene.background);
+      scene.fog.density=.035;
+      const {hemi,sun,rim}=game.atmosphereLights;
+      hemi.color.setHex(0xc5dcff);
+      hemi.groundColor.setHex(cave.plan.rock);
+      hemi.intensity=1.12;
+      sun.intensity=.48;
+      rim.color.setHex(cave.plan.glow);
+      rim.intensity=1.1;
+      daylightReadout.hidden=true;
+      return;
+    }
+    if (!game.skyGroup.visible) {
+      game.skyGroup.visible=true;
+      scene.fog.density=VALLEY_FOG_DENSITY;
+    }
     // The stadium holds a warm late-afternoon sky while the valley clock
     // continues to run. A brighter horizon keeps projectiles legible.
     const night = dayClock.phase >= .60 && dayClock.phase < .94;
@@ -19726,8 +19962,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Never show a ready shot's cost if the next release would be weak.
     guardText.textContent = wizard || ranger ? Math.floor(resourceValue) : Math.ceil(resourceValue);
     const inside = currentDelve();
-    trialReadout.hidden = !localPlayerInArenaActivity() && !inside;
-    if (inside) {
+    const cave=currentCave();
+    trialReadout.hidden = !localPlayerInArenaActivity() && !inside && !cave;
+    if (cave) {
+      const depth = Math.round(-12-caveSection(cave.plan,cave.z-player.position.z).y);
+      trialReadout.textContent = depth+" m down · "+(cave.mask===3 ? 2 : cave.mask ? 1 : 0)+"/2 · "+(cave.stocked && !caveGuardian(cave) ? "Ascent" : cave.plan.boss);
+    } else if (inside) {
       const foes = inside.remaining ? inside.remaining+(inside.remaining === 1 ? " foe" : " foes") : inside.paid ? "Cleared" : "Claim altar";
       const secret = inside.mask === 3 ? hasDelveGear(inside.plan.theme) ? "Cache found" : "Vault open"
         : (inside.mask ? "1" : "0")+"/2 seals"+(inside.seconds ? " · "+Math.ceil(inside.seconds)+"s" : "");
@@ -19745,6 +19985,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     waveLabel.textContent = localPlayerInArenaActivity()
       ? "Crownring " + Math.max(1, game.wave)
+      : cave ? cave.plan.name
       : inside ? inside.plan.shortName
       : game.mode === "exploration" ? "Explore" : "Wave " + Math.max(1, game.wave);
     const level = getCharacterLevel();

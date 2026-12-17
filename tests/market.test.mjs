@@ -114,3 +114,17 @@ test("a purchase level never blocks re-equipping an old kit or shared apparel", 
   assert.ok(tradeItem(purse,"bracers",{...context,character:"wizard"}).owned);
   assert.equal(purse.balance,0);
 });
+
+test("market apparel reaches level 25 and cannot be bought one level early", () => {
+  const offers = marketState(readPurse(), ready).items.filter(item => item.category === "Apparel");
+  assert.equal(Math.max(...offers.map(item => item.level)), 25);
+  for (const {id, level, price} of offers) {
+    const purse = readPurse({balance:price});
+    const early = {...ready, level:level - 1};
+    assert.equal(marketState(purse,early).items.find(item => item.id === id).blocked, "Unlocks at level " + level);
+    assert.equal(tradeItem(purse,id,early),null);
+    assert.equal(purse.balance,price);
+    assert.ok(tradeItem(purse,id,{...ready,level}));
+    assert.equal(purse.balance,0);
+  }
+});

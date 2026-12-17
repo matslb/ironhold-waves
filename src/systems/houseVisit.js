@@ -1,5 +1,5 @@
 import { learnPlace } from "./journal.js";
-import { crafts, chartFor, pressChart, sealReach } from "./lodgings.js";
+import { crafts, chartFor, pressChart, sealReach, HOUSE_STAMP_XP, houseStampProgress } from "./lodgings.js";
 import { roomArt } from "./roomArt.js";
 
 // The actor's outdoor transform remains the network and save position.
@@ -9,6 +9,7 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
   const title = ui.querySelector("h2"), place = ui.querySelector("small");
   const actions = [...ui.querySelectorAll("[data-station]")];
   const status = document.getElementById("visitStatus"), summary = document.getElementById("visitSummary");
+  const boon = document.getElementById("visitBoon");
   const position = new THREE.Vector3(), outside = new THREE.Vector3(), ray = new THREE.Raycaster();
   const floor = new THREE.Plane(new THREE.Vector3(0,1,0),0);
   let room, door, chart, target, angle, time, beat, messageTime;
@@ -20,9 +21,11 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
     actions[0].querySelector("strong").textContent = craft.title;
     actions[0].querySelector("span").textContent = "Restore vitals · " + craft.effect;
     const stamped = stamps.includes(door.id);
-    actions[1].querySelector("strong").textContent = (stamped ? "Follow " : "Print ") + chart.name + " route";
-    actions[1].querySelector("span").textContent = stamped ? "Stamped · Set compass" : "Map press · +5 XP & stamp";
-    summary.textContent = (trade ? crafts[trade].boon : "No boon") + "  /  " + stamps.length + " of " + game.exploration.doors.length + " stamps";
+    actions[1].querySelector("strong").textContent = (stamped ? "Follow road to " : "Chart road to ") + chart.name;
+    actions[1].querySelector("span").textContent = stamped ? "House stamped · Set compass" :
+      "Reveal the road · +" + HOUSE_STAMP_XP + " XP · 1 house stamp";
+    boon.textContent = trade ? "Active boon · " + crafts[trade].boon : "No active boon";
+    summary.textContent = houseStampProgress(stamps, game.exploration.doors.length);
   }
   function open(next) {
     door = next;
@@ -65,12 +68,14 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
       sound("quest",.84);
     } else {
       beat = .55;
-      const { xp, mapped } = pressChart(ledger,door,game.exploration.atlas,chart.points);
+      const before = sealReach(ledger.stamps);
+      const { xp } = pressChart(ledger,door,game.exploration.atlas,chart.points);
       learnPlace(data, chart.id);
-      if (xp) award(xp);
-      const reach = xp && ledger.stamps.length%3===0 ? " · Map reach "+sealReach(ledger.stamps)+" m" : "";
       if (xp) {
-        status.textContent = "Stamped · +5 XP" + (mapped ? " · "+chart.name+" charted" : "") + reach;
+        award(xp);
+        const bonus = sealReach(ledger.stamps) - before;
+        status.textContent = "House stamped · +" + xp + " XP · Road to " + chart.name + " charted" +
+          (bonus ? " · +" + bonus + " m map reveal radius" : "");
       } else {
         const {origin} = game.exploration;
         const road=chart.points.map(p=>({x:p.x+origin.x,z:p.z+origin.z}));
@@ -81,7 +86,7 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
     }
     save();
     refresh();
-    messageTime = 3;
+    messageTime = 5;
   }
   function walkTo(i) {
     messageTime=0;
@@ -152,7 +157,7 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
     if (messageTime<=0) {
       const cue = target?.action!==undefined ? "Walking to "+(target.action ? "map press" : crafts[door.trade].bench)
         : i>=0 ? "E · "+actions[i].querySelector("strong").textContent
-        : "Walk or tap · 1 or 2 to use · One boon at a time";
+        : "Walk or tap to move · 1 or 2 to use a station";
       if (status.textContent!==cue) status.textContent=cue;
     }
     room.draw(position,time,Math.sin(beat/.55*Math.PI),aspect);
