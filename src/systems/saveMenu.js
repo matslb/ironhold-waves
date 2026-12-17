@@ -4,7 +4,7 @@ import { createCloudSave, readSave } from "./cloudSave.js";
 const activeKey = "ironholdCloudUser";
 const slot = uid => "ironholdJourney:" + uid;
 const messages = {
-  checking: "Checking cloud save…", synced: "Cloud saved", pending: "Waiting to sync",
+  checking: "Checking cloud save…", synced: "Cloud saved", pending: "Saved on device",
   offline: "Offline · saved on device", saving: "Saving…", conflict: "Choose a save",
   error: "Sync paused · retry"
 };
@@ -40,6 +40,7 @@ export function setupSaveMenu({ guest, fresh, apply, describe, canApply, hint })
     hint(sync ? text : "Saved locally");
     byId("saveIdentity").textContent = name() || (sync ? "Google account" : "Play on another device");
     byId("saveInfo").textContent = conflict ? "Two devices made progress. Choose which journey to keep on both."
+      : state === "pending" && cached ? "Saved on this device. Cloud saves run once a minute. Wait for “Cloud saved” before switching devices."
       : sync?.local.dirty ? "This journey hasn’t synced yet. Keep this device until it uploads."
       : sync ? "Sign out to return to your separate guest journey."
       : "Sign in to sync heroes, quests and gear. Your guest journey stays on this device.";

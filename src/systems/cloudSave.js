@@ -9,8 +9,11 @@ export function readSave(record) {
   return save;
 }
 
+const uploadIntervalMs = 60_000;
+
 export function createCloudSave({ initial, store, apply, canApply, notify }) {
   let local = initial, remote, pending, write, error = false;
+  let nextUploadAt = 0, uploadTimer = null;
   // Exploration timestamps also advance while the player stands still.
   const content = data => data.replace(/"updatedAt":\d+/, '"updatedAt":0');
   let connected = false, stopped = false, invalid = false;
@@ -29,6 +32,11 @@ export function createCloudSave({ initial, store, apply, canApply, notify }) {
     cache({ ...remote, dirty: false });
   }
 
+  function cancelUploadTimer() {
+    clearTimeout(uploadTimer);
+    uploadTimer = null;
+  }
+
   function reconcile() {
     if (stopped || pending) return;
     if (remote && remote.revision > local.revision) {
@@ -36,13 +44,27 @@ export function createCloudSave({ initial, store, apply, canApply, notify }) {
       else if (!local.dirty && canApply()) adopt();
     }
     notify();
-    if (connected && !error && !invalid && remote !== undefined && local.dirty && !conflict()) flush();
+    if (!connected || error || invalid || remote === undefined || !local.dirty || conflict()) {
+      cancelUploadTimer();
+      return;
+    }
+
+    // Keep a fixed deadline even during continuous play. Read the latest
+    // device checkpoint and recheck the remote revision when it arrives.
+    if (uploadTimer !== null) return;
+    const delay = nextUploadAt - performance.now();
+    if (delay <= 0) flush();
+    else uploadTimer = setTimeout(() => {
+      uploadTimer = null;
+      reconcile();
+    }, Math.ceil(delay));
   }
 
   // One write at a time. The server enforces exactly revision + 1, including
   // when two devices save before receiving each other's updates.
   async function flush() {
     const sent = pending = local;
+    nextUploadAt = performance.now() + uploadIntervalMs;
     notify();
     try {
       await write(sent.revision + 1, sent.payload);
@@ -51,6 +73,7 @@ export function createCloudSave({ initial, store, apply, canApply, notify }) {
     } catch {
       // Realtime Database rolls optimistic events back before rejecting.
       // An intervening save is a choice for the player, not a retry.
+      nextUploadAt = 0;
       error = !conflict();
     } finally {
       pending = null;
@@ -61,14 +84,15 @@ export function createCloudSave({ initial, store, apply, canApply, notify }) {
   return {
     status, get local() { return local; }, get remote() { return remote; },
     connect(send) { write = send; connected = true; error = false; reconcile(); },
-    disconnect() { connected = false; notify(); },
-    fail() { error = true; notify(); },
+    disconnect() { connected = false; cancelUploadTimer(); notify(); },
+    fail() { error = true; cancelUploadTimer(); notify(); },
     receive(record) {
       if (stopped) return;
       try {
         if (record) readSave(record);
         if ((record?.revision || 0) < local.revision) throw Error("Unexpected rollback");
       } catch {
+        cancelUploadTimer();
         invalid = true;
         remote = undefined;
         notify();
@@ -91,6 +115,6 @@ export function createCloudSave({ initial, store, apply, canApply, notify }) {
       else adopt();
       reconcile();
     },
-    stop() { stopped = true; }
+    stop() { stopped = true; cancelUploadTimer(); }
   };
 }

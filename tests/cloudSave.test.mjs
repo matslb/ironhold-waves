@@ -9,6 +9,12 @@ const payload = xp => JSON.stringify({
 const record = revision => ({ revision, payload: payload(revision), updatedAt: revision });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+function mockClock(t) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  t.mock.method(performance, "now", () => Date.now());
+  return t.mock.timers;
+}
+
 function setup(initial = record(1)) {
   const stored = [], applied = [], writes = [];
   let playing = false;
@@ -21,7 +27,8 @@ function setup(initial = record(1)) {
   return { sync, stored, applied, writes, send, play: value => { playing = value; } };
 }
 
-test("offline changes wait for the remote checkpoint, then coalesce behind a single pending write", async () => {
+test("offline changes wait for the remote checkpoint, then coalesce behind a single pending write", async t => {
+  const clock = mockClock(t);
   const { sync, stored, writes, send } = setup();
   sync.save(payload(2));
   assert.equal(stored.at(-1).dirty, true);
@@ -32,8 +39,13 @@ test("offline changes wait for the remote checkpoint, then coalesce behind a sin
   sync.save(payload(3));
   sync.save(payload(4));
   assert.equal(writes.length, 1);
+  clock.tick(15_000);
   writes[0].resolve();
   await tick();
+  assert.equal(sync.status(), "pending");
+  clock.tick(44_999);
+  assert.equal(writes.length, 1);
+  clock.tick(1);
   assert.equal(writes[1].revision, 3);
   assert.equal(writes[1].data, payload(4));
   writes[1].resolve();
@@ -41,6 +53,99 @@ test("offline changes wait for the remote checkpoint, then coalesce behind a sin
   assert.equal(sync.status(), "synced");
   assert.equal(stored.at(-1).dirty, false);
   assert.deepEqual(readSave(stored.at(-1)).exploration, { drops: [], mount: null });
+});
+
+test("frequent saves persist locally and upload only the latest progress each minute", async t => {
+  const clock = mockClock(t);
+  const { sync, stored, writes, send } = setup();
+  sync.connect(send);
+  sync.receive(record(1));
+  sync.save(payload(2));
+  writes[0].resolve();
+  await tick();
+
+  for (let i = 1; i <= 14; i++) {
+    clock.tick(4_000);
+    sync.save(payload(2 + i));
+    assert.equal(stored.at(-1).payload, payload(2 + i));
+    assert.equal(stored.at(-1).dirty, true);
+    assert.equal(writes.length, 1);
+  }
+  clock.tick(3_999);
+  sync.save(payload(17));
+  assert.equal(sync.status(), "pending");
+  clock.tick(1);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].data, payload(17));
+  writes[1].resolve();
+  await tick();
+
+  sync.save(payload(18));
+  clock.tick(59_999);
+  assert.equal(writes.length, 2);
+  clock.tick(1);
+  assert.equal(writes[2].data, payload(18));
+  writes[2].resolve();
+  await tick();
+  assert.equal(sync.status(), "synced");
+  clock.tick(180_000);
+  assert.equal(writes.length, 3);
+});
+
+test("reconnecting keeps the deadline and uploads overdue local changes once", async t => {
+  const clock = mockClock(t);
+  const { sync, writes, send } = setup();
+  sync.connect(send);
+  sync.receive(record(1));
+  sync.save(payload(2));
+  writes[0].resolve();
+  await tick();
+  sync.save(payload(3));
+  sync.disconnect();
+  clock.tick(20_000);
+  sync.connect(send);
+  assert.equal(writes.length, 1);
+  sync.disconnect();
+  sync.save(payload(4));
+  clock.tick(50_000);
+  assert.equal(writes.length, 1);
+  sync.connect(send);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].data, payload(4));
+});
+
+test("a queued upload cannot overwrite another device or survive sign-out", async t => {
+  const clock = mockClock(t);
+  const { sync, writes, send } = setup();
+  sync.connect(send);
+  sync.receive(record(1));
+  sync.save(payload(2));
+  writes[0].resolve();
+  await tick();
+  sync.save(payload(7));
+  sync.receive(record(3));
+  clock.tick(60_000);
+  assert.equal(sync.status(), "conflict");
+  assert.equal(writes.length, 1);
+  sync.resolve(false);
+  sync.save(payload(8));
+  writes[1].resolve();
+  await tick();
+  sync.save(payload(9));
+  sync.stop();
+  clock.tick(60_000);
+  assert.equal(writes.length, 2);
+  assert.equal(sync.local.dirty, true);
+
+  const resumed = setup(sync.local);
+  resumed.sync.connect(resumed.send);
+  assert.equal(resumed.writes.length, 0);
+  resumed.sync.receive(sync.remote);
+  assert.equal(resumed.writes.length, 1);
+  assert.equal(resumed.writes[0].data, payload(9));
+  resumed.writes[0].resolve();
+  await tick();
+  assert.equal(resumed.sync.status(), "synced");
 });
 
 test("new progress loads in the menu and never swaps characters during a run", () => {
