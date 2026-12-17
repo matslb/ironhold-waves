@@ -22,7 +22,7 @@ export const requests = {
 };
 
 export function briefQuest(quest, locked) {
-  if (locked) return "You’ll need a horse first. Rowan can get you one at the Homestead.";
+  if (locked) return "You’ll need a horse first. Visit Rowan at the East Meadow stables.";
   if (quest.state === "ready") return "That takes care of it. Your reward is ready.";
   if (quest.state === "active" && quest.id !== "crownringTrial") {
     return quest.objective + " · " + quest.progress + " of " + quest.target + " complete.";

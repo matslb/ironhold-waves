@@ -316,7 +316,8 @@ export const biomeVillagerVoices = {
 
 // Pair route destinations with the same public professions as the dialogue UI.
 const residents = [
-  ["meadow", "at the homestead", "Mira", "Torren", "Sella", "Rowan"],
+  ["meadow", "at the homestead", "Mira", "Torren", "Sella"],
+  ["meadow", "at the stables in East Meadow", "Rowan"],
   ["meadow", "in East Meadow", "Borin", "Nessa", "Calder"],
   ["meadow", "in West Meadow", "Ira", "Pavel", "Lina"],
   ["mountain", "in Dragonspine village", "Kael", "Ingrid", "Sten"],
@@ -427,7 +428,7 @@ export const questDialoguePacks = {
     conversationTags: ["starter", "mount", "oats", "travel"],
     dialogue: {
       available: "Boots will get you across this valley, but a horse will get you back before the bread cools. Gather wild oats and I will saddle one that already likes your shadow.",
-      active: "The oats grow wild along the field edges and the sunny banks. Pick them ripe — she can tell the difference, and she holds grudges.",
+      active: "The oats grow wild in the fields just south of the stables. Pick them ripe — she can tell the difference, and she holds grudges.",
       ready: "She has been watching you cross the yard all week. Hand over those oats and go meet your horse.",
       readyStatus: "Oats gathered",
       done: "Treat her well and keep your seat through the rough ground. The whole valley just got smaller for you.",
@@ -890,7 +891,7 @@ const errands = {
   },
   horse: {
     topic: /\b(horses?|oats?|saddle)\b/,
-    where: "Gather four bunches of wild oats by the meadow fields. Bring them back to the homestead for a horse."
+    where: "Gather four bunches of wild oats south of East Meadow and return to the stables for a horse."
   },
   spiders: {
     topic: /\b(spiders?|webs?)\b/,
@@ -1142,7 +1143,7 @@ function selectCanonResponse(input, context, packet) {
   if (/\b(fast travel|beacons?|goldsail|briar arch|frostspire|sun wheel|teleport)\b/.test(query) && !/\b(wayfinder|writs?|waystones?|redraws?)\b/.test(query)) {
     return answer("travel", fact("beacons"));
   }
-  if (/\b(horse|horses|oats)\b/.test(query) && name !== "Rowan" && !/\b(tack|waymarks?)\b/.test(query)) return directions("Rowan", true);
+  if (/\b(horses?|oats|stables?)\b/.test(query) && name !== "Rowan" && !/\b(tack|waymarks?)\b/.test(query)) return directions("Rowan", true);
   if (/\b(tack|waymarks?)\b/.test(query) && name !== "Quartermaster Pell") return directions("Quartermaster Pell", true);
   if (/\b(crownring|arena|sigils?|blood oath|redraws?)\b/.test(query) && service !== "Crownring") return directions("Steward Bryn", true);
   if (/\b(bellwater|underworks|grate)\b/.test(query) && service !== bellwater.name) return directions(bellwater.keeper, true);
@@ -1154,7 +1155,7 @@ function selectCanonResponse(input, context, packet) {
     if (reply) return answer("service", reply);
   }
   if (job && locked && (help || status || where || task?.topic.test(query) || /\b(locked|unlock|blocked|cant)\b/.test(query))) {
-    return answer("lead", "Get a horse first. Bring Rowan four bunches of wild oats at the homestead, then return to me for tack.", "Rowan");
+    return answer("lead", "Get a horse first. Bring Rowan four bunches of wild oats at the East Meadow stables, then return to me for tack.", "Rowan");
   }
   if (reward || gear) {
     if (!job && next) {

@@ -7091,10 +7091,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function addHorseQuestItems(group, random) {
-    for (let i = 0; i < 7; i += 1) {
-      const point = randomExplorationPoint(random, 13, 95, (x, z) => biomeAt(x, z) === "meadow" && Math.hypot(x, z) > 18);
-      createQuestItem(group, "horse", point.x, point.z, random, { color: 0xffd889 });
+  function addEastMeadowStable(group, village, random) {
+    // The south gap between the last two houses opens toward the well.
+    const stable = addStable(group, village.x + .6, village.z + 17.5);
+    const yard = offsetFromFacing(stable.position.x, stable.position.z, stable.rotation.y, 5.6);
+    const { origin } = game.exploration;
+    game.npcs.push(createFriendlyNpc(origin.x + yard.x, origin.z + yard.z, random, 1.7, "Rowan", "horse", "meadow"));
+  }
+
+  function addHorseQuestItems(group, village, random) {
+    // Spread the oats beyond the south edge of town, on both sides of
+    // the stable. The field placement pass clears any obstructed footing.
+    for (let i = -3; i <= 3; i++) {
+      const x = village.x + i * 7 + (random() - .5) * 3;
+      const z = village.z + 27 + random() * 10;
+      createQuestItem(group, "horse", x, z, random, { color: 0xffd889 });
     }
   }
 
@@ -7948,9 +7959,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const here = inTalkingRange(target);
     const title = here ? "Talk to " + name : direct ? "Track " + name : localOffer(target);
     const detail = here || direct ? localOffer(target) : "Track " + name;
+    const place = !here && target.questId === "horse" ? " · East Meadow" : "";
     return {
       id: "person", title,
-      detail: detail + " · " + travelHint(player.position, target.group.position),
+      detail: detail + place + " · " + travelHint(player.position, target.group.position),
       action: () => {
         if (inTalkingRange(target)) openNpcDialog(target);
         else followLead({ person: name });
@@ -8444,7 +8456,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     questAcceptButton.hidden = !showJob || locked || quest.state !== "available";
     questClaimButton.hidden = !showJob || quest.state !== "ready";
     questTrackButton.hidden = !showJob || (!locked && (quest.state !== "active" || quest.id === "crownringTrial"));
-    questTrackButton.textContent = locked ? "Find Rowan" : "Track objective";
+    questTrackButton.textContent = locked ? "Find Rowan in East Meadow" : "Track objective";
     questServiceButton.hidden = !service || blocked || (!!page && response?.matched !== "service" && !taskAnswer);
     questServiceButton.textContent = service && (service === "crownring" && online.role
       ? serviceButtonLabel(service, npc).replace(/^Enter /, "Start ") + " for party"
@@ -9260,7 +9272,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const positions = game.questItems
         .filter(item => item.questId === "horse")
         .map(item => item.position);
-      const area = aggregateQuestArea(positions, 28, 38, 92);
+      const area = aggregateQuestArea(positions, 4, 12, 38);
       return area ? [{ ...area, color }] : [];
     }
     if (quest.id === "raiders") {
@@ -9790,7 +9802,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "Hooves for the Long Road",
         "Rowan",
         "A good horse will cross this valley faster than any pair of boots. Gather wild oats, and I will saddle one that already likes your shadow.",
-        "Gather wild oats",
+        "Gather wild oats south of East Meadow",
         "A loyal horse mount",
         "collect",
         4
@@ -10622,7 +10634,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (bankDistance(localX,localZ)<9 || bridgeAt(localX,localZ,4)) return true;
     // Keep the opening view from the farmhouse to the moving sails clear.
     if (terrainLineInfluence(localX, localZ, 4, -5, 16, 21, 5.2) > 0) return true;
-    if (terrainLineInfluence(localX, localZ, -10.95, -2, -10.95, -9, 4.25) > 0) return true;
     if (Math.hypot(localX, localZ) < 11 || beaconAt(localX, localZ, 7)) {
       return true;
     }
@@ -11167,7 +11178,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     applySavedExplorationProgress();
     game.exploration.xp = getCharacterProgress().xp;
     addExplorationHouse(group, 0, 0, settlement.homestead, 0, "meadow");
-    addStable(group, -10.95, 0);
     game.exploration.lookouts = beacons.map(mark => {
       const base = makeDecorGroup(group, mark.x, mark.z, mark.id === "mill" ? 0.19 : 0);
       if (mark.id === "mill") base.userData.entrance = { id: "mill", depth: 2.23, biome: "meadow" };
@@ -11181,13 +11191,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x + 8.3, game.exploration.origin.z - 5.45, random, 4.5, "Sella", "villages", "meadow"));
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x - 2.4, game.exploration.origin.z - 5.2, random, 4.5, "Mira", "herbs", "meadow"));
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x + 2.4, game.exploration.origin.z - 5.5, random, 4.5, "Torren", "raiders", "meadow"));
-    game.npcs.push(createFriendlyNpc(game.exploration.origin.x - 10.0, game.exploration.origin.z - 4.85, random, 4.5, "Rowan", "horse", "meadow"));
+    const eastMeadow = villageSpecs[0];
+    addEastMeadowStable(group, eastMeadow, random);
 
     for (const lake of lakeSpecs) {
       addExplorationLake(group, lake.x, lake.z, lake.rx, lake.rz, random);
     }
     addHerbQuestItems(group, random);
-    addHorseQuestItems(group, random);
+    addHorseQuestItems(group, eastMeadow, random);
 
     for (let i = 0; i < villageSpecs.length; i += 1) {
       const village = villageSpecs[i];

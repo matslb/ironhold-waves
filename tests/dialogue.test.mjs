@@ -154,3 +154,15 @@ test("unrecognized questions offer useful alternatives without persisting or rep
   assert.doesNotThrow(() => ask("__proto__", "hello", { questId: "constructor", biome: "__proto__" }));
   assert.deepEqual(readAssistedConversationLog(), before);
 });
+
+test("mount referrals and return directions lead to the East Meadow stables", () => {
+  for (const reply of [
+    ask("Sella","Where can I get a horse?"),
+    ask("Mira","Where are the stables?"),
+    ask("Quartermaster Pell","Why locked?",{locked:true}),
+    ask("Rowan","Where can I find oats?",{questId:"horse",questState:"active"})
+  ]) {
+    assert.match(reply.text,/East Meadow/);
+    assert.doesNotMatch(reply.text,/homestead/i);
+  }
+});

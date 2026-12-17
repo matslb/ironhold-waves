@@ -103,7 +103,7 @@ export function marketState(purse, {character, weapon, level, apparel, hasMount,
     const locked = !owned && (!Number.isFinite(level) || level < unlock) && unlock > 1;
     const blocked = busy ? "Finish your move first"
       : locked ? "Unlocks at level " + unlock
-      : needsMount ? "Earn a mount from Rowan" : "";
+      : needsMount ? "Visit Rowan in East Meadow for a mount" : "";
     return { ...item, level:unlock, equipped, owned, locked, blocked };
   });
   const held = equipmentDefs[weapon];

@@ -49,7 +49,7 @@ const context = vm.createContext({
   makeSphere(r, material, x, y, z) { return primitive("sphere", [r], material, x, y, z); }
 });
 context.architecture = createArchitecture(context);
-for (const name of ["offsetFromFacing", "addExplorationHouse", "makeHouseShell", "makePitchedHouseRoof", "addStable", "addDesertHouse", "addMountainHouse",
+for (const name of ["offsetFromFacing", "addExplorationHouse", "makeHouseShell", "makePitchedHouseRoof", "addStable", "addEastMeadowStable", "addHorseQuestItems", "addDesertHouse", "addMountainHouse",
   "addCityWalls", "addCurtainWall", "addWallTower", "addGatehouse",
   "addSwampHouse", "addBriarHouse", "addMeadowHouse", "addCityHouse", "addCityChurch", "addCityCastle", "addMerlonRow", "addCrenelRing",
   "makeDecorGroup", "addCart", "addLanternPost", "addBucket", "addBarrel", "addCrateStack", "addTrough",
@@ -343,6 +343,37 @@ test("townhouses have a full upper storey and civic roofs rise above them", () =
   for (const height of houses) assert.ok(height > 10 && height < 12);
   for (const builder of ["addCityCastle", "addCityChurch"]) {
     assert.ok(top(context[builder](root, 0, 0)) > Math.max(...houses) * 1.65, builder);
+  }
+});
+
+test("East Meadow has a walkable stable yard and all seven oats in the adjoining fields", () => {
+  const origin = {x:180, z:0};
+  for (const roll of [0, .5, .999]) {
+    const group = new Group(), oats = [];
+    const town = {x:100 + roll * 14, z:-175 - roll * 12};
+    const game = {exploration:{origin}, npcs:[]};
+    Object.assign(context, {game,
+      createFriendlyNpc:(x,z,random,radius,name,id)=>({x:x-origin.x,z:z-origin.z,radius,name,id}),
+      createQuestItem:(group,id,x,z)=>oats.push({id,x,z})
+    });
+    colliders.length=0;
+    context.addEastMeadowStable(group, town, ()=>roll);
+    context.addHorseQuestItems(group, town, ()=>roll);
+    const [trainer]=game.npcs;
+    assert.equal(trainer.name,"Rowan");
+    assert.equal(trainer.id,"horse");
+    assert.ok(Math.hypot(trainer.x-5.6,trainer.z+7)>170);
+    const stable=group.children[0].position;
+    assert.ok(Math.hypot(stable.x-town.x,stable.z-town.z)<22);
+    assert.ok(Math.hypot(trainer.x-stable.x,trainer.z-stable.z)<6);
+    for (const [x,z,,,box] of colliders) {
+      assert.ok(wallDistance({x,z,box},trainer.x,trainer.z)>trainer.radius+.74);
+    }
+    assert.equal(oats.length,7);
+    for (const oat of oats) {
+      assert.equal(oat.id,"horse");
+      assert.ok(oat.z>stable.z && Math.hypot(oat.x-town.x,oat.z-town.z)<45);
+    }
   }
 });
 

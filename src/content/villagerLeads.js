@@ -17,13 +17,13 @@ export const villagerLeads = {
     greeting: "Ask the marshal about waystones or Edda Thorn about Briarfall's timber road.",
     leads: ["Marshal Rowan Vale", "Edda Thorn"]
   },
+
+  // East Meadow
   Rowan: {
     role: "Horse trainer",
     greeting: "Pell fits a horse for distance. Saffa raises coursers for the dunes.",
     leads: ["Quartermaster Pell", "Saffa"]
   },
-
-  // East Meadow
   Borin: {
     role: "Hay farmer",
     greeting: "Four bundles of wild oats for Rowan's horse. Six stems of greenfire for Mira.",

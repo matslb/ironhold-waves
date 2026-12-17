@@ -22,7 +22,7 @@ export const thanks = {
 };
 
 export const trialInvitation = "At each bell, bank your bonus or fight another wave.";
-export const needsHorse = "You’ll need a horse first. Rowan can get you one at the Homestead.";
+export const needsHorse = "You’ll need a horse first.";
 
 export function recording(npc, text) {
   if (!npc || !text || !Object.hasOwn(villagerLeads,npc.name)) return "";
