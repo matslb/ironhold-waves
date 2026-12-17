@@ -581,6 +581,21 @@ canvas {
   border-radius: 999px;
 }
 
+/* Fletching closes around the reticle as the string comes to anchor. */
+.bow-sight { display: none; }
+.drawing .bow-sight { display: block; position: absolute; inset: 50%; }
+.bow-sight::before, .bow-sight::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border-top: 2px solid var(--shot-ready, #fff2ccdb);
+  border-right: 2px solid var(--shot-ready, #fff2ccdb);
+}
+.bow-sight::before { right: var(--draw-gap); transform: rotate(45deg); }
+.bow-sight::after { left: var(--draw-gap); transform: rotate(225deg); }
 .reticle.full-draw { --shot-ready: #ffce54; }
 .reticle.overload { --shot-ready: #63f7ff; }
 .reticle:is(.full-draw,.overload)::before,

@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 import { clamp, smoothstep as ease } from "../core/math.js";
-import { contactBeat } from "./heroMotion.js";
+import { contactBeat, bowFrame } from "./heroMotion.js";
 
 const up = new THREE.Vector3(0, 1, 0);
 const { PI, sin, cos } = Math;
@@ -136,13 +136,16 @@ export function createFirstPersonHands({ materials: m, makeBox, makeCylinder, ma
 
   function bowPose(player, spread, t, beat, kind) {
     const snap = player.partingPoseTimer > 0 && !kind ? ease(0, .27, player.partingPoseTimer) : 0;
-    const lift = snap || ease(0, beat * .8, t) * (1 - ease(beat + .1, 1, t));
-    const draw = snap ** 6 || ease(beat * .46, beat * .95, t) * (1 - ease(beat, beat + .072, t));
+    kind = player.draw?.kind || kind;
+    const frame = kind && bowFrame(player, t, kind);
+    const lift = snap || frame?.lift || 0;
+    const draw = snap ** 6 || frame?.draw || 0;
     const release = ease(beat, beat + .072, t) * (1 - ease(beat + .14, 1, t));
     pivot.position.set((-.394 + .181 * lift) * spread, -.305 + .156 * lift, -.86 - .27 * lift);
     pivot.rotation.set(.07 + .055 * release, 1.36 - 1.385 * lift, -.42 + (kind === "pierce" ? .14 : .385) * lift, "YXZ");
     left.grip(0, -.048, -.1);
     const { upper, lower, center, arrow } = weapon.userData.bowString;
+    weapon.userData.bowString.drawAmount = draw;
     center.set(0, 0, .15 + .51 * draw + .14 * (1 - lift));
     stringSegment(upper, .48, center);
     stringSegment(lower, -.48, center);

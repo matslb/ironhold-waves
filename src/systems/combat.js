@@ -4,27 +4,61 @@ export const FOLLOW_GAIN = 6;
 export const OPEN_TIME = 1.35;
 export const CREST_BURST_STUN = .4;
 export const SPARK_TIME = 3.5;
-export const DRAW_TIME = 1.2;
-export const STEADY_TIME = .4;
 export const QUICK_RANGE = 12;
 export const RIPOSTE_TIME = 1.6;
 export const TIP_DISTANCE = 2.65;
 export const burstRadius = 3.35;
+export const DRAW_TIME = .9;
+export const STEADY_TIME = .18;
+const FULL_ARROW = 2.2;
+export const MOVING_DRAW = .88;
+const movingLimit = kind => kind === "arrow" ? MOVING_DRAW : .97;
+const NOCK_TIME = .14;
+const STILL_SPEED = .15;
 
-export function resetTechnique(actor) {
-  actor.riposteTime = actor.drawTime = actor.secondaryBuffer = 0;
-  actor.technique = "";
-  actor.drawBlocked = false;
+export function beginDraw(actor, kind) {
+  if (actor.draw || actor.rollTimer > 0) return false;
+  actor.draw = { kind, time: 0, still: 0, power: 0, released: false };
+  return true;
 }
 
-export function advanceTechnique(actor, dt, moving = false) {
-  actor.riposteTime = Math.max(0, (actor.riposteTime || 0) - dt);
-  // A ranger can nock on the move, but must finish the draw on steady feet.
-  // Looking around never interrupts a draw.
-  if (actor.character === "ranger") {
-    actor.drawBlocked = moving || actor.rollTimer > 0 || (actor.attacking && actor.attackKind !== "arrow");
-    actor.drawTime = Math.max(actor.drawBlocked ? STEADY_TIME : 0, (actor.drawTime || 0) - dt);
+// A tap still has a short nock. Once the string is under tension the
+// release samples the last visible frame, even at a low frame rate.
+export function advanceDraw(actor, dt, held, moving) {
+  const draw = actor.draw;
+  draw.released ||= !held;
+  const movingNow = moving || Math.hypot(actor.velocity?.x || 0, actor.velocity?.z || 0) > STILL_SPEED;
+  draw.blocked = movingNow;
+  const limit = movingLimit(draw.kind);
+  if (draw.released && draw.time >= NOCK_TIME) {
+    if (movingNow) draw.power = draw.tension * limit;
+    return true;
   }
+  draw.time = Math.min(draw.released ? NOCK_TIME : DRAW_TIME, draw.time + dt);
+  draw.still = movingNow ? 0 : Math.min(STEADY_TIME, draw.still + dt);
+  const tension = draw.time < NOCK_TIME ? .26 * draw.time / NOCK_TIME
+    : .26 + .74 * (draw.time - NOCK_TIME) / (DRAW_TIME - NOCK_TIME);
+  draw.tension = tension;
+  draw.power = tension * (limit + (1 - limit) * draw.still / STEADY_TIME);
+  return false;
+}
+
+export function shotPower(action, state) {
+  if (!["arrow", "pierce", "heartseeker"].includes(action) || !Number.isFinite(state.shotPower)) return;
+  // Room velocities are rounded to hundredths on each axis.
+  const moving = Math.hypot(state.vx || 0, state.vz || 0) > STILL_SPEED + .01;
+  return Math.max(0, Math.min(moving ? movingLimit(action) : 1, state.shotPower));
+}
+
+export function resetTechnique(actor) {
+  actor.riposteTime = actor.secondaryBuffer = 0;
+  actor.technique = "";
+  actor.draw = null;
+  actor.shotPower = undefined;
+}
+
+export function advanceTechnique(actor, dt) {
+  actor.riposteTime = Math.max(0, (actor.riposteTime || 0) - dt);
   actor.secondaryBuffer = Math.max(0, (actor.secondaryBuffer || 0) - dt);
 }
 
@@ -42,20 +76,17 @@ export function commitPrimary(actor, tuning) {
     return "riposte";
   }
   const ranger = actor.character === "ranger";
-  if (ranger) {
-    const ready = !actor.drawTime;
-    actor.drawTime = DRAW_TIME;
-    if (ready) return "draw";
-  } else if (actor.character !== "wizard") return "";
+  if (ranger && actor.shotPower === 1) return "draw";
+  if (!ranger && actor.character !== "wizard") return "";
   const cost = ranger ? tuning.arrowFocusCost : tuning.lightningManaCost;
   if (actor.mana < cost) return "spent";
   actor.mana -= cost;
   return "";
 }
 
-export function techniqueFor(action, value) {
+export function techniqueFor(action, value, power) {
   if (action === "slash" && value === "riposte") return value;
-  if (action === "arrow" && value === "draw") return value;
+  if (action === "arrow" && value === "draw" && (power === undefined || power === 1)) return value;
   if ((action === "arrow" || action === "lightning") && value === "spent") return value;
   return "";
 }
@@ -102,7 +133,20 @@ export function tickEnemyCombat(enemy, dt) {
 // A single direct hit takes the opening. A skill can create the next
 // opening by interrupting a real windup. Damage over time bypasses this.
 export function resolveStrike(enemy, attack, distance, damage, covered = false) {
-  const { action, technique } = attack;
+  const { action, technique, shotPower: power } = attack;
+  // A starter arrow deals 4 at the nock, 23 at the running limit and
+  // 37 at the anchor. Scale the whole curve with the equipped bow.
+  if (action === "arrow") {
+    if (technique === "draw") damage *= FULL_ARROW;
+    else if (power !== undefined) {
+      // The final stretch is available only on steady feet. Ramp up
+      // continuously as the hand approaches the anchor.
+      const finish = Math.max(0, (power - MOVING_DRAW) / (1 - MOVING_DRAW));
+      damage *= 1.6 * power ** 1.35 + (FULL_ARROW - 1.6) * finish ** 2;
+    }
+  } else if (power !== undefined) {
+    damage *= .65 + .35 * power ** 1.65;
+  }
   const opening = enemy.openTime > 0;
   const tip = action === "thrust" && distance >= TIP_DISTANCE;
   // Check the incoming angle before spending a mark or the cast's one refund.
@@ -120,7 +164,6 @@ export function resolveStrike(enemy, attack, distance, damage, covered = false) 
     stun = .65;
     label = "Riposte";
   } else if (technique === "draw") {
-    damage *= 2.2;
     label = "Full draw";
   } else if (tip) {
     damage *= 1.65;
@@ -146,7 +189,8 @@ export function resolveStrike(enemy, attack, distance, damage, covered = false) 
   // Gradual falloff from 12 to 20 metres. Steady shots and special
   // abilities keep their reach. Distance is measured from the launch spot.
   if ((action === "arrow" || action === "lightning") && technique !== "draw" && distance > QUICK_RANGE) {
-    damage *= 1 - Math.min(.5, (distance - QUICK_RANGE) / 16);
+    const falloff = power === undefined ? 1 : Math.min(1, (1 - power) * 2);
+    damage *= 1 - falloff * Math.min(.5, (distance - QUICK_RANGE) / 16);
     if (!label) label = "Distant";
   }
   if (opening) {

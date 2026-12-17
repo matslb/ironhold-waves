@@ -112,3 +112,15 @@ test("quiet motion removes idle sway and preserves combat timing", () => {
     assert.ok(!pose(hero, action, quiet).matrixWorld.equals(rest));
   }
 });
+
+test("eye view draws continuously to the same anchor as the shot's power", () => {
+  const { pose } = fixture();
+  for (const kind of ["arrow", "pierce", "heartseeker"]) {
+    for (const power of [.26,.5,.85,1]) {
+      const string = pose("ranger", { draw:{ kind, power } }).userData.bowString;
+      assert.equal(string.drawAmount, power);
+      assert.ok(Math.abs(string.center.z - (.15 + .51 * power)) < 1e-6);
+      assert.ok(string.arrow.visible && string.arrow.position.equals(string.center));
+    }
+  }
+});

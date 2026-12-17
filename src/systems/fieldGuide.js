@@ -112,10 +112,10 @@ function renderHero(body, page, progress, touch) {
 function renderControls(body, touch) {
   const groups = touch ? [
     ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
-    ["Play", [["Hold attack", "Repeat your first ability"], ["Drink", "Use a stored potion"], ["World", "Map, quests and gear"], ["Menu", "Settings and kits"], ["Chat", "Message your party"]]]
+    ["Play", [["Hold attack", "Repeat attacks or draw your bow"], ["Drink", "Use a stored potion"], ["World", "Map, quests and gear"], ["Menu", "Settings and kits"], ["Chat", "Message your party"]]]
   ] : [
     ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["P", "First / third person"], ["Q / E", "Turn with the cursor free"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["M", "Change mount"], ["G", "Change kit"]]],
-    ["Play", [["Space", "Hold to repeat attacks"], ["H", "Drink a stored potion"], ["Tab", "Map, quests and gear"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["V", "Mute sound"], ["Esc", "Pause or go back"]]]
+    ["Play", [["Space", "Hold to repeat or draw a bow"], ["H", "Drink a stored potion"], ["Tab", "Map, quests and gear"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["V", "Mute sound"], ["Esc", "Pause or go back"]]]
   ];
   const grid = el("div", "guide-controls");
   for (const [heading, rows] of groups) {
@@ -129,8 +129,8 @@ function renderControls(body, touch) {
     grid.append(col);
   }
   body.append(grid, el("p", "guide-note", touch
-    ? "Play in landscape. Aim with one finger while moving and attacking with the others."
-    : "Click the game to aim with the mouse. Hold the left button to keep attacking."));
+    ? "Play in landscape. Rangers can drag a held shot to aim, then lift to fire."
+    : "Click the game to aim with the mouse. Rangers hold to draw and release to shoot."));
 }
 
 function renderWorld(body, rewards, touch) {

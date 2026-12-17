@@ -51,6 +51,13 @@ export function createRangerBowPoseSystem({ THREE }) {
     pivot.position.x += (-.7 + .39 * (raise || 0) - pivot.position.x) * ease;
     pivot.position.y += (1 + lift * .62 + .024 * kick - pivot.position.y) * ease;
     pivot.position.z += (-.08 - lift * .4 - .136 * (raise || 0) - pivot.position.z) * ease;
+    // Push the bow out with the left arm as the right hand comes to
+    // anchor. This keeps the starting nock within reach across the chest.
+    if (actor.draw) {
+      const reach = lift * (1 - amount);
+      pivot.position.x += .16 * reach;
+      pivot.position.z += .22 * reach;
+    }
     string.drawAmount = amount > 0.001 ? amount : 0;
 
     let scratch = scratchByString.get(string);
@@ -63,7 +70,7 @@ export function createRangerBowPoseSystem({ THREE }) {
     if (string.holding && actor.rightArm) {
       // The chest anchor sits in front of the jerkin; convert through the
       // actual rider/root transforms rather than assuming world height zero.
-      scratch.anchor.set(.08, 1.62, -.52);
+      scratch.anchor.set(.31, 1.69, -.46);
       pivot.parent.localToWorld(scratch.anchor);
       weapon.worldToLocal(scratch.anchor);
       string.center.lerp(scratch.anchor, amount);

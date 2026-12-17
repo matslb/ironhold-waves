@@ -12,7 +12,7 @@ export function stickAxes(dx, dy, radius, deadZone = 0.12) {
 // Each finger owns one gesture. Captured pointers keep movement/guard alive
 // outside their button, and every cancellation path releases only that finger.
 export function createHandheldInput({ window, stick, thumb, lookSurface, buttons,
-  enabled = false, canPlay, onEnable, onLook, onAction, onSecondaryRelease }) {
+  enabled = false, canPlay, onEnable, onLook, onAction, onSecondaryRelease, onCancel, canAimWith }) {
   const state = { x: 0, z: 0, attackHeld: false, secondaryHeld: false };
   const pointers = new Map();
   let stickId = null;
@@ -31,10 +31,11 @@ export function createHandheldInput({ window, stick, thumb, lookSurface, buttons
     for (const pointer of pointers.values()) if (pointer.action === action) return true;
     return false;
   }
-  function release(id) {
+  function release(id, cancelled = false) {
     const pointer = pointers.get(id);
     if (!pointer) return;
     pointers.delete(id);
+    if (cancelled && pointer.action) onCancel?.(pointer.action);
     let elementHeld = false;
     for (const other of pointers.values()) if (other.element === pointer.element) elementHeld = true;
     if (!elementHeld) pointer.element.classList?.remove("pressed");
@@ -51,7 +52,7 @@ export function createHandheldInput({ window, stick, thumb, lookSurface, buttons
     try { if (pointer.element.hasPointerCapture?.(id)) pointer.element.releasePointerCapture(id); } catch {}
   }
   function reset() {
-    for (const id of pointers.keys()) release(id);
+    for (const id of pointers.keys()) release(id, true);
     state.x = state.z = 0;
     state.attackHeld = state.secondaryHeld = false;
   }
@@ -70,7 +71,7 @@ export function createHandheldInput({ window, stick, thumb, lookSurface, buttons
   }
   function bindRelease(element) {
     for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-      element.addEventListener(name, event => release(event.pointerId));
+      element.addEventListener(name, event => release(event.pointerId, name !== "pointerup"));
     }
   }
   stick.addEventListener("pointerdown", event => {
@@ -107,11 +108,19 @@ export function createHandheldInput({ window, stick, thumb, lookSurface, buttons
     const action = button.dataset.touchAction;
     button.addEventListener("pointerdown", event => {
       if (!accepts(event) || button.disabled) return;
-      capture(event, button, { kind: "action", action });
+      capture(event, button, { kind: "action", action, x: event.clientX, y: event.clientY });
       button.classList.add("pressed");
       if (action === "attack") state.attackHeld = true;
       if (action === "secondary") state.secondaryHeld = true;
       onAction(action);
+    });
+    // A bow can be aimed and released with one thumb while the other moves.
+    button.addEventListener("pointermove", event => {
+      const pointer = pointers.get(event.pointerId);
+      if (!pointer || pointer.element !== button || !canAimWith?.(action) || !canPlay()) return;
+      event.preventDefault();
+      onLook(event.clientX - pointer.x, event.clientY - pointer.y);
+      pointer.x = event.clientX; pointer.y = event.clientY;
     });
     bindRelease(button);
     // A focused button remains usable with keyboard/screen-reader activation.
@@ -123,8 +132,8 @@ export function createHandheldInput({ window, stick, thumb, lookSurface, buttons
   }
   window.addEventListener("pointerdown", event => { if (event.pointerType === "touch") enable(); }, { capture: true, passive: true });
   window.addEventListener("pointerup", event => release(event.pointerId));
-  window.addEventListener("pointercancel", event => release(event.pointerId));
+  window.addEventListener("pointercancel", event => release(event.pointerId, true));
   window.addEventListener("blur", reset);
   window.addEventListener("resize", reset);
-  return { state, reset, update() { if (!canPlay()) reset(); }, get enabled() { return enabled; } };
+  return { state, reset, held: holdState, update() { if (!canPlay()) reset(); }, get enabled() { return enabled; } };
 }

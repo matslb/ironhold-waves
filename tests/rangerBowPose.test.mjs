@@ -86,3 +86,22 @@ test("idle or mounted reset releases the string hand and restores arm children w
   assert.ok(Math.abs(a.weaponPivot.position.y - 1) < 1e-6); assert.ok(Math.abs(a.weaponPivot.position.z + 0.08) < 1e-6);
   assert.equal(string.upper.geometry.parameters.height, 1);
 });
+
+test("a held shot pulls the actual nock farther with each increase in power", () => {
+  for (const kind of ["arrow", "pierce", "heartseeker"]) {
+    const a = actor(builders()("ranger_ash_bow"));
+    a.weaponPivot.scale.y = 1.32;
+    const string = a.weaponPivot.children[0].userData.bowString;
+    let last = 0;
+    for (const power of [.26, .4, .62, .8, .97, 1]) {
+      a.draw = {kind, power};
+      rangerShot(a, 0, kind);
+      const distance = string.center.distanceTo(new THREE.Vector3(0, 0, .15));
+      assert.ok(distance > last, kind + " at " + power);
+      assert.equal(string.drawAmount, power);
+      close(string.arrow.position, string.center);
+      assert.ok(string.arrow.visible);
+      last = distance;
+    }
+  }
+});

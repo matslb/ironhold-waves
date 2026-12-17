@@ -29,10 +29,10 @@ export const helpClassGuide = [
   },
   {
     character: "ranger", name: "Ranger", resource: "Focus", combo: "Aim → Full draw",
-    tagline: "Stand still to finish a full draw. Fire when the crosshair turns gold.",
-    lesson: "Stop until the crosshair turns gold. Fire for 220% damage at no cost.",
+    tagline: "Hold to draw. Stand still for gold. Release to fire.",
+    lesson: "Stop to finish the draw. A gold Quick Shot hits hardest and costs no Focus.",
     abilities: [
-      { id: "arrow", keys: "LMB / Space", touch: "Shoot", hint: "Fire rapidly or wait for a full draw." },
+      { id: "arrow", keys: "LMB / Space", touch: "Shoot", hint: "Tap for speed. Hold any arrow for power." },
       { id: "roll", keys: "RMB / K", touch: "Roll", hint: "Dodge in the direction you move." },
       { id: "pierce", keys: "MMB / J", touch: "Flame", hint: "Burn every foe in a line." },
       { id: "parting", keys: "F", touch: "Retreat", hint: "Push enemies away and leap back." },

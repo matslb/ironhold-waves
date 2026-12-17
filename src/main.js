@@ -22,8 +22,8 @@ import { createMarketPreview } from "./systems/marketPreview.js";
 import { makeHoard } from "./systems/treasureArt.js";
 import { createCrownDrops, readCrownDrops } from "./systems/crownDrops.js";
 import {
-  FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, CREST_BURST_STUN, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
-  commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, STEADY_TIME, QUICK_RANGE,
+  FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, CREST_BURST_STUN, SPARK_TIME, beginDraw, advanceDraw, shotPower, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
+  commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, QUICK_RANGE,
   rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, crestCovers, resolveCrest
 } from "./systems/combat.js";
 import { wildQuestDefs, createWildQuests } from "./systems/wildQuests.js";
@@ -1891,7 +1891,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // Damage and reach are read on contact. Keep the equipment that paid
   // for the attack until its recovery ends, including swaps from menus.
   function kitChangeBlocked() {
-    return player.attacking || player.attackCooldown > 0 || player.rollTimer > 0;
+    return !!player.draw || player.attacking || player.attackCooldown > 0 || player.rollTimer > 0;
   }
 
   function equipKit(key, id) {
@@ -3674,6 +3674,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const signature = [key, ring.participants.length, ring.localXpEarned, ring.pot, ring.oath, ring.redraws, ring.redrawn].join("/");
     if (!bell.hidden && signature === bell.dataset.signature) return;
     if (bell.hidden) {
+      player.draw = null;
       keys.clear();
       player.blockHeld = player.blocking = false;
       handheldInput?.reset();
@@ -7445,6 +7446,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const signs = signReader({
     game, player,
     stop() {
+      player.draw = null;
       keys.clear();
       handheldInput?.reset();
       player.blockHeld = player.blocking = false;
@@ -7468,6 +7470,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       showBanner("Clear the doorstep before entering", 1.5);
       return;
     }
+    player.draw = null;
     keys.clear();
     handheldInput?.reset();
     player.blockHeld = player.blocking = false;
@@ -7482,6 +7485,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function leaveHouse(lock = true) {
     if (!visit.active) return;
     visit.close();
+    player.draw = null;
     keys.clear();
     saveProgress();
     updateHud();
@@ -7629,6 +7633,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function stopForDialog() {
+    player.draw = null;
     keys.clear();
     handheldInput?.reset();
     player.blockHeld = false;
@@ -7670,6 +7675,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function restoreGameplayControlAfterActivityEntry() {
+    player.draw = null;
     keys.clear();
     handheldInput?.reset();
     player.blockHeld = false;
@@ -8021,6 +8027,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function openBenchDialog(bench) {
     game.activeBench = bench;
     game.benchOptionIndex = 0;
+    player.draw = null;
     keys.clear();
     handheldInput?.reset();
     player.blockHeld = false;
@@ -11842,6 +11849,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       weaponPivot.rotation.set(0.08, 0, -0.16);
     } else if (ranger) {
       // Carry the bow clear of the cloak so the silhouette reads from behind.
+      weaponPivot.scale.y = 1.32;
       weaponPivot.position.set(-0.7, 1, -0.08);
       weaponPivot.rotation.set(0, -0.3, -0.06);
     } else {
@@ -12468,6 +12476,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!questDialog.hidden) closeQuestDialog();
     closeBenchDialog();
     game.pausedFromPlay = true;
+    player.draw = null;
     keys.clear();
     handheldInput?.reset();
     player.blockHeld = false;
@@ -12518,6 +12527,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     finishPassage();
     game.state = "menu";
     game.pausedFromPlay = false;
+    player.draw = null;
     keys.clear();
     handheldInput?.reset();
     player.blockHeld = false;
@@ -12737,6 +12747,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       mode: game.mode,
       playing: game.state === "playing" || game.state === "paused",
       worldWire: 1,
+      drawing: player.draw?.kind,
+      tension: player.draw ? netRound(player.draw.power, 3) : undefined,
       passage: player.passage ? { kind: player.passage.kind, time: netRound(player.passage.time) } : undefined,
       vx: netRound(player.velocity?.x || 0),
       vz: netRound(player.velocity?.z || 0),
@@ -12756,7 +12768,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       yaw: netRound(player.yaw, 3),
       guarding: player.blocking,
       parryPose: netRound(player.motion?.parry || 0, 2),
-      // Ranged aim elevation in radians, captured at attack start.
+      // Ranged aim elevation in radians. Bows commit aim on release.
       // Older clients ignore it and treat missing values as flat aim.
       aimPitch: Math.round((player.attackAimPitch ?? 0) * 1000) / 1000,
       // Remaining dodge invulnerability (s). The host honors this so a joiner
@@ -12805,6 +12817,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const state = { ...serializePlayerState(), technique: techniqueFor(action, player.technique), combatKey: combatKey() };
     // Older clients omit this flag and keep the original weapon offset.
+    state.shotPower = shotPower(action, player);
     if (player.attackFirstPerson && isProjectileAction(action)) state.firstPerson = true;
     sendOnlineMessage({ kind: "action", action, state });
   }
@@ -12943,6 +12956,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     chatInput.value = "";
     chatInput.placeholder = handheldMode ? "Message your party" : "Message your party - Enter to send, Esc to cancel";
     // Drop any held movement/attack so typing never leaks into gameplay.
+    player.draw = null;
     keys.clear();
     player.blockHeld = false;
     refreshChatFade();
@@ -14360,6 +14374,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       state.z || 0
     );
     remote.targetYaw = state.yaw || 0;
+    if (nextCharacter === "ranger") {
+      const drawing = ["arrow", "pierce", "heartseeker"].includes(state.drawing);
+      remote.draw = drawing ? { kind: state.drawing, power: clamp(numberOrZero(state.tension), 0, 1) } : null;
+      if (drawing) remote.attackAimPitch = clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX);
+    }
     remote.networkAge = Math.min(.12, online.role === "host" ? remote.viewDelay : online.viewDelaySeconds || 0);
     remote.networkVelocity ??= new THREE.Vector3();
     remote.networkVelocity.set(clamp(numberOrZero(state.vx), -40, 40), 0, clamp(numberOrZero(state.vz), -40, 40));
@@ -14581,10 +14600,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     remote.attackAimPitch = clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX);
     remote.attackAimYaw = numberOrZero(state.yaw);
     remote.visualShot = null;
+    remote.shotPower = shotPower(action, state);
     if (!canSimulateSharedWorld() && isProjectileAction(action)) {
       const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks);
       remote.visualShot = {
-        action, sourceId: state.id, technique: techniqueFor(action, state.technique),
+        action, sourceId: state.id, shotPower: remote.shotPower,
+        technique: techniqueFor(action, state.technique, remote.shotPower),
         tuning: combatTuningFor(profile.character, profile),
         yaw: remote.attackAimYaw, pitch: remote.attackAimPitch, firstPerson: state.firstPerson === true
       };
@@ -14594,6 +14615,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // 100 ms, keeping contact and the release itself on the same beat.
     const transit = online.role === "host" ? remote.viewDelay : online.viewDelaySeconds;
     remote.actionAnimTimer = Math.min(.1, transit || 0, duration * contactBeat[action] * .8);
+    if (remote.shotPower !== undefined) {
+      remote.draw = null;
+      remote.actionAnimTimer = duration * contactBeat[action];
+    }
     remote.actionAnimDuration = duration;
     remote.actionAnimHitDone = false;
   }
@@ -14671,9 +14696,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (activity && !arenaListIncludes(activity.participants, state.id)) return;
     if (state.combatKey !== undefined && state.combatKey !== combatKey()) return;
     const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks);
+    const power = shotPower(action, state);
     const attack = {
       action, sourceId: state.id, combatKey: combatKey(),
-      technique: techniqueFor(action, state.technique),
+      shotPower: power,
+      technique: techniqueFor(action, state.technique, power),
       tuning: combatTuningFor(profile.character, profile),
       yaw: numberOrZero(state.yaw),
       pitch: clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX),
@@ -16797,7 +16824,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const mounted = isPlayerMounted();
     const inputX = game.state === "playing" ? movementInputX() : 0;
     const inputZ = game.state === "playing" ? movementInputZ() : 0;
-    advanceTechnique(player, dt, Math.hypot(inputX, inputZ) > .15);
+    advanceTechnique(player, dt);
     player.attackCooldown = Math.max(0, player.attackCooldown - dt);
     const gale = hasSigil("wind");
     player.secondaryCooldown = Math.max(0, player.secondaryCooldown - dt * (gale ? 2 : 1));
@@ -16862,7 +16889,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.velocity.z = lerp(player.velocity.z, tmpVec.z * speed, 1 - Math.pow(0.001, dt));
       // Strafing changes travel direction without turning a committed
       // strike, ranged cast or raised shield away from the target.
-      if (!player.attacking && !player.blocking) player.yaw = yawFromDirection(tmpVec);
+      if (!player.attacking && !player.draw && !player.blocking) player.yaw = yawFromDirection(tmpVec);
       player.walkTime += dt * speed * (mounted ? 0.4 : 1);
     } else {
       player.velocity.x = lerp(player.velocity.x, 0, 1 - Math.pow(0.0001, dt));
@@ -16887,6 +16914,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
 
+    if (player.draw) {
+      if (mounted || !canUseHandheldControls()) player.draw = null;
+      else {
+        player.yaw = game.cameraYaw;
+        player.attackAimPitch = playerAimPitch();
+        if (advanceDraw(player, dt, holdingBow(player.draw.kind), !!(inputX || inputZ))) releaseBow();
+      }
+    }
     if (player.attacking) {
       player.attackTimer += dt;
       const t = player.attackTimer / player.attackDuration;
@@ -16987,6 +17022,38 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ridePosture(actor, mount, dt);
   }
 
+  const bowButton = { arrow: "attack", pierce: "special", heartseeker: "payoff" };
+  function holdingBow(kind) {
+    if (handheldInput?.held(bowButton[kind])) return true;
+    if (kind === "pierce") return keys.has("KeyJ") || keys.has("MouseMiddle");
+    if (kind === "heartseeker") return keys.has("KeyC");
+    return keys.has("Space") || keys.has("MousePrimary");
+  }
+
+  function releaseBow() {
+    const { kind, power, time } = player.draw;
+    player.draw = null;
+    const tuning = combatTuningFor();
+    player.shotPower = power;
+    player.technique = kind === "arrow" ? commitPrimary(player, tuning) : "";
+    if (kind !== "arrow") {
+      const cost = kind === "pierce" ? tuning.pierceFocusCost : tuning.heartseekerFocusCost;
+      if (player.mana < cost) { showBanner("Not enough focus"); return; }
+      player.mana -= cost;
+      if (kind === "heartseeker") player.payoffCooldown = tuning.heartseekerCooldown;
+    }
+    captureRangedAim();
+    player.attacking = true;
+    player.attackKind = kind;
+    player.attackDuration = remoteDuration[kind];
+    // The held pose has already played the windup. Snap on the contact beat.
+    player.attackTimer = contactBeat[kind] * player.attackDuration;
+    player.attackHitDone = false;
+    player.attackCooldown = Math.max(.24, (kind === "arrow" ? .6 : kind === "pierce" ? 1.1 : .85) - time);
+    playSfx(kind === "pierce" ? "flamingArrow" : kind === "heartseeker" ? "pierce" : "arrow", .83 + .19 * power);
+    sendOnlineAction(kind);
+  }
+
   function startAttack() {
     if (player.rollTimer > 0 || player.secondaryBuffer > 0) return;
     if (game.state !== "playing" || !questDialog.hidden || isPlayerMounted() || player.attacking || player.attackCooldown > 0 || player.blocking) {
@@ -17006,10 +17073,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         showAbilityLocked("arrow");
         return;
       }
-      player.attackKind = "arrow";
-      player.attackDuration = 0.34;
-      player.attackCooldown = 0.6;
-      playSfx("arrow", 0.95);
+      return beginDraw(player, "arrow");
     } else if (player.character === "sentinel") {
       if (!hasAbility("thrust")) {
         showAbilityLocked("thrust");
@@ -17145,7 +17209,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.mana -= cost;
     player.attacking = false;
     player.rollTimer = 0.38;
-    player.drawTime = STEADY_TIME;
+    player.draw = null;
     player.invulnTimer = DODGE_IFRAME_SECONDS;
     player.secondaryCooldown = 0.95;
     // Roll toward current input direction, falling back to facing.
@@ -17181,17 +17245,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       showBanner("Not enough focus");
       return false;
     }
-    player.mana -= cost;
-    player.attacking = true;
-    player.attackKind = "pierce";
-    player.attackTimer = 0;
-    player.attackDuration = 0.52;
-    player.attackCooldown = 1.1;
-    player.attackHitDone = false;
-    captureRangedAim();
-    playSfx("flamingArrow", 1.05);
-    sendOnlineAction("pierce");
-    return true;
+    return beginDraw(player, "pierce");
   }
 
   function startSentinelShove() {
@@ -17402,18 +17456,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         showBanner("Not enough focus");
         return false;
       }
-      player.mana -= tuning.heartseekerFocusCost;
-      player.payoffCooldown = tuning.heartseekerCooldown;
-      player.attacking = true;
-      player.attackKind = "heartseeker";
-      player.attackTimer = 0;
-      player.attackDuration = 0.7;
-      player.attackCooldown = 0.85;
-      player.attackHitDone = false;
-      captureRangedAim();
-      playSfx("pierce", 1.1);
-      sendOnlineAction("heartseeker");
-      return true;
+      return beginDraw(player, "heartseeker");
     }
     if (player.character === "sentinel") {
       if (!hasAbility("skewer")) {
@@ -17445,7 +17488,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function localAttack(action, tuning = combatTuningFor()) {
     return {
-      action, tuning, technique: techniqueFor(action, player.technique),
+      action, tuning, technique: techniqueFor(action, player.technique, player.shotPower),
+      shotPower: shotPower(action, player),
       sourceId: online.localId, yaw: player.attackAimYaw ?? player.yaw,
       pitch: player.attackAimPitch ?? playerAimPitch(),
       firstPerson: player.attackFirstPerson
@@ -17460,7 +17504,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.rollTimer = Math.max(player.rollTimer, 0.3);
     player.invulnTimer = Math.max(player.invulnTimer || 0, DODGE_IFRAME_SECONDS);
     player.partingPoseTimer = 0.3;
-    player.drawTime = STEADY_TIME;
+    player.draw = null;
     playSfx("arrow", 1.05);
     sendOnlineAction("parting");
   }
@@ -17634,10 +17678,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     source.z += origin.z;
     if (wallBetween(origin,source)) return;
     if (!activeCombatActivity()) source.y += explorationGroundWorldY(origin.x, origin.z);
-    const speed = frost ? 22 : spell ? 12.8 : tuning.arrowSpeed * (heavy ? 1.23 : pierce ? 1.15 : 1);
+    const speed = frost ? 22 : spell ? 12.8 : tuning.arrowSpeed * (heavy ? 1.23 : pierce ? 1.15 : 1)
+      * (.85 + .15 * (attack.shotPower ?? 1));
     const velocity = direction.multiplyScalar(speed);
     const options = {
-      damage: rollDamage(action, tuning),
+      // Use the midpoint so a shorter draw cannot out-roll a longer one.
+      damage: rollDamage(action, tuning, attack.shotPower === undefined ? Math.random : () => .5),
       stun: frost ? tuning.frostbindStun : heavy ? .8 : 0,
       visualOnly: !canSimulateSharedWorld()
     };
@@ -19062,6 +19108,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startPassage(kind, label, detail, data = {}) {
+    player.draw = null;
     player.passage = { kind, time: 0, ...data };
     passage.show(kind, label, detail);
     player.velocity.set(0, 0, 0);
@@ -19378,7 +19425,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     camera.updateMatrixWorld();
   }
 
-  let nearView = false;
+  let nearView = false, drawZoom = 0;
   const foreground = [];
   function clearLens(group, radius, height) {
     if (group?.visible && blocksLens(camera.position, player.group.position, group.position, radius, height)) {
@@ -19393,6 +19440,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const mounted = isPlayerMounted();
     const first = firstPersonActive();
+    // Move along the sight line after the nock, so taps leave the view still.
+    const pull = smoothstep(.26, .95, player.draw?.power || 0);
+    drawZoom = quietMotion.checked || first || mounted || player.passage ? 0
+      : lerp(drawZoom, pull, 1 - Math.exp(-dt * (pull > drawZoom ? 12 : 6)));
     if (first !== eyeView) {
       eyeView = first;
       setPerspective(camera, reticleEl, first);
@@ -19421,8 +19472,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const falling = stage?.kind === "death";
     const arrival = stage?.kind === "arrival";
     const blend = stage ? Math.abs((falling ? 0 : 1) - smoothstep(0, passageDuration[stage.kind], stage.time)) : 0;
-    const headHeight = lerp(1.35, 1.85, seat) - (falling ? .62 : .22) * blend;
-    const orbitDistance = lerp(8.18, 9.69, seat) + (arrival ? 4 : -2.3) * blend;
+    const headHeight = lerp(1.35, 1.85, seat) + 2.85 * Math.tan(SIGHT_OFFSET) * drawZoom - (falling ? .62 : .22) * blend;
+    const orbitDistance = lerp(8.18, 9.69, seat) - 2.85 * drawZoom + (arrival ? 4 : -2.3) * blend;
     const shoulderX = lerp(CAMERA_SHOULDER_X, CAMERA_SHOULDER_X_MOUNTED, seat) * (1 - blend);
     const tilt = pitch - (arrival ? .2 : .06) * blend;
     cameraShoulderVec.set(shoulderX, headHeight - Math.sin(tilt) * orbitDistance, Math.cos(tilt) * orbitDistance);
@@ -19597,11 +19648,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const fighting = onFoot && (localPlayerInSharedActivity() || nearest < (ranged ? 22 : 15) || player.riposteTime > 0);
     combatCue.hidden = !fighting;
     const charged = key === "knight" ? player.riposteTime > 0
-      : key === "ranger" ? !player.drawTime : key === "sentinel" && tip;
+      : key === "ranger" ? player.draw?.power === 1 : key === "sentinel" && tip;
     const overload = key === "wizard" && inBurst && player.mana >= tuning.burstManaCost && !player.secondaryCooldown;
-    attackIcon.classList.toggle("empowered", fighting && charged);
+    attackIcon.classList.toggle("empowered", key === "ranger" ? charged && player.draw.kind === "arrow" : fighting && charged);
+    potionIcon.classList.toggle("empowered", charged && player.draw?.kind === "pierce");
+    payoffIcon.classList.toggle("empowered", charged && player.draw?.kind === "heartseeker");
     blockIcon.classList.toggle("empowered", player.parryWindow > 0 || overload);
     // Keep long-range draws readable even beyond the combat HUD's radius.
+    reticleEl.classList.toggle("drawing", onFoot && !!player.draw);
+    if (player.draw) reticleEl.style.setProperty("--draw-gap", (11 + 12 * (1 - player.draw.power)).toFixed(1) + "px");
     reticleEl.classList.toggle("full-draw", onFoot && key === "ranger" && charged);
     reticleEl.classList.toggle("overload", fighting && overload);
     if (!fighting) return;
@@ -19638,10 +19693,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       label = tip ? "Long reach · +65%" : nearest < TIP_DISTANCE ? "Shove for reach" : "Line up a thrust";
       if (!tip) tone = "base";
     } else if (key === "ranger") {
-      const blocked = player.drawBlocked && player.drawTime <= STEADY_TIME;
-      label = charged ? "Full draw · Free" : blocked ? "Stop to finish draw"
-        : player.mana < tuning.arrowFocusCost ? "Wait for full draw" : "Drawing";
-      fill = 1 - player.drawTime / DRAW_TIME;
+      const blocked = player.draw?.blocked && player.draw.tension === 1;
+      const basic = player.draw?.kind === "arrow";
+      label = !player.draw ? "Hold to draw" : charged ? (basic ? "Full draw · Free" : "Full draw")
+        : blocked ? "Stand still for full draw" : basic && player.mana < tuning.arrowFocusCost ? "Hold for free shot" : "Release to fire";
+      fill = player.draw?.power || 0;
       if (!charged) tone = blocked ? "caution" : "base";
     } else if (boltBlocked && !inBurst) {
       label = "Shield up · Flank or wait";
@@ -19735,12 +19791,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const tuning = combatTuningFor();
     updateAbilityLocks();
-    attackIcon.classList.toggle("active", player.attacking && (player.attackKind === "slash" || player.attackKind === "lightning" || player.attackKind === "arrow" || player.attackKind === "thrust"));
+    attackIcon.classList.toggle("active", player.draw?.kind === "arrow" || player.attacking && (player.attackKind === "slash" || player.attackKind === "lightning" || player.attackKind === "arrow" || player.attackKind === "thrust"));
     blockIcon.classList.toggle("active", wizard ? player.attacking && player.attackKind === "burst" : ranger ? player.rollTimer > 0 : sentinel ? player.attacking && player.attackKind === "shove" : player.blocking);
     blockIcon.classList.toggle("ready", (wizard && hasAbility("burst") && !player.attacking && player.secondaryCooldown <= 0 && player.mana >= tuning.burstManaCost)
       || (ranger && hasAbility("roll") && player.secondaryCooldown <= 0 && player.mana >= tuning.rollFocusCost)
       || (sentinel && hasAbility("shove") && !player.attacking && player.secondaryCooldown <= 0 && player.mana >= tuning.shoveVigorCost));
-    potionIcon.classList.toggle("active", player.attacking && (wizard ? false : ranger ? player.attackKind === "pierce" : sentinel ? player.attackKind === "moulinet" : player.attackKind === "bash"));
+    potionIcon.classList.toggle("active", player.draw?.kind === "pierce" || player.attacking && (wizard ? false : ranger ? player.attackKind === "pierce" : sentinel ? player.attackKind === "moulinet" : player.attackKind === "bash"));
     potionIcon.classList.toggle("ready", wizard
       ? hasAbility("potion") && player.potionCooldown <= 0
       : ranger
@@ -19759,7 +19815,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     utilityIcon.classList.toggle("active", resolveActive || (player.attacking && (player.attackKind === "frostbind" || player.attackKind === "parting" || player.attackKind === "hook")));
     utilityIcon.classList.toggle("empowered", resolveActive);
     utilityIcon.classList.toggle("ready", hasAbility(utilityAbilityId(key)) && player.utilityCooldown <= 0 && utilityAffordable && !((wizard || sentinel) && player.attacking));
-    payoffIcon.classList.toggle("active", player.attacking && (player.attackKind === "sweep" || player.attackKind === "stormcrown" || player.attackKind === "heartseeker" || player.attackKind === "skewer"));
+    payoffIcon.classList.toggle("active", player.draw?.kind === "heartseeker" || player.attacking && (player.attackKind === "sweep" || player.attackKind === "stormcrown" || player.attackKind === "heartseeker" || player.attackKind === "skewer"));
     payoffIcon.classList.toggle("ready", hasAbility(payoffAbilityId(key)) && player.payoffCooldown <= 0 && !player.attacking && player.attackCooldown <= 0 && payoffAffordable);
     updateCooldownOverlay(utilityCooldownFill, utilityCooldownTime,
       resolveActive ? 0 : player.utilityCooldown,
@@ -19780,7 +19836,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.secondaryBuffer = 0;
       if (canUseHandheldControls()) startSecondaryAbility();
     }
-    if ((handheldInput?.state.attackHeld || keys.has("MousePrimary") || keys.has("Space"))
+    if (!player.draw && (handheldInput?.state.attackHeld || keys.has("MousePrimary") || keys.has("Space"))
         && canUseHandheldControls() && !player.attacking && player.attackCooldown <= 0) {
       startAttack();
     }
@@ -20248,7 +20304,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         game.cameraPitch = clamp(game.cameraPitch - dy * 0.004 * (lookSpeed.valueAsNumber / 100), CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
         if (dx || dy) document.getElementById("touchLookHint").hidden = true;
       },
-      onAction: performHandheldAction, onSecondaryRelease: releaseGuard
+      onAction: performHandheldAction, onSecondaryRelease: releaseGuard,
+      canAimWith: action => !!player.draw && action === bowButton[player.draw.kind],
+      onCancel: action => {
+        if (player.draw && action === bowButton[player.draw.kind]) player.draw = null;
+      }
     });
     syncHandheldViewport();
     syncHandheldOrientation();
@@ -20494,6 +20554,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         startSecondaryAbility();
       }
       if (event.button === 1) {
+        keys.add("MouseMiddle");
         event.preventDefault();
         if (player.character === "knight") {
           startKnightBash();
@@ -20509,6 +20570,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     window.addEventListener("mouseup", event => {
       if (event.button === 0) keys.delete("MousePrimary");
+      if (event.button === 1) keys.delete("MouseMiddle");
       if (event.button === 2) {
         releaseGuard();
       }
@@ -20564,6 +20626,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
 
     window.addEventListener("blur", () => {
+      player.draw = null;
       keys.clear();
       releaseGuard();
       pauseForControlLoss();

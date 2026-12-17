@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  advanceTechnique, commitPrimary, resetTechnique, techniqueFor, rollDamage, recoverResource, STEADY_TIME,
+  advanceTechnique, advanceDraw, beginDraw, shotPower, MOVING_DRAW, commitPrimary, resetTechnique, techniqueFor, rollDamage, recoverResource, STEADY_TIME,
   sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt,
   crestRaised, crestCovers, resolveCrest, TIP_DISTANCE, OPEN_TIME, SPARK_TIME, RIPOSTE_TIME, DRAW_TIME
 } from "../src/systems/combat.js";
@@ -31,15 +31,16 @@ test("one timed guard buys a single extended slash with one guard refund per cle
 test("Ranger chooses rapid follow-ups or a free paced shot, even on an empty bar", () => {
   const ranger = { character: "ranger", mana: tuning.arrowFocusCost };
   resetTechnique(ranger);
+  ranger.shotPower = 1;
   const full = attack("arrow", commitPrimary(ranger, tuning));
   assert.equal(strike({}, full).damage, 44);
   assert.equal(ranger.mana, tuning.arrowFocusCost);
-  advanceTechnique(ranger, .6);
+  ranger.shotPower = .5;
   const quick = attack("arrow", commitPrimary(ranger, tuning));
   assert.equal(strike({}, quick).mana, 3);
   assert.equal(ranger.mana, 0);
   const weak = attack("arrow", commitPrimary(ranger, tuning));
-  advanceTechnique(ranger, DRAW_TIME);
+  ranger.shotPower = 1;
   assert.equal(commitPrimary(ranger, tuning), "draw");
   assert.equal(strike({}, weak).damage, 8, "a later full draw cannot upgrade airborne arrows");
   assert.equal(strike({}, weak).mana, 0);
@@ -134,25 +135,59 @@ test("every kit resolves damage for every offensive action and rejects unrelated
   }
 });
 
-test("rangers can prepare on the move but must steady before each free shot", () => {
-  const archer = { character: "ranger", mana: 0 };
+test("each arrow starts slack and cannot reach full draw on the move or while sliding", () => {
+  const archer = { character: "ranger", mana: 0, velocity: {x:0,z:0} };
   resetTechnique(archer);
-  assert.equal(commitPrimary(archer, tuning), "draw");
-  advanceTechnique(archer, DRAW_TIME + 1, true);
-  assert.equal(archer.drawTime, STEADY_TIME);
-  advanceTechnique(archer, STEADY_TIME - .01);
-  assert.equal(commitPrimary(archer, tuning), "spent");
-  archer.rollTimer = .1;
-  archer.drawTime = STEADY_TIME;
-  advanceTechnique(archer, .1);
-  assert.equal(archer.drawTime, STEADY_TIME);
-  archer.rollTimer = 0;
-  advanceTechnique(archer, STEADY_TIME);
-  assert.equal(archer.drawTime, 0);
-  advanceTechnique(archer, .01, true);
-  assert.equal(archer.drawTime, STEADY_TIME, "movement breaks a held draw");
-  advanceTechnique(archer, STEADY_TIME);
-  assert.equal(commitPrimary(archer, tuning), "draw");
+  assert.ok(beginDraw(archer, "arrow"));
+  assert.equal(archer.draw.power, 0);
+  advanceDraw(archer, DRAW_TIME + 1, true, true);
+  assert.equal(archer.draw.power, MOVING_DRAW);
+  archer.velocity.x = 2;
+  advanceDraw(archer, 1, true, false);
+  assert.equal(archer.draw.power, MOVING_DRAW);
+  archer.velocity.x = 0;
+  advanceDraw(archer, STEADY_TIME - .01, true, false);
+  assert.ok(archer.draw.power < 1);
+  advanceDraw(archer, .02, true, false);
+  assert.equal(archer.draw.power, 1);
+  assert.equal(advanceDraw(archer, .01, false, true), true);
+  assert.equal(archer.draw.power, MOVING_DRAW, "stepping on the release frame breaks full draw");
+  assert.equal(shotPower("arrow", {shotPower: 2, vx: 5}), MOVING_DRAW);
+  assert.equal(techniqueFor("arrow", "draw", MOVING_DRAW), "");
+  resetTechnique(archer);
+  archer.rollTimer = .3;
+  assert.equal(beginDraw(archer, "arrow"), false);
+});
+
+test("starter Quick Shot scales from a tap to the moving limit and the stationary anchor", () => {
+  const base = rollDamage("arrow", tuning, () => .5);
+  function shot(seconds, moving) {
+    const actor = {character:"ranger", mana:70};
+    beginDraw(actor, "arrow");
+    advanceDraw(actor, seconds, true, moving);
+    advanceDraw(actor, .01, false, moving);
+    actor.shotPower = actor.draw.power;
+    const technique = commitPrimary(actor, tuning);
+    return resolveStrike({}, {action:"arrow", shotPower:actor.shotPower, technique}, 8, base).damage;
+  }
+  assert.deepEqual([shot(.14, false), shot(.43, false), shot(1, true), shot(1, false)], [4, 12, 23, 37]);
+});
+
+test("release freezes the visible pull and longer draws hit harder for all three arrows", () => {
+  for (const kind of ["arrow","pierce","heartseeker"]) {
+    const hits = [];
+    for (const duration of [.14, .43, .7, DRAW_TIME]) {
+      const actor = {character:"ranger", mana:70};
+      beginDraw(actor, kind);
+      advanceDraw(actor, duration, true, false);
+      const power = actor.draw.power;
+      assert.equal(advanceDraw(actor, .03, false, false), true);
+      assert.equal(actor.draw.power, power);
+      const shot = {action:kind, shotPower:power, technique:techniqueFor(kind, "draw", power)};
+      hits.push(resolveStrike({},shot,6,50).damage);
+    }
+    assert.ok(hits.every((n,i) => !i || n > hits[i-1]), kind + " " + hits);
+  }
 });
 
 test("repeated guided hits neither refresh the mark nor repay Magica", () => {

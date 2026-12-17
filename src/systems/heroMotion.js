@@ -137,15 +137,26 @@ function sentinelPose(a, pivot, m, kind, t, wind, drive, swing, breath) {
   m.waist.position.y -= .08 * sweep;
 }
 
+// Both camera rigs follow one pull. Older room clients only send the
+// release action, so reconstruct their short windup from its contact beat.
+export function bowFrame(actor, t, kind) {
+  if (actor.draw) {
+    const draw = actor.draw.power;
+    return { lift: ease(0, .26, draw), draw, kick: 0 };
+  }
+  const beat = contactBeat[kind];
+  const lift = ease(0, beat * .8, t) * (1 - ease(max(.54, beat + .1), 1, t));
+  const draw = Math.min(actor.shotPower ?? 1, ease(beat * .46, beat * .95, t)) * (1 - ease(beat, beat + .08, t));
+  const kick = ease(beat, beat + .08, t) * (1 - ease(beat + .09, beat + .26, t));
+  return { lift, draw, kick };
+}
+
 export function rangerShot(actor, t, kind) {
   const pivot = actor.bowPivot || actor.weaponPivot;
-  const beat = contactBeat[kind];
   const deliberate = kind === "heartseeker";
-  const lift = ease(0, beat * .8, t) * (1 - ease(max(.54, beat + .1), 1, t));
-  const draw = ease(beat * .46, beat * .95, t) * (1 - ease(beat, beat + .072, t));
-  const kick = ease(beat, beat + .062, t) * (1 - ease(beat + .075, beat + .26, t));
-  pivot.rotation.set(.135 * kick, -.3 + 1.49 * lift,
-    -.06 + (deliberate ? .025 : kind === "pierce" ? .36 : .16) * lift - .15 * kick);
+  const { lift, draw, kick } = bowFrame(actor, t, kind);
+  pivot.rotation.set(.135 * kick, -.3 + 1.63 * lift,
+    -.06 - (deliberate ? .19 : kind === "pierce" ? .53 : .35) * lift - .15 * kick);
   actor.rightArm.rotation.set(.08 + 1.4 * lift - .14 * kick, 0, .18 - .81 * lift + .53 * kick);
   bow(actor, draw, 1, lift, kick);
 }
@@ -158,12 +169,13 @@ export function rangerParting(actor, snap) {
 }
 
 function rangerPose(a, pivot, m, kind, t, swing, breath, tuck, aim) {
-  if (kind) {
+  if (kind || a.draw) {
+    kind = a.draw?.kind || kind;
     rangerShot(a, t, kind);
     const beat = contactBeat[kind];
-    const aimWeight = ease(0, beat * .76, t) * (1 - ease(beat + .15, 1, t));
-    m.waist.rotation.y -= 1.10 * aimWeight;
-    m.waist.rotation.x += (aim * .72 + .085 * sin((t - beat) * 15)) * aimWeight;
+    const aimWeight = a.draw ? ease(0, .26, a.draw.power) : ease(0, beat * .76, t) * (1 - ease(beat + .15, 1, t));
+    m.waist.rotation.y -= 1.30 * aimWeight;
+    m.waist.rotation.x += (aim * .72 + (a.draw ? .008 * breath : .085 * sin((t - beat) * 15))) * aimWeight;
     m.neck.rotation.y += .31 * aimWeight;
   } else if (a.partingPoseTimer > 0) {
     const snap = ease(0, .27, a.partingPoseTimer);

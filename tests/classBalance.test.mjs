@@ -6,7 +6,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { abilityUnlockLevels, apparelDefs, frostKits, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear, xpForLevel } from "../src/content/rpg.js";
 import { helpClassGuide, formatTuningSummary, helpSourceLabels } from "../src/content/help.js";
-import { advanceTechnique, commitPrimary, recoverResource, resolveStrike, rollDamage, techniqueFor, tickEnemyCombat, sweepProfile, inSweep } from "../src/systems/combat.js";
+import { advanceDraw, beginDraw, shotPower, advanceTechnique, commitPrimary, recoverResource, resolveStrike, rollDamage, techniqueFor, tickEnemyCombat, sweepProfile, inSweep } from "../src/systems/combat.js";
 import { contactBeat } from "../src/systems/heroMotion.js";
 import { MathUtils, Vector3 } from "../src/vendor/three-0.160.0.module.min.js";
 
@@ -19,6 +19,8 @@ function setup(character = "knight", level = 1) {
     readPurse, marketApparel,
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
+    advanceDraw, beginDraw, shotPower, canUseHandheldControls: () => true,
+    holdingBow: () => false, remoteDuration: { arrow:.34, pierce:.52, heartseeker:.7 },
     advanceTechnique, commitPrimary, recoverResource, techniqueFor, contactBeat,
     keys: new Set(), handheldInput: null, online: { localId: "test" }, clock: { elapsedTime: 0 },
     playerAimPitch: () => 0, movementInputX: () => 0, movementInputZ: () => 0,
@@ -44,7 +46,7 @@ function setup(character = "knight", level = 1) {
     "equippedWeapon", "cycleEquippedWeapon", "kitChangeBlocked", "equipKit", "sanitizedCombatProfile",
     "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip", "hasDelveGear", "claimDelveGear",
     "grantPerkToCharacter", "grantRpgRewardForQuest", "numberOrZero", "getCharacterLevel", "levelFromXp",
-    "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "startSecondaryAbility",
+    "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "releaseBow", "startSecondaryAbility",
     "abilityReadyForUse", "startPayoffAbility", "updatePlayer", "forwardFromYaw", "localAttack",
     "normalizeCharacterProgress", "normalizeProgression", "defaultProgression"
   ]) {
@@ -141,6 +143,7 @@ function spar(character, level, weaponId = defaultWeaponByCharacter[character], 
   Object.assign(actor, game.progressionStatsFor());
   actor.mana = actor.maxMana;
   actor.guard = actor.maxGuard;
+  game.holdingBow = () => deliberate && actor.draw.power < 1;
   const distance = character === "sentinel" && deliberate ? 3 : character === "ranger" ? 8 : 2;
   const foe = {health:5000,maxHealth:5000};
   let total = 0, hits = 0, overloads = 0, burn;
@@ -163,7 +166,7 @@ function spar(character, level, weaponId = defaultWeaponByCharacter[character], 
       if (character === "wizard" && deliberate) {
         if (foe.sparkTime > 0) game.startSecondaryAbility();
         else if (actor.mana >= tuning.lightningManaCost) game.startAttack();
-      } else if (character !== "ranger" || !deliberate || !actor.drawTime) game.startAttack();
+      } else if (!actor.draw) game.startAttack();
     }
     tickEnemyCombat(foe, 1 / 60);
     tickKitStatus(foe, 1 / 60);

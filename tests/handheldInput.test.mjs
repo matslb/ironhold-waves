@@ -133,3 +133,23 @@ test("touch enables controls once; mouse clicks and blocked/disabled controls do
   assert.deepEqual(f.actions, ["attack", "attack"]);
   assert.equal(f.enables(), 1);
 });
+
+test("a held bow button can steer aim, release normally or cancel without firing", () => {
+  const window = new Surface(), button = new Surface("special"), looks = [], cancels = [];
+  const input = createHandheldInput({ window, buttons: [button], stick: new Surface(),
+    thumb: new Surface(), lookSurface: new Surface(), enabled: true, canPlay: () => true,
+    onLook: (x,y) => looks.push([x,y]), onAction: () => {}, canAimWith: a => a === "special",
+    onCancel: action => cancels.push(action) });
+  button.fire("pointerdown", 1, 10, 50);
+  assert.ok(input.held("special"));
+  button.fire("pointermove", 1, 20, 48);
+  button.fire("pointermove", 1, 30, 52);
+  assert.deepEqual(looks, [[10,-2],[10,4]]);
+  button.fire("pointerup", 1);
+  button.fire("lostpointercapture", 1);
+  assert.deepEqual(cancels, []);
+  button.fire("pointerdown", 2);
+  button.fire("pointercancel", 2);
+  assert.deepEqual(cancels, ["special"]);
+  assert.equal(input.held("special"), false);
+});

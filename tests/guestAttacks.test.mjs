@@ -18,7 +18,7 @@ import { EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET, placeEyes, setPerspective } fr
 // replaces the transport so the action, relay and hit all cross JSON.
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const actions = [
-  "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
+  "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "releaseBow", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
   "combatKey", "netRound", "numberOrZero", "messageFromKnownHost", "handleOnlineMessage", "upsertRemotePlayer",
   "characterKey", "validEquipmentForCharacter", "sanitizedCombatProfile", "combatTuningFor", "canSimulateSharedWorld",
   "applyRemoteAction", "triggerRemoteActionPose", "releaseRemoteContact", "updateRemoteActionPose", "endRemoteActionPose",
@@ -125,13 +125,19 @@ function room(character, trial = false) {
     }
     flush();
   }
-  function windup(action) {
+  function windup(action, hold = combat.DRAW_TIME) {
     if (action) guest.sendOnlineAction(action);
-    else guest.startAttack();
+    else {
+      guest.startAttack();
+      if (character === "ranger") {
+        combat.advanceDraw(guest.player, hold, true, false);
+        guest.releaseBow();
+      }
+    }
     flush();
     const remote = host.online.remotePlayers.get("guest");
     const beat = contactBeat[remote.actionAnim] * remote.actionAnimDuration;
-    tick(beat - .001);
+    tick(Math.max(0, beat - remote.actionAnimTimer - .001));
     return remote;
   }
   function contact() {
@@ -435,14 +441,14 @@ test("old hit confirmations do not grant vigor to a new wave", () => {
 test("the host measures a guest arrow from release, even if the archer moves before impact", () => {
   const { host, guest, windup, contact, fly, enemy } = room("ranger", true);
   const foe = enemy(.32,-21);
-  guest.player.drawTime = .6;
   host.ring.sigils = ["star"];
-  windup();
+  windup(undefined, .35);
   contact();
   const shot = host.game.playerProjectiles[0];
   host.online.remotePlayers.get("guest").targetPosition.z = -20;
   fly(.8);
-  assert.equal(500 - foe.health, Math.round(Math.round(shot.damage * .5) * 1.65));
+  const expected = combat.resolveStrike({}, { ...shot.attack }, 21, shot.damage);
+  assert.equal(500 - foe.health, Math.round(expected.damage * 1.65));
   assert.equal(guest.player.mana, 40 - guest.combatTuningFor().arrowFocusCost + 3);
 });
 
@@ -776,6 +782,8 @@ test("a joiner's visible arrow stops at a body without guessing damage or confir
   const target = { ...enemy(.32, -4) };
   guest.game.enemies.push(target);
   guest.startAttack();
+  combat.advanceDraw(guest.player, .6, true, false);
+  guest.releaseBow();
   guest.releaseAttack(guest.localAttack("arrow"), guest.player.position, 0);
   const [arrow] = guest.game.playerProjectiles;
   assert.equal(arrow.visualOnly, true);
@@ -873,4 +881,39 @@ test("a guest sees their own combo timer and clearing it costs a real follow-up"
   windup("thrust");contact();
   assert.equal(visible.combos.size,0);
   assert.match(guest.notices.at(-1),/Thorns/);
+});
+
+test("a guest's nock, release strength and resulting hit agree across the room", () => {
+  for (const kind of ["arrow", "pierce", "heartseeker"]) {
+    const damage = [];
+    for (const [hold, moving] of [[.14, false], [.43, false], [1, true], [1, false]]) {
+      const { guest, host, witness, contact, fly, enemy, flush } = room("ranger", true);
+      const target = enemy(.32, -6);
+      guest.player.velocity = v(moving ? 4 : 0, 0, 0);
+      combat.beginDraw(guest.player, kind);
+      combat.advanceDraw(guest.player, hold, true, moving);
+      const power = guest.player.draw.power;
+      guest.sendOnlineMessage({kind:"state", state:guest.serializePlayerState()});
+      flush();
+      assert.equal(host.game.playerProjectiles.length, 0);
+      const remote = host.online.remotePlayers.get("guest");
+      assert.equal(remote.draw.kind, kind);
+      assert.ok(Math.abs(remote.draw.power - power) < .001);
+      guest.releaseBow();
+      guest.releaseAttack(guest.localAttack(kind), guest.player.position, 0);
+      flush();
+      contact();
+      for (const peer of [host,guest,witness]) {
+        assert.equal(peer.game.playerProjectiles.length, 1);
+        const projectile = peer.game.playerProjectiles[0];
+        assert.equal(projectile.attack.shotPower, power);
+        assert.equal(projectile.speed, host.game.playerProjectiles[0].speed);
+      }
+      fly(.35);
+      damage.push(500 - target.health);
+    }
+    assert.ok(damage[0] < damage[1] && damage[1] < damage[2] && damage[2] < damage[3], kind + " " + damage);
+    if (kind === "arrow") assert.deepEqual(damage, [4, 12, 23, 37]);
+    else assert.ok(damage[3] - damage[2] <= 2);
+  }
 });

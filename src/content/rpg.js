@@ -464,7 +464,7 @@ export const abilityDescriptions = {
   potion: "Anyone wounded can pick it up. At full health, let it settle and store it in an empty slot.",
   frostbind: "Line up foes behind a shield. The bolt pierces the group and holds them in place.",
   stormcrown: "Use it when a shield rises over a mark. The storm breaks the guard and hits a wider circle than Burst.",
-  arrow: "Quick hits return 3 Focus. For a full draw, wait 1.2 seconds between shots and stand still for the last 0.4 seconds.",
+  arrow: "Hold to draw, release to fire. Longer pulls hit harder. Stand still for a free shot at gold.",
   roll: "Evade hits for 0.32 seconds. Stop after rolling to finish a full draw.",
   pierce: "Line up the pack before firing. Each target takes three extra hits from the flames.",
   parting: "Use it when a foe closes in. Stop on landing to finish a full draw.",
