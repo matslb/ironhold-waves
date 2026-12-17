@@ -35,7 +35,9 @@ function peer(id = "host", inRing = false) {
   const guest = { playing: true, health: 80, maxHealth: 80, targetPosition: vector(4, 17) };
   const online = { localId: id, hostId: "host", role: id === "host" ? "host" : "join", kickedIds: new Set(),
     remotePlayers: new Map(id === "host" ? [["guest", guest]] : []) };
+  const questDialog = { hidden: true };
   const env = {
+    questDialog, closeQuestDialog: () => { questDialog.hidden = true; },
     wallBetween: () => false,
     THREE, barding, tickEnemyCombat, PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY, RIPOSTE_TIME, player, online, game,
     scene: new THREE.Group(), materials: { fire: new THREE.MeshBasicMaterial(), fireCore: new THREE.MeshBasicMaterial() },
@@ -53,7 +55,7 @@ function peer(id = "host", inRing = false) {
   };
   const api = new Function(...Object.keys(env), telegraphs + "\n" + functions +
     "\nreturn { " + names.join(",") + " };")(...Object.values(env));
-  return { ...api, game, ring, guest, player, sent, impacts, online };
+  return { ...api, game, ring, guest, player, sent, impacts, online, questDialog };
 }
 
 test("terrain height and lobby positions do not divert a telegraphed attack", () => {
@@ -137,6 +139,18 @@ test("only the defender resolves guard, wards and dodge before peers display a h
     assert.equal(host.impacts[0].kind, kind === "ward" ? "parry" : kind);
     assert.ok(host.impacts[0].position.y > host.guest.targetPosition.y);
   }
+});
+
+test("a co-op hit closes a wild quest prompt without a speaker, but an evade leaves it open", () => {
+  const client = peer("guest");
+  client.questDialog.hidden = false;
+  client.player.invulnTimer = .3;
+  client.applyPlayerDamage(10, 0, vector(1), 0);
+  assert.equal(client.questDialog.hidden, false);
+  client.player.invulnTimer = 0;
+  client.applyPlayerDamage(10, 0, vector(1), 0);
+  assert.equal(client.questDialog.hidden, true);
+  assert.equal(client.player.health, 70);
 });
 
 test("damage from a different host, activity or wave cannot consume the player's ward", () => {

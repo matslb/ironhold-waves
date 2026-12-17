@@ -5,7 +5,7 @@ import { followSample } from "./systems/netMotion.js";
 import { roomEvents } from "./systems/roomEvents.js";
 import { firebaseSession } from "./systems/firebaseSession.js";
 import { createRoomConnection } from "./systems/roomConnection.js";
-import { heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
+import { isAcquiredQuest, heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
 import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
 import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
 import { createFieldGuide } from "./systems/fieldGuide.js";
@@ -2637,8 +2637,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         exploration.quests[quest.id] = { state: quest.state, heard: quest.heard, progress: quest.progress };
       }
       exploration.discovered = Array.from(game.exploration.discovered || []);
-      exploration.trackedPerson = route?.person || "";
-      exploration.trackedQuest = route?.questId || "";
+      // A referral or offer pin can coexist with the selected quest.
+      const offer = getQuest(route?.questId);
+      exploration.trackedPerson = route?.person || (offer?.state === "available" ? offer.giver : "");
       exploration.respawnTownId = game.exploration.respawnTownId || "";
       exploration.respawnLocal = game.exploration.respawnLocal
         ? { x: game.exploration.respawnLocal.x, z: game.exploration.respawnLocal.z }
@@ -7594,8 +7595,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // A conversation holds only the current view. Save named contacts, never
   // questions, screen state, coordinates or references to scene objects.
   let conversationPage = {};
+  let questChoice = null;
   const conversation = createConversation(questDialog, {
-    leave() { playSfx("uiBack", 1); closeQuestDialog(); },
+    leave() {
+      playSfx("uiBack", 1);
+      if (questChoice) finishQuestChoice(false);
+      else closeQuestDialog();
+    },
     back() { playSfx("uiBack", 1); showConversationPage(); },
     move() { playSfx("uiMove", 1); },
     ask: askResident
@@ -7618,31 +7624,33 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return offerFor(npc, quest, !questPrerequisiteMet(quest));
   }
 
-  function openNpcDialog(npc) {
-    if (!npc) return;
-    game.dialogNpc = npc;
-    game.dialogVoiceKey = "";
+  function stopForDialog() {
     keys.clear();
     handheldInput?.reset();
     player.blockHeld = false;
     player.blocking = false;
     player.velocity.x = player.velocity.z = 0;
+    actionDock.hidden = true;
+    talkPrompt.hidden = true;
+    document.exitPointerLock?.();
+  }
+
+  function openNpcDialog(npc) {
+    if (!npc || questChoice) return;
+    game.dialogNpc = npc;
+    game.dialogVoiceKey = "";
     playSfx("ui", 0.7);
     const offer = getQuest(npc.questId);
-    if (offer && !offer.heard) {
-      offer.heard = true;
-      if (route?.person === npc.name && questPrerequisiteMet(offer)) route = { questId:offer.id };
-    }
+    if (offer) offer.heard = true;
     rememberResident(npc.name);
     saveProgress();
     paintSpeaker(npc);
     showConversationPage();
-    document.exitPointerLock?.();
-    actionDock.hidden = true;
-    talkPrompt.hidden = true;
+    stopForDialog();
   }
 
   function closeQuestDialog(restorePointer = true) {
+    questChoice = null;
     dialogueVoice.stop();
     const wasOpen = !questDialog.hidden;
     conversation.hide();
@@ -8186,6 +8194,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function refreshQuestDialog() {
+    if (questChoice) return;
     const npc = game.dialogNpc;
     if (!npc) return;
     const quest = getQuest(npc.questId);
@@ -8260,15 +8269,50 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     quest.state = "active";
-    route = { questId: quest.id };
     reconcileQuestProgress(quest, { silent: true });
-    showBanner(quest.state === "ready" ? quest.title + " complete" : "Tracking · " + quest.title);
+    // A pin to meet this giver has served its purpose. Accepting the offer
+    // must never implicitly promote that pin into the selected quest.
+    if (tracksNpc(npc)) resumeQuestRoute();
     playSfx(quest.state === "ready" ? "quest" : "ui", 0.9);
+    promptQuestTracking(quest);
+  }
+
+  function promptQuestTracking(quest) {
+    // Commit acquisition before prompting. Leaving or losing control keeps
+    // the old selection and the new quest is still available in the journal.
     saveProgress();
     updateQuestLog();
     updateQuestMarkers();
-    if (quest.state === "ready" || quest.id === "crownringTrial") showConversationPage();
-    else closeQuestDialog();
+    questChoice = quest;
+    dialogueVoice.stop();
+    const current = trackedQuest();
+    const task = quest.state === "ready" ? "Ready to claim from " + quest.giver
+      : quest.type === "wild" ? quest.body : quest.objective + " · " + quest.progress + "/" + quest.target;
+    conversation.render({
+      choice: true, role: "Quest added", name: quest.title, line: task,
+      reward: "Switch in " + (handheldMode ? "World" : "Tab") + " → Quests",
+      heading: "Set your compass",
+      rows: [
+        { id: "trackNew", title: "Track new quest", action: () => finishQuestChoice(true) },
+        { id: "keepCurrent", title: current ? "Keep current quest" : waypoint ? "Keep current route" : "Track later",
+          detail: current?.title || waypoint?.label, action: () => finishQuestChoice(false) }
+      ]
+    });
+    stopForDialog();
+  }
+
+  function finishQuestChoice(trackNew) {
+    const quest = questChoice;
+    if (!quest) return;
+    questChoice = null;
+    if (trackNew && isAcquiredQuest(quest)) chooseRoute({ questId: quest.id });
+    const current = trackedQuest();
+    if (game.dialogNpc && (quest.state === "ready" || quest.id === "crownringTrial")) {
+      showConversationPage();
+    } else {
+      closeQuestDialog();
+      showBanner(current ? "Tracking · " + current.title : "In journal · " + quest.title, 1.6);
+    }
   }
 
   function claimCurrentQuest() {
@@ -8278,7 +8322,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     quest.state = "done";
-    if (tracksNpc(npc)) resetRoute();
+    finishTracking(quest);
     payCrowns(questPay);
     const droppedPotion = grantQuestReward(quest);
     saveProgress();
@@ -8388,14 +8432,48 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   let route = null;
   let waypoint = null;
 
-  function resetRoute() {
-    const quest = game.quests.find(q => q.state === "ready") || game.quests.find(q => q.state === "active");
+  function trackedQuest() {
+    const quest = getQuest(progression.exploration.trackedQuest);
+    return isAcquiredQuest(quest) ? quest : null;
+  }
+
+  function resumeQuestRoute() {
+    const quest = trackedQuest();
     route = quest ? { questId: quest.id } : null;
   }
 
+  function restoreTracking() {
+    const save = progression.exploration;
+    const previous = getQuest(save.trackedQuest);
+    // Old saves could record an offer in the same slot as an accepted quest.
+    save.trackedQuest = isAcquiredQuest(previous) ? previous.id : "";
+    resumeQuestRoute();
+    if (save.trackedPerson && resident(save.trackedPerson)) route = { person: save.trackedPerson };
+    else if (!route && canTrackQuest(previous, questPrerequisiteMet)) route = { questId: previous.id };
+    else if (!route && !save.guidanceSeen) route = { person: "Sella" };
+  }
+
+  function finishTracking(quest) {
+    if (progression.exploration.trackedQuest === quest.id) progression.exploration.trackedQuest = "";
+    if (route?.questId === quest.id || route?.person === quest.giver) resumeQuestRoute();
+  }
+
   function chooseRoute(next) {
-    game.exploration.windRun=null;
-    route = next;
+    const quest = getQuest(next?.questId);
+    if (next?.questId && !canTrackQuest(quest, questPrerequisiteMet)) return;
+    const save = progression.exploration;
+    if (next) {
+      if (isAcquiredQuest(quest)) save.trackedQuest = quest.id;
+      else game.exploration.windRun = null;
+      route = next;
+    } else if (game.exploration.windRun) {
+      // End the race without clearing the destination underneath it.
+      game.exploration.windRun = null;
+    } else {
+      // Clearing a temporary destination returns to the selected quest.
+      if (route?.questId && route.questId === save.trackedQuest) save.trackedQuest = "";
+      resumeQuestRoute();
+    }
     if (next?.person) rememberResident(next.person);
     // Only a chosen sign or directions count. Merely listing an option at a
     // signpost or in a conversation must not reveal all its destinations.
@@ -8765,7 +8843,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       : waypoint ? waypoint.label + " · " + travelHint(player.position,waypoint) : "Select a destination or mark the map.";
     const clear = document.getElementById("clearRoute");
     clear.hidden = !route && !running;
-    clear.textContent = running ? "End race" : "Clear";
+    const tracking = route?.questId && route.questId === save.trackedQuest;
+    clear.textContent = running ? "End race" : tracking ? "Untrack" : "Clear";
     drawAtlas();
     const contacts = save.contacts.map(resident).filter(Boolean);
     const places = knownPlaces(world, save, windTrails, contacts);
@@ -8773,10 +8852,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const current = currentSettlement(stops);
     const reason = running ? "End race to change route." : travelBlocker(current);
     document.getElementById("journalRegion").textContent = currentDelve()?.plan.name || current?.name || "Suncrest Vale";
-    const quests = knownQuests(game.quests, questPrerequisiteMet, route?.questId);
+    const trackedId = save.trackedQuest;
+    const quests = knownQuests(game.quests, questPrerequisiteMet, trackedId);
     const completed = game.quests.filter(q => q.state === "done");
     const guide = !getQuest("villages")?.heard && !completed.length ? "Sella" : null;
-    renderQuests({quests, completed, guide, route, select:chooseRoute, xp:fieldXp});
+    renderQuests({quests, completed, guide, route, trackedId, select:chooseRoute, xp:fieldXp});
     renderContacts({contacts, player:player.position, offer:npc => {
       const job = getQuest(npc.questId);
       return job && !job.heard ? villagerLeads[npc.name].role : localOffer(npc);
@@ -8808,7 +8888,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       button.disabled = !!running;
       if (focusKey && button.dataset.entry === focusKey && button.parentElement === parent) {
         button.focus({preventScroll:true});
-        if (parent.id === "questEntries") button.scrollIntoView({block:"nearest"});
+        if (button.closest("#questEntries")) button.scrollIntoView({block:"nearest"});
       }
     }
   }
@@ -8852,23 +8932,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updateQuestLog() {
     questLogItems.replaceChildren();
-    const visibleQuests = game.quests.filter(quest => quest.state === "active" || quest.state === "ready");
-    questLog.hidden = game.mode !== "exploration" || visibleQuests.length === 0;
-    const tracked = visibleQuests.findIndex(q => q.id === route?.questId);
-    if (tracked > 0) visibleQuests.unshift(...visibleQuests.splice(tracked, 1));
-    for (const quest of visibleQuests) {
+    const quest = trackedQuest();
+    questLog.hidden = game.mode !== "exploration" || !quest;
+    if (!questLog.hidden) {
       const row = document.createElement("div");
       row.className = "quest-row";
       row.style.setProperty("--quest-color", questColor(quest.id).hex);
-      if (quest.type === "wild") {
-        row.textContent = quest.title + " · " + quest.progress + "/" + quest.target;
-        questLogItems.appendChild(row);
-        continue;
-      }
       const hint = questLocationHint(quest);
-      row.textContent = quest.state === "ready"
-        ? quest.title + "  ·  Return to " + quest.giver
-        : quest.title + "  ·  " + questProgressText(quest) + (hint ? "  ·  " + hint : "");
+      row.textContent = quest.title + " · " + (quest.state === "ready" ? "Return to " + quest.giver
+        : quest.progress + "/" + quest.target + (hint ? " · " + hint : ""));
       questLogItems.appendChild(row);
     }
     updateQuestMap();
@@ -9331,9 +9403,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ctx.scale(zoom,zoom);
     ctx.translate(-center-(focus.x-origin.x)*scale,-center-(focus.z-origin.z)*scale);
     ctx.drawImage(minimapBase.canvas, 0, 0, size, size);
-    const visibleQuests = game.quests.filter(quest => quest.state === "active" || quest.state === "ready");
-    for (const quest of visibleQuests) {
-      for (const area of questMapAreas(quest)) {
+    const selected = trackedQuest();
+    if (selected) {
+      for (const area of questMapAreas(selected)) {
         drawQuestMapArea(ctx, area, size, center, scale);
       }
     }
@@ -16101,12 +16173,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     startButton.hidden = true;
     restartButton.hidden = true;
     if (game.mode === "exploration") {
-      resetRoute();
-      const { trackedPerson, trackedQuest } = progression.exploration;
-      const savedQuest = getQuest(trackedQuest);
-      if (trackedPerson && resident(trackedPerson)) route = { person: trackedPerson };
-      else if (canTrackQuest(savedQuest, questPrerequisiteMet)) route = { questId: trackedQuest };
-      else if (!route && !progression.exploration.guidanceSeen) route = { person:"Sella" };
+      restoreTracking();
       updateQuestMarkers();
       updateQuestLog();
       if (!progression.exploration.guidanceSeen && game.menuPhase !== "trialSetup" && !isJoinedClient()) {
@@ -18472,7 +18539,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       playTone(event.note * 2.01, .52, { gain: .015, attack: .018 });
     } else if (event.discovered && event.id === "chimes") {
       [262, 392, 330].forEach((pitch, i) => playTone(pitch, .7, { delay: i * .32, gain: .038, attack: .04 }));
-      text = "The Hill’s Reply · Low, high, middle";
     }
     if (event.completed) {
       if (event.id === "lanterns") player.health = player.maxHealth;
@@ -18480,25 +18546,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         player.guard = player.maxGuard;
         player.mana = player.maxMana;
       }
-      if (route?.questId === quest.id) resetRoute();
+      finishTracking(quest);
       payCrowns(questPay);
       awardExplorationXp(quest.rewardXp);
       text = quest.reward + " · +" + fieldXp(quest.rewardXp) + " XP";
       playSfx("quest", .85);
       spawnImpact(player.group.position, 0xffdc88, 22, "boon");
     } else if (event.changed) {
-      // Discovering a trail in passing should not displace a pinned route.
-      // Taking action here starts guidance to the next checkpoint.
-      if (!route || !event.discovered || route.person === "Sella" && !getQuest("villages").heard) route = { questId: quest.id };
       if (event.point) spawnImpact(event.point, event.id === "lanterns" ? 0xffb461 : 0xa6fff1, 8, "boon");
       if (!event.note && event.id !== "chimes") playSfx("ui", .55);
+      if (event.discovered) {
+        promptQuestTracking(quest);
+        return;
+      }
     }
     if (event.changed) {
       if (!event.completed) saveProgress();
       updateQuestLog();
       updateQuestMarkers();
     }
-    showBanner(text, event.completed ? 3.5 : event.discovered ? 2.8 : 1.25);
+    showBanner(text, event.completed ? 3.5 : 1.25);
     if (event.completed) maybeCelebrateAllQuestsComplete();
   }
 
@@ -18512,7 +18579,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function updateWildSites(dt) {
     const { wildSites, wildQuests, windRun } = game.exploration;
     if (!wildSites || !wildQuests) return;
-    if (!windRun && game.state === "playing" && questDialog.hidden && benchDialog.hidden && !visit.active && !signs.active) {
+    if (!windRun && game.state === "playing" && questDialog.hidden && benchDialog.hidden && !visit.active
+        && !signs.active && !chat.open && completionScreen.hidden && !document.hidden) {
       wildFeedback(wildQuests.update(dt, player.position, {
         mounted: isPlayerMounted(), attacking: player.attacking, rolling: player.rollTimer > 0
       }));
@@ -18533,7 +18601,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function startTrail(t) {
     const world=game.exploration, next=t.gates[1];
-    if (route?.trail===t.id) route=null;
+    if (route?.trail === t.id) resumeQuestRoute();
     world.windRun=beginRun(t);
     game.cameraYaw=player.yaw=Math.atan2(player.position.x-world.origin.x-next.x,player.position.z-world.origin.z-next.z);
     game.cameraPitch=VALLEY_PITCH;
@@ -18622,7 +18690,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const world = game.exploration;
     if (route?.road && horizontalDistanceSq(route.point,player.position)<4**2) {
       showBanner(route.label+" · Arrived", 1.5);
-      route=null;
+      resumeQuestRoute();
       updateQuestLog();
     }
     for (const poi of world.dungeonPois) {
@@ -18638,7 +18706,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const mark = beaconAt(player.position.x - world.origin.x, player.position.z - world.origin.z, 7);
     if (mark && !world.discovered.has(mark.id)) {
       world.discovered.add(mark.id);
-      if (route?.label === mark.name) route = null;
+      if (route?.label === mark.name) resumeQuestRoute();
       awardExplorationXp(25);
       playSfx("beacon", 1);
       spawnImpact(player.group.position, mark.hue, 22, "boon");
@@ -18656,7 +18724,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const alreadyDiscovered = game.exploration.discovered.has(village.id);
       const respawnChanged = setExplorationRespawnTown(village);
       if (route?.label === villageDisplayName(village)) {
-        route = null;
+        resumeQuestRoute();
         updateQuestMap();
       }
       if (!alreadyDiscovered) {
@@ -18971,7 +19039,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (signs.active && finalDamage > 0) signs.close(false);
     if (visit.active && finalDamage > 0) leaveHouse(false);
-    if (game.dialogNpc && finalDamage > 0) closeQuestDialog();
+    if (!questDialog.hidden && finalDamage > 0) closeQuestDialog();
     player.health = Math.max(0, player.health - finalDamage);
     player.hurtTimer = 0.42;
     player.motion.recoil = clamp(direction.x * Math.cos(player.yaw) - direction.z * Math.sin(player.yaw), -1, 1);
@@ -19792,7 +19860,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       gathering.update(dt);
     }
     // Solo players can read safely. A shared valley continues in real time.
-    if (game.state === "playing" && (atBell() || ((signs.active || visit.active || game.dialogNpc) && !online.role))) {
+    if (game.state === "playing" && (atBell() || ((signs.active || visit.active || !questDialog.hidden) && !online.role))) {
       if (game.dialogNpc) poseVillager(game.dialogNpc, dt, false, true, game.dialogVoiceKey);
       brush.advance(dt);
       kitEffects.update(dt);

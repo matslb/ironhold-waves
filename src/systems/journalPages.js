@@ -1,3 +1,4 @@
+import { isAcquiredQuest } from "./journal.js";
 import { treasureCount, questPay } from "./market.js";
 import { requests, travelHint } from "../content/localHelp.js";
 import { crafts } from "./lodgings.js";
@@ -11,26 +12,28 @@ function line(parent, tag, text, style) {
   return node;
 }
 
-function entry(parent, key, title, subtitle, tag, active, select) {
+function entry(parent, key, title, subtitle, tag, active, select, selectedTag = "Tracking") {
   const button = line(parent, "button", "", "secondary journal-entry");
   button.type = "button";
   button.dataset.entry = key;
   button.setAttribute("aria-pressed", String(active));
   line(button, "strong", title);
   line(button, "small", subtitle);
-  line(button, "span", active ? "Tracking" : tag);
+  line(button, "span", active ? selectedTag : tag);
   button.addEventListener("click", select);
   return button;
 }
 
-export function renderQuests({ quests, completed, guide, route, select, xp }) {
+export function renderQuests({ quests, completed, guide, route, trackedId = route?.questId, select, xp }) {
   const list = document.getElementById("questEntries");
+  const acquired = quests.filter(isAcquiredQuest);
+  const offers = quests.filter(q => q.state === "available" && q.heard);
+  const book = document.getElementById("questOffers") || document.createElement("details");
   list.replaceChildren();
   const summary = document.getElementById("questSummary");
-  const underway = quests.filter(q => q.state !== "available").length;
-  summary.textContent = underway ? underway + (underway === 1 ? " active quest" : " active quests")
-    : quests.length ? "Open offers" : completed.length ? "No active quests" : "Your first quest";
-  if (!quests.length) {
+  summary.textContent = acquired.length ? acquired.length + (acquired.length === 1 ? " quest" : " quests")
+    : offers.length || completed.length ? "Your next quest" : "Your first quest";
+  if (!acquired.length && !offers.length) {
     if (guide) {
       const active = route?.person === guide;
       entry(list, "guide", "Speak to " + guide, "Follow the gold diamond", "Track", active,
@@ -39,21 +42,36 @@ export function renderQuests({ quests, completed, guide, route, select, xp }) {
       line(list, "p", "Ask a villager about work.");
     }
   }
-  for (const q of quests) {
-    const active = route?.questId === q.id;
+  const reward = q => "+" + xp(q.rewardXp) + " XP · " + questPay + " crowns · " + (requests[q.id]?.[1] || q.reward).split(" · ")[0];
+  for (const q of acquired) {
+    const tracked = trackedId === q.id;
     const ready = q.state === "ready";
-    const offer = q.state === "available";
-    const subtitle = ready ? "Return to " + q.giver
-      : offer ? "Offered by " + q.giver : q.objective + " · " + q.progress + "/" + q.target;
-    const row = entry(list, q.id, q.title, subtitle, ready ? "Return" : offer ? "Find giver" : "Track",
-      active, () => select(active ? null : {questId:q.id}));
+    const subtitle = ready ? "Return to " + q.giver : q.objective + " · " + q.progress + "/" + q.target;
+    const row = entry(list, q.id, q.title, subtitle, "Track", tracked,
+      () => select({questId:q.id}), route?.questId === q.id ? "Tracking" : "Resume");
     row.dataset.state = q.state;
-    if (offer && active) line(row, "small", q.objective);
-    if (!offer && !ready) {
+    if (!ready) {
       const bar = line(row, "i", "", "task-progress");
       bar.style.setProperty("--done", Math.min(100, 100*q.progress/q.target) + "%");
     }
-    if (active) line(row, "em", "+" + xp(q.rewardXp) + " XP · " + questPay + " crowns · " + (requests[q.id]?.[1] || q.reward).split(" · ")[0]);
+    if (tracked) line(row, "em", reward(q));
+  }
+  if (offers.length) {
+    // Reuse the disclosure so pinning a giver keeps the list open and focusable.
+    book.id = "questOffers";
+    book.replaceChildren();
+    line(book, "summary", "Offers · " + offers.length);
+    for (const q of offers) {
+      const pinned = route?.questId === q.id || route?.person === q.giver;
+      const row = entry(book, q.id, q.title, "Offered by " + q.giver, "Find giver", pinned,
+        () => select(pinned ? null : {questId:q.id}), "Pinned");
+      row.dataset.state = q.state;
+      if (pinned) {
+        line(row, "small", q.objective);
+        line(row, "em", reward(q));
+      }
+    }
+    list.append(book);
   }
   const archive = document.getElementById("completedBook");
   archive.hidden = !completed.length;

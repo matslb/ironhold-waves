@@ -4,9 +4,13 @@ export function heardOffer(quest, contacts) {
   return quest.state !== "available" || (quest.heard ?? contacts.includes(quest.giver));
 }
 
+// Acquired jobs progress together. Only one of them can own the compass.
+export function isAcquiredQuest(quest) {
+  return quest?.state === "active" || quest?.state === "ready";
+}
+
 export function canTrackQuest(quest, eligible) {
-  return !!quest && quest.state !== "done" &&
-    (quest.state !== "available" || (!!quest.heard && eligible(quest)));
+  return isAcquiredQuest(quest) || (quest?.state === "available" && !!quest.heard && eligible(quest));
 }
 
 export function knownQuests(quests, eligible, tracked) {

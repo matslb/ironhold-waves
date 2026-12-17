@@ -81,6 +81,11 @@ export function createConversation(dialog, { leave, back, ask, move }) {
   }
 
   function render(view) {
+    // The tracking choice shares the numbered actions, focus trap and
+    // back gesture, including for discoveries without a speaker.
+    dialog.classList.toggle("quest-choice", !!view.choice);
+    dialog.querySelector(".likeness").hidden = !!view.choice;
+    dialog.querySelector(".conversation-controls").hidden = !!view.choice;
     const typing = view.asking && !form.hidden && document.activeElement === input;
     for (const [id, text] of Object.entries({
       speakerRole: view.role, speakerState: view.state, questDialogTitle: view.name,

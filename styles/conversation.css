@@ -243,3 +243,34 @@
 #replayLine[data-speaking=false] svg :last-child { opacity:.45; }
 #questDialog #replayLine[data-speaking=true] { color:#132748; background:#ffd57e; }
 #questDialog #replayLine[hidden] { display:none; }
+
+/* A new quest uses the journal's paper and the conversation's two choices. */
+#questDialog.quest-choice {
+  width: min(690px, 96vw);
+  margin: auto;
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+.quest-choice .conversation-sheet { grid-template-columns: 52% 48%; }
+.quest-choice .speaker-line::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: #166058;
+  border: 1px solid #fff1bd;
+  outline: 1px solid #764a1d;
+}
+.quest-choice #questDialogTitle { font-size: clamp(22px, 3.3vw, 30px); line-height: 1.08; }
+.quest-choice #questDialogStatus { margin: 0; }
+.quest-choice #questDialogBody { font-size: clamp(15px, 2.1vw, 17px); }
+.quest-choice #dialogueTopics button { min-height: 50px; }
+.quest-choice #dialogueTopics [data-action="trackNew"]:not(:hover,:focus-visible) {
+  color: var(--night);
+  background: var(--carving),linear-gradient(125deg,#dba14c,#ffe29d 60%,#e1ad52);
+  border-color: #ffdc8b;
+}
+.quest-choice #dialogueTopics [data-action="trackNew"]::after { border-color: currentColor; }
+@media (max-width: 540px) {
+  .quest-choice .conversation-sheet { grid-template-columns: 100%; }
+  .quest-choice .conversation-copy { padding: 15px; }
+}

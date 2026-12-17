@@ -32,6 +32,7 @@ Completion rules:
 
 ## Camera and navigation
 
+- [x] Players choose what to track after accepting or discovering a quest and can switch in the journal. Verified both choices, touch controls, background progress and offline resume in Chrome.
 - [x] The larger minimap turns with the view and keeps compass labels upright. Checked valley and vault bearings in Chrome and touch layouts down to 568×320.
 - [x] Desktop players can press P to switch to first person. Checked all four classes, riding, revival and offline resume in Chrome. Guest combat tests cover aim across views.
 

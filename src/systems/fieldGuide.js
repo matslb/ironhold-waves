@@ -138,7 +138,7 @@ function renderWorld(body, rewards, touch) {
   const yieldKey = touch ? "Use Menu" : "Press Y";
   const entries = [
     ["First steps", "Talk to villagers and follow the gold trail.", worldIcon,
-      (touch ? "Tap Talk" : "Press E") + " near a villager. Accept a quest to track it. " + journal + " to see your map, discovered quests and gear.",
+      (touch ? "Tap Talk" : "Press E") + " near a villager. Choose what to track when you accept. " + journal + " → Quests to switch. Other quests still progress.",
       "Read signposts to reveal roads. Visit beacons to unlock solo travel from safe stops."],
     ["Combat cues", "Dodge red. Strike gold. Flank blue shields.", actionIcons.block,
       "Leave the red area before it fills. A miss or interrupt exposes a gold diamond. The next hit deals 50% extra damage.",
