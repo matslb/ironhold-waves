@@ -66,10 +66,31 @@ export function makeInkPass(renderer) {
     depthTest: false, depthWrite: false
   });
   paper.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shader));
-  return function draw(scene, camera, economy) {
+  function renderHands(hands) {
+    if (!hands) return;
+    // Fit the hands into the nearest part of the depth buffer. This keeps
+    // them in front of walls without clearing the depth used for ink and fog.
+    const m = hands.camera.projectionMatrix.elements;
+    const z = m[10], offset = m[14];
+    const { autoClear } = renderer;
+    const { autoReset } = renderer.info;
+    try {
+      m[10] = z * .65 + .35;
+      m[14] = offset * .65;
+      renderer.autoClear = renderer.info.autoReset = false;
+      renderer.render(hands.scene, hands.camera);
+    } finally {
+      renderer.autoClear = autoClear;
+      renderer.info.autoReset = autoReset;
+      m[10] = z;
+      m[14] = offset;
+    }
+  }
+  return function draw(scene, camera, economy, hands) {
     if (economy || !available) {
       if (frame) { frame.dispose(); frame = null; }
       renderer.render(scene, camera);
+      renderHands(hands);
       return;
     }
     renderer.getDrawingBufferSize(size);
@@ -95,6 +116,7 @@ export function makeInkPass(renderer) {
     try {
       renderer.setRenderTarget(frame);
       renderer.render(scene, camera);
+      renderHands(hands);
     } finally {
       renderer.setRenderTarget(null);
       if (fog) fog.density = density;

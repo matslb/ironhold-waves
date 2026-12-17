@@ -148,7 +148,7 @@
         <span id="dayPhaseLabel">Daylight</span>
       </div>
       <span class="map-key">Tab · Field journal</span>
-      <canvas class="minimap-canvas" id="questMap" width="352" height="352" aria-label="World minimap with compass"></canvas>
+      <canvas class="minimap-canvas" id="questMap" aria-label="Minimap with rotating compass"></canvas>
     </div>
 
     <div class="kit-panel panel" id="kitReadout" hidden aria-label="Equipped kit">
@@ -397,6 +397,7 @@
           <label>Voices <input id="voiceVolume" type="range" min="0" max="100" step="5" value="80"></label>
         </fieldset>
         <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
+        <label class="perspective-option"><input type="checkbox" id="firstPersonMode" aria-keyshortcuts="P"> First person · P</label>
         <label><input type="checkbox" id="economyMode"> Performance mode</label>
         <label><input type="checkbox" id="quietMotion"> Reduce motion</label>
       </div>

@@ -156,8 +156,8 @@ export function delveObstructed(sites,a,b,pad=0) {
   return false;
 }
 
-// Keep the floor plan north-up like the compass. The cache stays off the
-// map until the party opens it. Reveal seals as the player finds them.
+// Draw in world coordinates. The minimap turns the floor plan with its pins.
+// Reveal the cache and seals as the party finds them.
 export function drawDelveMap(ctx,site,project,unit,enemies) {
   const b = site.bounds, centre = project(b);
   function rect(wall,colour) {

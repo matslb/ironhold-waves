@@ -50,6 +50,9 @@ import { soundscape, score } from "./systems/soundscape.js";
 import { createArchitecture } from "./systems/architecture.js?v=20261216-scale";
 import { settlement, villagePlot, footprint, wallDistance, gateWaypoint, inSettlement } from "./systems/settlementScale.js";
 import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, createGathering } from "./systems/fieldGoods.js";
+import { createMinimap } from "./systems/minimap.js";
+import { EYE_HEIGHT, RETICLE_NDC_Y, SHOULDER_FOV, SIGHT_OFFSET, placeEyes, setPerspective } from "./systems/firstPerson.js";
+import { createFirstPersonHands } from "./systems/firstPersonHands.js";
 import { drawDelveMap, inTreasury, rematchRank, delves, gradeDelves, reservedForDelve, delveObstructed, touchSeal, tickSeal } from "./systems/delves.js";
 import { buildDelve } from "./systems/delveArt.js";
 import { indexScenery, shoulderRig, blocksLens } from "./systems/sightlines.js?v=20261216-groves";
@@ -102,7 +105,6 @@ import {
   EXPLORATION_NPC_VISIBLE_DISTANCE_SQ,
   HERB_POUCH_CAP,
   MINIMAP_DPR,
-  MINIMAP_LOGICAL_SIZE,
   PARRY_WINDOW,
   PARRY_RECOVERY,
   PARRY_GUARD_GAIN,
@@ -260,8 +262,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const benchOptions = document.getElementById("benchOptions");
   const questLog = document.getElementById("questLog");
   const questLogItems = document.getElementById("questLogItems");
-  const questMap = document.getElementById("questMap");
-  const questMapCtx = questMap.getContext("2d");
+  const minimap = createMinimap(document.getElementById("questMap"));
   const minimapPanel = document.getElementById("minimapPanel");
   const daylightReadout = document.getElementById("daylightReadout");
   const dayPhaseLabel = document.getElementById("dayPhaseLabel");
@@ -315,15 +316,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // right side. Keep it modest - this is not a hard-locked shooter camera.
   const CAMERA_SHOULDER_X = 1.15;
   const CAMERA_SHOULDER_X_MOUNTED = 1.45;
-  // The reticle sits above vertical screen center for a natural third-person
-  // eye-line. This is the single source of truth: the .reticle element's CSS
-  // top is set from it at startup (top% = (1 - ndcY) * 50) and the ranged aim
-  // ray passes through the same screen point, so visuals and aim cannot drift.
-  const RETICLE_NDC_Y = 0.24;
   const reticleEl = document.querySelector(".reticle");
-  if (reticleEl) {
-    reticleEl.style.top = `${(1 - RETICLE_NDC_Y) * 50}%`;
-  }
   // Sanity clamps for ranged aim elevation (radians). Wider than the camera
   // pitch range because reticle convergence from the character's muzzle can be
   // slightly steeper than the camera ray itself.
@@ -386,6 +379,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   const lookSpeed = document.getElementById("lookSpeed");
+  const firstPersonMode = document.getElementById("firstPersonMode");
+  firstPersonMode.checked = readSetting("ironhold-first-person") === "true";
   const economyMode = document.getElementById("economyMode");
   const confirmReplace = document.getElementById("confirmReplace");
   lookSpeed.value = readSetting("ironhold-look") || "100";
@@ -1076,7 +1071,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   scene.background = new THREE.Color(OUTDOOR_SKY_COLOR);
   scene.fog = new THREE.FogExp2(OUTDOOR_FOG_COLOR, VALLEY_FOG_DENSITY);
 
-  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 520);
+  const camera = new THREE.PerspectiveCamera(SHOULDER_FOV, window.innerWidth / window.innerHeight, 0.1, 520);
+  setPerspective(camera, reticleEl, false);
   camera.position.set(0, 6, 10);
 
   const materials = {
@@ -2999,7 +2995,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (!progression.exploration.guidanceSeen) {
       return handheldMode ? "Follow the gold arrow to Sella. Tap World to choose your next stop."
-        : "WASD to move  ·  E to talk  ·  Tab for the map";
+        : "WASD move  ·  E talk  ·  Tab map  ·  P view";
     }
     if (player.character === "knight" && !hasAbility("bash")) {
       return "Level " + level + " knight. " + nextUnlockText() + ".";
@@ -9066,6 +9062,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ctx.restore();
   }
 
+  // The local view magnifies the valley by nearly 4x. Keep the static
+  // roads and survey mask sharp without enlarging the rotating canvas.
+  const atlasDpr = MINIMAP_DPR * 2;
   const minimapBase = { key: "", canvas: null };
 
   function minimapWorldKey() {
@@ -9077,14 +9076,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function buildMinimapBaseLayer(size, center, mapRadius, scale) {
     if (!minimapBase.canvas) {
       minimapBase.canvas = document.createElement("canvas");
-      minimapBase.canvas.width = size * MINIMAP_DPR;
-      minimapBase.canvas.height = size * MINIMAP_DPR;
+      minimapBase.canvas.width = size * atlasDpr;
+      minimapBase.canvas.height = size * atlasDpr;
     }
     const ctx = minimapBase.canvas.getContext("2d");
     const originX = game.exploration.origin.x;
     const originZ = game.exploration.origin.z;
     const localPoint = (localX, localZ) => ({ x: center + localX * scale, y: center + localZ * scale });
-    ctx.setTransform(MINIMAP_DPR, 0, 0, MINIMAP_DPR, 0, 0);
+    ctx.setTransform(atlasDpr, 0, 0, atlasDpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
     ctx.save();
     ctx.beginPath();
@@ -9283,50 +9282,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ctx.restore();
   }
 
-  function drawMapFrame(ctx, center, mapRadius) {
-    ctx.save();
-    ctx.strokeStyle = "#0b1b30";
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.arc(center, center, mapRadius + 2, 0, TAU);
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "#efc16a";
-    ctx.beginPath();
-    ctx.arc(center, center, mapRadius - 2, 0, TAU);
-    ctx.stroke();
-    for (let i = 1; i < 40; i++) {
-      if (i % 10 === 0) continue;
-      const a = TAU * i / 40;
-      const end = mapRadius + (i % 5 === 0 ? 3.8 : .7);
-      ctx.beginPath();
-      ctx.moveTo(center + Math.sin(a) * (mapRadius - 2), center - Math.cos(a) * (mapRadius - 2));
-      ctx.lineTo(center + Math.sin(a) * end, center - Math.cos(a) * end);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function drawMinimapCompass(ctx, center, mapRadius) {
-    const labelRadius = mapRadius + 6.5;
-    const labels = [
-      { text: "N", x: center, y: center - labelRadius, color: "#f7df9a" },
-      { text: "E", x: center + labelRadius, y: center, color: "rgba(244, 239, 228, 0.78)" },
-      { text: "S", x: center, y: center + labelRadius, color: "rgba(244, 239, 228, 0.78)" },
-      { text: "W", x: center - labelRadius, y: center, color: "rgba(244, 239, 228, 0.78)" }
-    ];
-    ctx.font = "800 9px 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    for (const label of labels) {
-      ctx.strokeStyle = "rgba(5, 9, 10, 0.9)";
-      ctx.lineWidth = 3;
-      ctx.strokeText(label.text, label.x, label.y);
-      ctx.fillStyle = label.color;
-      ctx.fillText(label.text, label.x, label.y);
-    }
-  }
-
   function surveyRadius() {
     return 3*Object.keys(progression.exploration.records).length + Math.round(sealReach(progression.exploration.ledger.stamps) * (fieldBoon("lookout") ? 1.75 : 1));
   }
@@ -9343,10 +9298,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       : waypointFor(route, player.position, game, questMapAreas);
     updateCompass();
     if (minimapPanel.hidden) return;
-    const ctx = questMapCtx;
-    const size = MINIMAP_LOGICAL_SIZE;
-    const center = size / 2;
-    const mapRadius = size / 2 - 12;
+    const { ctx, size, center, mapRadius } = minimap;
     const scale = mapRadius / game.exploration.radius;
     const { atlas, origin } = game.exploration;
     if (game.state==="playing" && game.exploration.surveyReady)
@@ -9358,7 +9310,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     ctx.setTransform(MINIMAP_DPR, 0, 0, MINIMAP_DPR, 0, 0);
     ctx.clearRect(0, 0, size, size);
-    // Keep the HUD north-up. The journal has its own detailed, zoomable map.
+    // Cache all world-aligned layers together, including the dungeon and allies.
     const local = game.state==="playing";
     const site = local && currentDelve();
     minimapPanel.classList.toggle("inside-vault",!!site);
@@ -9385,7 +9337,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         drawQuestMapArea(ctx, area, size, center, scale);
       }
     }
-    atlas?.cover(ctx,size,scale,MINIMAP_DPR);
+    atlas?.cover(ctx,size,scale,atlasDpr);
     ctx.restore();
     if (site) {
       drawDelveMap(ctx,site,project,scale*zoom,game.enemies);
@@ -9429,22 +9381,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const playerPoint = project(player.position);
     if (waypoint && !site) drawWaypoint(ctx, project, playerPoint);
-    ctx.translate(playerPoint.x, playerPoint.y);
-    ctx.rotate(-game.cameraYaw);
-    ctx.fillStyle = "#f4efe4";
-    ctx.strokeStyle = "rgba(5, 9, 10, 0.9)";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(0, -6.2);
-    ctx.lineTo(4.2, 4.6);
-    ctx.lineTo(0, 2.4);
-    ctx.lineTo(-4.2, 4.6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
     ctx.restore();
-    drawMapFrame(ctx, center, mapRadius);
-    drawMinimapCompass(ctx, center, mapRadius);
+    minimap.refresh(playerPoint, game.cameraYaw, local);
   }
 
   function setupExplorationQuests() {
@@ -12464,6 +12402,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // common way to enter pause, so relying on it would leave music playing.
     setMusicPaused(true);
     setMenuPhase("pause");
+    updateQuestMap();
   }
 
   function pauseForControlLoss() {
@@ -12740,9 +12679,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       yaw: netRound(player.yaw, 3),
       guarding: player.blocking,
       parryPose: netRound(player.motion?.parry || 0, 2),
-      // Additive field: ranged aim elevation in radians, captured by reticle
-      // convergence at attack start (action messages are sent in the same
-      // tick). Older clients ignore it and treat missing values as flat aim.
+      // Ranged aim elevation in radians, captured at attack start.
+      // Older clients ignore it and treat missing values as flat aim.
       aimPitch: Math.round((player.attackAimPitch ?? 0) * 1000) / 1000,
       // Remaining dodge invulnerability (s). The host honors this so a joiner
       // who dodged on their screen is not hit by stale host-side resolution.
@@ -12780,15 +12718,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return activity ? activity.activityId + "/" + (activity.wave || 0) : "";
   }
 
+  function isProjectileAction(action) {
+    return ["arrow", "pierce", "heartseeker", "lightning", "frostbind"].includes(action);
+  }
+
   function sendOnlineAction(action) {
     if (!online.connected || !online.topic) {
       return;
     }
-    sendOnlineMessage({
-      kind: "action",
-      action,
-      state: { ...serializePlayerState(), technique: techniqueFor(action, player.technique), combatKey: combatKey() }
-    });
+    const state = { ...serializePlayerState(), technique: techniqueFor(action, player.technique), combatKey: combatKey() };
+    // Older clients omit this flag and keep the original weapon offset.
+    if (player.attackFirstPerson && isProjectileAction(action)) state.firstPerson = true;
+    sendOnlineMessage({ kind: "action", action, state });
   }
 
   function sanitizeChatText(value) {
@@ -14563,12 +14504,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     remote.attackAimPitch = clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX);
     remote.attackAimYaw = numberOrZero(state.yaw);
     remote.visualShot = null;
-    if (!canSimulateSharedWorld() && ["arrow", "pierce", "heartseeker", "lightning", "frostbind"].includes(action)) {
+    if (!canSimulateSharedWorld() && isProjectileAction(action)) {
       const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks);
       remote.visualShot = {
         action, sourceId: state.id, technique: techniqueFor(action, state.technique),
         tuning: combatTuningFor(profile.character, profile),
-        yaw: remote.attackAimYaw, pitch: remote.attackAimPitch
+        yaw: remote.attackAimYaw, pitch: remote.attackAimPitch, firstPerson: state.firstPerson === true
       };
     }
     remote.actionAnim = action;
@@ -14658,7 +14599,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       technique: techniqueFor(action, state.technique),
       tuning: combatTuningFor(profile.character, profile),
       yaw: numberOrZero(state.yaw),
-      pitch: clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX)
+      pitch: clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX),
+      firstPerson: state.firstPerson === true
     };
     if (action === "parting") {
       releaseAttack(attack, remote.targetPosition, attack.yaw);
@@ -16554,12 +16496,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return out.copy(dir).multiplyScalar(t).add(origin);
   }
 
-  // Ranged attacks aim by reticle convergence: raycast from the camera through
-  // the screen-center reticle, then launch from the character toward that
-  // world point, so shots land where the reticle points. Facing snaps to the
-  // launch yaw and the aim is frozen at attack start so the launch frame and
-  // the replicated action state (yaw + additive aimPitch) describe the same
-  // trajectory. Melee and movement stay yaw-driven on the ground plane.
+  // Freeze the view and aim at windup so switching cameras before release
+  // leaves the local shot and its replicated action on the same trajectory.
   function captureRangedAim() {
     // A shot can interrupt the visual step down. Converge on the same
     // reticle from the actual firing position, clear of the saddle.
@@ -16569,14 +16507,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.group.position.copy(player.position);
       player.group.position.y = explorationGroundWorldY(player.position.x, player.position.z);
     }
+    player.attackFirstPerson = firstPersonActive();
+    if (player.attackFirstPerson) {
+      // The eye and muzzle share a ray, even for targets inside two metres.
+      player.yaw = player.attackAimYaw = game.cameraYaw;
+      player.attackAimPitch = firstPersonPitch();
+      return;
+    }
     aimRayOrigin.copy(camera.position);
     // Ray through the reticle's actual screen position (slightly above
     // center), not the camera axis.
     aimRayDir.set(0, RETICLE_NDC_Y, 0.5).unproject(camera).sub(aimRayOrigin).normalize();
     resolveReticleTarget(aimRayOrigin, aimRayDir, aimTargetVec);
-    // Direction FROM the character's muzzle TOWARD the aim point. The spawn
-    // point stays on the weapon (the launch functions keep their localToWorld
-    // hand/bow/staff offsets); only the direction comes from the reticle ray.
+    // Converge the shoulder view from chest height toward the reticle.
     aimTargetVec.sub(aimRayTmp.copy(player.group.position).setY(player.group.position.y + 1.5));
     const horizontal = Math.hypot(aimTargetVec.x, aimTargetVec.z);
     const camHorizontal = Math.hypot(aimRayDir.x, aimRayDir.z);
@@ -17432,7 +17375,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return {
       action, tuning, technique: techniqueFor(action, player.technique),
       sourceId: online.localId, yaw: player.attackAimYaw ?? player.yaw,
-      pitch: player.attackAimPitch ?? playerAimPitch()
+      pitch: player.attackAimPitch ?? playerAimPitch(),
+      firstPerson: player.attackFirstPerson
     };
   }
 
@@ -17604,14 +17548,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const spell = frost || action === "lightning";
     const pierce = action === "pierce";
     const heavy = action === "heartseeker";
-    const offset = spell ? new THREE.Vector3(.55, 1.55, -.72) : new THREE.Vector3(.32, 1.5, -.62);
-    const source = offset.applyAxisAngle(up, yaw);
+    const direction = aimDirectionFromYawPitch(yaw, pitch, new THREE.Vector3());
+    const source = new THREE.Vector3();
+    if (attack.firstPerson) {
+      source.copy(direction).multiplyScalar(spell ? .72 : .62);
+      source.y += EYE_HEIGHT;
+    } else {
+      if (spell) source.set(.55, 1.55, -.72);
+      else source.set(.32, 1.5, -.62);
+      source.applyAxisAngle(up, yaw);
+    }
     source.x += origin.x;
     source.z += origin.z;
     if (wallBetween(origin,source)) return;
     if (!activeCombatActivity()) source.y += explorationGroundWorldY(origin.x, origin.z);
     const speed = frost ? 22 : spell ? 12.8 : tuning.arrowSpeed * (heavy ? 1.23 : pierce ? 1.15 : 1);
-    const velocity = aimDirectionFromYawPitch(yaw, pitch, new THREE.Vector3()).multiplyScalar(speed);
+    const velocity = direction.multiplyScalar(speed);
     const options = {
       damage: rollDamage(action, tuning),
       stun: frost ? tuning.frostbindStun : heavy ? .8 : 0,
@@ -19333,7 +19285,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateQuestMap();
   }
 
-  const followCamera = shoulderRig();
+  let followCamera = shoulderRig();
+  let eyeView = false;
+  let hands;
+
+  function firstPersonActive() {
+    return !handheldMode && firstPersonMode.checked && !player.passage
+      && (game.state === "playing" || game.state === "paused");
+  }
+
+  function firstPersonPitch() {
+    return clamp(game.cameraPitch + SIGHT_OFFSET, AIM_PITCH_MIN, AIM_PITCH_MAX);
+  }
+
+  function changePerspective(enabled) {
+    firstPersonMode.checked = enabled;
+    writeSetting("ironhold-first-person", enabled);
+    updateCamera(0);
+    camera.updateMatrixWorld();
+  }
+
   let nearView = false;
   const foreground = [];
   function clearLens(group, radius, height) {
@@ -19348,6 +19319,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (keys.has("KeyE")) game.cameraYaw -= dt * 1.8;
     }
     const mounted = isPlayerMounted();
+    const first = firstPersonActive();
+    if (first !== eyeView) {
+      eyeView = first;
+      setPerspective(camera, reticleEl, first);
+      if (!first) {
+        // Discard the old orbit after moving or turning in first person.
+        followCamera = shoulderRig();
+        game.cameraPitch = clamp(game.cameraPitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+        nearView = false;
+      }
+    }
+    if (first) {
+      nearView = true;
+      const bob = mounted ? (game.exploration.horse.motion?.bob || 0) : 0;
+      placeEyes(camera, player.group.position, game.cameraYaw, firstPersonPitch(), bob);
+      return;
+    }
     // Ease the shoulder, pitch limits and camera boom with the rider.
     // Outside a vault the anchor remains the simulation position.
     const vault = game.exploration.horse?.vault;
@@ -19875,6 +19863,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateCamera(dt);
       renderNetworkDebugPanel();
     }
+    if (game.state === "playing" && !minimapPanel.hidden &&
+        (!handheldMode || minimapPanel.classList.contains("inside-vault"))) {
+      minimap.turn(game.cameraYaw);
+    }
     updateLights(dt, sceneryTime);
     renderDayNightAtmosphere();
     if (signs.active && localPlayerInSharedActivity()) signs.close(false);
@@ -19888,16 +19880,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const riderVisible = player.group.visible, mountVisible = mount && mount.visible;
     if (nearView) {
       player.group.visible = false;
-      if (mount) mount.visible = false;
+      if (mount && !eyeView) mount.visible = false;
     }
     if (game.explorationGroup?.visible) {
       game.exploration.churchyards.update(player.position);
       for (const npc of game.npcs) clearLens(npc.group, .78, 2.9);
       if (!mount) clearLens(game.exploration.horse?.group, 1.1, 3.5);
     }
+    if (eyeView) {
+      for (const remote of online.remotePlayers.values()) {
+        clearLens(remote.group, .56, 2.5);
+        clearLens(remote.horse?.group, .85, 3.5);
+      }
+    }
     stampShadows(game,player,online,game.explorationGroup?.visible ? explorationGroundWorldY : null);
     brush.draw(camera);
-    printScene(scene, camera, economyMode.checked);
+    let equipment;
+    if (eyeView && !mount && !game.exploration.horse?.vault) {
+      hands ??= createFirstPersonHands({ materials, makeBox, makeCylinder, makeCone, buildWeaponModel });
+      hands.update(player, equippedWeapon(), camera.aspect, game.state === "playing" ? dt : 0,
+        sceneryTime, quietMotion.checked);
+      equipment = hands;
+    }
+    printScene(scene, camera, economyMode.checked, equipment);
     for (const group of foreground) group.visible = true;
     foreground.length = 0;
     player.group.visible = riderVisible;
@@ -20302,6 +20307,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (game.state !== "playing") {
         return;
       }
+      if (event.code === "KeyP" && !handheldMode && completionScreen.hidden
+          && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        changePerspective(!firstPersonMode.checked);
+        return;
+      }
       // God-mode (local testing) preview of the "all quests complete" screen,
       // so it can be checked without finishing every quest. Press 0.
       if (event.code === "Digit0" && localGodModeEnabled() && game.mode === "exploration") {
@@ -20464,7 +20475,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (chat.open || atBell()) return;
       if (document.pointerLockElement === document.body) {
         game.cameraYaw -= event.movementX * 0.0026 * (lookSpeed.valueAsNumber / 100);
-        game.cameraPitch = clamp(game.cameraPitch - event.movementY * 0.0022 * (lookSpeed.valueAsNumber / 100), CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+        const nextPitch = game.cameraPitch - event.movementY * 0.0022 * (lookSpeed.valueAsNumber / 100);
+        game.cameraPitch = firstPersonActive()
+          ? clamp(nextPitch, AIM_PITCH_MIN - SIGHT_OFFSET, AIM_PITCH_MAX - SIGHT_OFFSET)
+          : clamp(nextPitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
       }
     });
 
@@ -20586,6 +20600,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     window.addEventListener("online", updateSessionMenu);
     window.addEventListener("offline", updateSessionMenu);
     hostSessionButton.addEventListener("click", startHostSessionFlow);
+    firstPersonMode.addEventListener("change", () => changePerspective(firstPersonMode.checked));
     lookSpeed.addEventListener("input", () => {
       updateLookSpeed();
       writeSetting("ironhold-look", lookSpeed.value);

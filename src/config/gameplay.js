@@ -76,7 +76,7 @@ export const WILDS_PLAYER_AREA_CAP_BONUS = 1;
 export const WILDS_AREA_CAP_MAX = 13;
 
 export const QUEST_MAP_UPDATE_INTERVAL = 0.16;
-export const MINIMAP_LOGICAL_SIZE = 176;
+export const MINIMAP_LOGICAL_SIZE = 204;
 export const MINIMAP_DPR = 2;
 
 export const AUDIO_MASTER_VOLUME = 1.0;

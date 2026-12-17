@@ -30,6 +30,11 @@ Completion rules:
 - Arena rewards support Exploration with XP, supplies, future reputation, and unlock hooks. Keep exploration quest rewards distinct.
 - Model proportions should be normalized around the player as the scale anchor.
 
+## Camera and navigation
+
+- [x] The larger minimap turns with the view and keeps compass labels upright. Checked valley and vault bearings in Chrome and touch layouts down to 568×320.
+- [x] Desktop players can press P to switch to first person. Checked all four classes, riding, revival and offline resume in Chrome. Guest combat tests cover aim across views.
+
 ## Dungeon roads and the Valley Market
 
 - [x] Bellwater, Siltwell and Rimehorn connect directly to the valley. Checked their routes, puzzles, guardians, separate co-op loot and saved gear in Chrome and the vault tests.

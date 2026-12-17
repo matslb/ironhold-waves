@@ -12,6 +12,7 @@ import * as rpg from "../src/content/rpg.js";
 import { contactBeat } from "../src/systems/heroMotion.js";
 import { sigilStrike } from "../src/systems/crownring.js";
 import { disposeProjectileResources } from "../src/systems/projectileResources.js";
+import { EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET, placeEyes, setPerspective } from "../src/systems/firstPerson.js";
 
 // Give each player an isolated copy of the actual handlers. A local queue
 // replaces the transport so the action, relay and hit all cross JSON.
@@ -23,6 +24,7 @@ const actions = [
   "applyRemoteAction", "triggerRemoteActionPose", "releaseRemoteContact", "updateRemoteActionPose", "endRemoteActionPose",
   "broadcastOnlineEffect", "applyOnlineEffect", "applyEnemyImpact", "showStrikeCue", "applyRemoteActionToEnemies", "releaseAttack", "damageEnemy",
   "enemyMatchesActiveCombat", "forwardFromYaw", "launchShot", "aimDirectionFromYawPitch", "nextNetworkId",
+  "isProjectileAction", "captureRangedAim", "resolveReticleTarget", "firstPersonActive", "firstPersonPitch",
   "createArrowProjectile", "createLightningProjectile",
   "tagActiveCombatActor", "updatePlayerProjectiles", "findLightningTarget", "getEnemyAimPosition",
   "enemyBodyHeight", "projectileSegmentHitsEnemy", "removeProjectile", "igniteEnemyBurn", "updateEnemyBurn",
@@ -54,20 +56,28 @@ function peer(id, character, queue, trial) {
       crownDrops: { add: (x,z,value) => drops.push({x,z,value}) } }
   };
   const player = { character, health: 60, maxHealth: 60, mana: 40, maxMana: 80, guard: 15, maxGuard: 75,
+    group: { position: v(0, trial ? 0 : 7, 0) },
     yaw: 0, position: v(), weapon: rpg.defaultWeaponByCharacter[character], attackAimPitch: 0 };
+  const firstPersonMode = { checked: false };
+  const camera = new THREE.PerspectiveCamera();
+  setPerspective(camera, null, false);
+  camera.position.copy(player.group.position).add(v(0, 1.5, 0));
+  camera.rotation.x = -SIGHT_OFFSET;
+  camera.updateMatrixWorld();
   const online = {
     localId: id, hostId: "host", role: id === "host" ? "host" : "join", connected: true, topic: "test",
     effectSeq: 0, kickedIds: new Set(), absentSince: new Map(), remotePlayers: new Map(),
     client: { publish: payload => queue.push(payload) }
   };
   const env = {
-    wallBetween: () => false,
+    wallBetween: (a,b) => game.wallBetween?.(a,b) || false,
     helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
     ...rpg, ...combat, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
     clock: { elapsedTime: 1 }, scene: new THREE.Group(), brush: { burst: noop, scatter: noop }, up: v(0,1,0),
     burnTickDirection: v(), clamp: THREE.MathUtils.clamp, REMOTE_LAG_COMP_MAX: .35, ROADWARDEN_TACK_ID: "",
     AIM_PITCH_MIN: -1.15, AIM_PITCH_MAX: 1, questDialog: { hidden: true }, hasAbility: () => true,
-    playerAimPitch: () => 0, captureRangedAim: () => { player.attackAimYaw = player.yaw; },
+    playerAimPitch: () => 0, firstPersonMode, camera, handheldMode: false, EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET,
+    aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
     huntPay,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => 10,
     isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
@@ -87,7 +97,7 @@ function peer(id, character, queue, trial) {
   const api = new Function(...Object.keys(env), duration + "\n" + bodies +
     "\nreturn { " + actions.join(",") + " };")(...Object.values(env));
   online.events = roomEvents(api.handleOnlineMessage);
-  return { ...api, game, online, player, ring, effects, confirmations, notices, xp, drops, quests, clock: env.clock };
+  return { ...api, game, online, player, camera, firstPersonMode, ring, effects, confirmations, notices, xp, drops, quests, clock: env.clock };
 }
 
 function room(character, trial = false) {
@@ -162,7 +172,8 @@ test("a guest riposte cleaves at contact and refunds the equipped blade's guard 
 test("guest arrows use recorded pitch, flight time and owner, including a second guest's visual", () => {
   const { host, guest, witness, windup, contact, enemy, fly } = room("ranger");
   const near = enemy(2.5,-6), high = enemy(.32,-24,3);
-  guest.player.attackAimPitch = .125;
+  guest.camera.rotation.x += .125;
+  guest.camera.updateMatrixWorld();
   const remote = windup();
   assert.equal(host.game.playerProjectiles.length, 0);
   guest.releaseAttack(guest.localAttack("arrow"), guest.player.position, 0);
@@ -190,6 +201,47 @@ test("guest arrows use recorded pitch, flight time and owner, including a second
   assert.match(guest.notices[0], /Full draw/);
   assert.equal(guest.confirmations.length, 1);
   assert.equal(host.confirmations.length, 0);
+});
+
+test("first-person shots keep the close-range sight line on every peer through a camera change", () => {
+  for (const action of ["arrow", "pierce", "heartseeker", "lightning", "frostbind"]) {
+    const spell = action === "lightning" || action === "frostbind";
+    const { host, guest, witness, windup, contact, enemy, fly } = room(spell ? "wizard" : "ranger", spell);
+    guest.firstPersonMode.checked = true;
+    guest.game.cameraYaw = .83;
+    guest.game.cameraPitch = -.33 - SIGHT_OFFSET;
+    placeEyes(guest.camera, guest.player.group.position, guest.game.cameraYaw, guest.firstPersonPitch());
+    const ray = guest.camera.getWorldDirection(v());
+    const target = enemy(ray.x * 1.5, ray.z * 1.5);
+    if (action === "arrow" || action === "lightning") windup();
+    else {
+      guest.captureRangedAim();
+      windup(action);
+    }
+    guest.firstPersonMode.checked = false;
+    guest.game.cameraYaw = guest.game.cameraPitch = 0;
+    guest.releaseAttack(guest.localAttack(action), guest.player.position, 0);
+    contact();
+    const muzzle = guest.camera.position.clone().addScaledVector(ray, spell ? .72 : .62);
+    for (const peer of [host, guest, witness]) {
+      const [shot] = peer.game.playerProjectiles;
+      assert.ok(shot.group.position.distanceTo(muzzle) < 1e-6, action);
+      assert.ok(shot.velocity.clone().normalize().distanceTo(ray) < 1e-6, action);
+    }
+    fly(.1);
+    assert.ok(target.health < 500, action);
+  }
+});
+
+test("a wall between the eye and the muzzle blocks first-person shots on every peer", () => {
+  const { host, guest, witness, windup, contact } = room("ranger");
+  for (const peer of [host, guest, witness]) peer.game.wallBetween = (a,b) => a.z > -.3 && b.z < -.3;
+  guest.firstPersonMode.checked = true;
+  guest.game.cameraPitch = -SIGHT_OFFSET;
+  windup();
+  guest.releaseAttack(guest.localAttack("arrow"), guest.player.position, 0);
+  contact();
+  for (const peer of [host, guest, witness]) assert.equal(peer.game.playerProjectiles.length, 0);
 });
 
 test("piercing projectiles keep unique IDs and burn kills credit the guest only", () => {

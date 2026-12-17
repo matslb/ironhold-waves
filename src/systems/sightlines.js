@@ -106,7 +106,11 @@ export function blocksLens(camera, hero, feet, radius, height) {
   if (dx*dx + dz*dz > 3.1 * 3.1) return false;
   const vx = hero.x - camera.x, vz = hero.z - camera.z;
   const lengthSq = vx*vx + vz*vz;
-  if (lengthSq < .01) return false;
+  // At eye level there is no camera boom. Hide a bystander only while
+  // the lens is inside their body, including co-op players at a shared spawn.
+  if (lengthSq < .01) {
+    return dx*dx + dz*dz < radius*radius && camera.y > feet.y && camera.y < feet.y + height;
+  }
   const t = (dx*vx + dz*vz) / lengthSq;
   if (t >= .96 || t < 0) return false;
   const y = camera.y + (hero.y + 1.5 - camera.y) * t;
