@@ -46,34 +46,26 @@ export const HERB_POUCH_CAP = 9;
 // drop back up the moment it lands.
 export const WIZARD_DRAUGHT_POCKET_DELAY = 2;
 
-// Host-only Wilds Director: killed enemies schedule timed refills at their seed
-// point, applied by a budgeted round-robin tick that stays far from players.
-export const WILDS_RESPAWN_DELAY = 240;
-export const WILDS_RESPAWN_JITTER = 75;
-export const WILDS_TIER_DELAY_MUL = [1.35, 0.95, 0.75];
-export const WILDS_CLEARED_ZONE_RADIUS = 42;
-export const WILDS_CLEARED_ZONE_BONUS = 75;
-export const WILDS_CLEARED_ZONE_MAX_BONUS = 180;
-export const WILDS_MIN_PLAYER_DISTANCE = 80;
-export const WILDS_ENEMY_CAP = 96;
+// One outdoor enemy per home. Dungeon and arena rosters are independent.
+export const WILDS_ROSTER = [
+  { biome:"meadow", type:"barbarian", count:39, waves:3, awareness:[14,22], homeRadius:9.5 },
+  { biome:"meadow", type:"banditArcher", count:21, waves:3, awareness:[16,24], homeRadius:11 },
+  { biome:"desert", type:"spider", count:15, waves:2, awareness:[13,19], homeRadius:7.5 },
+  { biome:"desert", type:"sandViper", count:9, waves:2, awareness:[14,20], homeRadius:9 },
+  { biome:"mountain", type:"dragon", count:4, waves:2, awareness:[21,29], homeRadius:18 },
+  { biome:"mountain", type:"bonewarden", count:8, waves:3, awareness:[13,20], homeRadius:10 },
+  { biome:"swamp", type:"wisp", count:10, waves:2, awareness:[15,21], homeRadius:9.5 },
+  { biome:"swamp", type:"bogLurker", count:9, waves:3, awareness:[13,19], homeRadius:9 },
+  { biome:"briar", type:"briarBeast", count:21, waves:3, awareness:[14,21], homeRadius:8.5 }
+];
+export const WILDS_HOME_SPACING = 14;
+export const WILDS_RESPAWN_DELAY = 60;
+// Beyond the longest detection range, even for dragons.
+export const WILDS_MIN_PLAYER_DISTANCE = 32;
 export const WILDS_AREA_CAP = 10;
 export const WILDS_AREA_RADIUS = 48;
-export const WILDS_DIRECTOR_INTERVAL = 1.25;
-export const WILDS_CHECKS_PER_TICK = 12;
-export const WILDS_SPAWNS_PER_TICK = 1;
-
-// Player-count population scaling (T-020): the host scales respawn pacing by
-// the number of room members actually playing in the overworld (host + remote
-// `playing` members, excluding arena participants and queue). All
-// knobs are neutral at one player so solo pacing is unchanged.
-// Refill waits are multiplied by 1 / (1 + FACTOR * (count - 1)) and re-read
-// every director tick, so joins/leaves mid-wait take effect immediately.
-export const WILDS_PLAYER_COUNT_MAX = 4;
-export const WILDS_PLAYER_REFILL_FACTOR = 0.45;
-export const WILDS_PLAYER_SPAWNS_PER_TICK = 1;
-export const WILDS_SPAWNS_PER_TICK_MAX = 3;
-export const WILDS_PLAYER_AREA_CAP_BONUS = 1;
-export const WILDS_AREA_CAP_MAX = 13;
+export const WILDS_DIRECTOR_INTERVAL = .25;
+export const WILDS_SPAWNS_PER_TICK = 3;
 
 export const QUEST_MAP_UPDATE_INTERVAL = 0.16;
 export const MINIMAP_LOGICAL_SIZE = 204;

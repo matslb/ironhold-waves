@@ -21,7 +21,7 @@ const world = enemies => ({
 
 test("a full moving world keeps combat precision and saves at least 60% per independent snapshot", t => {
   const types = ["spider", "bogLurker", "wisp", "sandViper", "barbarian", "banditArcher", "bonewarden", "briarBeast"];
-  const frame = world(Array.from({ length: 91 }, (_, i) => {
+  const frame = world(Array.from({ length: 160 }, (_, i) => {
     const scale = .9 + .2 * Math.sin(i), maxHealth = 64 + (i % 4) * 16;
     const attacking = i % 17 === 0;
     return serializeEnemyState({
@@ -40,6 +40,7 @@ test("a full moving world keeps combat precision and saves at least 60% per inde
   assert.equal(JSON.stringify(frame), original);
   const before = Buffer.byteLength(original), after = Buffer.byteLength(packed);
   t.diagnostic(before + " bytes → " + after + " bytes");
+  assert.ok(after < 64 * 1024, "fits a peer packet with the denser overworld and dungeon guards");
   assert.ok(after < before * .4);
 });
 

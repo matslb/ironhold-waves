@@ -122,25 +122,8 @@ import {
   ROADWARDEN_TACK_NAME,
   ROADWARDEN_TACK_QUEST_ID,
   TAU,
-  WILDS_AREA_CAP,
-  WILDS_AREA_CAP_MAX,
-  WILDS_AREA_RADIUS,
-  WILDS_CHECKS_PER_TICK,
-  WILDS_CLEARED_ZONE_BONUS,
-  WILDS_CLEARED_ZONE_MAX_BONUS,
-  WILDS_CLEARED_ZONE_RADIUS,
-  WILDS_DIRECTOR_INTERVAL,
-  WILDS_ENEMY_CAP,
-  WILDS_MIN_PLAYER_DISTANCE,
-  WILDS_PLAYER_AREA_CAP_BONUS,
-  WILDS_PLAYER_COUNT_MAX,
-  WILDS_PLAYER_REFILL_FACTOR,
-  WILDS_PLAYER_SPAWNS_PER_TICK,
-  WILDS_RESPAWN_DELAY,
-  WILDS_RESPAWN_JITTER,
-  WILDS_SPAWNS_PER_TICK,
-  WILDS_SPAWNS_PER_TICK_MAX,
-  WILDS_TIER_DELAY_MUL,
+  WILDS_AREA_CAP, WILDS_AREA_RADIUS, WILDS_DIRECTOR_INTERVAL, WILDS_HOME_SPACING,
+  WILDS_MIN_PLAYER_DISTANCE, WILDS_RESPAWN_DELAY, WILDS_ROSTER, WILDS_SPAWNS_PER_TICK,
   WIZARD_DRAUGHT_POCKET_DELAY,
   arenaRadius
 } from "./config/gameplay.js?v=20261216-crown";
@@ -10679,16 +10662,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return false;
   }
 
-  // Enemy seed points keep ~3x the generic road clearance (~8-10m from the
-  // centerlines) so roads aren't lined with ambushes. Patrols may still wander
-  // close — only the seed/home point is pushed out.
-  function isEnemySeedNearRoad(localX, localZ) {
-    for (const road of game.exploration.roads) {
-      if (distanceToRoadSegment(localX, localZ, road) < (road.width * 0.55 + 1.4) * 3) {
-        return true;
-      }
-    }
-    return false;
+  // A patrol can walk 2.5 m beyond its home radius. Leave space for its
+  // body and a little drift too. Pursuit can still take it onto a road.
+  function wildsPatrolClear(x, z, homeRadius) {
+    return !overlapsRoad(x, z, homeRadius + 5)
+      && !game.exploration.churchyards.reserved(x, z, 24);
   }
 
   function randomExplorationPoint(random, minRadius, maxRadius, filter = null) {
@@ -10820,9 +10798,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         baseSpeed: enemy.speed,
         hoverHeight: numberOrZero(enemy.hoverHeight),
         desiredRange: numberOrZero(enemy.desiredRange),
-        respawnAt: 0,     // 0 = occupied; >0 = empty, refill at this clock.elapsedTime
-        scheduledAt: 0,   // when the wait started; lets the player-count multiplier rescale live
-        clearedBonus: 0   // cleared-zone pushback already applied (capped)
+        baseDamageMul: enemy.damageMul,
+        respawnAt: 0
       });
     }
     applyEnemyTier(enemy, world);
@@ -11327,12 +11304,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     game.exploration.wildQuests = createWildQuests(game.exploration.wildSites, game.quests);
 
-    // Shared actors come from the host. Enemy rolls are the final use of
-    // the seeded stream, after all scenery and items have been placed.
-    if (canSimulateSharedWorld()) {
-      populateValleyEnemies(random);
-      for (const site of game.exploration.delves) stockDelve(site);
-    }
     game.exploration.lightGates = dressTrails(group, {
       THREE, m:materials, group:makeDecorGroup, box:makeBox, post:makeCylinder, cone:makeCone,
       ground:explorationGroundLocalY, collider:addExplorationCollider, blocked:isExplorationBlocked,
@@ -11348,6 +11319,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     placeHoards(group);
     settleFieldObjects();
     addCaveMouths(group);
+    // Shared actors come from the host. Enemy rolls are the final use of
+    // the seeded stream, after all scenery and items have been placed.
+    if (canSimulateSharedWorld()) {
+      populateValleyEnemies(random);
+      for (const site of game.exploration.delves) stockDelve(site);
+    }
     const excludeRoots = [
       ...game.exploration.hoards.map(item => item.art.group),
       game.exploration.wildSites?.root, game.exploration.churchyards.root,
@@ -11379,70 +11356,34 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function populateValleyEnemies(random) {
-    // Meadow: the roaming brawler stays the staple; some spawns are converted
-    // to ranged Bandit Archers so the region has a close + distance pairing.
-    const enemySeedFilter = (x, z) => !isEnemySeedNearRoad(x, z) && !game.exploration.churchyards.reserved(x, z, 24);
-    for (let i = 0; i < 26; i += 1) {
-      const point = randomExplorationPoint(random, 35, HEARTLAND_RADIUS - 32, (x, z) => biomeAt(x, z) === "meadow" && enemySeedFilter(x, z));
-      const world = explorationToWorld(point.x, point.z);
-      const mob = createBarbarian(world.x, world.z, 1 + Math.floor(random() * 3));
-      seedExplorationEnemy(mob, world, random, 14 + random() * 8, 9.5);
-    }
-    for (let i = 0; i < 14; i += 1) {
-      const point = randomExplorationPoint(random, 35, HEARTLAND_RADIUS - 32, (x, z) => biomeAt(x, z) === "meadow" && enemySeedFilter(x, z));
-      const world = explorationToWorld(point.x, point.z);
-      const archer = createBanditArcher(world.x, world.z, 1 + Math.floor(random() * 3));
-      seedExplorationEnemy(archer, world, random, 16 + random() * 8, 11);
-    }
-    // Desert: the close-range spider stays; some spawns become Sand Vipers that
-    // spit venom orbs from a distance.
-    for (let i = 0; i < 10; i += 1) {
-      const point = randomPointInBiome(random, "desert", 13, enemySeedFilter);
-      const world = explorationToWorld(point.x, point.z);
-      const spider = createSpider(world.x, world.z, 1 + Math.floor(random() * 2));
-      seedExplorationEnemy(spider, world, random, 13 + random() * 6, 7.5);
-    }
-    for (let i = 0; i < 6; i += 1) {
-      const point = randomPointInBiome(random, "desert", 13, enemySeedFilter);
-      const world = explorationToWorld(point.x, point.z);
-      const viper = createSandViper(world.x, world.z, 1 + Math.floor(random() * 2));
-      seedExplorationEnemy(viper, world, random, 14 + random() * 6, 9);
-    }
-    // Mountain: the distance drake stays; reanimated Bonewardens give the peaks
-    // a close-range melee threat.
-    for (let i = 0; i < 3; i += 1) {
-      const point = randomPointInBiome(random, "mountain", 16, enemySeedFilter);
-      const world = explorationToWorld(point.x, point.z);
-      const dragon = createDragon(world.x, world.z, 1 + Math.floor(random() * 2));
-      dragon.hoverHeight = 2.55 + random() * 0.34;
-      dragon.desiredRange = 9.2 + random() * 2.0;
-      seedExplorationEnemy(dragon, world, random, 21 + random() * 8, 18);
-    }
-    for (let i = 0; i < 5; i += 1) {
-      const point = randomPointInBiome(random, "mountain", 16, enemySeedFilter);
-      const world = explorationToWorld(point.x, point.z);
-      const warden = createBonewarden(world.x, world.z, 1 + Math.floor(random() * 3));
-      seedExplorationEnemy(warden, world, random, 13 + random() * 7, 10);
-    }
-    // Swamp: the wisp gains a hex-orb distance attack; the Bog Lurker adds a
-    // second, close-range mire threat.
-    for (let i = 0; i < 7; i += 1) {
-      const point = randomPointInBiome(random, "swamp", 12, enemySeedFilter);
-      const world = explorationToWorld(point.x, point.z);
-      const wisp = createWisp(world.x, world.z, 1 + Math.floor(random() * 2));
-      seedExplorationEnemy(wisp, world, random, 15 + random() * 6, 9.5);
-    }
-    for (let i = 0; i < 6; i += 1) {
-      const point = randomPointInBiome(random, "swamp", 12, enemySeedFilter);
-      const world = explorationToWorld(point.x, point.z);
-      const lurker = createBogLurker(world.x, world.z, 1 + Math.floor(random() * 3));
-      seedExplorationEnemy(lurker, world, random, 13 + random() * 6, 9);
-    }
-    for (let i = 0; i < 14; i += 1) {
-      const point = randomPointInBiome(random, "briar", 12, enemySeedFilter);
-      const world = explorationToWorld(point.x, point.z);
-      const beast = createBriarBeast(world.x, world.z, 1 + Math.floor(random() * 3));
-      seedExplorationEnemy(beast, world, random, 14 + random() * 7, 8.5);
+    const { origin, wilds } = game.exploration;
+    const padding = { desert:13, mountain:16, swamp:12, briar:12 };
+    for (const { biome, type, count, waves, awareness, homeRadius } of WILDS_ROSTER) {
+      const suitable = (x, z) => {
+        if (biomeAt(x, z) !== biome || !wildsPatrolClear(x, z, homeRadius)) return false;
+        const wx = origin.x + x, wz = origin.z + z;
+        let nearby = 0;
+        for (const other of wilds.seedPoints) {
+          const d2 = (other.x - wx) ** 2 + (other.z - wz) ** 2;
+          if (d2 < WILDS_HOME_SPACING ** 2 || (d2 < WILDS_AREA_RADIUS ** 2 && ++nearby >= WILDS_AREA_CAP)) return false;
+        }
+        return true;
+      };
+      for (let i = 0; i < count; i++) {
+        const point = biome === "meadow"
+          ? randomExplorationPoint(random, 35, HEARTLAND_RADIUS - 32, suitable)
+          : randomPointInBiome(random, biome, padding[biome], suitable);
+        // Scenery samplers return an unchecked fallback on exhaustion.
+        if (!suitable(point.x, point.z) || isExplorationBlocked(point.x, point.z)) continue;
+        const world = explorationToWorld(point.x, point.z);
+        const enemy = createEnemyOfType(type, world.x, world.z, 1 + Math.floor(random() * waves));
+        if (type === "dragon") {
+          enemy.hoverHeight = 2.55 + random() * .34;
+          enemy.desiredRange = 9.2 + random() * 2;
+        }
+        const range = awareness[0] + random() * (awareness[1] - awareness[0]);
+        seedExplorationEnemy(enemy, world, random, range, homeRadius);
+      }
     }
   }
 
@@ -18385,55 +18326,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (arcTarget) damageEnemy(arcTarget, 10, direction, 0, sourceId);
   }
 
-  // --- Wilds Director (Phase 1): timed far-from-player respawns at the
-  // original exploration seed points. Runs only where updateExplorationEnemies
-  // runs (host/solo, never during Crownring activity); joiners receive the
-  // respawned enemies through the regular world snapshots.
-
-  function wildsTierDelayMultiplier(tier) {
-    const index = clamp((tier || 1) - 1, 0, WILDS_TIER_DELAY_MUL.length - 1);
-    return WILDS_TIER_DELAY_MUL[index];
-  }
-
-  // Tier band a respawn at this world position would land in (mirrors the
-  // distance-from-origin banding in applyEnemyTier).
-  function wildsTierAt(worldX, worldZ) {
-    const radius = HEARTLAND_RADIUS;
-    const danger = Math.hypot(worldX - game.exploration.origin.x, worldZ - game.exploration.origin.z) / radius;
-    if (danger < 0.25) {
-      return 1;
-    }
-    return danger >= 0.5 ? 3 : 2;
-  }
-
-  function scheduleWildsRespawn(enemy, tier = enemy.tier) {
-    const wilds = game.exploration.wilds;
-    const record = Number.isInteger(enemy.wildsSeedId) ? wilds.seedPoints[enemy.wildsSeedId] : null;
-    if (!record || record.respawnAt > 0) {
-      return;
-    }
-    const delay = (WILDS_RESPAWN_DELAY + Math.random() * WILDS_RESPAWN_JITTER) * wildsTierDelayMultiplier(tier);
-    record.scheduledAt = clock.elapsedTime;
-    record.respawnAt = clock.elapsedTime + delay;
-    record.clearedBonus = 0;
-    // Cleared-zone pushback: every kill delays already-empty neighbor points,
-    // so a fought-over battlefield stays clear noticeably longer than a lone
-    // kill. Capped per record so timers can't run away.
-    for (const other of wilds.seedPoints) {
-      if (other === record || other.respawnAt <= 0) {
-        continue;
-      }
-      const dx = other.x - record.x;
-      const dz = other.z - record.z;
-      if (dx * dx + dz * dz > WILDS_CLEARED_ZONE_RADIUS * WILDS_CLEARED_ZONE_RADIUS) {
-        continue;
-      }
-      const bonus = Math.min(WILDS_CLEARED_ZONE_BONUS, WILDS_CLEARED_ZONE_MAX_BONUS - other.clearedBonus);
-      if (bonus > 0) {
-        other.clearedBonus += bonus;
-        other.respawnAt += bonus;
-      }
-    }
+  // The host owns one fixed deadline per outdoor home. A neighbouring
+  // kill, a tier change or a player joining cannot move that deadline.
+  function scheduleWildsRespawn(enemy) {
+    const record = game.exploration.wilds.seedPoints[enemy.wildsSeedId];
+    if (record && !record.respawnAt) record.respawnAt = clock.elapsedTime + WILDS_RESPAWN_DELAY;
   }
 
   function spawnWildsEnemy(record) {
@@ -18444,6 +18341,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.health = record.baseHealth;
     enemy.maxHealth = record.baseHealth;
     enemy.speed = record.baseSpeed;
+    enemy.damageMul = record.baseDamageMul;
     if (record.hoverHeight > 0) {
       enemy.hoverHeight = record.hoverHeight;
     }
@@ -18453,144 +18351,46 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.wildsSeedId = record.id;
     seedExplorationEnemy(enemy, new THREE.Vector3(record.x, 0, record.z), Math.random, record.awareness, record.homeRadius);
     record.respawnAt = 0;
-    record.scheduledAt = 0;
-    record.clearedBonus = 0;
     return enemy;
   }
 
-  // Host-side view of how many room members are actually fighting in the
-  // OVERWORLD: the local (host) player plus every remote member whose state
-  // says playing. Arena participants and their late-join queue are
-  // excluded because shared activities spawn their own waves (in practice the
-  // overworld director is fully paused while one runs, so the exclusion is a
-  // documented invariant). Joiners never run the director, so this never
-  // consults a joiner's stale membership view.
-  function wildsActivePlayerCount() {
-    let count = 1;
-    if (online.role === "host") {
-      const activity = activeCombatActivity();
-      for (const [id, remote] of online.remotePlayers) {
-        if (remote.playing !== true) {
-          continue;
-        }
-        if (activity && (arenaListIncludes(activity.participants, id) || arenaListIncludes(activity.pendingParticipants, id))) {
-          continue;
-        }
-        count += 1;
-      }
-    }
-    return clamp(count, 1, WILDS_PLAYER_COUNT_MAX);
-  }
-
-  // 1 at one player; each extra playing member shortens every pending refill
-  // wait (base delay, jitter, tier multiplier, AND cleared-zone pushback) by
-  // 1 / (1 + factor * extras). Applied at check time against scheduledAt, so
-  // joins/leaves rescale already-running timers immediately.
-  function wildsPlayerDelayMultiplier(playerCount) {
-    return 1 / (1 + WILDS_PLAYER_REFILL_FACTOR * (playerCount - 1));
-  }
-
   function updateWildsDirector(dt) {
-    const wilds = game.exploration.wilds;
+    const { wilds, origin } = game.exploration;
     const total = wilds.seedPoints.length;
-    if (!total) {
-      return;
-    }
+    if (!total) return;
     wilds.timer -= dt;
-    if (wilds.timer > 0) {
-      return;
-    }
+    if (wilds.timer > 0) return;
     wilds.timer = WILDS_DIRECTOR_INTERVAL;
     const now = clock.elapsedTime;
-    // One pass over live enemies per tick (not per frame): global cap count
-    // plus the set of seed points that still have their enemy alive.
-    let liveCount = 0;
-    const liveSeedIds = new Set();
+    const live = new Set();
     for (const enemy of game.enemies) {
-      if (!enemy.exploration || enemy.dead) {
-        continue;
-      }
-      liveCount += 1;
-      if (Number.isInteger(enemy.wildsSeedId)) {
-        liveSeedIds.add(enemy.wildsSeedId);
-      }
+      if (!enemy.dead && Number.isInteger(enemy.wildsSeedId)) live.add(enemy.wildsSeedId);
     }
+    if (live.size === total) return;
+
     const targets = combatTargets();
-    // T-020 player-count scaling: more playing members shorten pending waits
-    // and raise the per-tick/per-pocket budgets. WILDS_ENEMY_CAP stays the
-    // absolute live ceiling regardless of player count.
-    const playerCount = wildsActivePlayerCount();
-    const playerDelayMul = wildsPlayerDelayMultiplier(playerCount);
-    const spawnBudget = Math.min(
-      WILDS_SPAWNS_PER_TICK_MAX,
-      WILDS_SPAWNS_PER_TICK + Math.floor((playerCount - 1) * WILDS_PLAYER_SPAWNS_PER_TICK)
-    );
-    const areaCap = Math.min(WILDS_AREA_CAP_MAX, WILDS_AREA_CAP + (playerCount - 1) * WILDS_PLAYER_AREA_CAP_BONUS);
-    const checks = Math.min(WILDS_CHECKS_PER_TICK, total);
     let spawns = 0;
-    for (let i = 0; i < checks && spawns < spawnBudget; i += 1) {
-      const record = wilds.seedPoints[wilds.cursor % total];
+    // Scan every home each tick so a larger population doesn't delay the
+    // last refill. Keep the cursor when several groups come due together.
+    for (let i = 0; i < total && spawns < WILDS_SPAWNS_PER_TICK; i++) {
+      const record = wilds.seedPoints[wilds.cursor];
       wilds.cursor = (wilds.cursor + 1) % total;
-      if (record.respawnAt <= 0) {
-        // Self-heal: occupied on paper but no live enemy. Happens when shared
-        // actors are wiped without deaths (e.g. the host opening the
-        // Crownring clears all enemies); schedule a normal refill.
-        if (!liveSeedIds.has(record.id)) {
-          record.clearedBonus = 0;
-          record.scheduledAt = now;
-          record.respawnAt = now + (WILDS_RESPAWN_DELAY + Math.random() * WILDS_RESPAWN_JITTER) * wildsTierDelayMultiplier(wildsTierAt(record.x, record.z));
-        }
-        continue;
-      }
-      // The record stores its full unscaled wait (delay + cleared-zone
-      // pushback); the player multiplier compresses it at check time so the
-      // pacing reacts to joins/leaves mid-wait.
-      const scaledDue = record.scheduledAt + (record.respawnAt - record.scheduledAt) * playerDelayMul;
-      if (now < scaledDue || liveCount >= WILDS_ENEMY_CAP) {
-        continue;
-      }
-      // Never spawn in sight: the point must be far from EVERY player
-      // (local + remotes). Leaving respawnAt untouched means a camped point
-      // simply stays suppressed until players move on.
-      let tooClose = false;
-      for (const target of targets) {
-        const dx = target.position.x - record.x;
-        const dz = target.position.z - record.z;
-        if (dx * dx + dz * dz < WILDS_MIN_PLAYER_DISTANCE * WILDS_MIN_PLAYER_DISTANCE) {
-          tooClose = true;
-          break;
-        }
-      }
-      if (tooClose) {
-        continue;
-      }
-      // Area cap: don't pile spawns into a pocket that is already crowded.
+      if (live.has(record.id)) continue;
+      // Shared actors can also be cleared without a death event.
+      if (!record.respawnAt) record.respawnAt = now + WILDS_RESPAWN_DELAY;
+      if (now < record.respawnAt) continue;
+
+      // Retry occupied or crowded sites without restarting the minute.
+      if (targets.some(target => horizontalDistanceSq(target.position, record) < WILDS_MIN_PLAYER_DISTANCE ** 2)) continue;
       let nearby = 0;
       for (const enemy of game.enemies) {
-        if (!enemy.exploration || enemy.dead) {
-          continue;
-        }
-        const dx = enemy.position.x - record.x;
-        const dz = enemy.position.z - record.z;
-        if (dx * dx + dz * dz < WILDS_AREA_RADIUS * WILDS_AREA_RADIUS) {
-          nearby += 1;
-          if (nearby >= areaCap) {
-            break;
-          }
-        }
+        if (enemy.dead || !Number.isInteger(enemy.wildsSeedId)) continue;
+        if (horizontalDistanceSq(enemy.position, record) < WILDS_AREA_RADIUS ** 2 && ++nearby >= WILDS_AREA_CAP) break;
       }
-      if (nearby >= areaCap) {
-        continue;
-      }
-      // Re-validate the point at spawn time. Seed points already passed the
-      // build-time road-clearance + blocked checks and colliders are static,
-      // but this keeps the invariant explicit and cheap.
-      if (isExplorationBlocked(record.x - game.exploration.origin.x, record.z - game.exploration.origin.z)) {
-        continue;
-      }
+      const x = record.x - origin.x, z = record.z - origin.z;
+      if (nearby >= WILDS_AREA_CAP || !wildsPatrolClear(x, z, record.homeRadius) || isExplorationBlocked(x, z)) continue;
       spawnWildsEnemy(record);
-      spawns += 1;
-      liveCount += 1;
+      spawns++;
     }
   }
 
