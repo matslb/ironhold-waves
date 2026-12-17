@@ -36,6 +36,10 @@ const marks = {
   ember: "M17 4q-11 7-6 15L6 15q-2 11 10 12 15-1 8-17l-4 6zM16 27q-5-5 1-9 5 6-1 9",
   orchid: "M16 19Q8 11 16 5q8 6 0 14ZM16 21Q12 10 5 12q0 11 11 9 11 2 11-9-7-2-11 9ZM9 26l7-5 7 5",
   scale: "M4 7h24M4 7q0 10 8 7 4 4 8 0 8 3 8-7M12 7v7m8-7v7M7 15q0 9 9 5 9 4 9-5M16 16v4M11 22q5 10 10 0",
+  briarweave: "M16 28C4 24 3 12 5 5q8 1 11 8Q19 6 27 5c2 7 1 19-11 23ZM8 10l8 14 8-14M6 16l6 2m14-2-6 2M16 3l3 4-3 4-3-4z",
+  breakwater: "M5 7l11-4 11 4v9q-1 8-11 13Q6 24 5 16zM6 17q4-3 7-7 4-5 10 1-6-2-6 4 4 5 9 1M8 21q4-4 8 0 4 3 8-1",
+  sunhawk: "M10 9a6 6 0 0 1 12 0M2 10l10 4 4 6 4-6 10-4-3 7-5 1 3 2-6 4-3 5-3-5-6-4 3-2-5-1zM16 10v5",
+  frosthart: "M5 4l3 9 8 5 8-5 3-9M3 10l5 3 3-7m18 4-5 3-3-7M16 12l5 8-5 9-5-9zM11 20h10m-5-6v13",
   plate: "M6 7l5-2q5 8 10 0l5 2q-4 8 0 10l-4 10H10L6 17q4-2 0-10ZM8 14l8 4 8-4M16 9v13M9 21l7 2 7-2"
 };
 
@@ -157,7 +161,7 @@ export function createMarketView({ root, preview, select, trade, close }) {
     }
     note.classList.toggle("market-notice", !!notice);
     selectedRow.scrollIntoView({block:"nearest"});
-    select(item.id);
+    select(item);
   }
 
   function choose(category) {

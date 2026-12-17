@@ -10,8 +10,16 @@ export const huntPay = xp => Math.min(8, Math.max(1, Math.floor(xp / 9)));
 export const wavePay = (wave, oath, flawless) => 4 + Math.min(10, wave) + (oath ? 4 : 0) + (flawless ? 2 : 0);
 
 export const barding = {
-  scale: { name:"Windscale", summary:"+8% riding speed", speed:1.08 },
-  plate: { name:"Citadel Plate", summary:"−30% damage taken while riding", damage:.7 }
+  scale: { name:"Windscale", price:65, summary:"+8% riding speed", speed:1.08 },
+  plate: { name:"Citadel Plate", price:85, summary:"−30% damage taken while riding", damage:.7 },
+  briarweave: { name:"Briarweave", level:8, price:120, speed:1.04, damage:.85,
+    summary:"+4% speed, −15% damage taken while riding" },
+  breakwater: { name:"Breakwater Mail", level:14, price:155, damage:.8, knockback:.4,
+    summary:"−60% knockback, −20% damage taken while riding" },
+  sunhawk: { name:"Sunhawk Harness", level:20, price:195, speed:1.14, damage:1.15,
+    summary:"+14% speed, +15% damage taken while riding" },
+  frosthart: { name:"Frosthart Guard", level:26, price:245, damage:.75, stun:.5,
+    summary:"−50% stun time, −25% damage taken while riding" }
 };
 
 const stock = [
@@ -30,8 +38,7 @@ const stock = [
   ["ember", "Coats", "Embermane", 60, "Charcoal & fire gold"],
   ["orchid", "Coats", "Twilight Orchid", 90, "Violet & lavender"],
   ["unarmored", "Armor", "Travel saddle", 0, "Standard riding speed"],
-  ["scale", "Armor", barding.scale.name, 65, barding.scale.summary],
-  ["plate", "Armor", barding.plate.name, 85, barding.plate.summary]
+  ...Object.entries(barding).map(([id, item]) => [id, "Armor", item.name, item.price, item.summary, item.level])
 ].map(([id, category, name, price, summary, level = 1]) => ({id, category, name, price, summary, level}));
 stock.unshift(...Object.entries(marketKits).map(([id, kit]) => ({id, category:"Kits", ...kit})));
 const slots = {Kits:"weapon", Outfits:"skin", Coats:"coat", Armor:"armor", Apparel:"apparel"};

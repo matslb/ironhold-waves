@@ -17,11 +17,21 @@ const cuts = {
   courser: { y: 1.28, chest: [.37, -.35, .49], rump: [.45, .34, .486] }
 };
 
-function barding(type, plate) {
+// Chest and rump panel counts follow the scale of each motif. The head
+// and body share a palette, but move on separate joints.
+const designs = {
+  scale:      { chest:9, rump:4, metal:0xdc7034, shade:0x863924, shine:0xffb558, jewel:red },
+  plate:      { chest:5, rump:2, metal:0xb4cddd, shade:0x587aa0, shine:0xeaf9fb, jewel:violet },
+  briarweave: { chest:9, rump:4, metal:0x349057, shade:0x105141, shine:0xb4e263, jewel:0xff6050 },
+  breakwater: { chest:5, rump:2, metal:0x237eb6, shade:0x183761, shine:0xc3eeff, jewel:0x5cf3dc },
+  sunhawk:    { chest:7, rump:3, metal:0xe95720, shade:0x921f28, shine:0xffdb51, jewel:0xffefb0 },
+  frosthart:  { chest:7, rump:3, metal:0x7d75ce, shade:0x33275e, shine:0x8af5ff, jewel:0xe7faff }
+};
+
+function barding(type, id) {
   const cut = cuts[type];
-  const metal = plate ? 0xb4cddd : 0xdc7034;
-  const shade = plate ? 0x587aa0 : 0x863924;
-  const shine = plate ? 0xeaf9fb : 0xffb558;
+  const {chest, rump, metal, shade, shine, jewel} = designs[id];
+  const plate = id === "plate";
   const pos = [], tint = [];
   const color = new THREE.Color();
   function face(c, a, b, d) {
@@ -41,7 +51,7 @@ function barding(type, plate) {
       return [x, cut.y + (rear ? .09 : .06 * Math.abs(Math.sin(a))) - drop,
         z + Math.cos(a) * (length + relief) * (rear ? 1 : -1)];
     }
-    const rows = plate ? 1 : 2;
+    const rows = id === "scale" ? 2 : 1;
     const height = (plate ? .39 : .30) / rows;
     for (let row = 0; row < rows; row++) {
       const top = row * height;
@@ -49,14 +59,82 @@ function barding(type, plate) {
         const lo = i / sections, hi = (i + 1) / sections;
         const mid = (lo + hi) * .5;
         const a = point(lo, top), b = point(hi, top);
-        const c = point(lo, top + height), d = point(hi, top + height);
-        const tip = point(mid, top + height + (plate ? .095 : .065), .022);
-        const ridge = point(mid, top + height * .46, .064);
-        face(shade, a, b, ridge);
-        face(metal, a, ridge, c);
-        face(shine, c, ridge, tip);
-        face(metal, tip, ridge, d);
-        face(shade, b, d, ridge);
+        // Work in fractions of one panel so each cut fits all three rigs.
+        const panel = (u, drop, relief) => point(lo + (hi - lo) * u, drop, relief);
+        if (id === "briarweave") {
+          const left = panel(0,.23,.035), right = panel(1,.23,.035);
+          const tip = panel(.5,i%2 ? .38 : .47,.04);
+          const vein = panel(.5,.18,.098), stem = panel(.5,.012,.024);
+          face(shade,a,b,vein);
+          face(metal,a,left,vein);
+          face(shine,b,right,vein);
+          face(shine,left,tip,vein);
+          face(metal,right,tip,vein);
+          for (const u of [.39,.61]) {
+            const edge = panel(u,.18,.092);
+            face(gold,stem,edge,vein);
+            face(gold,tip,edge,vein);
+          }
+        } else if (id === "breakwater") {
+          // Rounded shield plates with two raised wave bands and a boss.
+          for (const [u,v] of [[0,.5],[.5,1]]) {
+            const rim = (t, drop) => panel(t,drop+(t===.5 ? .07 : 0),.04);
+            const band = (from,to,color) => {
+              face(color,rim(u,from),rim(v,from),rim(u,to));
+              face(color,rim(v,from),rim(v,to),rim(u,to));
+            };
+            band(-.07,.18,metal);
+            band(.18,.225,jewel);
+            band(.225,.315,shade);
+            band(.315,.36,shine);
+            band(.36,.4,metal);
+          }
+          const boss = panel(.5,.14,.132);
+          const top = panel(.5,.02,.05), bottom = panel(.5,.24,.05);
+          for (const u of [.27,.73]) {
+            const edge = panel(u,.14,.05);
+            face(shine,top,edge,boss);
+            face(jewel,bottom,edge,boss);
+          }
+        } else if (id === "sunhawk") {
+          // Sweep the flight feathers toward the tail on both flanks.
+          const rake = rear ? -.44 : Math.sign(mid-.5)*.44;
+          const tip = panel(.5+rake,.41-.12*Math.abs(mid-.5),.085);
+          const left = panel(.05,.19,.04), right = panel(.95,.19,.04);
+          const shaft = panel(.5,.09,.116);
+          face(shade,a,b,shaft);
+          face(metal,a,left,shaft);
+          face(shine,b,right,shaft);
+          face(shine,left,shaft,tip);
+          face(metal,right,shaft,tip);
+        } else if (id === "frosthart") {
+          const tip = panel(.5,i%2 ? .355 : .52,.075);
+          const crystal = panel(.5,.235,.112);
+          const left = panel(0,.19,.025), right = panel(1,.19,.025);
+          face(shade,a,b,crystal);
+          face(metal,a,left,crystal);
+          face(metal,b,right,crystal);
+          face(shine,left,crystal,tip);
+          face(metal,right,crystal,tip);
+          face(jewel,panel(.5,.08,.074),panel(.27,.208,.088),crystal);
+          face(shine,panel(.5,.08,.074),panel(.73,.208,.088),crystal);
+        } else {
+          const c = point(lo, top + height), d = point(hi, top + height);
+          const tip = point(mid, top + height + (plate ? .095 : .065), .022);
+          const ridge = point(mid, top + height * .46, .064);
+          face(shade, a, b, ridge);
+          face(metal, a, ridge, c);
+          face(shine, c, ridge, tip);
+          face(metal, tip, ridge, d);
+          face(shade, b, d, ridge);
+          if (plate) {
+            const l = point(lo, top + height * .35, .006);
+            const r = point(hi, top + height * .35, .006);
+            const crest = point(mid, top + height * .65, .08);
+            face(violet, l, crest, ridge);
+            face(violet, r, crest, ridge);
+          }
+        }
         if (!row) {
           const l = point(lo, -.065, .014), r = point(hi, -.065, .014);
           const innerL = point(lo, -.096, -.18), innerR = point(hi, -.096, -.18);
@@ -68,18 +146,11 @@ function barding(type, plate) {
           face(ink, a, pin, l);
           face(ink, b, r, pin);
         }
-        if (plate) {
-          const l = point(lo, top + height * .35, .006);
-          const r = point(hi, top + height * .35, .006);
-          const crest = point(mid, top + height * .65, .08);
-          face(violet, l, crest, ridge);
-          face(violet, r, crest, ridge);
-        }
       }
     }
   }
-  skirt(cut.chest, 0, plate ? 5 : 9);
-  for (const side of [-1, 1]) skirt(cut.rump, side, plate ? 2 : 4);
+  skirt(cut.chest, 0, chest);
+  for (const side of [-1, 1]) skirt(cut.rump, side, rump);
   if (type === "horse") {
     // Support straps run under the Roadwarden saddle cloth.
     for (const s of [-1, 1]) {
@@ -98,24 +169,46 @@ function barding(type, plate) {
 
 // A small matching chamfron follows the head pivot. Fit the guard between
 // the eyes so the horse's blaze, drake's horns and courser's beak stay visible.
-function headpiece({ chip, inlay }, type, plate) {
+function headpiece({ chip, link, inlay }, type, id) {
   const crest = new THREE.Group();
   const [y, z, w, h, tilt] = {
     horse: [1.963, -1.394, .164, .266, .75],
     drake: [1.93, -1.484, .221, .287, .855],
     courser: [1.129, -.439, .137, .179, .806]
   }[type];
-  const metal = plate ? 0xbedceb : 0xe27836;
+  const {shine, jewel, shade} = designs[id];
+  const metal = id === "plate" ? 0xbedceb : id === "scale" ? 0xe27836 : designs[id].metal;
   chip(crest, ink, 0, 0, 0, w, h, .077);
   chip(crest, metal, 0, 0, -.02, w * .92, h * .96, .078);
   chip(crest, gold, 0, .008, -.074, w * .31, h * .71, .045);
-  chip(crest, plate ? violet : red, 0, .008, -.108, w * .26, h * .35, .035);
-  if (plate) {
-    for (const side of [-1, 1]) {
-      chip(crest, metal, side * w * .66, h * .4, 0, w * .38, h * .71, .046).rotation.z = -side * .63;
+  chip(crest, jewel, 0, .008, -.108, w * .26, h * .35, .035);
+  for (const side of [-1, 1]) {
+    const x = side*w;
+    if (id === "plate") {
+      chip(crest, metal, x * .66, h * .4, 0, w * .38, h * .71, .046).rotation.z = -side * .63;
+    } else if (id === "briarweave") {
+      for (let i=0;i<3;i++) {
+        chip(crest, i===1 ? shine : metal, x*(.88-i*.19), h*(.32+i*.32), -.025,
+          w*.31,h*.59,.044).rotation.z = -side*(1.04-i*.32);
+      }
+    } else if (id === "breakwater") {
+      for (let i=0;i<3;i++) {
+        chip(crest, i===1 ? jewel : shine, x*.56,h*(.27+i*.25),-.051,
+          w*.71,h*.16,.046).rotation.z = side*.4;
+      }
+    } else if (id === "sunhawk") {
+      for (let i=0;i<3;i++) {
+        chip(crest, [shade,metal,shine][i], x*(1.12-i*.19),h*(.43+i*.3),-.052,
+          w*.32,h*.88,.059).rotation.z = -side*(1.11-i*.32);
+      }
+    } else if (id === "frosthart") {
+      const fork = [x*1.24,h*1.05,-.072];
+      link(crest, metal, [x*.29,h*.22,-.04],fork,w*.26,w*.2,5);
+      link(crest, shine, fork,[x*1.57,h*1.93,-.165],w*.2,.004,5);
+      link(crest, jewel, fork,[x*.85,h*1.62,-.143],w*.15,.004,5);
     }
   }
-  inlay(crest, "chamfron/" + type + "/" + plate);
+  inlay(crest, "chamfron/" + type + "/" + id);
   const mesh = crest.children[0];
   mesh.position.set(0, y, z);
   mesh.rotation.x = tilt;
@@ -167,7 +260,7 @@ export function createMountFinery(m, workshop) {
     let skin = "", armor = "", skirt, crest;
     return function dress(skinId, armorId) {
       const dye = typeof skinId === "string" && Object.hasOwn(dyes, skinId) ? skinId : "";
-      const gear = armorId === "plate" || armorId === "scale" ? armorId : "";
+      const gear = typeof armorId === "string" && Object.hasOwn(designs, armorId) ? armorId : "";
       if (skin !== dye) {
         skin = dye;
         for (const [mesh, original] of hides) {
@@ -188,8 +281,7 @@ export function createMountFinery(m, workshop) {
       if (!armor) return;
       const key = type + "/" + armor;
       if (!armory.has(key)) {
-        const plate = armor === "plate";
-        armory.set(key, [barding(type, plate), headpiece(workshop, type, plate)]);
+        armory.set(key, [barding(type, armor), headpiece(workshop, type, armor)]);
       }
       const [geometry, guard] = armory.get(key);
       skirt = new THREE.Mesh(geometry, metal);

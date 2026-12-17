@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
+import { barding } from "../src/systems/market.js";
 import { createValleyFolk } from "../src/systems/valleyFolk.js";
 import { advanceMount } from "../src/systems/valleyMotion.js";
 
@@ -50,7 +51,7 @@ for (const type of ["horse", "drake", "courser"]) {
     const original = new Set(meshes(mount));
     const additions = () => meshes(mount).filter(mesh => !original.has(mesh));
     const variants = new Set();
-    for (const armor of ["plate", "scale"]) {
+    for (const armor of Object.keys(barding)) {
       mount.dress("pearl", armor);
       const pieces = additions();
       assert.equal(pieces.length, 2);
@@ -58,6 +59,8 @@ for (const type of ["horse", "drake", "courser"]) {
       assert.ok(pieces.some(p => mount.neck.getObjectById(p.id)));
       for (const piece of pieces) {
         assert.ok(piece.geometry.attributes.position.array.every(Number.isFinite));
+        assert.ok(piece.geometry.attributes.normal.array.every(Number.isFinite));
+        assert.equal(piece.geometry.attributes.color.count,piece.geometry.attributes.position.count);
         variants.add(piece.geometry);
       }
       mount.dress("ember", armor);
@@ -75,7 +78,7 @@ for (const type of ["horse", "drake", "courser"]) {
       other.dress("", "");
       assert.equal(additions().length, 2);
     }
-    assert.equal(variants.size, 4);
+    assert.equal(variants.size, 2 * Object.keys(barding).length);
     mount.dress("", "");
     assert.equal(additions().length, 0);
   });

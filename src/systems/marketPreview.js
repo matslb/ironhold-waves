@@ -1,4 +1,3 @@
-import { apparelDefs } from "../content/rpg.js";
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 
 // Keep a separate, resting rig for each silhouette. Fitting a locked item
@@ -102,11 +101,11 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, mak
     return weapons.get(id);
   }
 
-  function select(id) {
+  function select({id, category}) {
     const worn = look();
-    const coat = ["pearl", "ember", "orchid", "saddle"].includes(id);
-    const mount = coat || ["scale", "plate", "unarmored"].includes(id);
-    const weapon = id.startsWith(worn.character + "_");
+    const coat = category === "Coats";
+    const mount = coat || category === "Armor";
+    const weapon = category === "Kits";
     const key = mount ? worn.mountId : worn.character;
     if (!weapon && !models.has(key)) models.set(key, mount ? makeMount() : makeHero());
     const next = weapon ? weaponPreview(id, worn.character) : models.get(key);
@@ -122,7 +121,7 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, mak
       const choice = id === "saddle" || id === "unarmored" ? "" : id;
       model.dress(coat ? choice : worn.coat, coat ? worn.armor : choice);
     } else if (!weapon) {
-      const apparel = Object.hasOwn(apparelDefs, id);
+      const apparel = category === "Apparel";
       model.motion.wearSkin(apparel ? worn.skin : id === "plain" ? "" : id);
       model.motion.wearApparel(apparel ? id : worn.apparel);
     }

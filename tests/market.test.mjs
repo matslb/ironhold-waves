@@ -2,7 +2,7 @@ import { payout } from "../src/systems/crownring.js";
 import { xpForLevel, maxLevel } from "../src/content/rpg.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hoards, credit, readPurse, collectHoard, marketState, tradeItem, questPay, wavePay, altarPay, vaultPay } from "../src/systems/market.js";
+import { barding, hoards, credit, readPurse, collectHoard, marketState, tradeItem, questPay, wavePay, altarPay, vaultPay } from "../src/systems/market.js";
 
 const ready = { hasMount:true, level:30, apparel:"", busy:false };
 
@@ -69,7 +69,7 @@ test("market checks ownership, mount, timing and price before spending, then swi
     assert.equal(purse.balance,0);
     assert.equal(tradeItem(purse,item.id,{...ready,apparel:item.id}),null);
   }
-  assert.equal(purse.owned.length,17);
+  assert.equal(purse.owned.length,15 + Object.keys(barding).length);
   assert.ok(tradeItem(purse,"unarmored",ready));
   assert.ok(tradeItem(purse,"plate",ready));
   assert.ok(tradeItem(purse,"pine",ready));
@@ -126,5 +126,29 @@ test("market apparel reaches level 25 and cannot be bought one level early", () 
     assert.equal(purse.balance,price);
     assert.ok(tradeItem(purse,id,{...ready,level}));
     assert.equal(purse.balance,0);
+  }
+});
+
+test("mount armor has separate purchase tiers, shares the coat and survives class changes", () => {
+  const offers = marketState(readPurse(),ready).items.filter(item=>item.category==="Armor" && item.price);
+  assert.deepEqual(offers.map(item=>item.id),Object.keys(barding));
+  assert.deepEqual(offers.map(item=>item.level),[1,1,8,14,20,26]);
+  for (const [i,item] of offers.entries()) {
+    if (i) assert.ok(item.price > offers[i-1].price);
+    const {id,price,level} = item;
+    const purse = readPurse({owned:["pearl"],coat:"pearl",balance:price});
+    if (level > 1) assert.equal(tradeItem(purse,id,{...ready,level:level-1}),null);
+    assert.equal(tradeItem(purse,id,{...ready,level,hasMount:false}),null);
+    assert.equal(purse.balance,price);
+    assert.ok(tradeItem(purse,id,{...ready,level}));
+    const saved = readPurse(JSON.parse(JSON.stringify(purse)));
+    assert.equal(saved.balance,0);
+    assert.equal(saved.armor,id);
+    assert.ok(tradeItem(saved,"unarmored",ready));
+    assert.equal(saved.armor,"");
+    assert.ok(tradeItem(saved,id,{...ready,character:"ranger",level:1}).owned);
+    assert.equal(saved.armor,id);
+    assert.equal(saved.coat,"pearl");
+    assert.equal(readPurse({armor:id}).armor,"");
   }
 });

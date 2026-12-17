@@ -8716,7 +8716,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   const market = createMarketView({
-    root:marketRoot, preview:previewCanvas, select:id => marketPreview.select(id), close:closeMarket,
+    root:marketRoot, preview:previewCanvas, select:marketPreview.select, close:closeMarket,
     trade(id) {
       if (game.state !== "paused" || !marketRoot.open || player.health <= 0) return;
       const purse = progression.exploration.purse;
@@ -19007,8 +19007,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (fieldBoon("chapel")) finalDamage = Math.ceil(finalDamage*.8);
     const mount = game.exploration.horse;
-    if (mount?.mounted && finalDamage > 0 && barding[mount.armorId]?.damage) {
-      finalDamage = Math.max(1, Math.round(finalDamage * barding[mount.armorId].damage));
+    const armor = mount?.mounted ? barding[mount.armorId] : null;
+    if (armor?.damage && finalDamage > 0) {
+      finalDamage = Math.max(1, Math.round(finalDamage * armor.damage));
     }
     if (signs.active && finalDamage > 0) signs.close(false);
     if (visit.active && finalDamage > 0) leaveHouse(false);
@@ -19019,7 +19020,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // shot and lock movement and new actions until the stagger ends.
     if (!guarding && player.health > 0 && finalDamage > 0 && Number.isFinite(stun)
         && stun > 0 && !(player.stunGrace > 0)) {
-      player.stunTime = Math.min(.6, stun);
+      player.stunTime = Math.min(.6, stun) * (armor?.stun ?? 1);
       player.stunGrace = player.stunTime + 2.5;
       player.draw = null;
       player.secondaryBuffer = player.parryWindow = 0;
@@ -19028,7 +19029,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     player.hurtTimer = Math.max(.42, player.stunTime || 0);
     player.motion.recoil = clamp(direction.x * Math.cos(player.yaw) - direction.z * Math.sin(player.yaw), -1, 1);
-    player.velocity.addScaledVector(direction, 4.4 + extraPush * 7);
+    player.velocity.addScaledVector(direction, (4.4 + extraPush * 7) * (armor?.knockback ?? 1));
     if (player.health <= 0) {
       handlePlayerDefeat();
     }

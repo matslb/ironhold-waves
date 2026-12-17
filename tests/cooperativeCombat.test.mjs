@@ -228,3 +228,27 @@ test("a depleted block saves against stun, a rear hit cancels draw and repeated 
   assert.equal(player.stunTime,0);
   assert.equal(player.health,hp-10);
 });
+
+test("new armor changes incoming damage, knockback and stuns only in the saddle", () => {
+  for (const id of ["host","guest"]) {
+    for (const [armorId,damage,push,stun] of [
+      ["briarweave",17,1,.48], ["breakwater",16,.4,.48],
+      ["sunhawk",23,1,.48], ["frosthart",15,1,.24]
+    ]) {
+      const f = peer(id);
+      const horse = f.game.exploration.horse = {mounted:true,armorId};
+      const hit = () => f.applyPlayerDamage(20,0,vector(1),1,.48);
+      hit();
+      assert.equal(f.player.health,80-damage);
+      assert.equal(f.player.stunTime,stun);
+      assert.equal(f.player.velocity.x,11.4*push);
+      horse.mounted = false;
+      f.player.velocity.set(0,0,0);
+      f.player.stunGrace = 0;
+      hit();
+      assert.equal(f.player.health,60-damage);
+      assert.equal(f.player.stunTime,.48);
+      assert.equal(f.player.velocity.x,11.4);
+    }
+  }
+});

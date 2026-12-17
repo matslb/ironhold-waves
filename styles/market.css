@@ -214,12 +214,23 @@
 [data-item=pine] .market-badge { --dye: #10794c; --trim: #ffdc77; }
 [data-item=rose] .market-badge { --dye: #aa1738; --trim: #ffd7bc; }
 [data-item=star] .market-badge { --dye: #353d97; --trim: #e4edff; }
+[data-item=reed] .market-badge { --dye: #327368; --trim: #ffefc8; }
+[data-item=kiln] .market-badge { --dye: #8f3221; --trim: #ffb85d; }
+[data-item=nautilus] .market-badge { --dye: #125786; --trim: #7dffe2; }
+[data-item=antler] .market-badge { --dye: #c4dcf5; --trim: #414769; }
 [data-item=sash] .market-badge { --dye: #598642; }
+[data-item=flaskbelt] .market-badge { --dye: #08705d; --trim: #ffe495; }
+[data-item=gorget] .market-badge { --dye: #f3a646; --trim: #063e49; }
+[data-item=pinions] .market-badge { --dye: #63447d; --trim: #fff0c2; }
 [data-item=bracers] .market-badge, [data-item=scale] .market-badge { --dye: #ae5329; }
 [data-item=pearl] .market-badge { --dye: #ffefbe; --trim: #086860; }
 [data-item=ember] .market-badge { --dye: #30262e; --trim: #ff9f51; }
 [data-item=orchid] .market-badge { --dye: #63358e; --trim: #edcfff; }
 [data-item=plate] .market-badge { --dye: #b9c8ce; --trim: #253b52; }
+[data-item=briarweave] .market-badge { --dye: #216048; --trim: #e4f68e; }
+[data-item=breakwater] .market-badge { --dye: #174e80; --trim: #87f7ee; }
+[data-item=sunhawk] .market-badge { --dye: #9b321c; --trim: #ffdb63; }
+[data-item=frosthart] .market-badge { --dye: #4b397b; --trim: #aef5ff; }
 #valleyMarket .market-badge svg { width: 72%; margin-bottom: 15%; }
 [data-affix] .market-badge {
   --trim: var(--enamel);
