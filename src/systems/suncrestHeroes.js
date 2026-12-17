@@ -82,6 +82,12 @@ const heraldry = {
   sentinel: { field: 0x243e52, lining: 0xea951f, border: 0xffedbf, length: 0.98, width: 0.6 }
 };
 
+const liveries = {
+  pine: { field: 0x073637, lining: 0x136449, metal: 0x567a72, edge: 0xffd772 },
+  rose: { field: 0x121b38, lining: 0xb31f48, metal: 0x575476, edge: 0xffbb97 },
+  star: { field: 0x16143d, lining: 0x302777, metal: 0x91a9d7, edge: 0xd2efff }
+};
+
 export function sculptHero(root, character, palette, { materials, cachedPrimitiveGeometry: cache, makeCylinder, makeBox }) {
   const knight = character === "knight", wizard = character === "wizard";
   const sentinel = character === "sentinel", ranger = character === "ranger";
@@ -142,10 +148,11 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
   textile.color.setHex(0xffffff);
   textile.vertexColors = true;
   textile.side = THREE.DoubleSide;
-  const drape = new THREE.Mesh(
-    cache("suncrest-mantle", [spec.length, spec.width, spec.lining, border],
-      () => cutMantle(spec.length, spec.width, spec.lining, border)), textile
-  );
+  function mantleCut(lining, edge) {
+    return cache("suncrest-mantle", [spec.length, spec.width, lining, edge],
+      () => cutMantle(spec.length, spec.width, lining, edge));
+  }
+  const drape = new THREE.Mesh(mantleCut(spec.lining, border), textile);
   drape.castShadow = drape.receiveShadow = true;
   motion.drape = drape;
   mantle.add(drape);
@@ -198,17 +205,19 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
   facet(group, gold, 0, 1.738, -0.457, 0.096, 0.136, 0.055);
   facet(group, jewel, 0, 1.738, -0.507, 0.045, 0.068, 0.033);
 
+  const boots = [];
   function leg(side) {
     const limb = put(hips, new THREE.Group(), side * 0.208, 0.7, 0);
     const thigh = band(limb, ink, -0.217, 0.135, 0.133, 0.434);
     const knee = put(limb, new THREE.Group(), 0, -0.367, 0);
     knee.rotation.order = "ZYX";
-    band(knee, shoe, -0.115, 0.132, 0.113, 0.29);
-    band(knee, knight || sentinel ? steel : hide, 0, 0.157, 0.139, 0.134);
+    const shank = band(knee, shoe, -0.115, 0.132, 0.113, 0.29);
+    const cuff = band(knee, knight || sentinel ? steel : hide, 0, 0.157, 0.139, 0.134);
     const ankle = put(knee, new THREE.Group(), 0, -0.243);
     limb.userData.ankle = ankle;
     band(ankle, ink, -0.063, 0.155, 0.155, 0.054, 1.425, 0, -0.06);
-    band(ankle, shoe, 0.025, 0.128, 0.16, 0.127, 1.36, 0, -0.056);
+    const toe = band(ankle, shoe, 0.025, 0.128, 0.16, 0.127, 1.36, 0, -0.056);
+    boots.push({ shank, cuff, toe });
     limb.userData.rideRig = { thigh, knee, side };
     return limb;
   }
@@ -235,7 +244,7 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
   }
   const leftLeg = leg(-1), rightLeg = leg(1), leftArm = arm(-1), rightArm = arm(1);
 
-  let shieldPivot = null, quiver = null;
+  let shieldPivot = null, quiver = null, hoodShell = null;
   if (knight) {
     // The uninterrupted black slit, swept plume, and long heater silhouette
     // should also read when the hero is an ally across the courtyard.
@@ -335,10 +344,10 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
       facet(hat, gold, 0, 0.183, -0.348, 0.091, 0.126, 0.055);
       facet(hat, jewel, 0, 0.184, -0.382, 0.054, 0.081, 0.047);
     } else if (ranger) {
-      const cloth = hood.clone();
-      cloth.side = THREE.DoubleSide;
+      hoodShell = hood.clone();
+      hoodShell.side = THREE.DoubleSide;
       const shell = new THREE.Mesh(cache("suncrest-open-hood", [], () =>
-        new THREE.SphereGeometry(0.397, 12, 8, -Math.PI / 4, Math.PI * 1.5, 0, Math.PI * 0.86)), cloth);
+        new THREE.SphereGeometry(0.397, 12, 8, -Math.PI / 4, Math.PI * 1.5, 0, Math.PI * 0.86)), hoodShell);
       shell.castShadow = shell.receiveShadow = true;
       put(face, shell, 0, 2.12, 0.018);
       put(face, crestRelief(cache, [
@@ -385,6 +394,92 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
       }
     }
   }
+  // Collect the uniform before weapons and effects join the rig. Swap
+  // shared swatches by reference so dressing one hero cannot dye an ally.
+  const paints = new Map([
+    [field, [materials.cloth, "field"]], [cape, [materials.cloth, "lining"]],
+    [hood, [materials.rangerHood, "lining"]], [steel, [materials.steel, "metal"]],
+    [gold, [materials.gold, "edge"]], [trim, [materials.gold, "trim"]]
+  ]);
+  const uniform = [];
+  turn.traverse(mesh => {
+    // The Sentinel's dark crest needs light thread on a darker cape.
+    const pigment = mesh.parent === embroidery && mesh.material === field ? trim : mesh.material;
+    const paint = paints.get(pigment);
+    if (paint) uniform.push({ mesh, plain: mesh.material, base: paint[0], role: paint[1] });
+  });
+
+  // The silk runs over the belt and is knotted across the shoulder. Keep
+  // both tails on the rigid part of the mantle, clear of its moving hem.
+  function tieSash() {
+    const silk = dye(materials.cloth, 0x30bb79);
+    const braid = dye(materials.gold, 0xffed99);
+    const wrap = put(group, new THREE.Group(), 0, 1.01);
+    band(wrap, silk, 0, 0.455, 0.466, 0.156, 0.86);
+    band(wrap, braid, 0.057, 0.461, 0.465, 0.022, 0.865);
+    const knot = put(wrap, new THREE.Group(), 0.286, -0.042, -0.317);
+    knot.rotation.y = -0.43;
+    facet(knot, braid, 0, 0, -0.027, 0.104, 0.112, 0.077);
+    put(knot, crestRelief(cache, [[-0.074,0], [0.074,0], [0.135,-0.395],
+      [0.038,-0.341], [-0.035,-0.449]], silk), 0, 0, -0.039).rotation.x = 0.2;
+    const ribbon = put(embroidery, new THREE.Group(), ranger ? -0.31 : -0.249, 0.15);
+    put(ribbon, crestRelief(cache, [[0.066,0.255], [0.188,0.255], [0.041,0],
+      [-0.032,-0.358], [-0.097,-0.276], [-0.16,-0.331], [-0.069,0]], silk, 0.018));
+    facet(ribbon, braid, -0.014, 0.018, 0.028, 0.104, 0.116, 0.043);
+    facet(ribbon, silk, -0.014, 0.018, 0.061, 0.042, 0.063, 0.028);
+    return [wrap, ribbon];
+  }
+  function forgeBracer(arm) {
+    // The grip solver stretches and turns the forearm on each stroke.
+    const guard = put(arm.userData.gripRig.forearm, new THREE.Group());
+    const copper = dye(materials.steel, 0xd56932);
+    const rim = dye(materials.gold, 0xffbf62);
+    const wrist = wizard ? 0.184 : 0.139;
+    band(guard, copper, 0, 0.158, wrist, 0.284);
+    band(guard, rim, 0.124, 0.17, 0.17, 0.039);
+    band(guard, rim, -0.121, wrist + 0.012, wrist + 0.012, 0.041);
+    facet(guard, rim, 0, 0, (0.158 + wrist) / 2, 0.076, 0.104, 0.035);
+    return guard;
+  }
+
+  let sash, bracers;
+  function dress() {
+    const style = liveries[motion.skinId];
+    const edge = typeof palette?.trim === "number" ? border : style?.edge ?? border;
+    for (const { mesh, plain, base, role } of uniform) {
+      mesh.material = style ? dye(base, role === "trim" ? edge : style[role]) : plain;
+    }
+    // These two finishes are actor-specific for hit flashes and back faces.
+    if (style) body.material.color.setHex(knight ? style.metal : sentinel ? style.lining : style.field);
+    else body.material.color.copy(coat.color);
+    if (hoodShell) hoodShell.color.setHex(style?.lining ?? hood.color.getHex());
+
+    const id = motion.apparelId;
+    drape.geometry = mantleCut(id === "tide" ? 0x087fa9 : style?.lining ?? spec.lining, edge);
+    for (const { shank, cuff, toe } of boots) {
+      if (id === "sun") cuff.material = gold;
+      else if (!knight && !sentinel) cuff.material = hide;
+      shank.material = toe.material = id === "sun" ? dye(materials.leather, 0xde7830) : shoe;
+    }
+    if (id === "sash") sash ??= tieSash();
+    if (id === "bracers") bracers ??= [forgeBracer(leftArm), forgeBracer(rightArm)];
+    if (sash) for (const part of sash) part.visible = id === "sash";
+    if (bracers) for (const part of bracers) part.visible = id === "bracers";
+  }
+  motion.skinId = "";
+  motion.apparelId = "";
+  motion.wearSkin = id => {
+    const next = typeof id === "string" && Object.hasOwn(liveries, id) ? id : "";
+    if (motion.skinId === next) return;
+    motion.skinId = next;
+    dress();
+  };
+  motion.wearApparel = id => {
+    const next = id === "tide" || id === "sun" || id === "sash" || id === "bracers" ? id : "";
+    if (motion.apparelId === next) return;
+    motion.apparelId = next;
+    dress();
+  };
   return { motion, body, leftLeg, rightLeg, leftArm, rightArm, shieldPivot, quiver };
 }
 

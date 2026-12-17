@@ -169,6 +169,106 @@ test("hero and party capes share a cut, keep class colors and move independently
   assert.equal(signature.size, 4, "each class has a distinct cloak color");
 });
 
+test("dungeon apparel preserves the animated cloth, class silhouette and ally materials", () => {
+  const f = fixture();
+  for (const character of Object.keys(defaultWeaponByCharacter)) {
+    const make = () => f.context.createHeroDetails(new THREE.Group(), character);
+    const { motion, leftLeg } = make(), ally = make();
+    const cloth = motion.drape.geometry;
+    const toe = leftLeg.userData.ankle.children[1];
+    const shoe = toe.material;
+    assert.equal(ally.motion.drape.geometry, cloth);
+    motion.drape.morphTargetInfluences[0] = .5;
+    motion.wearApparel("tide");
+    assert.notEqual(motion.drape.geometry, cloth);
+    assert.equal(motion.drape.morphTargetInfluences[0], .5);
+    assert.equal(ally.motion.drape.geometry, cloth);
+    motion.wearApparel("sun");
+    assert.equal(motion.drape.geometry, cloth);
+    assert.notEqual(toe.material, shoe);
+    assert.equal(ally.leftLeg.userData.ankle.children[1].material, shoe);
+    motion.wearApparel("unknown");
+    assert.equal(toe.material, shoe);
+    assert.equal(motion.apparelId, "");
+  }
+});
+
+test("outfits keep party trim, independent hit flashes and the selected dungeon reward", () => {
+  const f = fixture();
+  for (const character of Object.keys(defaultWeaponByCharacter)) {
+    const make = () => f.context.createHeroDetails(new THREE.Group(), character, undefined, palette);
+    const { motion, body, leftLeg } = make(), ally = make();
+    const base = motion.drape.geometry;
+    const coat = body.material.color.getHex();
+    const toe = leftLeg.userData.ankle.children[1];
+    const plain = toe.material;
+    const fields = new Set();
+    const hasColor = hex => {
+      const attr = motion.drape.geometry.attributes.color;
+      for (let i = 0; i < attr.count; i++) {
+        if (new THREE.Color().fromBufferAttribute(attr, i).getHex() === hex) return true;
+      }
+      return false;
+    };
+    body.material.emissive.setHex(0xff1100);
+    motion.drape.morphTargetInfluences[0] = 0.4;
+    for (const id of ["pine", "rose", "star"]) {
+      motion.wearApparel("sun");
+      motion.wearSkin(id);
+      assert.equal(motion.skinId, id);
+      assert.notEqual(toe.material, plain);
+      assert.ok(hasColor(palette.trim));
+      const dyed = motion.drape.geometry;
+      assert.notEqual(dyed, base);
+      fields.add(dyed);
+      motion.wearApparel("tide");
+      assert.ok(hasColor(0x087fa9));
+      assert.equal(toe.material, plain);
+      motion.wearApparel("");
+      assert.equal(motion.drape.geometry, dyed);
+      assert.equal(motion.drape.morphTargetInfluences[0], 0.4);
+      assert.equal(body.material.emissive.getHex(), 0xff1100);
+      assert.equal(ally.motion.drape.geometry, base);
+      assert.equal(ally.body.material.color.getHex(), coat);
+    }
+    assert.equal(fields.size, 3);
+    motion.wearSkin("__proto__");
+    assert.equal(motion.skinId, "");
+    assert.equal(motion.drape.geometry, base);
+    assert.equal(body.material.color.getHex(), coat);
+  }
+});
+
+test("sash and bracers attach to the moving cloth and arms and reuse their meshes", () => {
+  const f = fixture();
+  for (const character of Object.keys(defaultWeaponByCharacter)) {
+    const root = new THREE.Group();
+    const { motion, leftArm, rightArm } = f.context.createHeroDetails(root, character);
+    const visible = node => {
+      const out = [];
+      node.traverseVisible(child => { if (child.isMesh) out.push(child); });
+      return out;
+    };
+    const initial = visible(root);
+    const mantle = visible(motion.mantle);
+    const arms = [leftArm, rightArm].map(arm => arm.userData.gripRig.forearm);
+    motion.wearApparel("sash");
+    const tied = visible(motion.mantle);
+    assert.ok(tied.length > mantle.length);
+    motion.wearApparel("bracers");
+    assert.equal(visible(motion.mantle).length, mantle.length);
+    for (const arm of arms) assert.ok(visible(arm).length > 1);
+    const count = meshes(root).length;
+    motion.wearSkin("star");
+    motion.wearApparel("sash");
+    assert.deepEqual(visible(motion.mantle), tied);
+    motion.wearApparel("bracers");
+    motion.wearApparel("unknown");
+    assert.equal(meshes(root).length, count);
+    assert.deepEqual(visible(root), initial);
+  }
+});
+
 test("all equipment variants render finite geometry on the class pivot and keep their animated parts", () => {
   const f = fixture();
   for (const [id, { character }] of Object.entries(equipmentDefs)) {

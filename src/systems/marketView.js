@@ -1,0 +1,175 @@
+// The shop only previews and requests purchases. Inventory, prices and
+// whether an item can be worn always come back from the current save.
+const marks = {
+  shop: "M3 12l4-8h18l4 8M4 12q3 7 8 0 4 7 8 0 4 7 8 0M13 4l-1 8m7-8 1 8M6 16v12h20V16M6 21h20",
+  coin: "M16 2a14 14 0 1 0 0 28 14 14 0 1 0 0-28ZM6 12l6 3 4-7 4 7 6-3-3 9H9zM10 24h12",
+  turn: "M10 9C-2 11 0 21 12 23h10M9 5l3 4-5 4M22 23c12-2 10-12-2-14h-8m10 18-3-4 5-4",
+  close: "M8 8l16 16M8 24 24 8",
+  Outfits: "M11 4Q16 12 21 4l8 4-3 8-4-2 2 14H8l2-14-4 2-3-8zM10 20h12M16 8v6",
+  Apparel: "M5 7l8-3 4 5 10-2v8l-7 2 6 9-7 2-6-10-8 2zM5 15l22-5M13 18l7-1",
+  Coats: "M8 28q8-3 8-11l-8 5-5-5 8-9V3l6 4 4-4-1 6q8 4 9 19zM11 13h1m7 0q6 4 6 11",
+  Armor: "M5 5q11 5 22 0v11q0 6-11 13Q5 22 5 16zM16 8v21M5 12l11 5 11-5M6 18l10 5 10-5",
+  pine: "M16 5 9 15h4L6 23h20l-7-8h4zM16 24v3",
+  rose: "M16 9Q16 1 10 9q-10 0-4 8-2 8 6 6 4 9 8 0 8 2 6-6 6-8-4-8-6-8-6 0ZM16 12l4 4-4 4-4-4z",
+  star: "M16 3l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM7 7l2 2M23 9l2-2M7 25l2-2M23 23l2 2",
+  sash: "M4 14 28 5v9L4 23zm10 5 4 9 6-3-5-8m1-9v9",
+  bracers: "M7 6h18l-3 20H10zM8 10h16M10 22h12M16 12l3 4-3 4-3-4z",
+  pearl: "M11 10q5-7 10 0 8-2 6 7l-7 8h-8l-7-8q-2-9 6-7ZM11 10l3 12M21 10l-3 12M16 11v9",
+  ember: "M17 4q-11 7-6 15L6 15q-2 11 10 12 15-1 8-17l-4 6zM16 27q-5-5 1-9 5 6-1 9",
+  orchid: "M16 19Q8 11 16 5q8 6 0 14ZM16 21Q12 10 5 12q0 11 11 9 11 2 11-9-7-2-11 9ZM9 26l7-5 7 5",
+  scale: "M4 7h24M4 7q0 10 8 7 4 4 8 0 8 3 8-7M12 7v7m8-7v7M7 15q0 9 9 5 9 4 9-5M16 16v4M11 22q5 10 10 0",
+  plate: "M6 7l5-2q5 8 10 0l5 2q-4 8 0 10l-4 10H10L6 17q4-2 0-10ZM8 14l8 4 8-4M16 9v13M9 21l7 2 7-2"
+};
+
+function icon(mark) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 32 32");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", marks[mark]);
+  svg.append(path);
+  return svg;
+}
+
+function node(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+function button(className, action) {
+  const el = node("button", className);
+  el.type = "button";
+  el.addEventListener("click", action);
+  return el;
+}
+
+export function createMarketView({ root, preview, select, trade, close }) {
+  let state, item;
+  const head = node("header", "market-head");
+  const purse = node("span", "market-purse");
+  const balance = node("strong", "market-balance");
+  purse.append(icon("coin"), balance, "crowns");
+  const exit = button("market-exit", close);
+  exit.setAttribute("aria-label", "Close market");
+  exit.append(icon("close"));
+  head.append(icon("shop"), node("h2", "market-title", "Valley Market"), purse, exit);
+
+  const stage = node("div", "market-stage");
+  preview.setAttribute("role", "img");
+  const turn = node("span", "market-turn", "Drag to turn");
+  turn.prepend(icon("turn"));
+  stage.append(preview, turn);
+  const caption = node("div", "market-caption");
+  const name = node("h3", "market-name");
+  const summary = node("p", "market-summary");
+  caption.append(name, summary);
+  caption.setAttribute("aria-live", "polite");
+
+  const tabs = node("div", "market-tabs");
+  tabs.setAttribute("role", "group");
+  tabs.setAttribute("aria-label", "Category");
+  const stock = node("div", "market-stock");
+  stock.setAttribute("role", "group");
+  const action = button("market-action", () => trade(item.id));
+  const note = node("div", "market-note");
+  note.setAttribute("role", "status");
+  root.replaceChildren(head, stage, caption, tabs, stock, action, note);
+
+  function show(selected, notice = "") {
+    const changed = item?.category !== selected.category;
+    item = selected;
+    if (changed) {
+      for (const tab of tabs.children) tab.setAttribute("aria-pressed", tab.dataset.category === item.category);
+      stock.setAttribute("aria-label", item.category);
+      stock.replaceChildren(...state.items.filter(entry => entry.category === item.category).map(entry => {
+        const row = button("market-item", () => show(state.items.find(i => i.id === entry.id)));
+        row.dataset.item = entry.id;
+        const badge = node("span", "market-badge");
+        badge.append(icon(marks[entry.id] ? entry.id : entry.category));
+        row.append(badge, node("strong", "market-label", entry.name), node("span", "market-price"));
+        return row;
+      }));
+      stock.scrollTop = 0;
+    }
+    for (const row of stock.children) {
+      const entry = state.items.find(i => i.id === row.dataset.item);
+      row.setAttribute("aria-pressed", entry.id === item.id);
+      const price = row.lastElementChild;
+      row.setAttribute("aria-label", entry.name + ", " +
+        (entry.equipped ? "equipped" : entry.owned ? "owned" : entry.price + " crowns"));
+      price.textContent = entry.equipped ? "Equipped" : entry.owned ? "Owned" : entry.price;
+      if (!entry.owned) price.prepend(icon("coin"));
+      price.classList.toggle("market-worn", entry.equipped);
+    }
+
+    name.textContent = item.name;
+    summary.textContent = item.summary;
+    preview.setAttribute("aria-label", item.name + " preview");
+    balance.textContent = state.balance;
+    const short = item.price - state.balance;
+    action.disabled = !!(item.equipped || item.blocked || (!item.owned && short > 0));
+    action.textContent = item.blocked || (item.equipped ? "Equipped"
+      : item.owned ? "Equip" : short > 0 ? "Need " + short + " more crown" + (short === 1 ? "" : "s")
+      : "Buy & equip · " + item.price + " crowns");
+    note.textContent = notice || "Earn crowns from quests, treasure, dungeon caches and arena wins.";
+    note.classList.toggle("market-notice", !!notice);
+    select(item.id);
+  }
+
+  function choose(category) {
+    const options = state.items.filter(entry => entry.category === category);
+    show(options.find(entry => !entry.owned) || options.find(entry => entry.equipped) || options[0]);
+  }
+
+  root.addEventListener("cancel", event => {
+    event.preventDefault();
+    close();
+  });
+  root.addEventListener("keydown", event => {
+    event.stopPropagation();
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const horizontal = ["ArrowLeft", "ArrowRight"].includes(event.key);
+    if (!horizontal && !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const group = horizontal ? tabs : stock;
+    const choices = [...group.children];
+    const step = ["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1;
+    const index = choices.indexOf(group.querySelector('[aria-pressed="true"]'));
+    const next = choices[(index + choices.length + step) % choices.length];
+    next.click();
+    next.focus();
+  });
+
+  return {
+    open(next) {
+      state = next;
+      item = null;
+      const categories = [...new Set(state.items.map(entry => entry.category))];
+      tabs.replaceChildren(...categories.map(category => {
+        const tab = button("market-tab", () => choose(category));
+        tab.dataset.category = category;
+        const label = category === "Armor" || category === "Coats" ? "Mount " + category.toLowerCase() : category;
+        tab.append(icon(category), label);
+        return tab;
+      }));
+      root.hidden = false;
+      if (!root.open) root.showModal();
+      choose(categories[0]);
+      stock.querySelector('[aria-pressed="true"]').focus();
+    },
+    refresh(next) {
+      if (!root.open) return;
+      state = next;
+      const buying = action === document.activeElement;
+      show(state.items.find(entry => entry.id === item.id), state.notice);
+      if (buying && action.disabled) stock.querySelector('[aria-pressed="true"]').focus();
+    },
+    close() {
+      root.close();
+      root.hidden = true;
+    }
+  };
+}

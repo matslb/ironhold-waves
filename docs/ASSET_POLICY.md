@@ -64,6 +64,10 @@ This policy covers visual assets, textures, generated bitmaps, audio files, and 
 - No texture causes obvious tiling, shimmering, muddy color, or broken UV/projection on the model.
 - The game still loads quickly from Firebase and remains smooth during Crownford traversal and arena waves.
 
+## Dialogue audio
+
+The [voice clips](../assets/audio/) use original Ironhold scripts rendered locally with [Kokoro](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) via kokoro-js 1.2.1. Each speaker has a voice and pace. The clips use 24 kHz mono MP3 at 48 kbps, normalized to −17 LUFS. The offline build includes the recordings. The game decodes up to six recent lines and runs no speech model.
+
 ## Suncrest
 
 Ironhold uses an alpine woodcut style. Deep blue contours separate figures from terrain. Gold sunbursts mark allies, landmarks and interactable objects. Keep important silhouettes readable in both rendering modes.

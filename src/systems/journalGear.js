@@ -1,5 +1,13 @@
 // Small engraved silhouettes use the same 32-unit grid as the action icons.
 const engravings = {
+  sash: "M5 10l4-4 18 15-4 5L5 10zm13 12-3 7-2-4-4 1 4-9m4-4 6-7 4 4-6 6M8 11l3-3m9 15 4-4",
+  bracers: "M5 7l5-4 14 3 2 5-4 14-6 4-8-4L5 7zm1 3 19 3M8 21l14 2M16 12l3 5-4 4-3-5z",
+  tide: "M10 4h12l7 23-7-2-6 3-6-3-7 2L10 4zm0 0q6 8 12 0M9 19q3-4 7 0t7 0M15 9l-3 4 4 3 4-3-3-4",
+  sun: "M6 4h13v11l6 4 4 2v6H4v-7l3-5zM7 9h12M5 23h23M13 11l-3 4 3 3 3-3z",
+  knight_rimeguard_falchion: "M8 19Q17 12 19 4l10-2-3 10-13 11M4 16l12 12M11 21l-6 6m-2-2 4 4M13 18l9-9",
+  wizard_rimeglass_staff: "M4 28l13-13m-5-5q1 9 10 10M18 8l10-4-4 10-6 1zM16 16l-2-12m2 12 12 2M6 23l3 3",
+  ranger_snowfin_bow: "M4 4q12 3 15 8l7 1-2 4q2 2 4 11L4 4zm7 2-2 4m14 13 4-2M4 28 23 9l-5 1m5-1-1 5",
+  sentinel_glacier_trident: "M4 28l16-16m-7 0 4-7-2 7 5 5 7-2-7 4-8-8zM17 15 29 3M21 9l7-6-5 8",
   knight_arming_sword: "M9 19 23 5l5-1-1 5-14 14M6 16l10 10M11 21l-6 6m-2-2 4 4M13 19l9-9",
   knight_roadwarden_blade: "M9 19 26 3h3v3L13 23M4 15l4 3 1 3 3 1 5 6M10 22l-5 5m-2-2 4 4M15 16l9-9",
   knight_crownring_maul: "M4 26l13-13 2 2L6 28zM9 8l5-5 15 15-5 5zM12 11l5-5m4 14 5-5M18 11l3 3",
@@ -36,7 +44,7 @@ function engraving(id) {
   return icon;
 }
 
-export function renderJournalGear(root, { character, health, maxHealth, resource, kits, equipped, perks, blocked, equip }) {
+export function renderJournalGear(root, { character, health, maxHealth, resource, kits, equipped, apparel = [], worn, perks, blocked, equip }) {
   const hero = element("header", "gear-hero");
   const portrait = element("span", "crest");
   portrait.dataset.hero = character;
@@ -49,15 +57,11 @@ export function renderJournalGear(root, { character, health, maxHealth, resource
     element("span", "gear-held", resource));
   root.replaceChildren(hero);
 
-  const list = element("div", "gear-kits");
-  list.setAttribute("role", "group");
-  list.setAttribute("aria-label", "Owned kits");
-  if (blocked && kits.length > 1) {
-    const reason = typeof blocked === "string" ? blocked : "Finish your move before changing kits.";
-    list.append(element("p", "gear-reason", reason));
+  if (blocked && (kits.length > 1 || apparel.length > 1)) {
+    const reason = typeof blocked === "string" ? blocked : "Finish your move before changing gear.";
+    root.append(element("p", "gear-reason", reason));
   }
-  for (const kit of kits) {
-    const active = kit.id === equipped;
+  function itemButton(kit, active, action) {
     const row = element("button", "gear-kit");
     row.type = "button";
     row.dataset.kit = kit.id;
@@ -68,12 +72,24 @@ export function renderJournalGear(root, { character, health, maxHealth, resource
     else row.addEventListener("click", () => equip(kit.id));
 
     row.append(engraving(kit.id), element("strong", "gear-name", kit.name),
-      element("span", "gear-action", active ? "Equipped" : "Equip"),
+      element("span", "gear-action", action),
       element("span", "gear-effect", kit.summary));
     if (kit.detail) row.append(element("span", "gear-detail", kit.detail));
-    list.append(row);
+    return row;
   }
-  root.append(list);
+  function choices(items, selected, label, on, off) {
+    const list = element("div", items === apparel ? "gear-kits gear-wear" : "gear-kits");
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", label);
+    if (apparel.length) root.append(element("h3", "gear-heading", label));
+    for (const item of items) {
+      const active = item.id === selected;
+      list.append(itemButton(item, active, active ? on : off));
+    }
+    root.append(list);
+  }
+  if (apparel.length) choices(apparel, worn, "Apparel", "Worn", "Wear");
+  choices(kits, equipped, "Weapons", "Equipped", "Equip");
   if (perks.length) {
     const effects = element("dl", "gear-perks");
     for (const perk of perks) {

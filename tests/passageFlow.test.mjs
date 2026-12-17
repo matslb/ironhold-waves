@@ -35,13 +35,12 @@ function run(activity = "") {
     passageDuration, quietMotion: { checked: false }, keys: new Set(), handheldInput: null, chat: {},
     characterDisplayName: () => "Wizard", passage: { show: kind => labels.push(kind), close:noop, paint:noop },
     resetTechnique: noop, closeBenchDialog: noop, parkHorseNear: noop, clearPlayerProjectiles: noop,
-    localPlayerInArenaActivity: () => activity === "arena", localPlayerInDungeonActivity: () => activity === "dungeon",
+    localPlayerInArenaActivity: () => activity === "arena", currentDelve: () => activity === "dungeon" && {plan:{id:"well"}},
     localPlayerInSharedActivity: () => !!activity, crownfordInfirmaryPosition: () => "arena",
-    dungeonRecoveryPosition: () => "dungeon", activeDungeonDefinition: () => ({ id: "well" }),
+    dungeonRecoveryPosition: () => "dungeon",
     currentExplorationRespawnPosition: () => "town", explorationLocalPosition: p => p,
     applyDeathLevelPenalty: () => { charges.push(1); return { level: 3 }; },
     endCrownringArenaActivity: reason => exits.push(["arena", reason]),
-    endDungeonActivity: reason => exits.push(["dungeon", reason]),
     serializePlayerState: noop, sendOnlineMessage: noop, playTone: noop, playNoise: noop,
     constrainExplorationPlayer: noop, updateCamera: noop, VALLEY_PITCH: -.2,
     brush: { clear: noop }, explorationGroundWorldY: () => 3, posePassage: noop, updateCharacterGrips: noop,
@@ -70,8 +69,8 @@ for (const activity of ["", "arena", "dungeon"]) {
     assert.equal(f.exits.length, 0);
     f.advancePassage(.02);
     assert.deepEqual(f.labels, ["death","rise"]);
-    assert.deepEqual(f.exits, activity ? [[activity, "defeat"]] : []);
-    if (!activity) {
+    assert.deepEqual(f.exits, activity === "arena" ? [[activity, "defeat"]] : []);
+    if (activity !== "arena") {
       assert.ok(f.player.position.equals(f.marker));
       assert.equal(f.player.health, 48);
       assert.equal(f.player.mana, 72);

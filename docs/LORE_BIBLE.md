@@ -21,10 +21,11 @@ Ironhold is a low-poly, grounded-fantasy valley. Travel, weather, and danger are
 - **Crownford** is a civic river-and-castle city — pale stone, timber upper floors, tiled roofs, broad disciplined streets. It runs on stone, bell, and writ rather than promise.
 - The **Crownring** is an arena built into Crownford's outer wall district. Fighters face waves and may yield by bell without shame. The fallen wake in the **infirmary** beside the church; nobody dies for sport in Crownford.
 - The southern **dunes** hold buried cisterns and well-stones; man-sized dune spiders web the water paths shut.
-- **Siltwell Cistern** sits on the northeast fringe of Amber Dunes: a practical road waterwork with a sealed wellstone chamber, not a treasure vault or temple.
+- **Bellwater Underworks** lies northeast of Crownford. **Siltwell Cistern** lies southeast of Amber Dunes. **Rimehorn Sanctum** lies west of Dragonspine village. Each holds an altar and a sealed cache.
+- **Valley Market** accepts crowns for hero outfits, apparel, mount coats and armor. Visit Quartermaster Pell or open the journal.
 - The **Dragonspine Peaks** rise in ridges and passes; dragons roost on the high shelves.
 - **Mistfen** is a plank-road swamp where pale wisps drift against the wind to lure travelers off the boards. Old shrine bells glow in its sunken pools.
-- Travelers fight as **knights** (sword and guard) or **wizards** (staff and storm). A good **horse** makes the valley small.
+- Travelers fight as knights, wizards, rangers or sentinels. A good **horse** makes the valley small.
 
 ## Factions
 
@@ -78,10 +79,10 @@ Unnamed villagers use the per-biome voices in `biomeVillagerVoices`.
 
 NPC lines must never introduce:
 
-- Coin, prices, shops, buying, or selling — no economy is shipped.
+- Invented prices or items, selling gear or trading between players.
 - Crafting, forging, or upgrade materials.
-- Dungeons or unannounced locations.
-- New rewards, items, weapons, spells, or mounts beyond authored quest rewards.
+- Unannounced dungeons or locations.
+- New rewards, items, weapons, spells, or mounts outside the [market](../src/systems/market.js), quests and caches.
 - New factions, gods, kingdoms, or wars without canon review.
 - Implementation details (servers, spawning, saves, versions) or meta game talk.
 

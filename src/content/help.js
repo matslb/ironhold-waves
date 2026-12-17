@@ -1,4 +1,4 @@
-import { defaultCombatTuning } from "./rpg.js?v=20261216-duel";
+import { defaultCombatTuning, frostKits } from "./rpg.js?v=20261216-duel";
 
 // This order matches the action dock and touch controls.
 export const helpClassGuide = [
@@ -168,6 +168,9 @@ const helpTuningLabels = {
 };
 
 export const helpSourceLabels = {
+  tide: "Bellwater Underworks",
+  sun: "Siltwell Cistern",
+  ...Object.fromEntries(Object.values(frostKits).map(id => [id, "Rimehorn Sanctum"])),
   knight_arming_sword: "starting kit",
   wizard_oak_staff: "starting kit",
   ranger_ash_bow: "starting kit",
@@ -204,8 +207,9 @@ export const helpPermanentRewardItems = [
   { label: "The Beacon Writs", text: "Crownford Drill perk, +6 max guard, +6 max magica/focus, and XP." },
   { label: "Sanctuary Lamps", text: "+8 max health, field potion, and XP." },
   { label: "First Bell of the Crownring", text: "Crownring kits for all classes, +5 max health, +5 max guard, +5 max magica/focus, field potion, and XP." },
-  { label: "Bellwater Underworks", text: "+3 max health, +3 max guard, +3 max magica/focus on first clear, plus shared XP." },
-  { label: "Siltwell Cistern", text: "+4 max health, +2 max guard, +2 max magica/focus on first clear, plus shared XP." }
+  { label: "Bellwater Underworks", text: "+3 max health, +3 max guard, +3 max magica/focus on first clear." },
+  { label: "Siltwell Cistern", text: "+4 max health, +2 max guard, +2 max magica/focus on first clear." },
+  { label: "Rimehorn Sanctum", text: "+4 max health, guard and magica/focus on first clear." }
 ];
 
 function formatHelpNumber(value) {

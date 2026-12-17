@@ -6,7 +6,7 @@ const CELL = 10;
 const cell = p => Math.floor(p / CELL);
 const key = (x,z) => x * 65536 + z;
 
-export function indexScenery(root, excluded = [], trunks = []) {
+export function indexScenery(root, excluded = [], trunks = [], gates = []) {
   const grid = new Map();
   const skip = new Set(excluded.filter(Boolean));
   const extent = new THREE.Vector3();
@@ -21,6 +21,13 @@ export function indexScenery(root, excluded = [], trunks = []) {
     }
   }
   for (const box of trunks) insert(box);
+  // A closed slab still stops the camera. Keep its fixed footprint, then
+  // ignore it after the door sinks below the paving.
+  for (const gate of gates) {
+    const box = new THREE.Box3().setFromObject(gate).expandByScalar(.16);
+    box.gate = gate;
+    insert(box);
+  }
   function add(node) {
     if ((node !== root && !node.visible) || skip.has(node) || skip.has(node.material)) return;
     if (node.isMesh && !node.isInstancedMesh && !node.material.transparent) {
@@ -52,6 +59,7 @@ export function safeBoom(grid, eye, desired, ground) {
         const targets = grid.get(key(x,z));
         if (!targets) continue;
         for (const box of targets) {
+          if (box.gate && !box.gate.visible) continue;
           if (ray.intersectBox(box,hit) && !box.containsPoint(eye)) {
             limit = Math.min(limit, Math.max(.01, eye.distanceTo(hit) - .13));
           }

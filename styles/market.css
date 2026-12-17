@@ -1,0 +1,290 @@
+/* A painted mountain pass frames the live fitting preview. */
+#valleyMarket {
+  position: fixed;
+  inset: 0;
+  width: min(940px, 96vw);
+  height: min(560px, 92dvh);
+  max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height: calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto;
+  padding: clamp(16px, 3vw, 28px);
+  background: var(--folio);
+  border: 1px solid var(--brass);
+  box-shadow: var(--edge);
+  color: var(--paper);
+  font: 15px/1.3 "Avenir Next", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--brass) transparent;
+}
+#valleyMarket[open] {
+  display: grid;
+  grid-template-columns: 44% minmax(0,1fr);
+  grid-template-rows: auto auto minmax(110px,1fr) auto auto;
+  grid-template-areas: "head head" "stage tabs" "stage stock" "caption action" "note note";
+  gap: 14px clamp(16px, 3vw, 32px);
+}
+#valleyMarket::backdrop { background: #041026ba; }
+#valleyMarket :is(h2,h3,p) { margin: 0; }
+#valleyMarket svg {
+  flex: none;
+  display: block;
+  width: 22px;
+  stroke: currentColor;
+  stroke-width: 1.95;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#valleyMarket button {
+  min-width: 0;
+  border-radius: 1px;
+  padding: 0;
+  font: 700 14px/1.15 system-ui,sans-serif;
+  text-transform: none;
+  box-shadow: none;
+  touch-action: manipulation;
+}
+#valleyMarket button:focus-visible { outline: 2px solid #ffde8e; outline-offset: -3px; }
+#valleyMarket button:enabled:hover { filter: brightness(1.17); }
+.market-head, .market-purse, .market-price { display: flex; align-items: center; }
+.market-head { grid-area: head; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #c89a5470; }
+#valleyMarket .market-head > svg { color: var(--brass); width: 34px; }
+.market-title { font: bold 31px Georgia,serif; }
+.market-purse { gap: 7px; margin: 0 16px 0 auto; font-weight: 650; }
+.market-balance { font: bold 23px Georgia,serif; }
+#valleyMarket .market-exit {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  min-height: 40px;
+  background: #071d35;
+  border-color: #cfb06c80;
+  color: var(--paper);
+}
+#valleyMarket :is(.market-purse,.market-price) svg {
+  width: 22px;
+  color: #703613;
+  background: linear-gradient(135deg, #fff4ba 5%, #ffd57f 45%, #dc8729);
+  border: 1px solid #f5bf57;
+  border-radius: 50%;
+  stroke-width: 2.2;
+}
+
+.market-stage {
+  grid-area: stage;
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  background: radial-gradient(circle at 50% 42%, #fff4b6 0 32%, #ffe298ab 32% 33%, transparent 33%),
+    linear-gradient(#396577, #ffdc94 67%, #ba8654);
+  border: 1px solid var(--brass);
+  outline: 1px solid #dda96770;
+  outline-offset: 3px;
+  margin: 4px;
+}
+.market-stage::before, .market-stage::after { content: ""; position: absolute; inset: 0; z-index: -1; }
+.market-stage::before {
+  clip-path: polygon(0 34%, 7% 42%, 17% 30%, 33% 57%, 37% 54%, 45% 65%, 65% 61%, 74% 43%, 81% 51%, 95% 24%, 100% 29%, 100% 100%, 0 100%);
+  background: linear-gradient(120deg, #416171, #aabab0, #365a64);
+}
+.market-stage::after {
+  clip-path: polygon(0 43%, 16% 56%, 30% 68%, 51% 73%, 79% 63%, 100% 46%, 100% 100%, 0 100%);
+  background: radial-gradient(ellipse 34% 5% at 50% 90%, #030b19a1, transparent),
+    var(--carving), linear-gradient(#54918b 50%, #103743 78%, #658b7c 79%, #284557);
+}
+.market-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.market-turn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  bottom: 7px;
+  left: 9px;
+  color: #fff5dc;
+  font: 650 11px system-ui,sans-serif;
+  text-shadow: 0 1px 3px #031225;
+  pointer-events: none;
+}
+#valleyMarket .market-turn svg { width: 19px; }
+@media (max-width: 870px), (max-height: 500px) {
+  .market-turn { bottom: 3px; left: 6px; font-size: 0; }
+}
+.market-caption { grid-area: caption; align-self: center; text-align: center; }
+.market-name { font: bold 24px/1.12 Georgia,serif; }
+#valleyMarket .market-summary { color: #c7e5e1; margin-top: 4px; font-weight: 550; font-size: 14px; }
+.market-tabs { container-type: inline-size; grid-area: tabs; display: grid; grid-template-columns: 20% 22% 28% 30%; }
+#valleyMarket .market-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  border: none;
+  border-bottom: 2px solid #9dbcca60;
+  background: #081c32aa;
+  color: #bed5db;
+}
+#valleyMarket .market-tab[aria-pressed=true] {
+  color: #122138;
+  border-color: #ac6225;
+  background: linear-gradient(#ffe6aa, #ecb861);
+}
+#valleyMarket .market-tab[aria-pressed=true]:focus-visible { outline-color: #572918; }
+.market-stock {
+  grid-area: stock;
+  min-height: 0;
+  display: grid;
+  grid-auto-rows: minmax(56px, 67px);
+  align-content: start;
+  gap: 7px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--brass) transparent;
+}
+#valleyMarket .market-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 15px;
+  border: 1px solid #90adad59;
+  color: var(--ink);
+  background: linear-gradient(110deg, #22445d, #0d2c42);
+  text-align: left;
+  touch-action: pan-y;
+}
+#valleyMarket .market-item[aria-pressed=true] {
+  border-color: var(--brass);
+  background: linear-gradient(110deg, #1e665f, #123e43);
+  box-shadow: inset 3px 0 var(--brass);
+}
+.market-badge {
+  --dye: #567889;
+  --trim: #fff1c7;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  aspect-ratio: 1/1.14;
+  flex: none;
+  clip-path: polygon(0 0,100% 0,100% 76%,50% 100%,0 76%);
+  color: var(--trim);
+  background: linear-gradient(90deg, #fff1 50%, #02122a30 50%), var(--dye);
+  border-top: 3px solid;
+}
+[data-item=pine] .market-badge { --dye: #10794c; --trim: #ffdc77; }
+[data-item=rose] .market-badge { --dye: #aa1738; --trim: #ffd7bc; }
+[data-item=star] .market-badge { --dye: #353d97; --trim: #e4edff; }
+[data-item=sash] .market-badge { --dye: #598642; }
+[data-item=bracers] .market-badge, [data-item=scale] .market-badge { --dye: #ae5329; }
+[data-item=pearl] .market-badge { --dye: #ffefbe; --trim: #086860; }
+[data-item=ember] .market-badge { --dye: #30262e; --trim: #ff9f51; }
+[data-item=orchid] .market-badge { --dye: #63358e; --trim: #edcfff; }
+[data-item=plate] .market-badge { --dye: #b9c8ce; --trim: #253b52; }
+#valleyMarket .market-badge svg { width: 72%; margin-bottom: 15%; }
+.market-label { font: bold 19px/1.15 Georgia,serif; }
+.market-price { margin-left: auto; gap: 7px; color: var(--paper); }
+#valleyMarket .market-price svg { width: 18px; }
+.market-price.market-worn { color: #99f5d3; }
+
+#valleyMarket .market-action {
+  grid-area: action;
+  background: var(--carving), linear-gradient(110deg,#dc9338,#ffe197 55%,#e5a94c);
+  color: #211b21;
+  border: 1px solid #ffda88;
+  box-shadow: inset 0 0 0 2px #efbb68, inset 0 0 0 3px #915828b0;
+  font-size: 16px;
+  min-height: 52px;
+  padding: 6px 10px;
+}
+#valleyMarket .market-action:focus-visible { outline-color: #472219; }
+#valleyMarket .market-action:disabled {
+  opacity: 1;
+  color: #b0c6cf;
+  background: #081c30;
+  border-color: #53697b;
+  box-shadow: none;
+}
+.market-note {
+  grid-area: note;
+  color: #afc7d2;
+  border-top: 1px solid #c89a5459;
+  padding-top: 12px;
+  font-size: 13px;
+  text-align: center;
+}
+.market-note.market-notice { color: #9be9cc; }
+
+@media (max-width: 880px), (max-height: 570px) {
+  #valleyMarket[open] { padding: 16px; gap: 10px 16px; grid-template-columns: 42% minmax(0,1fr); }
+  .market-head { padding-bottom: 6px; }
+  .market-title { font-size: 24px; }
+  #valleyMarket .market-head > svg { width: 26px; }
+  #valleyMarket .market-tab { font-size: 12px; gap: 4px; min-height: 40px; }
+  #valleyMarket .market-tab svg { width: 17px; }
+  .market-stock { grid-auto-rows: minmax(45px, 60px); gap: 5px; }
+  #valleyMarket .market-item { padding: 3px 10px; gap: 9px; min-height: 40px; }
+  .market-badge { width: 32px; }
+  .market-label { font-size: 16px; }
+  .market-name { font-size: 20px; }
+  #valleyMarket .market-action { min-height: 44px; font-size: 14px; }
+  #valleyMarket .market-summary { font-size: 13px; }
+  .market-note { font-size: 12px; padding-top: 8px; }
+}
+@media (max-height: 480px), (max-width: 680px) {
+  #valleyMarket[open] { height: min(540px, 98dvh); padding: 10px 14px; gap: 6px 14px; }
+  .market-title { font-size: 21px; }
+  .market-purse { font-size: 12px; margin-right: 0; }
+  .market-balance { font-size: 17px; }
+  #valleyMarket .market-exit { width: 36px; min-height: 34px; }
+  #valleyMarket .market-tab { min-height: 36px; }
+  .market-stock { grid-auto-rows: minmax(39px, 54px); gap: 3px; }
+  #valleyMarket .market-item { min-height: 38px; font-size: 12px; padding: 2px 9px; }
+  .market-badge { width: 26px; }
+  .market-label { font-size: 15px; }
+  .market-name { font-size: 17px; }
+  #valleyMarket .market-summary { font-size: 12px; margin-top: 2px; }
+  #valleyMarket .market-action { min-height: 39px; font-size: 13px; }
+  .market-note { padding-top: 5px; font-size: 11px; }
+}
+@container (max-width: 440px) {
+  #valleyMarket .market-tab { font-size: 13px; gap: 4px; }
+  #valleyMarket .market-tab svg { width: 17px; }
+}
+@container (max-width: 400px) {
+  #valleyMarket .market-tab { font-size: 12px; }
+  #valleyMarket .market-tab svg { display: none; }
+}
+@container (max-width: 300px) {
+  #valleyMarket .market-tab { font-size: 11px; }
+}
+@media (max-width: 684px) {
+  .market-head { gap: 8px; }
+  #valleyMarket .market-head > svg { display: none; }
+}
+@media (max-height: 355px) {
+  #valleyMarket[open] { gap: 4px 10px; }
+  .market-head { padding: 0; border: 0; }
+  .market-stock { grid-auto-rows: minmax(33px, 46px); gap: 2px; }
+  #valleyMarket .market-item { min-height: 33px; }
+  .market-badge { width: 24px; }
+}
+@media (max-width: 555px) and (orientation: portrait) {
+  #valleyMarket[open] {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto auto minmax(120px,1fr) auto minmax(80px, 212px) auto auto;
+    grid-template-areas: "head" "tabs" "stage" "caption" "stock" "action" "note";
+    height: min(840px, 98dvh);
+  }
+  .market-stock { grid-auto-rows: minmax(42px,1fr); }
+  .market-title { font-size: 19px; }
+  #valleyMarket .market-action { min-height: 44px; }
+}
+@media (max-width: 355px) {
+  .market-title { font-size: 16px; }
+  .market-purse { gap: 4px; }
+  #valleyMarket .market-purse svg { width: 16px; }
+}

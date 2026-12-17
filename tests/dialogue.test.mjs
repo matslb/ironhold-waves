@@ -5,6 +5,7 @@ import {
   respondToPlayerInput, suggestedTopicsFor, validateAssistedLine
 } from "../src/content/dialogue.js";
 import { villagerLeads } from "../src/content/villagerLeads.js";
+import { delves } from "../src/systems/delves.js";
 import { requests } from "../src/content/localHelp.js";
 
 const ask = (npcName, query, extra = {}) => respondToPlayerInput(query, { npcName, ...extra });
@@ -101,15 +102,36 @@ test("simple phrasing distinguishes directions, progress, reward and turn-in", (
   assert.match(ask("Edda Thorn", "what do you need?").text, /six rootmaws/);
 });
 
-test("service questions distinguish the two chambers, trial and repeatable arena", () => {
-  for (const name of ["Ilyas", "Mason Vale", "Bellwater Scout"]) {
-    const siltwell = name === "Ilyas";
-    assert.match(ask(name, "what’s inside?").text, siltwell ? /three spiders/i : /three raiders/i);
-    assert.match(ask(name, "first clear reward?").text, siltwell ? /90 XP/ : /80 XP/);
-    assert.match(ask(name, "can we enter?").text, /host/);
-    assert.match(ask(name, "why closed?", { serviceBlocked: true }).text, /wait/);
-    assert.match(ask(name, "how do I leave?").text, /Ring out/);
+test("dungeon keepers explain walking, tactics, personal altar claims and optional vaults", () => {
+  for (const [name, index] of [["Ilyas", 1], ["Mason Vale", 0], ["Bellwater Scout", 0]]) {
+    const plan = delves[index];
+    assert.match(ask(name, "what’s inside?").text, index ? /sun scorpions.*sidestep/i : /bell diver.*inside the ring/i);
+    const reward = ask(name, "first clear reward?").text;
+    assert.match(reward, /each of you must claim the altar/i);
+    assert.ok(reward.includes(plan.clearXp + " XP"));
+    assert.ok(reward.includes(delves[index + 1].name));
+    assert.ok(ask(name, "how do I open the vault?").text.includes(plan.hint));
+    for (const query of ["can we enter?", "why closed?", "how do I leave?"]) {
+      const reply = ask(name, query, { serviceBlocked: true });
+      assert.match(reply.text, /walk in or out.*alone or together/i);
+      assert.doesNotMatch(reply.text, /host|ring out|wait/i);
+    }
   }
+  assert.equal(ask("Mira", "Where are the Dune Boots?").targetNpc, "Ilyas");
+  assert.equal(ask("Sella", "Where is the Tideguard Mantle?").targetNpc, "Bellwater Scout");
+});
+
+test("mountain residents can point out Rimehorn without a gatekeeper", () => {
+  const site = delves[2];
+  assert.ok(suggestedTopicsFor({ npcName: "Kael" }).some(t => t.label === "Rimehorn"));
+  assert.match(ask("Ingrid", "where is the dungeon?").text, /west.*Rimehorn Sanctum/);
+  assert.match(ask("Brunna", "what’s inside Rimehorn?").text, /frost harts/i);
+  assert.ok(ask("Kael", "How do I open the Rimehorn vault?").text.includes(site.hint));
+  assert.ok(ask("Sten", "Rimehorn rewards?").text.includes(site.clearXp + " XP"));
+  assert.equal(ask("Brunna", "where is the Rimeglass Staff?").targetNpc, null);
+});
+
+test("Crownring still distinguishes the trial and repeatable arena", () => {
   const bryn = q => ask("Steward Bryn", q, { questState: "done" });
   assert.match(bryn("can I enter?").text, /Crownring/);
   assert.match(bryn("sigils?").text, /two waves/);

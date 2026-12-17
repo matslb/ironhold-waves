@@ -264,7 +264,7 @@ test("the largest dragon clears the terrain at minimum hover throughout a full w
 function actor(f, type, state, attackType) {
   const name = type[0].toUpperCase() + type.slice(1);
   return {
-    ...f.build("create" + name + "Model")(1.2),
+    ...(type === "sunScorpion" ? f.context.foeArt.delve(type) : f.build("create" + name + "Model")(1.2)),
     type, state, attackType, speed: 3, radius: .81, health: 100, stunned: 0,
     velocity: new THREE.Vector3(), attackTimer: 0, attackDuration: 1
   };
@@ -372,7 +372,7 @@ test("swing timing places the edge ahead at contact, absorbs a hit and settles b
 test("the lines appear at lock and trace the projected muzzle paths on slopes", () => {
   const f = fixture();
   const ground = (x,z) => .06*x + .15*z;
-  for (const [type,state] of [["banditArcher","draw"],["sandViper","spit"],["dragon","fire"],["wisp","hex"]]) {
+  for (const [type,state] of [["banditArcher","draw"],["sandViper","spit"],["dragon","fire"],["wisp","hex"],["sunScorpion","spit"]]) {
     const enemy = actor(f,type,state);
     const move = enemyMove(enemy);
     enemy.aimDistance = 8.3;
@@ -386,7 +386,7 @@ test("the lines appear at lock and trace the projected muzzle paths on slopes", 
     enemy.attackTimer += .05;
     f.context.foeArt.pose(enemy,1/60,ground);
     const geometry = cue.geometry;
-    const lanes = type === "dragon" ? [0,.25,-.25] : [0];
+    const lanes = type === "dragon" ? [0,.25,-.25] : move.spread || [0];
     const count = geometry.drawRange.count - aiming;
     assert.ok(count > 0);
     const start = point(enemy.group,...move.muzzle);

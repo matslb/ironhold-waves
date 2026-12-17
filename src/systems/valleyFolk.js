@@ -2,6 +2,7 @@
 // clothes, riding cloths and the scarves in the stands.
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 
+import { createMountFinery } from "./mountFinery.js";
 import { createWoodcraft, ink, gold, cream, red, pine, teal, violet, amber } from "./woodcraft.js";
 
 // Headwear, hairstyle, hair dye, tool and coat dye. The rest of the colour
@@ -32,7 +33,9 @@ const regionalTrim = { meadow: red, desert: pine, mountain: cream, swamp: teal, 
 const styles = { mountain: "fur", desert: "veil", swamp: "hat", briar: "garland", city: "cap" };
 
 export function createValleyFolk(m, { boot, apron, hair, coats }) {
-  const { shape, place, joint, form, block, chip, round, hoop, band, inlay, sun, link } = createWoodcraft();
+  const workshop = createWoodcraft();
+  const fit = createMountFinery(m, workshop);
+  const { shape, place, joint, form, block, chip, round, hoop, band, inlay, sun, link } = workshop;
   const face = new THREE.SphereGeometry(.21, 12, 9);
   const sailcloth = new THREE.MeshStandardMaterial({
     side: THREE.DoubleSide, vertexColors: true, flatShading: true, roughness: .73
@@ -484,7 +487,8 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
     inlay(group, "horse");
     inlay(maneRig, "bridle");
     group.scale.setScalar(1.3);
-    return { group, body, legs, tail, saddle, neck: maneRig.parent, tackDetails: [blanket, harness, noseband], tackId: "", seatHeight: 1.382 };
+    const dress = fit("horse", group, maneRig);
+    return { group, dress, body, legs, tail, saddle, neck: maneRig.parent, tackDetails: [blanket, harness, noseband], tackId: "", seatHeight: 1.382 };
   }
 
   // Fan-folded sail planes with brass ribs and indigo trailing chevrons.
@@ -582,7 +586,8 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
     inlay(fin, "drakeFin");
     group.rotation.order = "YXZ";
     group.scale.setScalar(1.26);
-    return { group, body, legs, tail, fin: fin.parent, saddle, neck: crest.parent, wings, tackDetails: [], tackId: "",
+    const dress = fit("drake", group, crest, [...wings, fin]);
+    return { group, dress, body, legs, tail, fin: fin.parent, saddle, neck: crest.parent, wings, tackDetails: [], tackId: "",
       locomotion: "hover", hoverLift: .85, seatHeight: 1.289 };
   }
 
@@ -640,7 +645,8 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
     inlay(tail, "courserTail");
     inlay(neck, "courserNeck");
     group.scale.setScalar(1.32);
-    return { group, body, legs, tail, saddle, neck, neckBaseTilt,
+    const dress = fit("courser", group, neck, [group, neck, tail]);
+    return { group, dress, body, legs, tail, saddle, neck, neckBaseTilt,
       tackDetails: [], tackId: "", locomotion: "stride", seatHeight: 1.466 };
   }
 

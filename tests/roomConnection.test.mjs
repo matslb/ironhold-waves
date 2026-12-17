@@ -215,6 +215,24 @@ test("the host binds incoming actions to the member and ignores stale or malform
   assert.deepEqual(host.messages.at(-1).recent.map(event => event.kind), ["action"]);
 });
 
+test("only a bounded seal request travels from a guest to the host, including retries", async t => {
+  const {play} = setup(t);
+  const {host,guest} = await play();
+  const seal = {kind:"delveSeal",site:"rimehornSanctum",index:1};
+  const forged = {...seal,index:3};
+  const before = host.messages.length;
+  guest.publish(forged);
+  await settle();
+  assert.equal(host.messages.length,before);
+  guest.publish(seal);
+  await settle();
+  assert.equal(host.messages.at(-1).id,"guest");
+  assert.equal(host.messages.at(-1).site,seal.site);
+  guest.publish({kind:"state",state:{},recent:[forged,seal]});
+  await settle();
+  assert.deepEqual(host.messages.at(-1).recent,[seal]);
+});
+
 test("the host relays movement and chat with the original sender across guests", async t => {
   const { player, play } = setup(t);
   const { host, guest } = await play();

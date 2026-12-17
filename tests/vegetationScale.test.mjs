@@ -24,7 +24,7 @@ for (const [begin, end] of [
   ["function addShadow(", "function explorationToWorld("],
   ["function addCanopyCluster(", "function biomeTerrainInfluence("],
   ["function bough(", "function addCharcoalClamp("],
-  ["function addExplorationRock(", "const vaults ="]
+  ["function addExplorationRock(", "function addValleyDelves("]
 ]) {
   const start = source.indexOf("  " + begin);
   const stop = source.indexOf("\n  " + end, start);

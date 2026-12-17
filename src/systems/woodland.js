@@ -1,3 +1,4 @@
+import { reservedForDelve } from "./delves.js";
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 import { seededRandom } from "../core/math.js";
 import { bankDistance } from "./watershed.js";
@@ -205,7 +206,7 @@ export function woodland(root,world,{fir,grass,fern,tuft,wood,canopy,height,regi
 
   const local={x:0,z:0};
   function patch(x,z,edge=false) {
-    if (world.churchyards?.reserved(x,z) || world.wildSites?.reserved(x,z)) return;
+    if (reservedForDelve(x,z,2) || world.churchyards?.reserved(x,z) || world.wildSites?.reserved(x,z)) return;
     if(Math.hypot(x,z)>world.radius || (Math.abs(x)<14 && Math.abs(z)<8) || onRoad(x,z,.68)) return;
     local.x=world.origin.x+x;
     local.z=world.origin.z+z;

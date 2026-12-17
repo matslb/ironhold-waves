@@ -163,3 +163,36 @@ body:has(#handheldJournal:not([hidden])) #hud { visibility: hidden; }
   #journalDetails [role=tabpanel]:not([hidden]) { animation: journal-turn 150ms ease-out; }
   @keyframes journal-turn { from { opacity: .5; transform: translateY(4px); } }
 }
+
+
+#handheldJournal #marketButton {
+  display: inline-flex; align-items: center; gap: 7px; padding-inline: 12px; white-space: nowrap;
+  color: #ffe6aa; border-color: #d99946; background: #392934;
+}
+#marketButton svg { width: 19px; fill: #d38a29; stroke: #ffdf88; stroke-width: 1.6; }
+#marketButton path { fill: #fff0ac; stroke: #66422c; stroke-width: 1; }
+#handheldJournal #marketButton:hover { background: #663c2e; }
+#purseBalance { font-variant-numeric: tabular-nums; }
+@media (max-width: 940px) {
+  .journal-head h2 { display: none; }
+  .journal-xp { margin-right: auto; }
+}
+@media (max-width: 755px) {
+  .journal-head .book-mark, .journal-xp span { display: none; }
+  .journal-head { gap: 6px; }
+  .journal-xp { grid-template-columns: 1fr; }
+}
+@media (max-width: 490px) {
+  .journal-head { flex-wrap: wrap; }
+  .journal-xp { width:100%; }
+}
+#crownGain {
+  position:absolute; left:50%; top:24%; transform:translateX(-50%); padding:7px 18px;
+  background:linear-gradient(90deg,transparent,#111d32e8 10% 90%,transparent);
+  color:#ffe292; text-shadow:0 1px 3px #030e1e; text-align:center;
+  font: bold clamp(14px,1.4vw,18px)/1.3 Georgia,serif; pointer-events:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #crownGain:not([hidden]) { animation: coins-in .22s ease-out; }
+  @keyframes coins-in { from {opacity:0; transform:translate(-50%,9px)} }
+}

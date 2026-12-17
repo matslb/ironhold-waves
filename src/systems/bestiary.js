@@ -1,3 +1,4 @@
+import { delveWorkshop } from "./delveFoes.js";
 import { createEnemyMotion } from "./enemyMotion.js?v=20261216-duel";
 
 // The valley's adversaries share an ivory eclipse over a dark, carved silhouette.
@@ -479,5 +480,6 @@ export function createBestiary(THREE, shared) {
     return new THREE.Mesh(geometry, relief);
   }
 
-  return { crestGuard, axe, membrane, palette, health, updateInlays, warning, pose, volleyLight, raider, archer, warden, bog, briar, carapace, cobra, drake, spirit, halo };
+  const delve = delveWorkshop(THREE, carve, health, warning);
+  return { delve, crestGuard, axe, membrane, palette, health, updateInlays, warning, pose, volleyLight, raider, archer, warden, bog, briar, carapace, cobra, drake, spirit, halo };
 }

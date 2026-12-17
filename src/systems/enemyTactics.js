@@ -11,6 +11,20 @@ const slash = { kind: "slash", duration: 1.05, arc: .91, reach: 1.85, damage: 19
 const heavy = { kind: "heavy", duration: 1.54, arc: .57, reach: 2.15, damage: 36, guard: 49, push: .22, cooldown: .73 };
 const swings = {
   barbarian: { slash, heavy },
+  bellDiver: {
+    slash: { ...slash, duration: 1.22, reach: 2.04, arc: 1.13, guard: 34 },
+    // The wave breaks beyond the diver's fists. Roll in to punish.
+    heavy: { ...heavy, duration: 1.85, arc: Math.PI, inner: 2.15, reach: 5.6, damage: 25, guard: 44, push: .45 }
+  },
+  sunScorpion: {
+    slash: { ...slash, duration: 1.07, arc: 1.23, damage: 15 },
+    heavy: { ...heavy, duration: 1.34, arc: .32, reach: 3.26, damage: 23, guard: 32 }
+  },
+  frostHart: {
+    slash: { ...slash, duration: 1.28, arc: 1.45, reach: 2.56, damage: 22, guard: 35 },
+    // The circle stays where its target stood at commitment.
+    heavy: { ...heavy, duration: 1.72, arc: Math.PI, atTarget: true, reach: 1.85, damage: 25, guard: 38, cooldown: 1.04 }
+  },
   bonewarden: {
     slash: { ...slash, duration: 1.11, arc: .4, damage: 21 },
     heavy: { ...heavy, duration: 1.47, arc: 1.18, damage: 29, guard: 43 }
@@ -39,17 +53,27 @@ const specials = {
     damage: 24, guard: 40, muzzle: [0, .28, -2.02], sound: "dragonFire" }
 };
 
+const venomFan = {
+  ...specials.spit, duration: 1.39, arc: .41, cooldown: 1.12, speed: 11, life: 1.52,
+  damage: 12, guard: 19, muzzle: [0, 1.42, -.77], spread: [0, .36, -.36]
+};
+
 export function enemyMove(enemy) {
+  if (enemy.type === "sunScorpion" && enemy.state === "spit") return venomFan;
   return enemy.state === "attack" ? swings[enemy.type]?.[enemy.attackType] : specials[enemy.state];
 }
 
 export function attackReach(move, radius) {
-  return move.reach + (move.ranged || move.kind === "pulse" ? 0 : radius);
+  return move.reach + (move.ranged || move.inner || move.atTarget || move.kind === "pulse" ? 0 : radius);
 }
 
 export function inStrikeZone(enemy, move, point) {
   const dx = point.x - enemy.position.x, dz = point.z - enemy.position.z;
+  if (move.atTarget) {
+    return Math.hypot(dx + Math.sin(enemy.yaw) * enemy.aimDistance, dz + Math.cos(enemy.yaw) * enemy.aimDistance) <= move.reach;
+  }
   const distance = Math.hypot(dx, dz);
+  if (move.inner && distance < move.inner) return false;
   if (distance > attackReach(move, enemy.radius)) return false;
   if (move.arc === Math.PI || distance < .001) return true;
   const forward = -Math.sin(enemy.yaw) * dx - Math.cos(enemy.yaw) * dz;
@@ -61,6 +85,13 @@ export function inStrikeZone(enemy, move, point) {
 export function nextEnemyMove(enemy, distance) {
   if (enemy.cooldown > 0 || enemy.openTime > 0) return null;
   switch (enemy.type) {
+    case "bellDiver": return distance < 2.45 ? swings.bellDiver.slash
+      : distance <= swings.bellDiver.heavy.reach - .3 ? swings.bellDiver.heavy : null;
+    case "sunScorpion": return distance < 2.3 ? swings.sunScorpion.slash
+      : distance < attackReach(swings.sunScorpion.heavy, enemy.radius) ? swings.sunScorpion.heavy
+      : distance < 12 ? venomFan : null;
+    case "frostHart": return distance < 3 ? swings.frostHart.slash
+      : distance < 10 ? swings.frostHart.heavy : null;
     case "dragon": return distance > 3.8 && distance < 14 ? specials.fire : null;
     case "banditArcher": return distance > 3.2 && distance < 16 ? specials.draw : null;
     case "sandViper": return distance > 2.6 && distance < 14 ? specials.spit : null;
@@ -81,12 +112,4 @@ export function nextEnemyMove(enemy, distance) {
 // shooter draws, but stays fixed for the final 440 ms and the entire volley.
 export function canTrackShot(move, elapsed) {
   return move.ranged && elapsed < move.duration * STRIKE_AT[move.kind] - .44;
-}
-
-// Leave room for a solo player to make a counter before another pair
-// arrives. The six existing gates remain in the same order for every party.
-export function vaultDelay(index, partySize) {
-  const groupSize = partySize > 1 ? 3 : 2;
-  const gap = partySize > 2 ? 2.4 : partySize > 1 ? 4 : 5.5;
-  return Math.floor(index / groupSize) * gap + (index % groupSize) * .65;
 }

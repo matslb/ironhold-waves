@@ -1,3 +1,4 @@
+import { delves, gradeDelves } from "../src/systems/delves.js";
 import {townSite,fordApproach,ringApproach} from "../src/systems/townSites.js";
 import {trails as windTrails,terrainHalf} from "../src/systems/windTrails.js";
 import test from "node:test";
@@ -71,9 +72,8 @@ function valley(seed) {
     biomes:[{id:"desert",x:-210,z:-162}]};
   const plan=vm.runInNewContext(
     part("  function roadSegmentTouchesLake(","  function addExplorationRoadNetwork(")+
-    part("  function offsetFromFacing(","  const architecture = createArchitecture(")+
     "\nplanExplorationRoads",
-    {game:{exploration:world},clamp,seededRandom,settlement,bridgeAt,roundBends,ridgeRoads,windTrails,fordApproach,ringApproach,TAU:2*Math.PI}
+    {game:{exploration:world},delves,clamp,seededRandom,settlement,bridgeAt,roundBends,ridgeRoads,windTrails,fordApproach,ringApproach,TAU:2*Math.PI}
   );
   const towns=[
     [123,-95,"meadow"],[-130,94,"meadow"],[222,135,"mountain"],
@@ -97,7 +97,8 @@ test("all sign routes reach the gate or village by road and never cross open wat
   for (const seed of ["explore-2007","explore-0123","explore-8221"]) {
     const {world}=valley(seed);
     const plan=roadGuide(world,world.spawn);
-    for (const town of world.villages) {
+    const entrances=delves.map(({x,z,name})=>({name,x:x+world.origin.x,z:z-5+world.origin.z}));
+    for (const town of [...world.villages,...entrances]) {
       const points=plan(town);
       for (let i=1;i<points.length;i++)
         assert.ok(Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z)<6.01,"disconnected "+town.name);
@@ -135,7 +136,14 @@ test("graded roads blend into the hills without filling channels or moving bridg
   const height=(x,z)=>groundHeight(terrain,terrainHalf*2,terrainHalf,x,z);
   const beds=bridges.map(b=>height(b.x,b.z));
   const summit=height(200,202);
+  gradeDelves(terrain,terrainHalf*2,terrainHalf);
   gradeRoads(terrain,terrainHalf*2,terrainHalf,paths);
+  gradeDelves(terrain,terrainHalf*2,terrainHalf);
+  for (const {x,z,depth,width} of delves) {
+    for (let i=-width/2;i<=width/2;i++) for(let j=0;j<=depth;j++) {
+      assert.ok(Math.abs(height(x+i,z+j)-height(x,z))<.001);
+    }
+  }
   assert.equal(height(200,202),summit);
   for (const [i,span] of bridges.entries()) {
     const {x,z}=span;

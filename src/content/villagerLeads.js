@@ -60,17 +60,17 @@ export const villagerLeads = {
   // Dragonspine
   Kael: {
     role: "Pass watcher",
-    greeting: "Brunna keeps the high roost. For word of the roads below, talk to Torren.",
+    greeting: "For Rimehorn Sanctum, take the west road and fork south. Brunna keeps the high roost.",
     leads: ["Brunna", "Torren"]
   },
   Ingrid: {
     role: "Shepherd",
-    greeting: "Kael watches for dragons above the pass. Brunna keeps the eggs warm at the roost.",
+    greeting: "At Rimehorn, move the instant a frost hart marks the ground beneath you.",
     leads: ["Kael", "Brunna"]
   },
   Sten: {
     role: "Cheesemaker",
-    greeting: "I check the ridge smoke with Kael before taking a load down to Torren's carts.",
+    greeting: "Rimehorn’s braziers burn out fast. Clear a path between them before you light one.",
     leads: ["Kael", "Torren"]
   },
   Brunna: {
@@ -82,7 +82,7 @@ export const villagerLeads = {
   // Amber Dunes
   Amara: {
     role: "Well keeper",
-    greeting: "Saffa rides the well-road. Ilyas keeps the way into Siltwell Cistern.",
+    greeting: "Take the road southeast to Siltwell Cistern. Ilyas watches the entrance.",
     leads: ["Saffa", "Ilyas"]
   },
   Zala: {
@@ -92,17 +92,17 @@ export const villagerLeads = {
   },
   Omid: {
     role: "Water carrier",
-    greeting: "For waterskins, ask Saffa. For the wellstone chamber, find Ilyas at Siltwell.",
+    greeting: "For waterskins, ask Saffa. For the sun seals, find Ilyas at Siltwell.",
     leads: ["Saffa", "Ilyas"]
   },
   Saffa: {
     role: "Well rider",
-    greeting: "Amara knows the cistern paths. Ilyas can take you inside the wellstone chamber.",
+    greeting: "Amara knows the wells. Ilyas knows the secret of Siltwell’s sealed door.",
     leads: ["Amara", "Ilyas"]
   },
   Ilyas: {
     role: "Cistern keeper",
-    greeting: "Amara watches the village wells. The scout by the grate opens Bellwater.",
+    greeting: "Mind the scorpions. Light Dawn before Dusk to open the cache near the entrance.",
     leads: ["Bellwater Scout", "Amara"]
   },
 
@@ -114,7 +114,7 @@ export const villagerLeads = {
   },
   Noll: {
     role: "Relic fisher",
-    greeting: "Mirel knows the planks. Fancy a trip below ground? Ask the scout at Bellwater.",
+    greeting: "Mirel knows the planks. The Bellwater Scout knows the sluice channels.",
     leads: ["Mirel", "Bellwater Scout"]
   },
   Vessa: {
@@ -143,22 +143,22 @@ export const villagerLeads = {
   // Crownford and Bellwater
   "Marshal Rowan Vale": {
     role: "City marshal",
-    greeting: "Mason Vale grants entry to Bellwater. Steward Bryn oversees the Crownring trials.",
+    greeting: "Mason Vale can mark Bellwater on your map. Bryn oversees the Crownring trials.",
     leads: ["Mason Vale", "Steward Bryn"]
   },
   "Sister Edda": {
     role: "Lamp keeper",
-    greeting: "The marshal keeps watch over the beacon. Mason Vale can open the Underworks.",
+    greeting: "The marshal guards the beacon. Ask Mason Vale for the path to the Underworks.",
     leads: ["Marshal Rowan Vale", "Mason Vale"]
   },
   "Mason Vale": {
     role: "Stonemason",
-    greeting: "Read the marshal's four waystones or see the old waterwork at Siltwell.",
+    greeting: "Look northeast of Crownford for Bellwater. The scout knows its sluices.",
     leads: ["Marshal Rowan Vale", "Ilyas"]
   },
   "Bellwater Scout": {
-    role: "Grate watcher",
-    greeting: "Ilyas opens Siltwell in the dunes. Bryn takes challengers at the Crownring gate.",
+    role: "Sluice watcher",
+    greeting: "Check both channels for sluice wheels. The bell diver guards the rear hall.",
     leads: ["Ilyas", "Steward Bryn"]
   },
 
@@ -170,7 +170,7 @@ export const villagerLeads = {
   },
   "Steward Bryn": {
     role: "Arena steward",
-    greeting: "Had enough sand? Try Bellwater with the scout or take the marshal's waystone test.",
+    greeting: "Look for the scout at Bellwater or take the marshal’s waystone test.",
     leads: ["Bellwater Scout", "Marshal Rowan Vale"]
   },
   "Physicker Maud": {

@@ -1,8 +1,10 @@
 import { createPeerLink } from "./peerLink.js";
 
 const guestKinds = new Set(["hello", "state", "action", "chat", "ping", "dropPotion", "potionPickup",
-  "arenaStartRequest", "arenaLeaveRequest", "arenaDefeated", "dungeonStartRequest",
-  "dungeonLeaveRequest", "dungeonDefeated"]);
+  "arenaStartRequest", "arenaLeaveRequest", "arenaDefeated", "delveSeal"]);
+function validSeal(message) {
+  return typeof message.site === "string" && message.site.length < 48 && (message.index === 0 || message.index === 1);
+}
 function validState(state) {
   if (!state || typeof state !== "object" || Array.isArray(state)) return false;
   if (state.character != null && !["knight", "ranger", "wizard", "sentinel"].includes(state.character)) return false;
@@ -13,7 +15,7 @@ function validState(state) {
   );
 }
 
-const privateKinds = new Set(["welcome", "kick", "playerDamage", "enemyReward", "arenaQueued", "dungeonQueued"]);
+const privateKinds = new Set(["welcome", "kick", "playerDamage", "enemyReward", "arenaQueued"]);
 const isFrame = m => m.kind === "world" || (m.kind === "state" && !m.defense);
 const frameKey = m => m.kind + "/" + m.id;
 const parse = raw => {
@@ -136,13 +138,13 @@ export function createRoomConnection({
     if (host) {
       // Sender identity is the authenticated seat, never a field in a
       // guest's packet. Replayed actions get the same checks as live ones.
-      if (!guestKinds.has(message.kind)) return;
+      if (!guestKinds.has(message.kind) || (message.kind === "delveSeal" && !validSeal(message))) return;
       message.id = peer.id;
       if (message.state) message.state.id = peer.id;
       if (message.kind === "hello" && !message.state) return;
       if (message.recent) {
         message.recent = Array.isArray(message.recent)
-          ? message.recent.slice(0, 24).filter(e => e?.kind === "action" && validState(e.state))
+          ? message.recent.slice(0, 24).filter(e => e?.kind === "delveSeal" ? validSeal(e) : e?.kind === "action" && validState(e.state))
           : [];
       }
     } else {

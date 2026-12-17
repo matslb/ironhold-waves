@@ -16,6 +16,22 @@ export const defaultWeaponByCharacter = {
   sentinel: "sentinel_ironshod_halberd"
 };
 
+// A cache unlocks its contents for all heroes. Each hero can wear one
+// piece of apparel alongside their chosen weapon.
+export const apparelDefs = {
+  sash: { name: "Wayfarer Sash", summary: "+25% healing from small potions", healing: 1.25 },
+  bracers: { name: "Copper Bracers", summary: "+12% resource recovery", regen: 1.12 },
+  tide: { name: "Tideguard Mantle", summary: "+8 max HP", health: 8 },
+  sun: { name: "Dune Boots", summary: "+6% speed on foot", speed: 1.06 }
+};
+
+export const frostKits = {
+  knight: "knight_rimeguard_falchion",
+  wizard: "wizard_rimeglass_staff",
+  ranger: "ranger_snowfin_bow",
+  sentinel: "sentinel_glacier_trident"
+};
+
 // Each kit has combat tuning plus at most 1-2 light stat modifiers (kit*
 // keys) so swapping kits is a build choice. `summary` is the compact UI tag
 // line shown in the kit readout; keep it short.
@@ -181,6 +197,30 @@ export const equipmentDefs = {
       kitHealthBonus: 6,
       kitMoveSpeedMul: 0.96
     }
+  },
+  [frostKits.knight]: {
+    character: "knight",
+    name: "Rimeguard Falchion",
+    summary: "+4 Guard per hit · Faster Resolve · −2 slash",
+    tuning: { guardOnSlashHit: 10, resolveCooldown: 11, slashDamageBonus: -2 }
+  },
+  [frostKits.wizard]: {
+    character: "wizard",
+    name: "Rimeglass Staff",
+    summary: "+8 Magica · Faster Frostbind · Costlier bolts",
+    tuning: { frostbindCooldown: 3.5, frostbindManaCost: 25, lightningManaCost: 19, kitManaBonus: 8 }
+  },
+  [frostKits.ranger]: {
+    character: "ranger",
+    name: "Snowfin Bow",
+    summary: "Cheaper rolls · Seeker every 3 s · Slower arrows",
+    tuning: { rollFocusCost: 16, heartseekerCooldown: 3, arrowSpeed: 23 }
+  },
+  [frostKits.sentinel]: {
+    character: "sentinel",
+    name: "Glacier Trident",
+    summary: "Stronger Shove · Costlier Moulinet",
+    tuning: { shoveDamageMin: 16, shoveVelocity: 9, moulinetVigorCost: 28 }
   },
   wizard_stormcall_rod: {
     character: "wizard",

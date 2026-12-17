@@ -23,10 +23,12 @@
   <link rel="stylesheet" href="styles/conversation.css?v=20261216-talk">
   <link rel="stylesheet" href="styles/journal.css">
   <link rel="stylesheet" href="styles/journalGear.css">
+  <link rel="stylesheet" href="styles/market.css">
   <link rel="stylesheet" href="styles/guide.css">
 </head>
 <body>
   <div id="game"></div>
+  <dialog id="valleyMarket" hidden aria-label="Valley Market"></dialog>
   <div id="passage" role="status" hidden>
     <div><span></span><strong></strong></div>
   </div>
@@ -56,6 +58,7 @@
     </footer>
   </section>
   <div id="hud">
+    <div id="crownGain" role="status" hidden></div>
     <div id="doorHint" hidden></div>
     <div class="topbar">
       <section class="status panel" id="statusPanel" aria-label="Knight status">
@@ -178,6 +181,9 @@
       <div class="conversation-sheet">
         <div class="likeness">
           <canvas id="speakerPortrait" width="384" height="384" aria-hidden="true"></canvas>
+          <button id="replayLine" type="button" aria-label="Replay line" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path d="M16 8q4 4 0 8m3-11q6 7 0 14"/></svg>
+          </button>
         </div>
         <div class="conversation-copy" aria-live="polite" aria-atomic="true">
           <div class="speaker-line">
@@ -388,6 +394,7 @@
           <label>Music <input id="musicVolume" type="range" min="0" max="100" step="5" value="75"></label>
           <label>Ambience <input id="ambienceVolume" type="range" min="0" max="100" step="5" value="75"></label>
           <label>Effects <input id="sfxVolume" type="range" min="0" max="100" step="5" value="75"></label>
+          <label>Voices <input id="voiceVolume" type="range" min="0" max="100" step="5" value="80"></label>
         </fieldset>
         <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
         <label><input type="checkbox" id="economyMode"> Performance mode</label>
@@ -422,6 +429,10 @@
         <svg viewBox="0 0 36 36" aria-hidden="true" class="book-mark"><path d="M18 9Q12 4 3 6V28Q12 26 18 31Q24 26 33 28V6Q24 4 18 9V31M7 11L14 13M7 16L14 18M7 21L12 22M26 10L22 18H25V23H27V18H30Z"/></svg>
         <h2>Field Journal</h2>
         <div class="journal-xp"><strong id="journalLevel"></strong><span id="handheldProgress"></span><i><b id="journalFill"></b></i></div>
+        <button type="button" id="marketButton" class="secondary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M6 9l3.5 2 2.5-5 2.5 5L18 9l-2 7H8z"/></svg>
+          <span id="purseBalance">0</span> Market
+        </button>
         <button id="handheldJournalBack" class="secondary" type="button">Menu</button>
         <button id="handheldJournalResume" type="button">Resume <span aria-hidden="true">▶</span></button>
       </header>

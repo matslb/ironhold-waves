@@ -1,3 +1,4 @@
+import {barding} from "../src/systems/market.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -35,7 +36,8 @@ function peer(id = "host", inRing = false) {
   const online = { localId: id, hostId: "host", role: id === "host" ? "host" : "join", kickedIds: new Set(),
     remotePlayers: new Map(id === "host" ? [["guest", guest]] : []) };
   const env = {
-    THREE, tickEnemyCombat, PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY, RIPOSTE_TIME, player, online, game,
+    wallBetween: () => false,
+    THREE, barding, tickEnemyCombat, PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY, RIPOSTE_TIME, player, online, game,
     scene: new THREE.Group(), materials: { fire: new THREE.MeshBasicMaterial(), fireCore: new THREE.MeshBasicMaterial() },
     ENEMY_COMBAT_RESET_MIN_RADIUS: 12, ENEMY_COMBAT_RESET_EXTRA_RADIUS: 8,
     clock: { elapsedTime: 7 }, activeCombatActivity: () => inRing ? ring : null,
@@ -51,7 +53,7 @@ function peer(id = "host", inRing = false) {
   };
   const api = new Function(...Object.keys(env), telegraphs + "\n" + functions +
     "\nreturn { " + names.join(",") + " };")(...Object.values(env));
-  return { ...api, ring, guest, player, sent, impacts, online };
+  return { ...api, game, ring, guest, player, sent, impacts, online };
 }
 
 test("terrain height and lobby positions do not divert a telegraphed attack", () => {
@@ -173,4 +175,22 @@ test("jitter does not rewind a visible windup and a new swing restarts normally"
   assert.equal(remote.attackTimer, shown);
   apply(.04);
   assert.ok(Math.abs(remote.attackTimer - .11) < 1e-6);
+});
+
+
+test("Citadel Plate protects the rider only while mounted, with equal reductions for host and guest", () => {
+  for (const id of ["host","guest"]) {
+    const f = peer(id);
+    const horse = f.game.exploration.horse = {mounted:true,armorId:"plate"};
+    const hit = () => f.applyPlayerDamage(10,0,vector(1),0);
+    hit();
+    assert.equal(f.player.health,73);
+    horse.mounted=false;
+    hit();
+    assert.equal(f.player.health,63);
+    horse.mounted=true;
+    horse.armorId="scale";
+    hit();
+    assert.equal(f.player.health,53);
+  }
 });

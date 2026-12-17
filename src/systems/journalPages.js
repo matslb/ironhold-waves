@@ -1,3 +1,4 @@
+import { treasureCount, questPay } from "./market.js";
 import { requests, travelHint } from "../content/localHelp.js";
 import { crafts } from "./lodgings.js";
 import { roadBonus } from "./windTrails.js";
@@ -52,7 +53,7 @@ export function renderQuests({ quests, completed, guide, route, select, xp }) {
       const bar = line(row, "i", "", "task-progress");
       bar.style.setProperty("--done", Math.min(100, 100*q.progress/q.target) + "%");
     }
-    if (active) line(row, "em", "+" + xp(q.rewardXp) + " XP  ·  " + (requests[q.id]?.[1] || q.reward).split(" · ")[0]);
+    if (active) line(row, "em", "+" + xp(q.rewardXp) + " XP · " + questPay + " crowns · " + (requests[q.id]?.[1] || q.reward).split(" · ")[0]);
   }
   const archive = document.getElementById("completedBook");
   archive.hidden = !completed.length;
@@ -85,14 +86,20 @@ export function renderPlaces({world, places, save, player, route, select, follow
   const found = item => world.discovered.has(item.id);
   for (const town of places.towns) road(list, town, found(town) ? "Visited" : "Charted road");
   for (const poi of places.dungeons) {
-    road(list, {id:poi.id,name:poi.name,point:recovery(poi.id)}, save.dungeonClears[poi.id] ? "Cleared" : "Dungeon");
+    const site = world.delves.find(entry => entry.plan.id === poi.id);
+    const {count,total} = treasureCount(save.purse,site.plan.theme);
+    const detail = save.dungeonClears[poi.id] ? "Cleared" : "Dungeon";
+    road(list, {id:poi.id,name:poi.name,point:recovery(poi.id)}, detail + (site.claimed ? " · Cache found" : "") + " · Treasure " + count + "/" + total);
   }
 
   const lights = document.getElementById("trailList");
   lights.replaceChildren();
   document.getElementById("trailSection").hidden = !places.beacons.length;
   if (redraws) line(lights, "p", redraws + (redraws === 1 ? " redraw" : " redraws") + " per trial");
-  for (const mark of places.beacons) road(lights, mark, found(mark) ? "Lit" : "Unlit");
+  for (const mark of places.beacons) {
+    const label = found(mark) ? "Lit" : "Unlit";
+    road(lights, mark, label + (save.purse.found.includes(mark.id) ? " · Treasure found" : " · Treasure nearby"));
+  }
 
   const races = document.getElementById("windList");
   const notes = document.getElementById("chimeNotes");

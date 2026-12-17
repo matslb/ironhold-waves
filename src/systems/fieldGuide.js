@@ -1,5 +1,5 @@
 import { actionIcons, helpClassGuide, helpSourceLabels } from "../content/help.js?v=20261216-duel";
-import { defaultCombatTuning, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
+import { defaultCombatTuning, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, apparelDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
 import { FOLLOW_GAIN, FOLLOW_TIME } from "./combat.js";
 
 const controlsIcon = '<svg viewBox="0 0 32 32"><rect x="2" y="7" width="28" height="19" rx="2"/><path d="M7 12h1m4 0h1m4 0h1m4 0h2M7 17h1m4 0h1m4 0h1m4 0h2M11 21h10"/></svg>';
@@ -84,9 +84,9 @@ function renderHero(body, page, progress, touch) {
     list.append(entry);
   }
   const gear = disclosure("Gear & perks", equipmentDefs[weaponId].name, gearIcon);
-  gear.append(el("p", "", "Earn kits from quests and trials. Swap them in the Field Journal under Gear."));
-  for (const id of kits) {
-    const def = equipmentDefs[id];
+  gear.append(el("p", "", "Find hidden chests or finish quests and trials. Choose one weapon and one garment in Journal → Gear."));
+  for (const id of [...kits, ...(progress.apparel || [])]) {
+    const def = equipmentDefs[id] || apparelDefs[id];
     const line = el("p");
     line.append(el("strong", "", def.name), " · " + def.summary + " (" + helpSourceLabels[id] + ")");
     gear.append(line);
@@ -114,7 +114,7 @@ function renderControls(body, touch) {
     ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
     ["Play", [["Hold attack", "Repeat your first ability"], ["Drink", "Use a stored potion"], ["World", "Map, quests and gear"], ["Menu", "Settings and kits"], ["Chat", "Message your party"]]]
   ] : [
-    ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["Q / E", "Turn with the cursor free"], ["E", "Talk, enter or brew"], ["R", "Mount or dismount"], ["M", "Change mount"], ["G", "Change kit"]]],
+    ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["Q / E", "Turn with the cursor free"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["M", "Change mount"], ["G", "Change kit"]]],
     ["Play", [["Space", "Hold to repeat attacks"], ["H", "Drink a stored potion"], ["Tab", "Map, quests and gear"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["V", "Mute sound"], ["Esc", "Pause or go back"]]]
   ];
   const grid = el("div", "guide-controls");
@@ -153,9 +153,12 @@ function renderWorld(body, rewards, touch) {
     ["Crownring", "Choose a sigil. Bank bonuses at the bell.", actionIcons.stormcrown,
       "Keep your last two sigils. A clear saves base XP. Take no damage for +10 XP or risk Blood oath for a bigger bonus against faster foes.",
       "Retire at a bell to keep bonuses. " + yieldKey + " to leave mid-wave and forfeit them. In co-op the host chooses sigils."],
-    ["Dungeons", "Ask a keeper to enter. Clear the gates.", actionIcons.slash,
-      "Find known entrances under Places. Enemies arrive in pairs solo or trios online. The first clear grants each hero a permanent boon.",
-      "The host leads the party inside. " + yieldKey + " to leave without the clear reward."]
+    ["Valley Market", "Spend crowns in your journal.", actionIcons.slash,
+      "Earn crowns from quests, fights and trials. Walk over treasure near beacons and in dungeon side halls. Complete a set for extra crowns.",
+      "Preview outfits, apparel, mount coats and armor. Purchases unlock for all heroes on this journey."],
+    ["Dungeons", "Clear the halls. Find both seals.", actionIcons.slash,
+      "Ask Mason Vale in Crownford for directions. Walk in or out at any time. Claim the altar after the last kill for XP and a first-clear boon.",
+      "Read the sealed door for a clue. Each player can loot the hidden cache and equip the find in Gear."]
   ];
   const list = el("div", "guide-list guide-world");
   for (const [title, hint, svg, ...lines] of entries) {

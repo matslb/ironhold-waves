@@ -30,9 +30,15 @@ Completion rules:
 - Arena rewards support Exploration with XP, supplies, future reputation, and unlock hooks. Keep exploration quest rewards distinct.
 - Model proportions should be normalized around the player as the scale anchor.
 
+## Dungeon roads and the Valley Market
+
+- [x] Bellwater, Siltwell and Rimehorn connect directly to the valley. Checked their routes, puzzles, guardians, separate co-op loot and saved gear in Chrome and the vault tests.
+- [x] Quests, treasure, fights and trial waves pay crowns. Verified buying, equipping and reloading hero and mount gear in Chrome and the market tests.
+- [x] All 32 residents have spoken lines. Verified dialogue controls on touch and decoded each clip in Chrome.
+
 ## Combat and class balance
 
-- [x] Each class has four kits. A precision strike gives an ally 2.5 seconds to follow up for a shared resource refund. Verified with a Knight and Sentinel in Chrome and the class balance tests.
+- [x] Each class has five kits. A precision strike gives an ally 2.5 seconds to follow up for a shared resource refund. Verified with a Knight and Sentinel in Chrome and the class balance tests.
 - [x] Rooms use anonymous Firebase sessions and switch from Realtime Database to WebRTC when possible. The host resolves shared combat. Saves stay local. Run `npm run test:rooms` for emulator checks.
 - [x] Added the hillside chimes, Kingswater lanterns and silver stag. Completed all three and checked saved rewards after reloading.
 - [x] Added first arrival, falling and revival poses. Checked the valley, Crownring and Bellwater exits in Chrome.
@@ -321,7 +327,7 @@ State of the AI dialogue system as found on master HEAD `f922a96`:
 - `src/main.js`: imported `respondToPlayerInput`/`suggestedTopicsFor`; added `dialogContextForNpc()`, `renderDialogTopics()`, `setDialogAskActive()`, and `askDialogueQuestion()`; rendered topic chips in `finishQuestDialogRefresh()`; extended `handleQuestDialogKey()` with a typing mode (input focused: Enter sends, Esc cancels typing), a `T` shortcut to open the free-text box, and `1`-`4` to quick-ask a suggested topic; reset the ask box on open/close; and closed the dialog from `openSessionMenu()` so a pointer-lock Esc never leaves the dialog behind the pause menu.
 - `index.html` / `styles/app.css`: added a compact keyboard-first ask block inside `#questDialog` (topic chips `#dialogueTopics`, text input `#dialogueInput`, hint `#dialogueHint`) styled to match the quest dialog.
 
-Player input -> response mapping (deterministic): task/quest words -> live authored quest line; specific lore nouns (spiders, dragons, Crownford, roads...) -> matching public lore fact; greeting/rumor/danger/advice -> the biome's greeting/rumor/warning bark; "where/place" -> the world canon line; "who are you" -> the voice-sheet role; anything off-canon, economy/meta, or unmatched -> the safe deterministic fallback. The player's words are NEVER echoed into a response; only validated canon lines are emitted.
+Player input -> response mapping (deterministic): task/quest words -> live authored quest line; specific lore nouns (spiders, dragons, Crownford, roads...) -> matching public lore fact; greeting/rumor/danger/advice -> the biome's greeting/rumor/warning bark; "where/place" -> the world canon line; "who are you" -> the voice-sheet role; anything off-canon, meta, or unmatched -> the safe deterministic fallback. The player's words are NEVER echoed into a response; only validated canon lines are emitted.
 
 UX: keyboard-first (pointer lock stays engaged during dialog, so the box is focused via `T`, not the mouse); typing suppresses all gameplay/movement keys because an open dialog already routes every key into `handleQuestDialogKey`; Esc cancels typing then closes the dialog cleanly. Desktop-first; the ask block shares the existing quest-dialog panel.
 

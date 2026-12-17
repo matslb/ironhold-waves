@@ -1,8 +1,9 @@
+import {readPurse, marketApparel} from "../src/systems/market.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { abilityUnlockLevels, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear, xpForLevel } from "../src/content/rpg.js";
+import { abilityUnlockLevels, apparelDefs, frostKits, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear, xpForLevel } from "../src/content/rpg.js";
 import { helpClassGuide, formatTuningSummary, helpSourceLabels } from "../src/content/help.js";
 import { advanceTechnique, commitPrimary, recoverResource, resolveStrike, rollDamage, techniqueFor, tickEnemyCombat, sweepProfile, inSweep } from "../src/systems/combat.js";
 import { contactBeat } from "../src/systems/heroMotion.js";
@@ -14,7 +15,8 @@ function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
-    defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, helpClassGuide, formatTuningSummary,
+    readPurse, marketApparel,
+    defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
     advanceTechnique, commitPrimary, recoverResource, techniqueFor, contactBeat,
     keys: new Set(), handheldInput: null, online: { localId: "test" }, clock: { elapsedTime: 0 },
@@ -39,7 +41,7 @@ function setup(character = "knight", level = 1) {
   for (const name of [
     "characterKey", "defaultCharacterProgress", "validEquipmentForCharacter", "availableEquipmentForCharacter",
     "equippedWeapon", "cycleEquippedWeapon", "kitChangeBlocked", "equipKit", "sanitizedCombatProfile",
-    "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip",
+    "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip", "hasDelveGear", "claimDelveGear",
     "grantPerkToCharacter", "grantRpgRewardForQuest", "numberOrZero", "getCharacterLevel", "levelFromXp",
     "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "startSecondaryAbility",
     "abilityReadyForUse", "startPayoffAbility", "updatePlayer", "forwardFromYaw", "localAttack",
@@ -228,6 +230,54 @@ test("kit quests give every class a choice, showing only the active hero's unloc
   const bill = tuning("sentinel_briarfall_bill");
   assert.ok(bill.hookCooldown < halberd.hookCooldown && bill.hookVigorCost < halberd.hookVigorCost);
   assert.ok(bill.shoveVigorCost > halberd.shoveVigorCost);
+});
+
+test("dungeon caches unlock once for every hero, independently of the equipped weapon", () => {
+  const game = setup("wizard");
+  const initial = game.progressionStatsFor();
+  assert.equal(game.equipKit("wizard", "sun"), false);
+  assert.equal(game.claimDelveGear("toString"), null);
+  for (const theme of ["tide", "sun", "frost"]) {
+    assert.equal(game.hasDelveGear(theme), false);
+    assert.equal(game.claimDelveGear(theme).name, (apparelDefs[theme] || equipmentDefs[frostKits.wizard]).name);
+    assert.equal(game.hasDelveGear(theme), true);
+    assert.equal(game.claimDelveGear(theme), null);
+  }
+  for (const [hero, weapon] of Object.entries(frostKits)) {
+    const progress = game.getCharacterProgress(hero);
+    assert.equal(progress.equipment.apparel, "tide");
+    assert.equal(progress.equipment.weapon, defaultWeaponByCharacter[hero]);
+    assert.ok(progress.unlockedEquipment.includes(weapon));
+    assert.ok(helpSourceLabels[weapon]);
+    assert.equal(game.equipKit(hero, weapon), true);
+    assert.equal(game.equippedWeapon(hero), weapon);
+    assert.equal(game.equipKit(hero, "sun"), true);
+    const saved = JSON.parse(JSON.stringify(progress));
+    const restored = game.normalizeCharacterProgress(saved, hero);
+    assert.deepEqual(JSON.parse(JSON.stringify(restored)), saved);
+  }
+  assert.equal(game.progressionStatsFor().kitMoveSpeedMul, initial.kitMoveSpeedMul * 1.06);
+  assert.equal(game.progressionStatsFor().maxHealth, initial.maxHealth);
+  game.player.attacking = true;
+  assert.equal(game.equipKit("wizard", "tide"), false);
+  game.player.attacking = false;
+  assert.equal(game.equipKit("wizard", "tide"), true);
+  assert.equal(game.getCharacterProgress("knight").equipment.apparel, "sun");
+  assert.equal(game.progressionStatsFor().maxHealth, initial.maxHealth + 8);
+  assert.equal(game.progressionStatsFor().kitMoveSpeedMul, initial.kitMoveSpeedMul);
+  assert.equal(game.combatTuningFor().frostbindCooldown, 3.5);
+});
+
+test("old saves grant no apparel and corrupt slots cannot equip locked items", () => {
+  const game = setup();
+  const old = game.normalizeCharacterProgress({ equipment: { apparel: "sun" } }, "knight");
+  assert.equal(old.equipment.apparel, "");
+  assert.equal(old.unlockedApparel.length, 0);
+  const repaired = game.normalizeCharacterProgress({
+    ...old, equipment: { apparel: "sun" }, unlockedApparel: ["tide", "tide", "constructor", ["sun"], null]
+  }, "knight");
+  assert.deepEqual([...repaired.unlockedApparel], ["tide"]);
+  assert.equal(repaired.equipment.apparel, "tide");
 });
 
 test("legacy clears restore missing kits exactly once without changing current gear or replaying XP", () => {

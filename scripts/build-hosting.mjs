@@ -20,7 +20,7 @@ const hash = createHash("sha256");
 for (const dir of ["src", "styles", "assets"]) {
   for (const file of readdirSync(dir, { recursive: true }).sort()) {
     const path = join(dir, file).split(sep).join("/");
-    if (!/^(src\/.+\.js|src\/vendor\/three-LICENSE\.txt|styles\/.+\.css|assets\/textures\/.+\.jpg)$/.test(path)) continue;
+    if (!/^(src\/.+\.js|src\/vendor\/three-LICENSE\.txt|styles\/.+\.css|assets\/textures\/.+\.jpg|assets\/audio\/[a-z-]+\.mp3)$/.test(path)) continue;
     const data = readFileSync(path);
     current.set(path, data);
     hash.update(path).update("\0").update(String(data.length)).update("\0").update(data);

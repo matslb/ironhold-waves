@@ -7,7 +7,6 @@ export const DAY_CYCLE_SECONDS = 720;
 export const DAY_CYCLE_START_PHASE = 0.35;
 export const DAY_CYCLE_PREDICTION_SECONDS = 1;
 
-export const DUNGEON_RADIUS = 16.5;
 export const BELLWATER_DUNGEON_ID = "bellwaterUnderworks";
 export const BELLWATER_DUNGEON_NAME = "Bellwater Underworks";
 export const BELLWATER_DUNGEON_CLEAR_XP = 80;
@@ -65,7 +64,7 @@ export const WILDS_SPAWNS_PER_TICK = 1;
 
 // Player-count population scaling (T-020): the host scales respawn pacing by
 // the number of room members actually playing in the overworld (host + remote
-// `playing` members, excluding arena/dungeon participants and queue). All
+// `playing` members, excluding arena participants and queue). All
 // knobs are neutral at one player so solo pacing is unchanged.
 // Refill waits are multiplied by 1 / (1 + FACTOR * (count - 1)) and re-read
 // every director tick, so joins/leaves mid-wait take effect immediately.

@@ -1,7 +1,7 @@
 // Movement frames can be dropped. Send contacts immediately and
 // repeat them on the next two regular frames, without extra publishes.
 // Only short-lived combat events may be replayed, never room management.
-const repeatable = new Set(["action", "effect", "playerDamage", "enemyReward", "arenaReward", "dungeonReward"]);
+const repeatable = new Set(["action", "effect", "playerDamage", "enemyReward", "arenaReward", "delveSeal"]);
 const frame = kind => kind === "world" || kind === "state";
 const LIMIT = 24;
 

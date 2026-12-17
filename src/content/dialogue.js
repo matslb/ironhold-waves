@@ -15,7 +15,9 @@
 
 import { villagerLeads } from "./villagerLeads.js";
 import { requests } from "./localHelp.js";
-import { BELLWATER_DUNGEON_CLEAR_XP, SILTWELL_DUNGEON_CLEAR_XP } from "../config/gameplay.js";
+import { delves } from "../systems/delves.js";
+
+const [bellwater, siltwell, rimehorn] = delves;
 
 export const dialogueContentVersion = 2;
 
@@ -63,24 +65,26 @@ export const loreBible = {
     { id: "infirmary", tags: ["city", "arena", "sanctuary"], text: "Fall in the Crownring and you wake in the churchyard outside the walls. Yield at the bell to keep your purse." },
     { id: "marshal", tags: ["city", "crownford", "arena"], text: "Marshal Rowan Vale, a former knight, keeps Crownford's roads and writs. He measures people by what they read and ride, not what they boast." },
     { id: "desert", tags: ["desert", "spiders"], text: "The southern dunes hold buried cisterns and well-stones. Man-sized dune spiders web the water paths shut when no one fights back." },
-    { id: "siltwell", tags: ["desert", "cistern", "siltwell", "dungeon"], text: "Siltwell Cistern sits at the northeast fringe of Amber Dunes, where a sealed wellstone chamber keeps the road's old waterwork from failing." },
+    { id: "siltwell", tags: ["desert", "cistern", "siltwell", "dungeon"], text: "Walk into Siltwell Cistern southeast of Amber Dunes village. The sun seals hide a cache." },
+    { id: "rimehorn", tags: ["mountain", "sanctum", "rimehorn", "dungeon"], text: "Two frost harts guard Rimehorn Sanctum west of Dragonspine village. Light both braziers before the first one goes dark." },
     { id: "mountains", tags: ["mountain", "dragons", "dragonspine"], text: "The Dragonspine Peaks rise in ridges and passes. Dragons roost on the high shelves and circle the passes when their nests stir." },
     { id: "swamp", tags: ["swamp", "mistfen", "wisps"], text: "Mistfen is a plank-road swamp. Pale fen wisps drift against the wind and lure travelers off the boards into black water." },
     { id: "relics", tags: ["swamp", "relics", "shrines"], text: "Old shrine bells sank into Mistfen's pools long ago. Some still glow with leftover blessing when the mist is right." },
     { id: "briar", tags: ["briar", "woods", "rootmaws"], text: "Briarfall Woods smell of charcoal. Watch the low branches along the timber road. Rootmaws wait there." },
-    { id: "bellwater", tags: ["city", "dungeon", "underworks"], text: "Ask Mason Vale in Crownford or the Bellwater Scout at the grate for passage to Bellwater Underworks. Clear the sluice chamber and ring out." },
+    { id: "bellwater", tags: ["city", "dungeon", "underworks"], text: "Walk northeast from Crownford into Bellwater Underworks. Defeat the guardians and claim the altar to find Siltwell." },
     { id: "brewing", tags: ["herbalism", "medicine", "potions"], text: "Bring valley herbs to a healer or a potion bench near a village well. Three brew a field potion for 32 HP. Seven restore full health." },
     { id: "beacons", tags: ["travel", "beacons"], text: "Discover Goldsail Mill near home. Travel solo from home, town or a beacon to one you’ve found. Dismount and get clear of danger first." },
+    { id: "market", tags: ["crowns", "market", "treasure"], text: "Spend crowns at the Valley Market in your journal. Gather treasure by beacons and in dungeon side halls. Each complete set earns a bonus." },
     { id: "mounts", tags: ["mount", "travel", "roads"], text: "A good horse makes the valley small. Riders prove their tack on the posted road waymarks before the Roadwardens trust it." },
     { id: "classes", tags: ["world", "combat"], text: "Knights guard, wizards mend wounds, rangers dodge and sentinels hold the line. Travel together and look after one another." },
     { id: "villages", tags: ["meadow", "settlements", "starter"], text: "Hearth-villages mark themselves by chimney smoke, bells, and well-stones. Mapping them makes every later journey shorter." }
   ],
   // Topics no NPC line, authored or assisted, may introduce.
   forbiddenTopics: [
-    "coin, gold, prices, shops, buying, or selling (no economy is shipped)",
+    "invented prices or items, selling gear, or trading between players",
     "crafting, forging, or upgrade materials",
     "unannounced dungeons or unauthored locations",
-    "new rewards, items, weapons, or spells beyond authored quest rewards",
+    "new rewards, items, weapons, or spells outside authored quests, markets and caches",
     "new factions, gods, kingdoms, or wars (canon additions require review)",
     "implementation details: servers, code, spawning, snapshots, saves, versions",
     "the real world, the player as a player, or the game as a game"
@@ -90,7 +94,7 @@ export const loreBible = {
 // Patterns that fail assisted-line validation. Kept conservative: these catch
 // promises and meta-talk, not ordinary fantasy vocabulary.
 const forbiddenLinePatterns = [
-  { reason: "economy is not shipped", pattern: /\b(gold|coins?|silver pieces|price|prices|shop|merchant stall|buy|sell|purchase)\b/i },
+  { reason: "unsupported trade", pattern: /\b(gold coins?|silver pieces|sell|barter|trade with players)\b/i },
   { reason: "crafting is not shipped", pattern: /\b(craft|crafting|forge (you|it|one)|smith (you|it|one)|upgrade material)\b/i },
   { reason: "unannounced dungeons require review", pattern: /\b(secret|hidden|unannounced|future)\s+dungeons?\b/i },
   { reason: "implementation details are hidden", pattern: /\b(server|netcode|snapshot|spawn(?:ed|ing)?|respawn|hitbox|save file|localstorage|version \d|patch notes|prompt|token)\b/i },
@@ -177,7 +181,7 @@ export const npcVoiceSheets = {
     personality: ["spare", "watchful", "infrastructure-minded"],
     speechPattern: "Counts water, shade, steps, and risk. Sentences are dry, practical, and a little anxious.",
     motives: "Keep Siltwell open enough that road travelers and fringe wells do not fail together.",
-    fears: "The sealed chamber turning from a waterwork into a story people stop trying to fix.",
+    fears: "Sun scorpions overrunning the wells.",
     secret: "He sleeps badly when the well bell is quiet too long.",
     ties: ["Respects Amara's village cistern work", "Warns road travelers before they mistake shade for safety"]
   },
@@ -319,11 +323,11 @@ const residents = [
   ["mountain", "at the roost in Dragonspine Peaks", "Brunna"],
   ["desert", "in Amber Dunes village", "Amara", "Zala", "Omid"],
   ["desert", "at the Amber Dunes oasis", "Saffa"],
-  ["desert", "at Siltwell Cistern in northeast Amber Dunes", "Ilyas"],
+  ["desert", "at Siltwell Cistern southeast of Amber Dunes village", "Ilyas"],
   ["swamp", "in Mistfen village", "Mirel", "Noll", "Vessa"],
   ["briar", "in Briarfall village", "Edda Thorn", "Hollis", "Wren"],
   ["city", "in Crownford", "Marshal Rowan Vale", "Sister Edda", "Mason Vale"],
-  ["city", "at the Bellwater grate outside Crownford", "Bellwater Scout"],
+  ["city", "at the Bellwater arch northeast of Crownford", "Bellwater Scout"],
   ["city", "at the Crownring arena east of Crownford", "Steward Bryn"],
   ["city", "at the Crownring gate", "Quartermaster Pell"],
   ["city", "by the Crownring infirmary", "Physicker Maud"]
@@ -478,7 +482,7 @@ export const ambientBarks = [
   { biome: "mountain", mood: "warning", when: "always", text: "Smoke over the ridges means dragons are awake. Keep low when the wind goes warm." },
   { biome: "mountain", mood: "greeting", when: "always", text: "You climbed the right day. The passes are clear and the wind is only half-trying." },
   { biome: "mountain", mood: "smalltalk", when: "always", text: "Kael reads the ridge smoke like a letter. When he stops talking and starts watching, we bring the flocks in." },
-  { biome: "mountain", mood: "rumor", when: "always", text: "A herder swears there is a roost shelf up the Dragonspine with bones older than the valley roads." },
+  { biome: "mountain", mood: "rumor", when: "always", text: "There’s a cache beyond the braziers at Rimehorn. Light them fast." },
   // Swamp
   { biome: "swamp", mood: "warning", when: "always", text: "Mistfen paths are safest on the planks. If a pale light drifts against the wind, keep your weapon ready." },
   { biome: "swamp", mood: "greeting", when: "always", text: "Dry boots still? Then you have been listening to Mirel. Good." },
@@ -584,16 +588,13 @@ export const npcRewardHints = {
     done: "Roadwarden Tack is already fitted. Keep to the marked roads and it will earn its keep."
   },
   "Mason Vale": {
-    text: "Each clear of Bellwater earns shared XP. The first earns you a lasting boon to health, guard and magica.",
-    done: "Bryn keeps the arena kits, Edda Thorn the Briarfall kits. Marshal Rowan Vale teaches Drill."
+    text: "Clear Bellwater and claim its altar. Look under Places for the route to Siltwell."
   },
   "Bellwater Scout": {
-    text: "Each clear of Bellwater earns shared XP. The first earns you a lasting boon to health, guard and magica.",
-    done: "Bryn keeps the arena kits, Edda Thorn the Briarfall kits. Marshal Rowan Vale teaches Drill."
+    text: "Each traveler must claim the altar after the fight. The sluice wheels open a separate vault."
   },
   "Ilyas": {
-    text: "Clear the cistern for shared XP. Each traveler earns a boon the first time through, even if the others have made the descent before.",
-    done: "Siltwell has taught you what it can. Amara still handles the village cistern paths, and the Crownring teaches different risks."
+    text: "After the fight, claim the altar for XP and the route to Rimehorn. The sun seals open the cache."
   },
   "Physicker Maud": {
     text: "I mend what the Crownring breaks. Ask Bryn about arena kits. Sister Edda tends the sanctuary in Crownford."
@@ -603,7 +604,7 @@ export const npcRewardHints = {
 export const biomeRewardHints = {
   meadow: "Mira brews a health boon, Sella improves potion practice, Rowan offers a horse and Torren unlocks road gear for every class.",
   desert: "Amara offers a health boon for clearing spiders. Saffa’s waterskins earn a Dune Courser. Ask Ilyas about Siltwell’s first clear.",
-  mountain: "The peaks hold two prizes: Kael's dragon hunt teaches guard and magica, while Brunna's roost can earn a Skyhatched Drake mount.",
+  mountain: "Kael teaches Guard and Magica. Brunna offers a drake. Rimehorn’s vault holds weapons.",
   swamp: "Mistfen pays in survival: Mirel's wisp work grants health and magica, and Noll's shrine bells bring a full restore and recovery potion.",
   briar: "Rootmaws unlock four Briarfall kits, Pathcraft for every class and health and resource boons.",
   city: "Ask the marshal in Crownford about Drill and Sister Edda about the sanctuary. In Crownring, Pell fits tack and Bryn offers arena kits."
@@ -950,9 +951,9 @@ const passingTalk = [
 ];
 
 const serviceEntries = {
-  "Mason Vale": "Bellwater Underworks",
-  "Bellwater Scout": "Bellwater Underworks",
-  Ilyas: "Siltwell Cistern",
+  "Mason Vale": bellwater.name,
+  [bellwater.keeper]: bellwater.name,
+  [siltwell.keeper]: siltwell.name,
   "Steward Bryn": "Crownring"
 };
 
@@ -963,35 +964,67 @@ const sigils = [
   [/\b(retire|bank|bonus|yield|leave|quit|exit|lose|fall|dying|die|payout|xp|flawless)\b/, "Each clear banks base XP. Lose no health for a flawless bonus. Retire between waves to keep bonuses. Fall or yield mid-wave and you lose them."]
 ];
 
-function serviceReply(query, context, service, wantsReward) {
-  const ring = service === "Crownring";
-  const siltwell = service === "Siltwell Cistern";
-  if (ring) {
-    const rule = sigils.find(([pattern]) => pattern.test(query));
-    if (rule) return rule[1];
-    if (wantsReward) return null; // Bryn also offers a one-time trial.
-  } else {
-    if (wantsReward || /\b(xp|loot|clear bonus|first clear)\b/.test(query)) {
-      return siltwell
-        ? "Everyone who clears Siltwell earns " + SILTWELL_DUNGEON_CLEAR_XP + " XP. Your first clear adds four health, two guard and two magica."
-        : "A Bellwater clear earns each of you " + BELLWATER_DUNGEON_CLEAR_XP + " XP. Your first adds three to health, guard and magica.";
-    }
-    if (/\b(retreat|out|exit|quit|yield|leave|fall|lose|die|death)\b/.test(query)) {
-      return "Ring out early and you leave the chamber reward behind. Fall and you wake in the nearest churchyard, with your progress toward the next level lost.";
-    }
-    if (/\b(inside|expect|down there|dangers?|monsters?|enemies|threats?|fight|beasts?)\b/.test(query)) {
-      return siltwell
-        ? "Clear three spiders, two bonewardens and a raider in one sealed chamber."
-        : "Clear three raiders, a bonewarden, a rootmaw and a bog lurker in one chamber.";
-    }
+const delveTips = {
+  tide: {
+    route: "Bellwater Underworks lies northeast of Crownford.",
+    foes: "Raiders, a bog lurker and a bell diver. When the diver winds up its wave, step inside the ring.",
+    cache: "Search both side channels. The cache lies beyond the altar."
+  },
+  sun: {
+    route: "Siltwell Cistern lies southeast of Amber Dunes village.",
+    foes: "Dune spiders, a sand viper and two sun scorpions. Sidestep their stings and watch for a fan of venom.",
+    cache: "Circle back toward the entrance for the cache."
+  },
+  frost: {
+    route: "Follow the trail west from Dragonspine village, then turn south to Rimehorn Sanctum.",
+    foes: "Bonewardens, wisps and two frost harts. Move out of the circle when a hart marks your feet.",
+    cache: "Clear a path through the middle first. The cache holds a weapon for each hero."
   }
+};
+
+function delveReply(query, plan, wantsReward) {
+  const tip = delveTips[plan.theme];
+  if (/\b(secrets?|caches?|chests?|vault|puzzle|seals?|doors?|sluices?|wheels?|dawn|dusk|braziers?|boots|mantle|gear|weapons?|apparel|kits?)\b/.test(query)) {
+    return plan.hint + " " + tip.cache;
+  }
+  if (wantsReward || /\b(altar|claim|clear bonus|first clear|loot|xp|rewards?)\b/.test(query)) {
+    const { health, guard, mana } = plan.firstClearBoon;
+    const next = delves[delves.indexOf(plan) + 1];
+    return "Defeat all guardians. Each of you must claim the altar for " + plan.clearXp + " XP. First claim adds "
+      + health + " health, " + guard + " Guard and " + mana + " Magica."
+      + (next ? " Check Places for " + next.name + "." : "");
+  }
+  if (/\b(fall|lose|die|death)\b/.test(query)) {
+    return "Fall and you wake in a churchyard. You keep your gear but lose progress toward the next level.";
+  }
+  if (/\b(inside|expect|down there|dangers?|monsters?|enemies|threats?|fight|beasts?|guardians?|diver|scorpions?|harts?)\b/.test(query)) {
+    return tip.foes;
+  }
+  if (/\b(enter|entry|join|open|locked|closed|blocked|start|go in|get in|let me in|friends?|together|party|alone|solo|host|retreat|out|exit|quit|yield|leave|service)\b/.test(query)) {
+    return "Walk in or out through the arch, alone or together. Each traveler can leave at any time.";
+  }
+  if (/\b(dungeons?|chamber|cistern|siltwell|bellwater|underworks|rimehorn|sanctum|where|directions?|help|what now|what do you do|how does it work)\b/.test(query)) {
+    return tip.route + " " + plan.hint;
+  }
+  return null;
+}
+
+function serviceReply(query, context, service, wantsReward) {
+  if (service !== "Crownring") {
+    const plan = delves.find(site => site.name === service);
+    return plan ? delveReply(query, plan, wantsReward) : null;
+  }
+  const rule = sigils.find(([pattern]) => pattern.test(query));
+  if (rule) return rule[1];
+  if (wantsReward) return null; // Bryn also offers a one-time trial.
   if (/\b(enter|entry|join|open|locked|closed|blocked|start|go in|get in|let me in|friends?|together|party|host|why cant|service)\b/.test(query)) {
     if (context.serviceBlocked) return "I can’t open " + service + " for you now. Gather outside with your host and wait for the current fight to end.";
     return "Enter " + service + " here. When the host is playing, any party member can start the fight for everyone.";
   }
-  if (!/\b(dungeons?|chamber|cistern|siltwell|bellwater|underworks|arena|crownring|ring|waves?|inside|help|what now|what do you do|how does it work)\b/.test(query)) return null;
-  if (ring) return "Enter the Crownring here. Pick a sigil each wave. Retire between bells to keep your bonus. You can enter again after the trial.";
-  return "I can open " + service + ". Clear one chamber together, then ring out for your XP.";
+  if (/\b(arena|crownring|ring|waves?|inside|help|what now|what do you do|how does it work)\b/.test(query)) {
+    return "Enter the Crownring here. Pick a sigil each wave. Retire between bells to keep your bonus. You can enter again after the trial.";
+  }
+  return null;
 }
 
 // Longest names first. Rowan trains horses. Rowan Vale keeps writs.
@@ -1020,7 +1053,9 @@ function directions(name, giveTask = false) {
   const { place, questId } = npcVoiceSheets[name];
   const { role } = villagerLeads[name];
   const intro = "Find " + name + (giveTask ? " " : ", the " + role.toLowerCase() + ", ") + place + ".";
-  const hint = serviceEntries[name] ? "Ask to enter " + serviceEntries[name] + "." : errands[questId]?.where;
+  const service = serviceEntries[name];
+  const hint = service === "Crownring" ? "Ask to enter the Crownring."
+    : service ? "Ask about " + service + "." : errands[questId]?.where;
   return answer(giveTask ? "lead" : "person", giveTask ? intro + " " + hint : intro, name);
 }
 
@@ -1038,7 +1073,7 @@ function selectCanonResponse(input, context, packet) {
   const { npcName: name, questId, biome, questState, locked } = context;
   const task = Object.hasOwn(errands, questId) ? errands[questId] : null;
   const job = !!(task || context.questLine || context.objective);
-  const service = Object.hasOwn(serviceEntries, name) ? serviceEntries[name] : context.serviceType && context.serviceName;
+  const service = Object.hasOwn(serviceEntries, name) ? serviceEntries[name] : context.serviceType !== "market" && context.serviceType && context.serviceName;
   const contact = Object.hasOwn(villagerLeads, name) ? villagerLeads[name] : null;
   const next = Object.hasOwn(context, "employer") ? context.employer : contact?.leads[0];
   const place = npcVoiceSheetFor(name)?.place;
@@ -1049,18 +1084,30 @@ function selectCanonResponse(input, context, packet) {
     query = query.slice(address[0].length + 1);
   }
   const fact = id => loreBible.facts.find(fact => fact.id === id).text;
+  if (/\b(crowns?|market|treasure|shop|buy|outfits?|mount armor|barding)\b/.test(query)) {
+    return answer(name === "Quartermaster Pell" ? "service" : "lore:market",fact("market"));
+  }
   function lead() {
     if (!next) return answer("finished", "No other jobs open. Try a Crownring run or a dungeon.");
     if (context.employerState === "ready") return answer("lead", next + " has your reward. Return to collect it.", next);
     if (context.employerState === "active") return answer("lead", "You still have work for " + next + ". Track the next objective.", next);
     return directions(next, true);
   }
+  // Rimehorn has no keeper. Give the trail and a clue directly.
+  if (/\b(rimehorn|sanctum|frost harts?|rimeglass|rimeguard|snowfin|glacier trident)\b/.test(query)
+      || (biome === "mountain" && /\b(dungeons?|braziers?)\b/.test(query))) {
+    return answer("service", delveReply(query, rimehorn, false) || delveTips.frost.route);
+  }
+  if (/\b(tideguard|dune boots)\b/.test(query)) {
+    const site = query.includes("tideguard") ? bellwater : siltwell;
+    return answer("service", site.name + ". " + delveReply("cache", site, false), site.keeper === name ? null : site.keeper);
+  }
   // Equipment names take priority over shared titles such as Roadwarden.
   const gear = /\b(roadwarden (blade|bow|glaive)|wayfinder focus|road gear|road kits?)\b/.test(query) ? "Torren"
     : /\b(briarfall kits?|briarfall bill|briar focus|briarstring|hookblade|pathcraft)\b/.test(query) ? "Edda Thorn"
     : /\b(crownring kits?|maul|recurve|partisan|stormcall)\b/.test(query) ? "Steward Bryn"
     : /\b(crownford drill)\b/.test(query) ? "Marshal Rowan Vale"
-    : /\b(gear|weapons?|kits?)\b/.test(query) && !/\b(arena|crownring|briarfall)\b/.test(query) ? "Torren" : null;
+    : /\b(gear|weapons?|kits?)\b/.test(query) && !service && !/\b(arena|crownring|briarfall|bellwater|siltwell)\b/.test(query) ? "Torren" : null;
   if (gear && gear !== name && !/\b(your|this quest)\b/.test(query)) {
     const giver = npcVoiceSheets[gear];
     return answer("lead", "Find " + gear + " " + giver.place + ". " + requests[giver.questId][1] + ".", gear);
@@ -1098,8 +1145,8 @@ function selectCanonResponse(input, context, packet) {
   if (/\b(horse|horses|oats)\b/.test(query) && name !== "Rowan" && !/\b(tack|waymarks?)\b/.test(query)) return directions("Rowan", true);
   if (/\b(tack|waymarks?)\b/.test(query) && name !== "Quartermaster Pell") return directions("Quartermaster Pell", true);
   if (/\b(crownring|arena|sigils?|blood oath|redraws?)\b/.test(query) && service !== "Crownring") return directions("Steward Bryn", true);
-  if (/\b(bellwater|underworks|grate)\b/.test(query) && service !== "Bellwater Underworks") return directions("Bellwater Scout", true);
-  if (/\b(siltwell|cisterns?)\b/.test(query) && service !== "Siltwell Cistern") return directions("Ilyas", true);
+  if (/\b(bellwater|underworks|grate)\b/.test(query) && service !== bellwater.name) return directions(bellwater.keeper, true);
+  if (/\b(siltwell|cisterns?)\b/.test(query) && service !== siltwell.name) return directions(siltwell.keeper, true);
   if (/\bdungeons?\b/.test(query) && (!service || service === "Crownring")) return directions(biome === "desert" ? "Ilyas" : "Bellwater Scout", true);
 
   if (service) {
@@ -1204,10 +1251,10 @@ export function suggestedTopicsFor(context = {}) {
   const topics = [];
   const add = (label, query) => topics.push({ label, query });
   if (dungeon) {
-    add("Inside", "What’s inside?");
-    add("First clear", "What’s the first clear reward?");
-    add("Entry", "How do we enter?");
-    add("Leaving", "How do I leave?");
+    add("Guardians", "What’s inside?");
+    add("Altar", "How do we claim the altar?");
+    add("Vault", "How do I open the vault?");
+    add("Party", "Can I enter alone?");
   } else if (ring) {
     add("Sigils", "How do sigils work?");
     add("Blood Oath", "What’s the Blood Oath?");
@@ -1219,12 +1266,14 @@ export function suggestedTopicsFor(context = {}) {
     else add("Where to?", "Where should I go?");
     add("Reward", "What do I earn?");
     if (context.questState === "active") add("Progress", "How many are left?");
+    else if (name === "Kael") add("Rimehorn", "Where is Rimehorn?");
     else add("Supplies", "Where can I brew potions?");
     add("Other work", "Who else has work?");
   } else {
     add("Local work", "Who else has work?");
     add("Potions", "How do I brew potions?");
-    add("Fast travel", "How does fast travel work?");
+    if (npcVoiceSheetFor(name)?.biome === "mountain") add("Rimehorn", "Where is Rimehorn?");
+    else add("Fast travel", "How does fast travel work?");
     add("Mounts", "Where can I get a horse?");
   }
   return topics;

@@ -108,6 +108,25 @@
 #journalGear .gear-perks dt { font-size: 15px; color: #9be1c8; }
 #journalGear .gear-perks dt::before { content: "◆"; color: var(--brass); font-size: 10px; margin-right: 6px; }
 
+@media (max-height: 540px) {
+  #journalGear .gear-hero { grid-template-columns: 43px 1fr auto; padding: 6px 10px; }
+  #journalGear .gear-class, #journalGear .gear-heading { font-size: 16px; }
+  #journalGear .gear-held { font-size: 13px; }
+  #journalGear .gear-life { height: 5px; }
+  #journalGear .gear-heading { margin: 6px 0 3px; }
+  #journalGear .gear-kits { margin-top: 4px; }
+}
+
+@container (min-width: 420px) {
+  #journalGear .gear-wear:has(button + button) { grid-template-columns: 1fr 1fr; }
+  #journalGear .gear-wear .gear-kit {
+    grid-template-columns: 28px 1fr auto;
+    column-gap: 7px;
+    padding: 7px;
+  }
+  #journalGear .gear-wear .gear-name { grid-column: 2 / -1; }
+  #journalGear .gear-wear .gear-action { grid-row: 2; min-width: auto; padding: 2px 5px; }
+}
 @container (max-width: 394px) {
   #journalGear .gear-hero { grid-template-columns: 58px minmax(0, 1fr) auto; column-gap: 10px; padding-right: 10px; }
   #journalGear .gear-class { font-size: 21px; }

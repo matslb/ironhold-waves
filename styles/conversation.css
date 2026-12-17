@@ -232,3 +232,14 @@
 @media (prefers-reduced-motion:no-preference) {
   body:not(.quiet-motion) #questDialog[open] { animation: pull-print .19s ease-out; }
 }
+
+#questDialog #replayLine {
+  position:absolute; bottom:6px; left:6px; display:grid; place-items:center;
+  width:38px; height:38px; min-height:0; min-width:0; padding:0;
+  background:#0b1d36ed; color:#ffe3a6; border:1px solid currentColor;
+}
+#replayLine svg { width:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; }
+#replayLine svg :first-child { fill:currentColor; }
+#replayLine[data-speaking=false] svg :last-child { opacity:.45; }
+#questDialog #replayLine[data-speaking=true] { color:#132748; background:#ffd57e; }
+#questDialog #replayLine[hidden] { display:none; }

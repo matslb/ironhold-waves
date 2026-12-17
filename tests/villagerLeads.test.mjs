@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { delves } from "../src/systems/delves.js";
 import { villagerLeads } from "../src/content/villagerLeads.js";
 import { validateAssistedLine } from "../src/content/dialogue.js";
 
@@ -27,6 +28,10 @@ function valleyRoster() {
   for (const [, variable, name, id] of main.matchAll(direct)) {
     const service = variable && main.includes(variable + ".serviceType = ");
     villagers.push({ name, quest: id !== "null", service });
+  }
+  // addValleyDelves creates the two roadside keepers from the plans.
+  for (const { keeper } of delves) {
+    if (keeper) villagers.push({ name: keeper, service: true });
   }
   for (const { name, quest, service } of villagers) {
     names.add(name);

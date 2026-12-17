@@ -31,7 +31,7 @@ function encounter(type, distance, lastSwing, dt = 1 / 60) {
     THREE, ...tactics, tmpVec: new THREE.Vector3(), tmpVec2: new THREE.Vector3(), up: new THREE.Vector3(0,1,0),
     clamp: THREE.MathUtils.clamp, lerp: THREE.MathUtils.lerp,
     game: { wave: 1, fireballs }, playPositionalSfx() {}, spawnImpact() {},
-    combatTargetGroundY: actor => actor.position.y,
+    combatTargetGroundY: actor => actor.position.y, wallBetween: () => false,
     combatTargets: () => targets, activeCombatActivity: () => null,
     applyCombatTargetDamage: (actor, damage) => hits.push([actor.id,damage]),
     createFireballVisual: data => data, openEnemy(actor) { openEnemy(actor); openings++; }
@@ -59,7 +59,8 @@ const physical = [
   ["bonewarden","slash"], ["bonewarden","heavy","slash"],
   ["bogLurker","heavy"], ["bogLurker","slash","heavy"],
   ["briarBeast","slash"], ["briarBeast","heavy","slash"],
-  ["spider","lunge"], ["wisp","pulse"]
+  ["spider","lunge"], ["wisp","pulse"],
+  ["bellDiver","slash"], ["sunScorpion","slash"], ["frostHart","slash"]
 ];
 test("all close attacks commit through contact and leave time to counter a miss", () => {
   for (const [type,kind,previous] of physical) {
@@ -133,7 +134,8 @@ test("all volleys lock yaw and elevation before release and stay straight", () =
 });
 
 test("a hard interrupt cancels the attack and cannot leak a shot or hit", () => {
-  for (const [type,range] of [["spider",1.6],["dragon",8],["banditArcher",9],["bogLurker",2]]) {
+  for (const [type,range] of [["spider",1.6],["dragon",8],["banditArcher",9],["bogLurker",2],
+    ["bellDiver",4],["sunScorpion",7],["frostHart",5]]) {
     const { enemy, fireballs, hits, until, step } = encounter(type, range);
     until(.35);
     assert.ok(interrupt(enemy,.6));
@@ -153,14 +155,50 @@ test("the dragon's centre hits hardest and its recovery exposes a punish", () =>
   assert.ok(enemy.openTime > 1);
 });
 
-test("vault arrivals leave solo counter windows and speed up for parties", () => {
-  const delays = n => Array.from({length:6}, (_, i) => tactics.vaultDelay(i,n));
-  for (const size of [1,2,3,8]) {
-    const start = delays(size);
-    assert.equal(start[0], 0);
-    assert.equal(start.filter(t => t < 2).length, size === 1 ? 2 : 3);
-    assert.ok(start.every((t,i) => !i || t > start[i-1]));
+test("Bell Diver pressure waves leave a safe pocket inside and reward a full dodge", () => {
+  const {move,target,targets,hits,until} = encounter("bellDiver",4);
+  assert.equal(move.kind,"heavy");
+  target.position.z = -move.inner + .01;
+  targets.push({id:"splash",position:new THREE.Vector3(0,0,move.inner+.01)},
+    {id:"outer",position:new THREE.Vector3(move.reach+.01,0,0)});
+  until(move.duration);
+  assert.deepEqual(hits.map(([id]) => id),["splash"]);
+  const dodge = encounter("bellDiver",3);
+  dodge.target.position.z = -1.4;
+  dodge.until(move.duration);
+  assert.equal(dodge.openings(),1);
+});
+
+test("Frost Hart ice stays at commitment and can hit a second player crossing the circle", () => {
+  const {move,enemy,target,targets,hits,until} = encounter("frostHart",7.4);
+  assert.equal(move.kind,"heavy");
+  assert.ok(move.atTarget);
+  assert.equal(enemy.aimDistance,7.4);
+  target.position.set(0,0,-4);
+  targets.push({id:"cross",position:new THREE.Vector3(1.6,0,-7.4)},
+    {id:"out",position:new THREE.Vector3(2,0,-7.4)});
+  until(move.duration);
+  assert.deepEqual(hits.map(([id]) => id),["cross"]);
+});
+
+test("Sun Scorpions commit all three venom lanes together and sting at medium range", () => {
+  const sting = encounter("sunScorpion",3);
+  assert.equal(sting.move.kind,"heavy");
+  sting.target.position.x = 1.4;
+  sting.until(sting.move.duration);
+  assert.equal(sting.hits.length,0);
+  const {move,fireballs,until,target} = encounter("sunScorpion",8);
+  assert.equal(move.kind,"spit");
+  const contact = move.duration * tactics.STRIKE_AT.spit;
+  until(contact-.1);
+  target.position.x = 4;
+  assert.equal(fireballs.length,0);
+  until(contact+.03);
+  assert.equal(fireballs.length,3);
+  for (const [index,shot] of fireballs.entries()) {
+    assert.equal(shot.variant,"venom");
+    assert.ok(Math.abs(Math.atan2(-shot.vx,-shot.vz) - move.spread[index]) < 1e-6);
   }
-  assert.ok(delays(1)[2] > 5);
-  assert.ok(delays(2).at(-1) > delays(3).at(-1));
+  until(move.duration);
+  assert.equal(fireballs.length,3);
 });

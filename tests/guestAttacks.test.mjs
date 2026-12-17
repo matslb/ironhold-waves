@@ -1,3 +1,4 @@
+import {huntPay} from "../src/systems/market.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -37,7 +38,7 @@ const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const materials = new Proxy({}, { get: (obj, name) => obj[name] ||= new THREE.MeshStandardMaterial() });
 
 function peer(id, character, queue, trial) {
-  const confirmations = [], notices = [], xp = [];
+  const confirmations = [], notices = [], xp = [], crowns = [];
   const quests = {
     spiders: { state: "active", progress: 0, target: 5 },
     raiders: { state: "active", progress: 0, target: 3 }
@@ -56,11 +57,13 @@ function peer(id, character, queue, trial) {
     client: { publish: payload => queue.push(payload) }
   };
   const env = {
+    wallBetween: () => false,
     ...rpg, ...combat, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
     clock: { elapsedTime: 1 }, scene: new THREE.Group(), brush: { burst: noop, scatter: noop }, up: v(0,1,0),
     burnTickDirection: v(), clamp: THREE.MathUtils.clamp, REMOTE_LAG_COMP_MAX: .35, ROADWARDEN_TACK_ID: "",
     AIM_PITCH_MIN: -1.15, AIM_PITCH_MAX: 1, questDialog: { hidden: true }, hasAbility: () => true,
     playerAimPitch: () => 0, captureRangedAim: () => { player.attackAimYaw = player.yaw; },
+    huntPay, payCrowns: n => crowns.push(n),
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => 10,
     isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
     createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
@@ -79,7 +82,7 @@ function peer(id, character, queue, trial) {
   const api = new Function(...Object.keys(env), duration + "\n" + bodies +
     "\nreturn { " + actions.join(",") + " };")(...Object.values(env));
   online.events = roomEvents(api.handleOnlineMessage);
-  return { ...api, game, online, player, ring, confirmations, notices, xp, quests, clock: env.clock };
+  return { ...api, game, online, player, ring, confirmations, notices, xp, crowns, quests, clock: env.clock };
 }
 
 function room(character, trial = false) {
@@ -425,6 +428,7 @@ test("an outdoor guest assist gives full XP, active quests and one confirmation 
   assert.equal(spider.recentHits, null);
   assert.deepEqual(host.xp, [16]);
   assert.deepEqual(guest.xp, [16]);
+  assert.deepEqual([host.crowns,guest.crowns,witness.crowns], [[1],[1],[]]);
   assert.deepEqual(witness.xp, []);
   assert.equal(host.quests.spiders.progress, 1);
   assert.equal(guest.quests.spiders.progress, 0);

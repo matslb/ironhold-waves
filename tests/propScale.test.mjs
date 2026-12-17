@@ -32,7 +32,7 @@ function street(terrain = () => 0) {
     assert.ok(start >= 0, name);
     vm.runInContext(source.slice(start, source.indexOf("\n  }", start) + 4), context);
   }
-  vm.runInContext(source.slice(source.indexOf("  function makeDecorGroup("), source.indexOf("  function addStable(")), context);
+  vm.runInContext(source.slice(source.indexOf("  const architecture = createArchitecture("), source.indexOf("  function addStable(")), context);
   return Object.assign(context, { root: new THREE.Group(), world });
 }
 

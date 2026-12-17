@@ -77,6 +77,9 @@ test("discoveries stay independent across races, stamps, settlements and dungeon
   assert.deepEqual(ids(read().races), [trails[0].id]);
   assert.deepEqual(ids(read().dungeons), ["vault"]);
   assert.deepEqual(ids(read([{dungeonId:"well"}]).dungeons), ["vault","well"]);
+  learnPlace(save,"well");
+  assert.deepEqual(ids(read().dungeons), ["vault","well"]);
+  assert.ok(!world.discovered.has("well"));
   world.discovered.add("well");
   assert.deepEqual(ids(read().dungeons), ["vault","well"]);
   const gate = trails[1].gates[0];

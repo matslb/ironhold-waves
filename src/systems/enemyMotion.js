@@ -89,12 +89,15 @@ function warnings(THREE) {
     const reach = attackReach(move,e.radius);
     const scale = e.group.scale.x;
     const range = reach / scale;
-    const head = Math.min(range * .67, mesh.userData.radius);
+    const inner = (move.inner || 0) / scale;
+    const head = move.inner ? inner + .32 : Math.min(range * .67, mesh.userData.radius);
+    const centreZ = move.atTarget ? -e.aimDistance / scale : 0;
     const sweep = head + (range - head) * progress;
     const {x,y,z} = e.group.position;
     const a = e.group.rotation.y;
     const c = cos(a) * scale, s = sin(a) * scale;
     function vertex(i, dx, dz) {
+      dz += centreZ;
       const offset = ground ? ground(x + c*dx + s*dz, z - s*dx + c*dz) - y : -y;
       p.setXYZ(i,dx,(offset + .051) / scale,dz);
     }
@@ -122,6 +125,10 @@ function warnings(THREE) {
       const j = 269 + i * 4;
       const side = i === 0 ? -1 : 1;
       const edge = side * half;
+      if (radial) {
+        for (let k = 0; k < 4; k++) plot(j+k,0,0);
+        continue;
+      }
       plot(j,edge,head);
       plot(j+1,edge-side*.052/head,head);
       plot(j+2,edge,range);
@@ -130,10 +137,21 @@ function warnings(THREE) {
     // During acquisition only the short arrow turns. The straight lanes
     // appear at commitment, including the dragon's two later side shots.
     const tracking = canTrackShot(move, e.attackTimer);
-    const lanes = !move.ranged || tracking ? 0 : volley ? 3 : 1;
+    const spread = move.spread || DRAGON_VOLLEY_SPREAD;
+    // A pressure ring uses the three idle lane strips for its inner rim.
+    const lanes = move.inner ? 3 : !move.ranged || tracking ? 0 : volley || move.spread ? spread.length : 1;
     for (let lane = 0; lane < lanes; lane++) {
+      if (move.inner) {
+        for (let i = 0; i <= laneSegments; i++) {
+          const j = lanesStart + lane * laneSize + 2 * i;
+          const a = 2 * PI * (lane + i/laneSegments) / lanes;
+          plot(j,a,inner + .09);
+          plot(j+1,a,inner);
+        }
+        continue;
+      }
       const [mx,,mz] = move.muzzle;
-      const angle = Math.atan2(-mx, (e.aimDistance || 10) / scale + mz) - DRAGON_VOLLEY_SPREAD[lane];
+      const angle = Math.atan2(-mx, (e.aimDistance || 10) / scale + mz) - spread[lane];
       const dx = sin(angle), dz = -cos(angle);
       for (let i = 0; i <= laneSegments; i++) {
         const j = lanesStart + lane * laneSize + 2 * i;
@@ -143,7 +161,7 @@ function warnings(THREE) {
         vertex(j+1, mx + dx*d - dz*w, mz + dz*d + dx*w);
       }
     }
-    const hidden = (3 - lanes) * laneSegments * 6 + (radial ? 12 : 0);
+    const hidden = (3 - lanes) * laneSegments * 6 + (radial && !lanes ? 12 : 0);
     mesh.geometry.setDrawRange(0, mesh.geometry.index.count - hidden);
     p.needsUpdate = true;
     mesh.material.opacity = (tracking ? .64 : .79 + .21 * progress) * (1 - ease(end, end + .19, t));
@@ -189,7 +207,7 @@ export function createEnemyMotion(THREE) {
       e.group.add(e.telegraph);
     }
     if (e.telegraph) e.group.addEventListener("removed", () => release(e.telegraph));
-    if (e.type === "sandViper" || e.type === "wisp") return m;
+    if (e.delvePose || e.type === "sandViper" || e.type === "wisp") return m;
     if (e.type === "dragon") {
       m.tail = pivot(e.group,0,.88,[e.tailSegmentsGroup,e.tailTip,...e.spineSpikes.children.filter(s => s.position.z > 1)]);
     }
@@ -494,7 +512,8 @@ export function createEnemyMotion(THREE) {
     const cadence = e.type === "spider" ? .182 : e.type === "sandViper" ? .51 : e.type === "briarBeast" ? .272 : .307;
     m.stride = cadence * (.61 + m.move*.39) * ease(0,.25,m.move);
     m.pace += dt * Math.min(4.2,speed / (4 * Math.max(cadence*.64,m.stride) * e.group.scale.x));
-    if (e.type === "dragon") dragon(e,m,dt);
+    if (e.delvePose) e.delvePose(e,m,floorOffset,stride);
+    else if (e.type === "dragon") dragon(e,m,dt);
     else if (e.type === "sandViper") viper(e,m);
     else if (e.type === "wisp") wisp(e,m);
     else if (e.type === "briarBeast") beast(e,m);
