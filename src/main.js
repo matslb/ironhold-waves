@@ -13,8 +13,13 @@ import { renderJournalGear } from "./systems/journalGear.js";
 import { readPurse, marketApparel, marketState, tradeItem, barding, questPay, vaultPay, altarPay, huntPay,
   wavePay, hoards, collectHoard, credit } from "./systems/market.js";
 import { createMarketView } from "./systems/marketView.js";
+import { buildMarketWeapon } from "./systems/marketWeapons.js";
+import { kitColors } from "./content/marketKits.js";
+import { resolveKitStrike, tickKitStatus } from "./systems/kitCombat.js";
+import { createKitEffects } from "./systems/kitEffects.js";
 import { createMarketPreview } from "./systems/marketPreview.js";
 import { makeHoard } from "./systems/treasureArt.js";
+import { createCrownDrops, readCrownDrops } from "./systems/crownDrops.js";
 import {
   FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, CREST_BURST_STUN, SPARK_TIME, DRAW_TIME, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
   commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, STEADY_TIME, QUICK_RANGE,
@@ -45,7 +50,7 @@ import { soundscape, score } from "./systems/soundscape.js";
 import { createArchitecture } from "./systems/architecture.js?v=20261216-scale";
 import { settlement, villagePlot, footprint, wallDistance, gateWaypoint, inSettlement } from "./systems/settlementScale.js";
 import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, createGathering } from "./systems/fieldGoods.js";
-import { drawDelveMap, inTreasury, delves, gradeDelves, reservedForDelve, delveObstructed, touchSeal, tickSeal } from "./systems/delves.js";
+import { drawDelveMap, inTreasury, rematchRank, delves, gradeDelves, reservedForDelve, delveObstructed, touchSeal, tickSeal } from "./systems/delves.js";
 import { buildDelve } from "./systems/delveArt.js";
 import { indexScenery, shoulderRig, blocksLens } from "./systems/sightlines.js?v=20261216-groves";
 import { cutHorizon } from "./systems/skyline.js?v=20261216-air";
@@ -949,6 +954,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else if (name === "hit") {
       playNoise(0.12, { frequency: 650, gain: 0.052 * amount });
       playTone(122, 0.13, { type: "sawtooth", endFrequency: 72, gain: 0.035 * amount });
+    } else if (name === "crowns") {
+      playNoise(.065, {frequency: 2650, q: 1.6, gain: .016 * amount});
+      playTone(740, .075, {type:"sine", gain:.018*amount, attack:.004});
+      playTone(1110, .115, {type:"sine", gain:.012*amount, attack:.005, delay:.046});
     } else if (name === "potion") {
       playTone(420, 0.1, { type: "sine", endFrequency: 640, gain: 0.04 * amount });
       playTone(700, 0.14, { type: "sine", endFrequency: 980, gain: 0.035 * amount, delay: 0.07 });
@@ -1048,6 +1057,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const scene = new THREE.Scene();
   const passage = passageView(THREE, scene);
   const brush = createBrushwork(scene);
+  const kitEffects = createKitEffects(scene);
   const weather = valleyWind();
   const flock = swifts();
   let sceneryTime = 0;
@@ -1343,6 +1353,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     questMapTimer: 0,
     exploration: {
       origin: new THREE.Vector3(180, 0, 0),
+      crownDrops: null,
       radius: valleyRadius,
       seed: "",
       xp: 0,
@@ -2000,7 +2011,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       options.weaponId || equippedWeapon(key),
       Array.isArray(options.perks) ? options.perks : getCharacterProgress(key).perks || []
     );
-    const tuning = { ...defaultCombatTuning, ...equipmentDefs[profile.weaponId].tuning };
+    const kit = equipmentDefs[profile.weaponId];
+    const tuning = { ...defaultCombatTuning, ...kit.tuning };
+    if (kit.affix) tuning.kit = kit;
     // A perk saves the same amount on every kit. Learning another perk
     // must never raise a cost or erase the equipped kit's drawback.
     for (const perkId of profile.perks) {
@@ -2108,7 +2121,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         effects[key] = value;
       }
     }
-    return definition.name + "\n" + formatTuningSummary(effects).replaceAll("; ", "\n");
+    return definition.name + "\n" + (definition.detail ? definition.summary + "\n" + definition.detail + "\n" : "") + formatTuningSummary(effects).replaceAll("; ", "\n");
   }
 
   function defaultProgression() {
@@ -2131,6 +2144,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         townLayout: 2,
         ledger: readLedger(),
         purse: readPurse(),
+        crownDrops: [],
         trackedPerson: "",
         trackedQuest: "",
         respawnTownId: "",
@@ -2208,9 +2222,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     const purse = base.exploration.purse = readPurse(sourceExploration.purse, base.exploration.quests);
-    for (const profile of Object.values(base.characters)) {
+    for (const [character, profile] of Object.entries(base.characters)) {
       // The purse is authoritative for purchases. Dungeon finds remain
       // independent of market stock and the selected item is per class.
+      profile.unlockedEquipment = profile.unlockedEquipment.filter(id => !equipmentDefs[id].affix);
+      profile.unlockedEquipment.push(...purse.owned.filter(id =>
+        equipmentDefs[id]?.affix && equipmentDefs[id].character === character));
+      if (!profile.unlockedEquipment.includes(profile.equipment.weapon) && !localGodModeEnabled()) {
+        profile.equipment.weapon = defaultWeaponByCharacter[character];
+      }
       profile.unlockedApparel = profile.unlockedApparel.filter(id => !marketApparel.includes(id));
       profile.unlockedApparel.push(...marketApparel.filter(id => purse.owned.includes(id)));
       if (!profile.unlockedApparel.includes(profile.equipment.apparel)) profile.equipment.apparel = "";
@@ -2285,6 +2305,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     base.exploration.guidanceSeen = !!sourceExploration.guidanceSeen;
     if (typeof sourceExploration.seed === "string" && /^explore-(local|[0-9]{4})$/.test(sourceExploration.seed)) {
       base.exploration.seed = sourceExploration.seed;
+      base.exploration.crownDrops = readCrownDrops(sourceExploration.crownDrops, valleyRadius);
       if (sourceExploration.survey?.seed === sourceExploration.seed) {
         base.exploration.survey = survey(sourceExploration.survey, sourceExploration.seed).save();
       }
@@ -2610,6 +2631,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const exploration = progression.exploration;
     if (game.mode === "exploration" && game.quests.length > 0) {
       exploration.seed = game.exploration.seed;
+      if (game.exploration.crownDrops) exploration.crownDrops = game.exploration.crownDrops.save();
       exploration.townLayout = 2;
       if (game.exploration.atlas) exploration.survey = game.exploration.atlas.save();
       exploration.waymarks = game.questItems.filter(item => item.questId === ROADWARDEN_TACK_QUEST_ID && item.collected)
@@ -3840,6 +3862,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.suspended = null;
     game.exploration.lookouts = [];
     game.exploration.hoards = [];
+    game.exploration.crownDrops?.dispose();
+    game.exploration.crownDrops = null;
     game.exploration.groundVertices = null;
     game.exploration.flowers?.dispose();
     game.exploration.woodland?.dispose();
@@ -6207,7 +6231,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         bounds:rect({x:0,z:-plan.depth/2,w:plan.width+1,d:plan.depth+1}),
         walls:plan.walls.map(rect), gate:rect(plan.gate),
         runes:plan.runes.map(point), chest:point(plan.chest), altar:point(plan.altar),
-        remaining:plan.enemies.length, vacant:0, cycle:0
+        remaining:plan.enemies.length, vacant:0, cycle:0, rank:0
       };
       world.delves.push(site);
       world.dungeonPois.push({id,name,localX:x,localZ:z,radius:12,biome});
@@ -6261,14 +6285,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function stockDelve(site) {
     const {plan} = site;
     const random = seededRandom(game.exploration.seed + plan.id + site.cycle);
-    for (const [type,dx,dz] of plan.enemies) {
+    site.rank = rematchRank(plan, progression.exploration.dungeonClears);
+    const foes = plan.enemies.concat(plan.reinforcements.slice(0, site.rank));
+    for (const [type,dx,dz] of foes) {
       const pos = explorationToWorld(plan.x-dx,plan.z-dz);
       const enemy = createEnemyOfType(type,pos.x,pos.z,plan.theme === "tide" ? 1 : 2);
       enemy.delveId = plan.id;
       enemy.delveRoom = site;
       seedExplorationEnemy(enemy,pos,random,plan.theme === "tide" ? 8.5 : 11,1.5);
     }
-    site.remaining = plan.enemies.length;
+    site.remaining = foes.length;
     site.paid = false;
     site.vacant = 0;
   }
@@ -6308,7 +6334,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return {site,action:"Open",label:"Hidden cache · "+vaultPay+" crowns",kind:"cache"};
     }
     if (!site.paid && near(site.altar)) {
-      return {site,action:remaining ? "Inspect" : "Claim",label:remaining ? "Sealed altar" : "Altar · "+fieldXp(plan.clearXp)+" XP · "+altarPay(plan.tier)+" crowns",kind:"altar"};
+      return {site,action:remaining ? "Inspect" : "Claim",label:remaining ? "Sealed altar" : "Altar · "+fieldXp(plan.clearXp)+" XP · "+altarPay(plan.tier,site.rank)+" crowns",kind:"altar"};
     }
     for (let index=0;index<2;index++) {
       if (!(mask & (1<<index)) && near(site.runes[index])) {
@@ -6354,7 +6380,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         return true;
       }
       site.paid = true;
-      payCrowns(altarPay(plan.tier));
+      payCrowns(altarPay(plan.tier,site.rank));
       awardExplorationXp(plan.clearXp);
       const boon = applyDungeonFirstClearBoon(plan.id);
       const next = delves[delves.indexOf(plan)+1];
@@ -6425,11 +6451,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const site of game.exploration.delves) {
       const state = states?.[site.plan.id];
       if (!Array.isArray(state)) continue;
-      const [mask,seconds,count,cycle] = state;
-      if (![mask,seconds,count,cycle].every(Number.isInteger) || mask<0 || mask>3 ||
-          count<0 || count>site.plan.enemies.length || cycle<site.cycle) continue;
+      const [mask,seconds,count,cycle,rank=0] = state;
+      if (![mask,seconds,count,cycle,rank].every(Number.isInteger) || mask<0 || mask>3 ||
+          rank<0 || rank>site.plan.reinforcements.length ||
+          count<0 || count>site.plan.enemies.length+rank || cycle<site.cycle) continue;
       if (cycle !== site.cycle) site.paid = false;
-      Object.assign(site,{mask,seconds,remaining:count,cycle});
+      Object.assign(site,{mask,seconds,remaining:count,cycle,rank});
       syncDelve(site);
     }
   }
@@ -8192,9 +8219,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else if (service === "dungeon") {
         const def = dungeonDefinition(npc.dungeonId);
         view.line = profile.greeting;
-        view.task = def.name;
-        view.xp = "+" + fieldXp(def.clearXp) + " XP · " + altarPay(def.tier) + " crowns";
-        view.reward = "Defeat the guardians and claim the altar.";
+        const rank = game.exploration.delves.find(s => s.plan.id === def.id)?.rank || 0;
+        view.task = def.name + (rank ? " · Rematch " + rank : "");
+        view.xp = "+" + fieldXp(def.clearXp) + " XP · " + altarPay(def.tier,rank) + " crowns";
+        view.reward = rank ? "Reinforcements guard the altar." : "Defeat the guardians and claim the altar.";
       } else if (service === "crownring") {
         view.line = blocked ? "Wait for the current activity to end." : trialInvitation;
         view.task = "Crownring";
@@ -8586,7 +8614,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function shoppingContext() {
-    return { apparel:getCharacterProgress().equipment.apparel,
+    return { character:player.character, level:getCharacterLevel(player.character), weapon:equippedWeapon(), apparel:getCharacterProgress().equipment.apparel,
       hasMount:ownedMountIds().length > 0, busy:kitChangeBlocked() };
   }
 
@@ -8597,6 +8625,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const previewCanvas = document.createElement("canvas");
   const marketPreview = createMarketPreview({
     renderer, canvas:previewCanvas,
+    makeWeapon:buildWeaponModel,
     makeHero() {
       const group = new THREE.Group();
       const {motion} = sculptHero(group,player.character,null,{materials,cachedPrimitiveGeometry,makeCylinder,makeBox});
@@ -8622,7 +8651,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const purse = progression.exploration.purse;
       const item = tradeItem(purse,id,shoppingContext());
       if (!item) return market.refresh(currentMarket());
-      if (item.category === "Apparel") {
+      if (item.category === "Kits") {
+        grantEquipmentToCharacter(player.character,id);
+        applyProgressionStats();
+        refreshLocalWeaponModel();
+      } else if (item.category === "Apparel") {
         for (const profile of Object.values(progression.characters)) {
           if (!profile.unlockedApparel.includes(id)) profile.unlockedApparel.push(id);
         }
@@ -8666,9 +8699,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       abilities.some(a => key.startsWith(a.id)));
     const label = key => key[0].toUpperCase() + key.slice(1).replace(/(Vigor|Mana|Guard|Focus)Cost$/, "");
     const kits = availableEquipmentForCharacter(character).map(id => {
-      const {name, summary} = equipmentDefs[id];
+      const {name, summary, detail, affix} = equipmentDefs[id];
       const tuning = combatTuningFor(character, { weaponId:id });
-      return { id, name, summary, detail:costs.map(key => label(key) + " " + tuning[key]).join(" · ") };
+      return { id, name, summary, affix, detail:detail || costs.map(key => label(key) + " " + tuning[key]).join(" · ") };
     });
     const perks = getCharacterProgress().perks.map(id => {
       const {name, tuning} = perkDefs[id];
@@ -10486,6 +10519,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // consistent inside it and reserve the dread encounters for the pass.
     const danger = distance / radius;
     const tier = enemy.delveRoom?.plan.tier ?? (danger < .25 ? 1 : danger < .5 ? 2 : 3);
+    const rank = enemy.delveRoom?.rank;
+    if (rank) {
+      enemy.health = enemy.maxHealth = Math.round(enemy.health * (1 + .06 * rank));
+      enemy.damageMul = (enemy.damageMul || 1) * (1 + .05 * rank);
+    }
     if (tier === 1) {
       enemy.tier = 1;
       return;
@@ -11095,6 +11133,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       woodlot.canopy, materials.pine, materials.pineDeep, materials.pineSnow, materials.broadleaf, materials.broadleafLight,
       materials.broadleafDeep, materials.willowLeaf, materials.briarLeaf, autumn, autumnTip
     ]);
+    // Attach after scenery batching. Each player owns their drops, which
+    // stay in the valley while the Crownring hides the exploration group.
+    game.exploration.crownDrops = createCrownDrops({
+      parent:group, origin:game.exploration.origin, radius:game.exploration.radius,
+      ground:explorationGroundWorldY, clearFooting, wallBetween,
+      saved:progression.exploration.seed === seed ? progression.exploration.crownDrops : []
+    });
     updateQuestMarkers();
     updateQuestLog();
     game.exploration.surveyReady = true;
@@ -11253,7 +11298,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function setArenaVisible(visible) {
     if (game.arenaGroup) {
-      if (game.arenaGroup.visible !== visible) brush.clear();
+      if (game.arenaGroup.visible !== visible) {
+        brush.clear();
+        kitEffects.clear();
+      }
       game.arenaGroup.visible = visible;
     }
     if (game.explorationGroup) {
@@ -11726,6 +11774,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function buildWeaponModel(weaponId) {
     const definition = equipmentDefs[weaponId];
     const character = definition ? definition.character : "knight";
+    if (definition?.affix) {
+      const model = buildMarketWeapon(character, definition.affix, {materials,makeBox,makeCylinder});
+      if (character === "knight" || character === "sentinel") {
+        model.userData.tipZ = new THREE.Box3().setFromObject(model, true).min.z;
+      }
+      return model;
+    }
     if (character === "wizard") {
       return buildWizardWeapon(weaponId);
     }
@@ -13115,7 +13170,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       nextWaveIn: game.nextWaveIn,
       arenaActivity: serializeArenaActivityState(),
       delves: Object.fromEntries(game.exploration.delves.map(s =>
-        [s.plan.id,[s.mask,Math.ceil(s.seconds),s.remaining,s.cycle]])),
+        [s.plan.id,[s.mask,Math.ceil(s.seconds),s.remaining,s.cycle,s.rank]])),
       enemies: game.enemies.filter(enemy => !enemy.dead).map(serializeEnemyState),
       fireballs: game.fireballs.map(serializeFireballState),
       potions: game.potions.map(serializePotionState)
@@ -13489,6 +13544,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Opportunities and the gate queue run in real time, even during stun.
     if (enemy.entryDelay > 0) enemy.entryDelay = Math.max(0, enemy.entryDelay - dt);
     tickEnemyCombat(enemy, dt);
+    if (enemy.combos) tickKitStatus(enemy, dt);
     if (enemy.stunned > 0) {
       const held = Math.min(enemy.stunned, dt);
       enemy.stunned -= held;
@@ -13573,6 +13629,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (effect.hitBy && effect.hitBy !== online.localId) enemy.allyHitUntil = clock.elapsedTime + 3;
     enemy.openTime = effect.openTime || 0;
     enemy.sparkTime = effect.sparkTime || 0;
+    // Replicate the owner's timed cue. Only the host can spend it.
+    if (effect.hitBy === online.localId && effect.reward?.comboTime !== undefined) {
+      const {affix,comboTime} = effect.reward;
+      if (comboTime > 0) (enemy.combos ??= new Map()).set(effect.hitBy,{affix,time:comboTime});
+      else enemy.combos?.delete(effect.hitBy);
+    }
     enemy.followUp = effect.followUp ? { ...effect.followUp } : null;
     if (effect.stunned > 0) {
       enemy.stunned = effect.stunned;
@@ -13794,8 +13856,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return progress;
   }
 
-  function grantExplorationKill(xp, progress, assist) {
-    payCrowns(huntPay(xp));
+  function grantExplorationKill(xp, progress, assist, x, z) {
+    // Save the drop alongside the XP, even if the player leaves immediately.
+    game.exploration.crownDrops.add(x, z, huntPay(xp));
     awardExplorationXp(xp);
     if (assist) showDefense("Assist  ·  +" + fieldXp(xp) + " XP");
     for (const questType of progress) updateQuestProgress(questType, 1);
@@ -13805,10 +13868,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const xp = explorationRewardForEnemy(enemy);
     const progress = explorationProgressForEnemy(enemy);
     const claimId = enemy.netId + "/" + Date.now();
+    const x = netRound(enemy.position.x), z = netRound(enemy.position.z);
     const grant = targetId => {
       const assist = targetId !== sourceId;
-      if (targetId === online.localId) grantExplorationKill(xp, progress, assist);
-      else sendOnlineMessage({ kind: "enemyReward", targetId, claimId, xp, progress, assist });
+      if (targetId === online.localId) grantExplorationKill(xp, progress, assist, x, z);
+      else sendOnlineMessage({ kind: "enemyReward", targetId, claimId, xp, progress, assist, x, z });
     };
     grant(sourceId);
     // Leave the finisher's reward intact. An assist lasts ten seconds and
@@ -13840,7 +13904,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       claims.add(key);
       if (claims.size > 128) claims.delete(claims.values().next().value);
     }
-    grantExplorationKill(message.xp, message.progress, message.assist === true);
+    // A host running the older build has no drop coordinates.
+    const point = message.x === undefined && message.z === undefined ? player.position : message;
+    grantExplorationKill(message.xp, message.progress, message.assist === true, point.x, point.z);
   }
 
   function handleOnlineMessage(message, bytes = 0) {
@@ -14434,6 +14500,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function applyRemoteAction(action, state, options = {}) {
     if (!Object.hasOwn(remoteDuration, action) && !["resolve", "parting", "roll"].includes(action)) return;
+    const hero = helpClassGuide.find(entry => entry.character === state.character);
+    if (!hero?.abilities.some(ability => ability.id === action)
+        || (numberOrZero(state.level) || 1) < abilityUnlockLevels[action]) return;
     const source = new THREE.Vector3(state.x || 0, 0, state.z || 0);
     if (action === "lightning" || action === "frostbind") {
       playPositionalSfx("lightning", source, 0.82, 42);
@@ -14484,6 +14553,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     if (!Object.hasOwn(remoteDuration, action)) return;
+    // A buffered follow-up is sent only after primary contact. Jitter
+    // can deliver both actions together, before our pose reaches that beat.
+    if (!remote.actionAnimHitDone && ((action === "burst" && remote.actionAnim === "lightning")
+        || (action === "shove" && remote.actionAnim === "thrust"))) {
+      releaseRemoteContact(remote, remote.actionAnim);
+    }
     const duration = remoteDuration[action];
     remote.attackAimPitch = clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX);
     remote.attackAimYaw = numberOrZero(state.yaw);
@@ -14546,6 +14621,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     // Host applies a single real contact. Other guests only animate it.
     if (remote.actionAnimHitDone || t < contactBeat[action]) return;
+    releaseRemoteContact(remote, action);
+  }
+
+  function releaseRemoteContact(remote, action) {
     remote.actionAnimHitDone = true;
     if (remote.pendingAttack) {
       const attack = remote.pendingAttack;
@@ -14719,6 +14798,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function resetAbandonedEnemyCombat(enemy) {
     enemy.recentHits = null;
     enemy.allyHitUntil = 0;
+    enemy.chill = 0;
+    enemy.combos = null;
     enemy.followUp = null;
     enemy.health = enemy.maxHealth;
     enemy.stunned = 0;
@@ -16020,6 +16101,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       scene.remove(potion.group);
     }
     brush.clear();
+    kitEffects.clear();
     game.enemies.length = 0;
     game.fireballs.length = 0;
     game.playerProjectiles.length = 0;
@@ -17556,6 +17638,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     if (technique === "spent") shot.group.scale.setScalar(.72);
+    else if (tuning.kit && !frost && !pierce) {
+      const hue = kitColors[tuning.kit.affix];
+      shot.impactColor = hue;
+      if (spell) {
+        shot.shell.material.color.setHex(hue);
+        shot.ringA.material.color.setHex(hue);
+      } else shot.ownedMaterials[0].emissive.setHex(hue);
+    }
     shot.attack = { ...attack, launch: { x: origin.x, z: origin.z } };
     game.playerProjectiles.push(tagActiveCombatActor(shot));
   }
@@ -17865,6 +17955,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (!reward) return;
       if (reward.mana) player.mana = Math.min(player.maxMana, player.mana + reward.mana);
       if (reward.guard) player.guard = Math.min(player.maxGuard, player.guard + reward.guard);
+      if (reward.heal && player.health > 0) {
+        const amount = Math.min(player.maxHealth - player.health, reward.heal);
+        player.health += amount;
+        if (amount > 0) reward.label = "Dawn +" + Math.ceil(amount) + " HP";
+      }
     }
     // The same host impact reaches both participants. A snapshot only
     // restores the visual opportunity and can never grant a resource.
@@ -17880,6 +17975,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function showStrikeCue(impactPosition, reward) {
+    if (reward?.affix) {
+      const link = reward.link;
+      kitEffects.strike(reward.affix, impactPosition, link ? new THREE.Vector3(link.x,link.y,link.z) : null, quietMotion.checked);
+      if (!reward.partner) return;
+    }
     if (reward?.partner) {
       brush.burst(impactPosition, 0x85ffc0, 16, "parry");
     } else if (reward?.label === "Guarded") {
@@ -17915,6 +18015,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     if (covered) resolveCrest(enemy, stun, reward);
+    let arcTarget;
+    if (attack?.tuning.kit) {
+      arcTarget = resolveKitStrike(enemy, attack, reward, distance, sourceId, {
+        enemies:game.enemies, active:enemyMatchesActiveCombat, wallBetween, ignite:igniteEnemyBurn
+      });
+      if (reward.affix === "gale") push += 9;
+      if (reward.affix === "void") push = 0;
+    }
     const appliedDamage = reward ? reward.damage : damage;
     enemy.health -= appliedDamage;
     if (appliedDamage > 0 && sourceId && sourceId !== online.localId) enemy.allyHitUntil = clock.elapsedTime + 3;
@@ -17968,6 +18076,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         scheduleWildsRespawn(enemy);
       }
     }
+    // Like burn, a secondary arc grants kill credit but cannot proc another
+    // kit, spend an opening, interrupt a telegraph or trigger a ring sigil.
+    if (arcTarget) damageEnemy(arcTarget, 10, direction, 0, sourceId);
   }
 
   // --- Wilds Director (Phase 1): timed far-from-player respawns at the
@@ -18247,6 +18358,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (close) desired.addScaledVector(direction, -.72);
       desired.multiplyScalar(enemy.speed);
     }
+    if (enemy.chill > 0) desired.multiplyScalar(.55);
     const ease = 1 - Math.pow(.015, dt);
     enemy.velocity.x = lerp(enemy.velocity.x, desired.x, ease);
     enemy.velocity.z = lerp(enemy.velocity.z, desired.z, ease);
@@ -18634,6 +18746,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       enemy.cooldown = Math.max(0, enemy.cooldown - dt);
       enemy.stunned = Math.max(0, enemy.stunned - dt);
       tickEnemyCombat(enemy, dt);
+      tickKitStatus(enemy, dt);
       updateEnemyBurn(enemy, dt);
       if (enemy.dead || maybeResetAbandonedEnemyCombat(enemy)) {
         if (separationReady) enemySeparationGrid.update(enemy);
@@ -18689,6 +18802,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       enemy.cooldown = Math.max(0, enemy.cooldown - dt);
       enemy.stunned = Math.max(0, enemy.stunned - dt);
       tickEnemyCombat(enemy, dt);
+      tickKitStatus(enemy, dt);
       updateEnemyBurn(enemy, dt);
       if (enemy.dead) {
         continue;
@@ -18981,6 +19095,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       constrainExplorationPlayer();
       parkHorseNear(player.position);
       brush.clear();
+      kitEffects.clear();
       if (penalty) player.passage.guidance = "Level " + penalty.level + " · Progress to next level lost";
     }
     player.invulnTimer = 2;
@@ -19375,6 +19490,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function updateCombatCue(tuning) {
     let nearest = Infinity, tip = false, mark = 0, inBurst = false, opening = 0;
     let followTime = 0, followDot = .8;
+    let combo = null, comboDot = .86;
     let boltDistance = Infinity, boltBlocked = false, guardRecovering = false;
     const key = player.character;
     const thrust = key === "sentinel" && sweepProfile("thrust", tuning);
@@ -19388,6 +19504,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       nearest = Math.min(nearest, d);
       const dot = (dx * f.x + dz * f.z) / Math.max(.001, d);
       const covered = key === "wizard" && crestCovers(enemy, dx, dz, d);
+      if (tuning.kit && dot > comboDot && enemy.combos && !crestCovers(enemy,dx,dz,d)) {
+        const active = enemy.combos.get(online.localId);
+        if (active?.affix === tuning.kit.affix) {
+          combo = active;
+          comboDot = dot;
+        }
+      }
       if (key === "wizard" && dot > .8 && d < boltDistance) {
         boltDistance = d;
         boltBlocked = covered;
@@ -19434,6 +19557,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       label = "Follow up · +" + FOLLOW_GAIN + " each";
       fill = followTime / FOLLOW_TIME;
       tone = "team";
+    } else if (combo) {
+      const echo = combo.affix === "echo";
+      const next = echo ? (key === "ranger" ? "Full draw" : "Repeat hit") : {knight:"Bash", wizard:"Bolt", ranger:"Flaming Arrow", sentinel:"Thrust"}[key];
+      label = next + (echo ? " · +13" : " · +19");
+      fill = combo.time / (echo ? 2.4 : 3);
+      tone = echo ? "spark" : "team";
     } else if (guardRecovering && opening <= CREST_BURST_STUN) {
       label = "Guard recovering";
       tone = "caution";
@@ -19494,7 +19623,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const foes = inside.remaining ? inside.remaining+(inside.remaining === 1 ? " foe" : " foes") : inside.paid ? "Cleared" : "Claim altar";
       const secret = inside.mask === 3 ? hasDelveGear(inside.plan.theme) ? "Cache found" : "Vault open"
         : (inside.mask ? "1" : "0")+"/2 seals"+(inside.seconds ? " · "+Math.ceil(inside.seconds)+"s" : "");
-      trialReadout.textContent = foes+" · "+secret;
+      trialReadout.textContent = (inside.rank ? "Rematch "+inside.rank+" · " : "")+foes+" · "+secret;
     } else if (!trialReadout.hidden) {
       const ring = game.exploration.arenaActivity;
       const names = ring.sigils.map(id => {
@@ -19585,6 +19714,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function simulateCombat(dt) {
     brush.advance(dt);
+    kitEffects.update(dt);
     if (player.secondaryBuffer > 0 && (!player.attacking || player.attackHitDone)) {
       player.secondaryBuffer = 0;
       if (canUseHandheldControls()) startSecondaryAbility();
@@ -19599,6 +19729,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!player.passage && game.mode === "exploration" && !localPlayerInSharedActivity()) {
       updateTrails(dt);
       updateWildSites(dt);
+      const collected = game.exploration.crownDrops.update(dt, player, isPlayerMounted(), quietMotion.checked);
+      if (collected) {
+        payCrowns(collected);
+        playSfx("crowns");
+        saveProgress();
+      }
     }
     if (!nearView) brush.hero(player, isPlayerMounted());
     if (joinedWorld) {
@@ -19671,6 +19807,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.state === "playing" && (atBell() || ((signs.active || visit.active || game.dialogNpc) && !online.role))) {
       if (game.dialogNpc) poseVillager(game.dialogNpc, dt, false, true, game.dialogVoiceKey);
       brush.advance(dt);
+      kitEffects.update(dt);
       updateOnline(dt);
       updateAudio();
       updateCamera(dt);

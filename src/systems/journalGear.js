@@ -1,3 +1,6 @@
+import { marketIcon } from "./marketView.js";
+import { kitColors } from "../content/marketKits.js";
+
 // Small engraved silhouettes use the same 32-unit grid as the action icons.
 const engravings = {
   sash: "M5 10l4-4 18 15-4 5L5 10zm13 12-3 7-2-4-4 1 4-9m4-4 6-7 4 4-6 6M8 11l3-3m9 15 4-4",
@@ -71,7 +74,9 @@ export function renderJournalGear(root, { character, health, maxHealth, resource
     else if (blocked) row.disabled = true;
     else row.addEventListener("click", () => equip(kit.id));
 
-    row.append(engraving(kit.id), element("strong", "gear-name", kit.name),
+    const icon = kit.affix ? marketIcon(kit.affix) : engraving(kit.id);
+    if (kit.affix) icon.style.stroke = "#" + kitColors[kit.affix].toString(16).padStart(6, "0");
+    row.append(icon, element("strong", "gear-name", kit.name),
       element("span", "gear-action", action),
       element("span", "gear-effect", kit.summary));
     if (kit.detail) row.append(element("span", "gear-detail", kit.detail));

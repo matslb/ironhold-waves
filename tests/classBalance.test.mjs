@@ -1,3 +1,4 @@
+import { resolveKitStrike, tickKitStatus } from "../src/systems/kitCombat.js";
 import {readPurse, marketApparel} from "../src/systems/market.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -141,17 +142,21 @@ function spar(character, level, weaponId = defaultWeaponByCharacter[character], 
   actor.mana = actor.maxMana;
   actor.guard = actor.maxGuard;
   const distance = character === "sentinel" && deliberate ? 3 : character === "ranger" ? 8 : 2;
-  const foe = {};
-  let total = 0, hits = 0, overloads = 0;
+  const foe = {health:5000,maxHealth:5000};
+  let total = 0, hits = 0, overloads = 0, burn;
+  const world = {enemies:[foe], ignite:(_,t) => {
+    burn = {ticks:t.pierceBurnTicks, damage:t.pierceBurnTickDamage, time:t.pierceBurnTickInterval, interval:t.pierceBurnTickInterval};
+  }};
   game.releaseAttack = attack => {
     const { action, technique } = attack;
     const profile = sweepProfile(action, tuning, technique);
     if (profile) assert.ok(inSweep(profile, distance, 1, .4), weaponId + " " + action);
     const reward = resolveStrike(foe, attack, distance, rollDamage(action, tuning, () => .5));
+    if (reward.label === "Overload") overloads++;
+    resolveKitStrike(foe,attack,reward,distance,"test",world);
     total += reward.damage;
     actor.mana = Math.min(actor.maxMana, actor.mana + reward.mana);
     hits++;
-    if (reward.label === "Overload") overloads++;
   };
   for (let frame = 0; frame < seconds * 60; frame++) {
     if (!actor.attacking) {
@@ -161,6 +166,12 @@ function spar(character, level, weaponId = defaultWeaponByCharacter[character], 
       } else if (character !== "ranger" || !deliberate || !actor.drawTime) game.startAttack();
     }
     tickEnemyCombat(foe, 1 / 60);
+    tickKitStatus(foe, 1 / 60);
+    if (burn?.ticks && (burn.time -= 1/60) <= 0) {
+      total += burn.damage;
+      burn.ticks--;
+      burn.time = burn.interval;
+    }
     game.updatePlayer(1 / 60);
   }
   return { dps: total / seconds, hits, overloads, mana: actor.mana };
@@ -302,4 +313,26 @@ test("legacy clears restore missing kits exactly once without changing current g
   assert.ok(sentinel.perks.includes("briarfall_pathcraft"));
   assert.ok(ranger.unlockedEquipment.includes("ranger_roadwarden_bow"));
   assert.ok(!ranger.unlockedEquipment.includes("ranger_crownring_recurve"));
+});
+
+test("a reload restores purchased weapons only to their class and rejects unowned equipment",()=>{
+  const game=setup();
+  Object.assign(game, {
+    readRecords:()=>({}),readLedger:()=>({}),readLeads:()=>[],knownContacts:()=>[],
+    normalizePotionInventory:()=>[],ROADWARDEN_TACK_ID:"roadwarden",HERB_POUCH_CAP:20
+  });
+  const progress = weapon=>({equipment:{weapon},unlockedEquipment:[weapon]});
+  const save={
+    characters:{knight:progress("knight_gale"),ranger:progress("ranger_void")},
+    exploration:{purse:{balance:17,owned:["knight_gale","knight_gale","wizard_rime"]}}
+  };
+  const once=game.normalizeProgression(save);
+  const again=game.normalizeProgression(once);
+  assert.deepEqual(again.characters,once.characters);
+  assert.equal(again.characters.knight.equipment.weapon,"knight_gale");
+  assert.equal(again.characters.ranger.equipment.weapon,defaultWeaponByCharacter.ranger);
+  assert.ok(again.characters.wizard.unlockedEquipment.includes("wizard_rime"));
+  assert.ok(!again.characters.ranger.unlockedEquipment.includes("ranger_void"));
+  assert.ok(!again.characters.sentinel.unlockedEquipment.includes("wizard_rime"));
+  assert.equal(again.exploration.purse.balance,17);
 });

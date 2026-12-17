@@ -39,7 +39,8 @@ export const delves = [
     runes:[{x:-14,z:-14,name:"East sluice"},{x:14,z:-6,name:"West sluice"}],
     gate:{x:0,z:-29,w:5,d:1}, chest:{x:0,z:-34}, altar:{x:0,z:-25},
     enemies:[["barbarian",1,-8],["bogLurker",-12,-7],["barbarian",12,-14],
-      ["bellDiver",-4,-22],["barbarian",11,-25]]
+      ["bellDiver",-3,-22],["barbarian",1,-22]],
+    reinforcements:[["banditArcher",4,-26],["bogLurker",14,-17],["barbarian",-14,-10]]
   }, (cross,along)=>{
     // Twin bypass channels rejoin under the bell.
     for (const side of [-7,7]) along(side,-19,-.5,[-6]);
@@ -54,7 +55,8 @@ export const delves = [
     runes:[{x:-16,z:-34,name:"Dawn"},{x:17,z:-20,name:"Dusk"}],
     gate:{x:15,z:-12,w:5,d:1}, chest:{x:15,z:-6}, altar:{x:1,z:-36},
     enemies:[["spider",-10,-5],["sunScorpion",2,-19],["spider",-14,-25],
-      ["sandViper",12,-18],["spider",11,-34],["sunScorpion",-3,-32]]
+      ["sandViper",12,-18],["spider",11,-34],["sunScorpion",-3,-32]],
+    reinforcements:[["sandViper",-6,-36],["barbarian",5,-20],["spider",15,-16]]
   }, (cross,along)=>{
     // A sunken side treasury by the door. The long way around leads back to it.
     along(9,-12,-.5);
@@ -70,7 +72,8 @@ export const delves = [
     runes:[{x:-17,z:-7,name:"East brazier"},{x:17,z:-29,name:"West brazier"}],
     gate:{x:0,z:-35,w:6,d:1}, chest:{x:0,z:-40}, altar:{x:-12,z:-30},
     enemies:[["bonewarden",7,-6],["wisp",-15,-14],["frostHart",0,-18],
-      ["bonewarden",16,-15],["frostHart",-10,-25],["wisp",6,-30]]
+      ["bonewarden",16,-15],["frostHart",-10,-25],["wisp",6,-30]],
+    reinforcements:[["bonewarden",2,-15],["wisp",-15,-26],["barbarian",17,-19]]
   }, (cross,along)=>{
     // The two ice galleries are linked by a diagonal sprint through the nave.
     along(-10,-22,-.5,[-16]);
@@ -80,6 +83,13 @@ export const delves = [
     cross(-35,-21.5,21.5,[0,6,true]);
   })
 ];
+
+// The host chooses the formation when a hall refills. Claiming an altar
+// never changes a fight already in progress. Only cleared halls get harder.
+export function rematchRank(plan, clears) {
+  if (!clears[plan.id]) return 0;
+  return Math.min(plan.reinforcements.length, delves.filter(d => clears[d.id]).length);
+}
 
 export function inTreasury(plan,position) {
   if (!position) return false;

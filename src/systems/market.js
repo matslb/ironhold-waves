@@ -1,10 +1,11 @@
-import { apparelDefs } from "../content/rpg.js";
+import { marketKits } from "../content/marketKits.js";
+import { abilityUnlockLevels, apparelDefs, equipmentDefs } from "../content/rpg.js";
 
 // Prices and payouts are in crowns. The purse and purchases travel with
 // the save. Each class keeps its own choice of stat-bearing apparel.
 export const questPay = 15;
 export const vaultPay = 25;
-export const altarPay = tier => 10 + 5 * tier;
+export const altarPay = (tier, rank = 0) => 10 + 5 * tier + 4 * rank;
 export const huntPay = xp => Math.min(8, Math.max(1, Math.floor(xp / 9)));
 export const wavePay = (wave, oath, flawless) => 4 + Math.min(10, wave) + (oath ? 4 : 0) + (flawless ? 2 : 0);
 
@@ -28,7 +29,8 @@ const stock = [
   ["scale", "Armor", barding.scale.name, 65, barding.scale.summary],
   ["plate", "Armor", barding.plate.name, 85, barding.plate.summary]
 ].map(([id, category, name, price, summary]) => ({id, category, name, price, summary}));
-const slots = {Outfits:"skin", Coats:"coat", Armor:"armor", Apparel:"apparel"};
+stock.unshift(...Object.entries(marketKits).map(([id, kit]) => ({id, category:"Kits", ...kit})));
+const slots = {Kits:"weapon", Outfits:"skin", Coats:"coat", Armor:"armor", Apparel:"apparel"};
 export const marketApparel = stock.filter(item => item.category === "Apparel").map(item => item.id);
 
 // A pair in each dungeon and a trail linking the five valley beacons.
@@ -62,7 +64,7 @@ export function readPurse(raw, quests = {}) {
   const purse = { balance: Math.min(balance, maxCrowns), owned, found, skin:"", coat:"", armor:"" };
   for (const {id, category} of stock) {
     const slot = slots[category];
-    if (slot !== "apparel" && owned.includes(id) && raw[slot] === id) purse[slot] = id;
+    if (slot !== "apparel" && slot !== "weapon" && owned.includes(id) && raw[slot] === id) purse[slot] = id;
   }
   return purse;
 }
@@ -88,16 +90,20 @@ export function collectHoard(purse, id) {
   return { count, total, bonus, amount: credit(purse, treasure.value + bonus) };
 }
 
-export function marketState(purse, {apparel, hasMount, busy}, notice = "") {
-  const items = stock.map(item => {
+export function marketState(purse, {character, weapon, level, apparel, hasMount, busy}, notice = "") {
+  const items = stock.filter(item => !item.character || item.character === character).map(item => {
     const slot = slots[item.category];
     const needsMount = !hasMount && (slot === "coat" || slot === "armor");
-    const equipped = !needsMount && (slot === "apparel" ? apparel : purse[slot]) === (item.price ? item.id : "");
+    const current = slot === "weapon" ? weapon : slot === "apparel" ? apparel : purse[slot];
+    const equipped = !needsMount && current === (item.price ? item.id : "");
+    const unlock = abilityUnlockLevels[item.trigger] || 1;
     const blocked = busy ? "Finish your move first"
+      : level < unlock ? "Unlocks at level " + unlock
       : needsMount ? "Earn a mount from Rowan" : "";
     return { ...item, equipped, owned: !item.price || purse.owned.includes(item.id), blocked };
   });
-  return {balance:purse.balance, items, notice};
+  const held = equipmentDefs[weapon];
+  return {balance:purse.balance, items, notice, character, equippedName:held?.name, equippedSummary:held?.summary};
 }
 
 // Re-check a selection against the current save. A stale or repeated click
@@ -111,6 +117,6 @@ export function tradeItem(purse, id, context) {
     purse.owned.push(id);
   }
   const slot = slots[item.category];
-  if (slot !== "apparel") purse[slot] = item.price ? id : "";
+  if (slot !== "apparel" && slot !== "weapon") purse[slot] = item.price ? id : "";
   return item;
 }

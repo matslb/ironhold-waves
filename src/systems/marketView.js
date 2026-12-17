@@ -5,6 +5,17 @@ const marks = {
   coin: "M16 2a14 14 0 1 0 0 28 14 14 0 1 0 0-28ZM6 12l6 3 4-7 4 7 6-3-3 9H9zM10 24h12",
   turn: "M10 9C-2 11 0 21 12 23h10M9 5l3 4-5 4M22 23c12-2 10-12-2-14h-8m10 18-3-4 5-4",
   close: "M8 8l16 16M8 24 24 8",
+  Kits: "M4 4l6 2 15 16-3 3L6 10zM19 26l7-7m-3 4 5 5M20 13l6-5 1-4-5 1-5 5M13 20l-4 5-3-3 5-5M6 19l7 7m-4-3-5 5",
+  cinder: "M15 3q1 7-5 12L8 10q-9 17 8 19 17-2 8-20l-3 6q0-7-6-12ZM16 28q-7-4 1-11 5 8-1 11",
+  gale: "M4 12h14a4 4 0 1 0-4-4M6 16h19a4 4 0 0 0 0-8M3 20h14a4 4 0 1 1-4 4",
+  storm: "M19 3 6 18h9l-2 11 13-16h-9z",
+  rime: "M16 3v26M5 10l22 12M5 22l22-12M12 5l4 4 4-4M12 27l4-4 4 4M5 14l5-1-1-6M23 7l-1 6 5 1M5 18l5 1-1 6M23 25l-1-6 5-1",
+  thorn: "M5 27Q15 21 16 4l4 7 7-3-5 10 5 1q-6 5-15 5M9 22 4 9l8 5",
+  dawn: "M3 22h26M9 26h14M8 21a8 8 0 0 1 16 0M16 4v5M6 8l3 3M26 8l-3 3M3 15l2 1M29 15l-2 1",
+  dusk: "M26 20A12 12 0 1 1 13 4q-4 17 13 16ZM23 4l1 4 4 1-4 1-1 4-1-4-4-1 4-1z",
+  stone: "M3 24 13 6l6 11 4-7 6 14ZM13 6l-1 12 7 6M19 17l-2 4",
+  echo: "M12 6 4 16l8 10 8-10zM20 6l8 10-8 10M12 14l2 2-2 2-2-2z",
+  void: "M20 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM16 7Q5 7 3 17 3 3 16 3M16 25q11 0 13-10 0 14-13 14M7 16q0 11 10 13Q3 29 3 16M25 16Q25 5 15 3q14 0 14 13",
   Outfits: "M11 4Q16 12 21 4l8 4-3 8-4-2 2 14H8l2-14-4 2-3-8zM10 20h12M16 8v6",
   Apparel: "M5 7l8-3 4 5 10-2v8l-7 2 6 9-7 2-6-10-8 2zM5 15l22-5M13 18l7-1",
   Coats: "M8 28q8-3 8-11l-8 5-5-5 8-9V3l6 4 4-4-1 6q8 4 9 19zM11 13h1m7 0q6 4 6 11",
@@ -31,6 +42,8 @@ function icon(mark) {
   svg.append(path);
   return svg;
 }
+
+export { icon as marketIcon };
 
 function node(tag, className, text) {
   const el = document.createElement(tag);
@@ -61,11 +74,13 @@ export function createMarketView({ root, preview, select, trade, close }) {
   preview.setAttribute("role", "img");
   const turn = node("span", "market-turn", "Drag to turn");
   turn.prepend(icon("turn"));
-  stage.append(preview, turn);
+  const kitIndex = node("span", "market-index");
+  stage.append(preview, turn, kitIndex);
   const caption = node("div", "market-caption");
   const name = node("h3", "market-name");
   const summary = node("p", "market-summary");
-  caption.append(name, summary);
+  const detail = node("p", "market-detail");
+  caption.append(name, summary, detail);
   caption.setAttribute("aria-live", "polite");
 
   const tabs = node("div", "market-tabs");
@@ -81,14 +96,17 @@ export function createMarketView({ root, preview, select, trade, close }) {
   function show(selected, notice = "") {
     const changed = item?.category !== selected.category;
     item = selected;
+    const kit = item.category === "Kits";
     if (changed) {
       for (const tab of tabs.children) tab.setAttribute("aria-pressed", tab.dataset.category === item.category);
+      stock.classList.toggle("market-kits", kit);
       stock.setAttribute("aria-label", item.category);
       stock.replaceChildren(...state.items.filter(entry => entry.category === item.category).map(entry => {
         const row = button("market-item", () => show(state.items.find(i => i.id === entry.id)));
         row.dataset.item = entry.id;
         const badge = node("span", "market-badge");
-        badge.append(icon(marks[entry.id] ? entry.id : entry.category));
+        if (kit) row.dataset.affix = entry.affix;
+        badge.append(icon(kit ? entry.affix : marks[entry.id] ? entry.id : entry.category));
         row.append(badge, node("strong", "market-label", entry.name), node("span", "market-price"));
         return row;
       }));
@@ -107,6 +125,16 @@ export function createMarketView({ root, preview, select, trade, close }) {
 
     name.textContent = item.name;
     summary.textContent = item.summary;
+    detail.textContent = item.detail || "";
+    const selectedRow = stock.querySelector('[aria-pressed="true"]');
+    if (kit) {
+      stage.dataset.affix = item.affix;
+      const rows = [...stock.children];
+      kitIndex.textContent = state.character + " · " + (rows.indexOf(selectedRow) + 1) + " / " + rows.length;
+    } else {
+      delete stage.dataset.affix;
+      kitIndex.textContent = "";
+    }
     preview.setAttribute("aria-label", item.name + " preview");
     balance.textContent = state.balance;
     const short = item.price - state.balance;
@@ -114,14 +142,21 @@ export function createMarketView({ root, preview, select, trade, close }) {
     action.textContent = item.blocked || (item.equipped ? "Equipped"
       : item.owned ? "Equip" : short > 0 ? "Need " + short + " more crown" + (short === 1 ? "" : "s")
       : "Buy & equip · " + item.price + " crowns");
-    note.textContent = notice || "Earn crowns from quests, treasure, dungeon caches and arena wins.";
+    if (kit && !item.equipped && !notice && state.equippedName) {
+      note.replaceChildren("Equipped · ", node("strong", "", state.equippedName));
+      if (state.equippedSummary) note.append(" — " + state.equippedSummary);
+    } else {
+      note.textContent = notice || "Earn crowns from fallen enemies, quests, treasure and arena wins.";
+    }
     note.classList.toggle("market-notice", !!notice);
+    selectedRow.scrollIntoView({block:"nearest"});
     select(item.id);
   }
 
   function choose(category) {
     const options = state.items.filter(entry => entry.category === category);
-    show(options.find(entry => !entry.owned) || options.find(entry => entry.equipped) || options[0]);
+    show(options.find(entry => !entry.owned && !entry.blocked)
+      || options.find(entry => !entry.owned) || options.find(entry => entry.equipped) || options[0]);
   }
 
   root.addEventListener("cancel", event => {

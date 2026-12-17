@@ -43,7 +43,7 @@ function run(activity = "") {
     endCrownringArenaActivity: reason => exits.push(["arena", reason]),
     serializePlayerState: noop, sendOnlineMessage: noop, playTone: noop, playNoise: noop,
     constrainExplorationPlayer: noop, updateCamera: noop, VALLEY_PITCH: -.2,
-    brush: { clear: noop }, explorationGroundWorldY: () => 3, posePassage: noop, updateCharacterGrips: noop,
+    brush: { clear: noop }, kitEffects: { clear: noop }, explorationGroundWorldY: () => 3, posePassage: noop, updateCharacterGrips: noop,
     showBanner: noop, beacons: [1,2,3,4,5].map(id=>({id})), THREE: { Vector3 }
   };
   const api = new Function(...Object.keys(env), "saved",

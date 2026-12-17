@@ -84,11 +84,11 @@ function renderHero(body, page, progress, touch) {
     list.append(entry);
   }
   const gear = disclosure("Gear & perks", equipmentDefs[weaponId].name, gearIcon);
-  gear.append(el("p", "", "Find hidden chests or finish quests and trials. Choose one weapon and one garment in Journal → Gear."));
+  gear.append(el("p", "", "Buy weapons in the Market or earn them from quests and chests. Swap gear free in Journal → Gear."));
   for (const id of [...kits, ...(progress.apparel || [])]) {
     const def = equipmentDefs[id] || apparelDefs[id];
     const line = el("p");
-    line.append(el("strong", "", def.name), " · " + def.summary + " (" + helpSourceLabels[id] + ")");
+    line.append(el("strong", "", def.name), " · " + def.summary + (def.detail ? " · " + def.detail : "") + " (" + helpSourceLabels[id] + ")");
     gear.append(line);
   }
   for (const id of perks) {
@@ -154,11 +154,13 @@ function renderWorld(body, rewards, touch) {
       "Keep your last two sigils. A clear saves base XP. Take no damage for +10 XP or risk Blood oath for a bigger bonus against faster foes.",
       "Retire at a bell to keep bonuses. " + yieldKey + " to leave mid-wave and forfeit them. In co-op the host chooses sigils."],
     ["Valley Market", "Spend crowns in your journal.", actionIcons.slash,
-      "Earn crowns from quests, fights and trials. Walk over treasure near beacons and in dungeon side halls. Complete a set for extra crowns.",
-      "Preview outfits, apparel, mount coats and armor. Purchases unlock for all heroes on this journey."],
+      "Walk or ride near fallen enemies to collect your crowns. Allies who helped get their own drops.",
+      "Quests and trials pay directly. Complete treasure sets at beacons and in dungeon side halls for extra crowns.",
+      "Kits belong to one class. Each swing or shot can trigger one kit effect. Outfits, apparel and mount gear are shared."],
     ["Dungeons", "Clear the halls. Find both seals.", actionIcons.slash,
       "Ask Mason Vale in Crownford for directions. Walk in or out at any time. Claim the altar after the last kill for XP and a first-clear boon.",
-      "Read the sealed door for a clue. Each player can loot the hidden cache and equip the find in Gear."]
+      "Read the sealed door for a clue. Each player can loot the hidden cache and equip the find in Gear.",
+      "Cleared halls refill with one extra foe and 4 extra altar crowns per dungeon beaten, up to three."]
   ];
   const list = el("div", "guide-list guide-world");
   for (const [title, hint, svg, ...lines] of entries) {

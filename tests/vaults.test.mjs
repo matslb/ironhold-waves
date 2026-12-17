@@ -1,8 +1,8 @@
-import {hoards} from "../src/systems/market.js";
+import {altarPay,hoards} from "../src/systems/market.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {delves, inTreasury, crossesWall, delveObstructed, touchSeal, tickSeal} from "../src/systems/delves.js";
+import {delves, rematchRank, inTreasury, crossesWall, delveObstructed, touchSeal, tickSeal} from "../src/systems/delves.js";
 import {encodeWorld, decodeWorld} from "../src/systems/worldWire.js";
 
 // Walk a metre grid with a character-sized footprint. The search starts
@@ -31,7 +31,7 @@ for (const plan of delves) {
     const treasures = hoards.filter(item => item.set === plan.theme);
     assert.equal(treasures.length,2);
     for (const find of treasures) assert.ok(closed(find),find.name);
-    for (const point of [...plan.runes,plan.altar,...plan.enemies.map(([,x,z])=>({x,z}))]) {
+    for (const point of [...plan.runes,plan.altar,...plan.enemies.concat(plan.reinforcements).map(([,x,z])=>({x,z}))]) {
       assert.ok(closed(point),JSON.stringify(point));
     }
     const local = p => ({x:plan.x-p.x,z:plan.z-p.z});
@@ -102,6 +102,7 @@ test("a joining player sees the current door and battle, keeps personal claims, 
   assert.equal(site.mask,3);
 });
 
+
 test("only the first altar claim adds the permanent boon, including legacy clears",()=>{
   const progression={exploration:{dungeonClears:{[delves[0].id]:true}}};
   const boons=[];
@@ -114,4 +115,30 @@ test("only the first altar claim adds the permanent boon, including legacy clear
     assert.equal(apply(plan.id),false);
   }
   assert.deepEqual(boons,delves.slice(1).map(plan=>plan.firstClearBoon));
+});
+
+test("only cleared halls add a reinforcement and four altar crowns per distinct dungeon",()=>{
+  for (const plan of delves) {
+    const clears = {unrelated:true};
+    assert.equal(rematchRank(plan,clears),0);
+    for (const other of delves) {
+      clears[other.id]=true;
+      const rank=rematchRank(plan,clears);
+      assert.equal(rank,clears[plan.id] ? delves.indexOf(other)+1 : 0);
+      assert.equal(altarPay(plan.tier,rank),altarPay(plan.tier)+4*rank);
+    }
+    assert.equal(rematchRank(plan,clears),3);
+  }
+});
+
+test("returning parties share the rank and guardian count, invalid ranks are ignored",()=>{
+  const plan=delves[0], site={plan,cycle:0,mask:3,paid:true,door:{},art:{sync(){}}};
+  const game={exploration:{delves:[site]}};
+  const apply=new Function("game","hasDelveGear",extract("syncDelve")+extract("applyDelveSnapshot")+";return applyDelveSnapshot")(game,()=>false);
+  for (const rank of [2,4,-1,1.5]) {
+    apply({[plan.id]:[3,0,plan.enemies.length+2,1,rank]});
+    assert.equal(site.rank,2);
+    assert.equal(site.remaining,7);
+    assert.equal(site.paid,false);
+  }
 });

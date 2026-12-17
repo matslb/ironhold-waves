@@ -33,12 +33,14 @@ Completion rules:
 ## Dungeon roads and the Valley Market
 
 - [x] Bellwater, Siltwell and Rimehorn connect directly to the valley. Checked their routes, puzzles, guardians, separate co-op loot and saved gear in Chrome and the vault tests.
-- [x] Quests, treasure, fights and trial waves pay crowns. Verified buying, equipping and reloading hero and mount gear in Chrome and the market tests.
+- [x] Fallen enemies leave personal crown drops. Verified automatic pickup, saves and co-op credit in Chrome and the crown and guest tests.
+- [x] Repeat dungeon clears add reinforcements and extra altar crowns. Checked Bellwater at ranks 1 and 3 in Chrome.
 - [x] All 32 residents have spoken lines. Verified dialogue controls on touch and decoded each clip in Chrome.
 
 ## Combat and class balance
 
-- [x] Each class has five kits. A precision strike gives an ally 2.5 seconds to follow up for a shared resource refund. Verified with a Knight and Sentinel in Chrome and the class balance tests.
+- [x] Each class has five original kits and ten market weapons. Verified all 40 purchases and combat effects in the market kit tests.
+- [x] A precision strike gives an ally 2.5 seconds to follow up for a shared resource refund. Verified with a Knight and Sentinel in Chrome and the class balance tests.
 - [x] Rooms use anonymous Firebase sessions and switch from Realtime Database to WebRTC when possible. The host resolves shared combat. Saves stay local. Run `npm run test:rooms` for emulator checks.
 - [x] Added the hillside chimes, Kingswater lanterns and silver stag. Completed all three and checked saved rewards after reloading.
 - [x] Added first arrival, falling and revival poses. Checked the valley, Crownring and Bellwater exits in Chrome.

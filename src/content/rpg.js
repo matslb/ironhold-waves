@@ -1,3 +1,5 @@
+import { marketKits } from "./marketKits.js";
+
 export const knightBashGuardCost = 30;
 export const wizardLightningManaCost = 17;
 export const wizardBurstManaCost = 24;
@@ -234,7 +236,8 @@ export const equipmentDefs = {
       kitManaBonus: 10,
       kitMoveSpeedMul: 0.97
     }
-  }
+  },
+  ...marketKits
 };
 
 // Every class earns one alternative per kit quest. Use the same rewards

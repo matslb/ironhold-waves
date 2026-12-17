@@ -74,7 +74,7 @@ export const loreBible = {
     { id: "bellwater", tags: ["city", "dungeon", "underworks"], text: "Walk northeast from Crownford into Bellwater Underworks. Defeat the guardians and claim the altar to find Siltwell." },
     { id: "brewing", tags: ["herbalism", "medicine", "potions"], text: "Bring valley herbs to a healer or a potion bench near a village well. Three brew a field potion for 32 HP. Seven restore full health." },
     { id: "beacons", tags: ["travel", "beacons"], text: "Discover Goldsail Mill near home. Travel solo from home, town or a beacon to one you’ve found. Dismount and get clear of danger first." },
-    { id: "market", tags: ["crowns", "market", "treasure"], text: "Spend crowns at the Valley Market in your journal. Gather treasure by beacons and in dungeon side halls. Each complete set earns a bonus." },
+    { id: "market", tags: ["crowns", "market", "treasure"], text: "Walk near fallen foes to collect crowns. Open the Valley Market in your journal for class weapons. Treasure sets at beacons and in dungeons pay a bonus." },
     { id: "mounts", tags: ["mount", "travel", "roads"], text: "A good horse makes the valley small. Riders prove their tack on the posted road waymarks before the Roadwardens trust it." },
     { id: "classes", tags: ["world", "combat"], text: "Knights guard, wizards mend wounds, rangers dodge and sentinels hold the line. Travel together and look after one another." },
     { id: "villages", tags: ["meadow", "settlements", "starter"], text: "Hearth-villages mark themselves by chimney smoke, bells, and well-stones. Mapping them makes every later journey shorter." }

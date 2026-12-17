@@ -1,3 +1,4 @@
+import { buildMarketWeapon } from "../src/systems/marketWeapons.js";
 import { smoothstep } from "../src/core/math.js";
 import { createBrushwork, sunSeal } from "../src/systems/brushwork.js";
 import { passageDuration, posePassage } from "../src/systems/heroPassage.js";
@@ -44,7 +45,7 @@ function fixture() {
     const result = new THREE.Mesh(geometry, paint); result.position.set(x, y, z); return result;
   };
   const context = {
-    sunSeal, sculptHero, crestRelief, defaultWeaponByCharacter, equipmentDefs,
+    buildMarketWeapon, sunSeal, sculptHero, crestRelief, defaultWeaponByCharacter, equipmentDefs,
     THREE, materials, cachedPrimitiveGeometry, addShadow: x => x,
     makeBox: (w, h, d, m, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z),
     makeCylinder: (a, b, h, n, m, x, y, z) => mesh(new THREE.CylinderGeometry(a, b, h, n), m, x, y, z),
@@ -593,6 +594,7 @@ test("remote arrows and spells leave on the release beat exactly once and keep t
       canSimulateSharedWorld: () => false,
       launchShot: attack => shots.push(attack)
     });
+    f.context.releaseRemoteContact = f.build("releaseRemoteContact");
     const animate = f.build("updateRemoteActionPose");
     Object.assign(actor, {
       visualShot: { action: kind, yaw: .82, pitch: -.14 },

@@ -1,3 +1,4 @@
+import { marketKits } from "./marketKits.js";
 import { defaultCombatTuning, frostKits } from "./rpg.js?v=20261216-duel";
 
 // This order matches the action dock and touch controls.
@@ -168,6 +169,9 @@ const helpTuningLabels = {
 };
 
 export const helpSourceLabels = {
+  sash: "Market",
+  bracers: "Market",
+  ...Object.fromEntries(Object.keys(marketKits).map(id => [id, "Market"])),
   tide: "Bellwater Underworks",
   sun: "Siltwell Cistern",
   ...Object.fromEntries(Object.values(frostKits).map(id => [id, "Rimehorn Sanctum"])),

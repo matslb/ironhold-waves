@@ -2,7 +2,7 @@ import * as THREE from "../vendor/three-0.160.0.module.min.js";
 
 // Keep a separate, resting rig for each silhouette. Fitting a locked item
 // never changes the live actor, equipped gear, mount pose or saved dyes.
-export function createMarketPreview({ renderer, canvas, makeHero, makeMount, look }) {
+export function createMarketPreview({ renderer, canvas, makeHero, makeMount, makeWeapon, look }) {
   const ctx = canvas.getContext("2d");
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 40);
@@ -13,17 +13,22 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, loo
   rim.position.set(4, 3, 4);
   scene.add(spin, sun, rim, new THREE.HemisphereLight(0xc4e6ff, 0xf8c9ab, 1.85));
 
-  const models = new Map();
+  const models = new Map(), weapons = new Map();
   const bounds = new THREE.Box3(), part = new THREE.Box3();
   const clear = new THREE.Color();
   let model, target, pixels, image, frame, drag;
   const resize = new ResizeObserver(schedule);
 
   function fit(aspect) {
+    // Keep the whole weapon on the diagonal, even in a wide phone viewport.
+    if (model.weapon) spin.rotation.z = Math.atan(aspect) * .94;
     spin.updateMatrixWorld(true);
     bounds.makeEmpty();
     spin.traverseVisible(mesh => {
       if (!mesh.isMesh) return;
+      // A rotated bounding box leaves large empty corners around a long
+      // blade. Only the lightweight kit meshes need a vertex-accurate fit.
+      if (model.weapon) return bounds.expandByObject(mesh, true);
       const geometry = mesh.geometry;
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       bounds.union(part.copy(geometry.boundingBox).applyMatrix4(mesh.matrixWorld));
@@ -32,7 +37,7 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, loo
     const height = Math.max((max.y - min.y) / (model.wings ? .75 : .84), (max.x - min.x) / (.92 * aspect));
     // Align the feet to the painted shadow. Leave hovering drakes aloft.
     const x = (min.x + max.x) / 2;
-    const y = min.y + height * (model.wings ? .31 : .40);
+    const y = model.weapon ? (min.y + max.y) / 2 : min.y + height * (model.wings ? .31 : .40);
     camera.position.set(x, y, -14);
     camera.lookAt(x, y, 0);
     camera.top = height / 2;
@@ -85,25 +90,37 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, loo
     if (model && !frame) frame = requestAnimationFrame(draw);
   }
 
+  function weaponPreview(id, character) {
+    if (!weapons.has(id)) {
+      const group = makeWeapon(id);
+      // Blades point along -Z. Stand them upright before turning the rig
+      // about the shaft. Bows and staves are already upright.
+      if (character === "knight" || character === "sentinel") group.rotation.x = Math.PI / 2;
+      weapons.set(id, { group, weapon:true });
+    }
+    return weapons.get(id);
+  }
+
   function select(id) {
     const worn = look();
     const coat = ["pearl", "ember", "orchid", "saddle"].includes(id);
     const mount = coat || ["scale", "plate", "unarmored"].includes(id);
+    const weapon = id.startsWith(worn.character + "_");
     const key = mount ? worn.mountId : worn.character;
-    if (!models.has(key)) models.set(key, mount ? makeMount() : makeHero());
-    const next = models.get(key);
+    if (!weapon && !models.has(key)) models.set(key, mount ? makeMount() : makeHero());
+    const next = weapon ? weaponPreview(id, worn.character) : models.get(key);
     if (model !== next) {
       spin.clear();
       model = next;
       spin.add(model.group);
-      spin.rotation.x = model.wings ? -.44 : -.13;
-      spin.rotation.y = model.wings ? .73 : mount ? 1.02 : .33;
+      if (weapon) spin.rotation.set(0, worn.character === "ranger" ? 1.4 : -.17, 0, "ZYX");
+      else spin.rotation.set(model.wings ? -.44 : -.13, model.wings ? .73 : mount ? 1.02 : .33, 0, "XYZ");
       resize.observe(canvas);
     }
     if (mount) {
       const choice = id === "saddle" || id === "unarmored" ? "" : id;
       model.dress(coat ? choice : worn.coat, coat ? worn.armor : choice);
-    } else {
+    } else if (!weapon) {
       const apparel = id === "sash" || id === "bracers";
       model.motion.wearSkin(apparel ? worn.skin : id === "plain" ? "" : id);
       model.motion.wearApparel(apparel ? id : worn.apparel);

@@ -1,3 +1,6 @@
+import { helpClassGuide } from "../src/content/help.js";
+import { kitColors } from "../src/content/marketKits.js";
+import { resolveKitStrike } from "../src/systems/kitCombat.js";
 import {huntPay} from "../src/systems/market.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +20,7 @@ const actions = [
   "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
   "combatKey", "netRound", "numberOrZero", "messageFromKnownHost", "handleOnlineMessage", "upsertRemotePlayer",
   "characterKey", "validEquipmentForCharacter", "sanitizedCombatProfile", "combatTuningFor", "canSimulateSharedWorld",
-  "applyRemoteAction", "triggerRemoteActionPose", "updateRemoteActionPose", "endRemoteActionPose",
+  "applyRemoteAction", "triggerRemoteActionPose", "releaseRemoteContact", "updateRemoteActionPose", "endRemoteActionPose",
   "broadcastOnlineEffect", "applyOnlineEffect", "applyEnemyImpact", "showStrikeCue", "applyRemoteActionToEnemies", "releaseAttack", "damageEnemy",
   "enemyMatchesActiveCombat", "forwardFromYaw", "launchShot", "aimDirectionFromYawPitch", "nextNetworkId",
   "createArrowProjectile", "createLightningProjectile",
@@ -38,7 +41,7 @@ const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const materials = new Proxy({}, { get: (obj, name) => obj[name] ||= new THREE.MeshStandardMaterial() });
 
 function peer(id, character, queue, trial) {
-  const confirmations = [], notices = [], xp = [], crowns = [];
+  const effects = [], confirmations = [], notices = [], xp = [], drops = [];
   const quests = {
     spiders: { state: "active", progress: 0, target: 5 },
     raiders: { state: "active", progress: 0, target: 3 }
@@ -47,7 +50,8 @@ function peer(id, character, queue, trial) {
     strikes: new Map(), sigils: [] } : null;
   const game = {
     mode: "exploration", state: "playing", enemies: [], playerProjectiles: [], cameraYaw: 0,
-    kills: 0, nextProjectileId: 1, potions: [], exploration: { origin: v(), radius: 220, arenaActivity: ring }
+    kills: 0, nextProjectileId: 1, potions: [], exploration: { origin: v(), radius: 220, arenaActivity: ring,
+      crownDrops: { add: (x,z,value) => drops.push({x,z,value}) } }
   };
   const player = { character, health: 60, maxHealth: 60, mana: 40, maxMana: 80, guard: 15, maxGuard: 75,
     yaw: 0, position: v(), weapon: rpg.defaultWeaponByCharacter[character], attackAimPitch: 0 };
@@ -58,12 +62,13 @@ function peer(id, character, queue, trial) {
   };
   const env = {
     wallBetween: () => false,
+    helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
     ...rpg, ...combat, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
     clock: { elapsedTime: 1 }, scene: new THREE.Group(), brush: { burst: noop, scatter: noop }, up: v(0,1,0),
     burnTickDirection: v(), clamp: THREE.MathUtils.clamp, REMOTE_LAG_COMP_MAX: .35, ROADWARDEN_TACK_ID: "",
     AIM_PITCH_MIN: -1.15, AIM_PITCH_MAX: 1, questDialog: { hidden: true }, hasAbility: () => true,
     playerAimPitch: () => 0, captureRangedAim: () => { player.attackAimYaw = player.yaw; },
-    huntPay, payCrowns: n => crowns.push(n),
+    huntPay,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => 10,
     isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
     createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
@@ -82,7 +87,7 @@ function peer(id, character, queue, trial) {
   const api = new Function(...Object.keys(env), duration + "\n" + bodies +
     "\nreturn { " + actions.join(",") + " };")(...Object.values(env));
   online.events = roomEvents(api.handleOnlineMessage);
-  return { ...api, game, online, player, ring, confirmations, notices, xp, crowns, quests, clock: env.clock };
+  return { ...api, game, online, player, ring, effects, confirmations, notices, xp, drops, quests, clock: env.clock };
 }
 
 function room(character, trial = false) {
@@ -428,7 +433,9 @@ test("an outdoor guest assist gives full XP, active quests and one confirmation 
   assert.equal(spider.recentHits, null);
   assert.deepEqual(host.xp, [16]);
   assert.deepEqual(guest.xp, [16]);
-  assert.deepEqual([host.crowns,guest.crowns,witness.crowns], [[1],[1],[]]);
+  assert.deepEqual(host.drops,[{x:0,z:-2,value:1}]);
+  assert.deepEqual(guest.drops,host.drops);
+  assert.deepEqual(witness.drops,[]);
   assert.deepEqual(witness.xp, []);
   assert.equal(host.quests.spiders.progress, 1);
   assert.equal(guest.quests.spiders.progress, 0);
@@ -451,6 +458,7 @@ test("a guest burn finisher shares credit with the host and another guest", () =
   flush();
   for (const actor of [host, guest, witness]) {
     assert.deepEqual(actor.xp, [12]);
+    assert.deepEqual(actor.drops,[{x:.32,z:-8,value:1}]);
     assert.equal(actor.quests.raiders.progress, 1);
   }
   assert.match(host.notices.at(-1), /Assist/);
@@ -498,6 +506,8 @@ test("outdoor reward packets are host-only, scoped to play and bounded against d
     guest.handleOnlineMessage(packet);
   }
   assert.equal(guest.xp.length, 150);
+  assert.equal(guest.drops.length,150);
+  assert.deepEqual(guest.drops[0],{x:0,z:0,value:1});
   assert.equal(guest.online.enemyRewardClaims.size, 128);
 });
 
@@ -722,4 +732,93 @@ test("a joiner's visible arrow stops at a body without guessing damage or confir
   assert.equal(arrow.resourcesDisposed, true);
   assert.equal(target.health, 500);
   assert.deepEqual(guest.confirmations, []);
+});
+
+test("a guest arc can finish a second foe and drops its crowns once, without another sigil strike",()=>{
+  for (const trial of [false,true]) {
+    const {host, guest, witness, enemy, windup, contact} = room("knight",trial);
+    guest.player.weapon = "knight_storm";
+    const target=enemy(0,-2), second=enemy(3,-2), third=enemy(4,-2);
+    second.health=10;
+    windup();
+    contact();
+    assert.ok(target.health<500);
+    assert.equal(second.dead,true);
+    assert.equal(third.health,500);
+    for (const peer of [host,guest,witness]) {
+      assert.deepEqual(peer.effects.map(e=>e[0]),["storm"]);
+      assert.equal(peer.effects[0][2].x,3);
+    }
+    assert.equal(host.game.kills,1);
+    assert.equal(guest.player.guard,21);
+    assert.deepEqual(host.drops,[]);
+    if (trial) assert.equal(host.ring.strikes.get("guest"),1);
+    assert.deepEqual(guest.drops,trial ? [] : [{x:3,z:-2,value:1}]);
+  }
+});
+
+test("guest Dawn healing is personal, capped and consumed once on a target",()=>{
+  const {host,guest,enemy,windup,contact,flush}=room("ranger");
+  guest.player.weapon="ranger_dawn";
+  guest.player.health=57;
+  const target=enemy(.32,-5);
+  windup();contact();
+  guest.player.weapon="ranger_storm";
+  host.updatePlayerProjectiles(.16);
+  host.updatePlayerProjectiles(.04);
+  flush();
+  assert.equal(guest.player.health,60);
+  assert.equal(host.effects[0][0],"dawn");
+  guest.player.health=40;
+  guest.player.weapon="ranger_dawn";
+  const shot={...guest.localAttack("arrow"),technique:"draw"};
+  host.damageEnemy(target,10,v(0,0,-1),0,"guest",shot);
+  flush();
+  assert.equal(guest.player.health,40);
+  assert.equal(guest.effects.length,1);
+});
+
+test("a remote kit cannot activate another class's action or an ability below its unlock level",()=>{
+  const {host,guest,enemy}=room("knight");
+  const state = {...guest.serializePlayerState(),level:1,weaponId:"knight_void"};
+  const target=enemy(0,-1.8);
+  host.upsertRemotePlayer(state);
+  for (const action of ["lightning","thrust","parting","bash"]) {
+    host.applyRemoteAction(action,state,{damageEnemies:true});
+    const remote=host.online.remotePlayers.get("guest");
+    assert.ok(!remote.pendingAttack && !remote.actionAnim);
+    assert.equal(target.health,500);
+  }
+});
+
+test("a buffered guest Burst cannot erase a bolt delivered in the same network frame",()=>{
+  const {host,guest,witness,enemy,tick,fly,flush}=room("wizard");
+  const target=enemy(.55,-2.2);
+  guest.player.weapon="wizard_dawn";
+  guest.player.health=42;
+  guest.sendOnlineAction("lightning");
+  guest.sendOnlineAction("burst");
+  flush();
+  assert.equal(host.game.playerProjectiles.length,1);
+  assert.equal(witness.game.playerProjectiles.length,1);
+  fly(.15);
+  assert.ok(target.sparkTime>0);
+  tick(.24);
+  assert.equal(target.sparkTime,0);
+  assert.equal(guest.player.health,48);
+  assert.equal(guest.confirmations.length,2);
+  assert.equal(host.effects.length,1);
+});
+
+test("a guest sees their own combo timer and clearing it costs a real follow-up",()=>{
+  const {guest,enemy,windup,contact}=room("sentinel");
+  const target=enemy(0,-2);
+  const visible={...target};
+  guest.game.enemies.push(visible);
+  guest.player.weapon="sentinel_thorn";
+  windup("shove");contact();
+  assert.equal(visible.combos.get("guest").time,3);
+  windup("thrust");contact();
+  assert.equal(visible.combos.size,0);
+  assert.match(guest.notices.at(-1),/Thorns/);
 });
