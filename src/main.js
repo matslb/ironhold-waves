@@ -47,6 +47,7 @@ import { valleyWind, swifts } from "./systems/valleyWind.js?v=20261216-groves";
 import { createBrushwork, sunSeal } from "./systems/brushwork.js";
 import { contactShadows } from "./systems/contactShadows.js";
 import { MUSIC_THEMES } from "./content/songbook.js";
+import { effectMixer, directionPan } from "./systems/effectMixer.js";
 import { soundscape, score } from "./systems/soundscape.js";
 import { createArchitecture } from "./systems/architecture.js?v=20261216-scale";
 import { settlement, villagePlot, footprint, wallDistance, gateWaypoint, inSettlement } from "./systems/settlementScale.js";
@@ -406,7 +407,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ambience: null,
     music: null,
     compressor: null,
-    noise: null,
+    effects: null,
     ensemble: null,
     nextBird: 0,
     nextSceneCheck: 0,
@@ -482,6 +483,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       audio.music.connect(audio.master);
       audio.master.connect(audio.compressor);
       audio.compressor.connect(audio.context.destination);
+      audio.effects = effectMixer(audio.context, audio.sfx);
       audio.ensemble = soundscape(audio.context, audio);
       audio.nextBird = audio.context.currentTime + 3.4;
     }
@@ -508,19 +510,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       audio.master.gain.setTargetAtTime(muted ? 0 : audio.levels.master, audio.context.currentTime, 0.02);
     }
     if (game.state === "playing") showBanner(muted ? "Sound muted" : "Sound on", 1.5);
-  }
-
-  function soundRecentlyPlayed(name, interval = 0.04) {
-    const ctx = ensureAudio();
-    if (!ctx) {
-      return true;
-    }
-    const last = audio.lastPlayed.get(name) || -Infinity;
-    if (ctx.currentTime - last < interval) {
-      return true;
-    }
-    audio.lastPlayed.set(name, ctx.currentTime);
-    return false;
   }
 
   function audioBus(bus) {
@@ -565,43 +554,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     oscillator.stop(start + duration + 0.03);
   }
 
-  function noiseBuffer(ctx) {
-    if (audio.noise) {
-      return audio.noise;
-    }
-    const length = Math.floor(ctx.sampleRate * 0.36);
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < length; i += 1) {
-      channel[i] = (Math.random() * 2 - 1) * (1 - i / length);
-    }
-    audio.noise = buffer;
-    return buffer;
-  }
-
-  function playNoise(duration, options = {}) {
-    const ctx = ensureAudio();
-    if (!ctx || !audio.master) {
-      return;
-    }
-    const start = ctx.currentTime + (options.delay || 0);
-    const source = ctx.createBufferSource();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-    source.buffer = noiseBuffer(ctx);
-    filter.type = options.filterType || "bandpass";
-    filter.frequency.setValueAtTime(options.frequency || 900, start);
-    filter.Q.value = options.q || 1.2;
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, options.gain || 0.05), start + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(audioBus(options.bus));
-    source.start(start);
-    source.stop(start + duration + 0.03);
-  }
-
   function audioPositionIntensity(position, maxDistance = 42, floor = 0) {
     if (!position) {
       return 1;
@@ -619,58 +571,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function playPositionalSfx(name, position, intensity = 1, maxDistance = 42) {
     const amount = audioPositionIntensity(position, maxDistance) * intensity;
-    if (amount < 0.04) {
-      return;
-    }
-    playSfx(name, amount);
+    if (amount < .04) return;
+    const listener = player.group?.position || player.position;
+    const dx = position.x - listener.x, dz = position.z - listener.z;
+    playSfx(name, amount, directionPan(dx, dz, game.cameraYaw), Math.hypot(dx,dz) / maxDistance);
   }
 
-  function currentPlayerSurface() {
-    if (isPlayerMounted()) {
-      const mount = game.exploration.horse;
-      return mount && mount.locomotion === "hover" ? "hover" : "horse";
-    }
-    if (localPlayerInSharedActivity() || game.mode !== "exploration") {
-      return "sand";
-    }
-    const local = explorationLocalPosition(player.position, tmpVec);
-    if (bridgeAt(local.x,local.z)) return "stone";
-    if (bankDistance(local.x,local.z)<7) return "mud";
-    const biome = biomeAt(local.x, local.z);
-    if (biome === "desert") {
-      return "sand";
-    }
-    if (biome === "mountain") {
-      return "stone";
-    }
-    if (biome === "swamp") {
-      return "mud";
-    }
-    return "grass";
-  }
-
-  function playFootstep(surface, intensity = 1, busName = "player") {
-    const throttleName = "step-" + busName + "-" + surface;
-    if (soundRecentlyPlayed(throttleName, surface === "horse" ? 0.08 : 0.055)) {
-      return;
-    }
-    const amount = clamp(intensity, 0.08, 1.35);
-    if (surface === "horse") {
-      playNoise(0.07, { filterType: "lowpass", frequency: 420, gain: 0.011 * amount, q: 0.7 });
-      playTone(96, 0.055, { type: "triangle", endFrequency: 64, gain: 0.006 * amount, delay: 0.01 });
-    } else if (surface === "hover") {
-      // Drake wing wash: a soft low air pulse instead of hoofbeats.
-      playNoise(0.16, { filterType: "lowpass", frequency: 300, gain: 0.0075 * amount, q: 0.6 });
-    } else if (surface === "sand") {
-      playNoise(0.09, { filterType: "bandpass", frequency: 940, gain: 0.0065 * amount, q: 0.55 });
-    } else if (surface === "stone") {
-      playNoise(0.045, { filterType: "highpass", frequency: 1280, gain: 0.0055 * amount, q: 0.8 });
-      playTone(185, 0.04, { type: "triangle", endFrequency: 130, gain: 0.0032 * amount });
-    } else if (surface === "mud") {
-      playNoise(0.1, { filterType: "lowpass", frequency: 360, gain: 0.0075 * amount, q: 0.8 });
-    } else {
-      playNoise(0.075, { filterType: "bandpass", frequency: 1250, gain: 0.0052 * amount, q: 0.65 });
-    }
+  function walkingSurface(position) {
+    if (localPlayerInSharedActivity() || game.mode !== "exploration") return "sand";
+    const {origin} = game.exploration;
+    const x = position.x - origin.x, z = position.z - origin.z;
+    if (bridgeAt(x,z) || currentDelve() || currentCave()) return "stone";
+    if (bankDistance(x,z) < 7) return "mud";
+    if (overlapsRoad(x,z,0)) return "dirt";
+    const biome = biomeAt(x,z);
+    return biome === "desert" ? "sand" : biome === "mountain" ? "stone" : biome === "swamp" ? "mud" : "grass";
   }
 
   function playBirdChirp(biome) {
@@ -779,6 +694,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return Math.max(value, 1-smoothstep(0,22,distance-Math.max(lake.rx,lake.rz)));
     }, biome==="swamp" ? .45 : 0) : id==="underworks" || id==="undertow" ? .64 : 0;
     const mill = outdoors ? 1-smoothstep(3,20,Math.hypot(x-beacons[0].x,z-beacons[0].z)) : 0;
+    audio.effects.location(vault, town || visit.active);
     audio.ensemble.update(id, score[id] || MUSIC_THEMES[id], {
       town, night, biome, arena, vault, danger, wet, mill, dialog: !questDialog.hidden
     });
@@ -790,7 +706,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   // Consume one landing from the final displayed pose, even when the
   // simulation has taken multiple substeps. Dust also works with sound off.
-  function movementFeedback(actor, mount, speed, id) {
+  function movementFeedback(actor, mount, speed) {
     const motion = mount ? mount.motion : actor.motion;
     if (!motion || motion.contactIndex === motion.lastContact) return;
     const first = motion.lastContact === undefined;
@@ -798,41 +714,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const local = actor === player;
     if (first || speed < .5 || actor.rollTimer > 0 || mount?.vault ||
         game.state !== "playing" || (local ? !questDialog.hidden : !actor.playing || !actor.group.visible)) return;
-    const gain = local ? 1 : audioPositionIntensity(actor.group.position, 34);
-    if (gain <= 0) return;
-    const surface = local ? currentPlayerSurface() : remotePlayerSurface(actor);
+    if (!local && !audioPositionIntensity(actor.group.position,34)) return;
+    const surface = mount ? (mount.locomotion === "hover" ? "hover" : "horse")
+      : walkingSurface(actor.group.position);
     if (motion.planted && !quietMotion.checked && (!local || !nearView)) {
       const tint = surface === "mud" ? 0x966c51 : surface === "stone" ? 0xcfc3a6 : 0xeac286;
       brush.burst(motion.planted.getWorldPosition(tmpVec), tint, mount ? 4 : 3, "step");
     }
     if (!audio.context || audio.muted) return;
     const amount = clamp(speed / (mount ? 9.4 : 5.8), local ? .45 : .32, local ? 1.2 : .78);
-    playFootstep(surface, amount * gain, local ? "player" : "remote-" + id);
-  }
-
-  function enemySurface(enemy) {
-    if (enemy.type === "dragon" || enemy.type === "wisp") {
-      return "";
-    }
-    if (localPlayerInSharedActivity() || game.mode !== "exploration") {
-      return "sand";
-    }
-    const local = explorationLocalPosition(enemy.position, tmpVec);
-    const biome = biomeAt(local.x, local.z);
-    if (biome === "desert") {
-      return "sand";
-    }
-    if (biome === "mountain") {
-      return "stone";
-    }
-    if (biome === "swamp") {
-      return "mud";
-    }
-    return "grass";
+    if (local) playSfx(surface, amount);
+    else playPositionalSfx(surface, actor.group.position, amount, 34);
   }
 
   function updateEnemyMovementAudio(enemy, dt) {
-    if (!enemy || enemy.dead || enemy.state === "attack" || enemy.state === "lunge" || enemy.state === "pulse") {
+    if (!audio.context || audio.muted || !audio.levels.sfx || !enemy || enemy.dead || enemy.state === "attack" || enemy.state === "lunge" || enemy.state === "pulse") {
       return;
     }
     if (enemy.type === "dragon") {
@@ -858,57 +754,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (speed < 0.45 || audioPositionIntensity(enemy.position, 30) <= 0) {
       return;
     }
-    const surface = enemySurface(enemy);
     const scuttles = enemy.type === "spider" || enemy.type === "sunScorpion";
-    const stride = scuttles ? 0.72 : enemy.type === "briarBeast" || enemy.type === "frostHart" ? 0.84 : surface === "mud" ? 0.95 : 1.08;
+    const stride = scuttles ? 0.72 : enemy.type === "briarBeast" || enemy.type === "frostHart" ? 0.84 : enemy.type === "bogLurker" ? 0.95 : 1.08;
     enemy.audioStepDistance = (enemy.audioStepDistance || Math.random() * stride) + speed * dt;
     if (enemy.audioStepDistance >= stride) {
       enemy.audioStepDistance %= stride;
-      playPositionalSfx(scuttles ? "spiderStep" : "enemyFoot", enemy.position, clamp(speed / 4.8, 0.35, 1.0), 30);
+      const surface = walkingSurface(enemy.position);
+      const sound = scuttles ? "spiderStep" : enemy.type === "sandViper" ? "slither"
+        : surface === "mud" || surface === "sand" ? surface : "enemyFoot";
+      playPositionalSfx(sound, enemy.position, clamp(speed / 4.8, .35, .95), 30);
     }
   }
 
-  function remotePlayerSurface(remote) {
-    if (remote.mounted) {
-      return remote.horse?.locomotion === "hover" ? "hover" : "horse";
-    }
-    if (localPlayerInSharedActivity() || game.mode !== "exploration") {
-      return "sand";
-    }
-    const local = explorationLocalPosition(remote.group.position, tmpVec);
-    const biome = biomeAt(local.x, local.z);
-    if (biome === "desert") {
-      return "sand";
-    }
-    if (biome === "mountain") {
-      return "stone";
-    }
-    if (biome === "swamp") {
-      return "mud";
-    }
-    return "grass";
-  }
-
+  // Both the host and a replicated windup use the same warning. Release
+  // sounds come from the projectile itself, so interrupted shots stay silent.
   function playEnemyStateSound(enemy, previousState, previousAttackType) {
-    if (!enemy || enemy.dead || previousState === enemy.state && previousAttackType === enemy.attackType) {
-      return;
-    }
-    const position = enemy.group ? enemy.group.position : enemy.position;
-    if (enemy.type === "dragon" && previousState !== "fire" && enemy.state === "fire") {
-      playPositionalSfx("dragonRoar", position, 1.0, 72);
-    } else if (enemy.type === "spider" && previousState !== "lunge" && enemy.state === "lunge") {
-      playPositionalSfx("spiderLunge", position, 0.95, 38);
-    } else if (enemy.type === "wisp" && previousState !== "pulse" && enemy.state === "pulse") {
-      playPositionalSfx("wispPulse", position, 0.9, 42);
-    } else if (enemy.type === "wisp" && previousState !== "hex" && enemy.state === "hex") {
-      playPositionalSfx("wispPulse", position, 0.8, 44);
-    } else if (enemy.type === "banditArcher" && previousState !== "draw" && enemy.state === "draw") {
-      playPositionalSfx("arrow", position, 0.6, 42);
-    } else if ((enemy.type === "sandViper" || enemy.type === "sunScorpion") && previousState !== "spit" && enemy.state === "spit") {
-      playPositionalSfx("spiderLunge", position, 0.7, 40);
-    } else if (enemy.state === "attack" && (previousState !== "attack" || previousAttackType !== enemy.attackType)) {
-      playPositionalSfx(enemy.attackType === "heavy" ? "barbarianHeavy" : "barbarianAttack", position, 0.9, 36);
-    }
+    if (enemy.dead || (previousState === enemy.state && previousAttackType === enemy.attackType)) return;
+    const position = enemy.group?.position || enemy.position;
+    const move = enemyMove(enemy);
+    if (!move || enemy.attackHitDone) return;
+    playPositionalSfx(move.warning, position, move.stun ? 1.1 : .9, move.kind === "fire" ? 72 : 40);
   }
 
   function updateAudio() {
@@ -918,116 +783,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateAmbienceAndMusic();
   }
 
-  function playSfx(name, intensity = 1) {
-    const amount = clamp(intensity, 0.05, 1.8);
-    if (soundRecentlyPlayed(name, name === "enemyHit" ? 0.055 : name === "hit" ? 0.08 : 0.035)) {
-      return;
-    }
-    if (audio.ensemble.cue(name, amount)) return;
-    if (name === "slash") {
-      playNoise(0.14, { frequency: 1450, gain: 0.035 * amount, q: 0.7 });
-      playTone(220, 0.08, { type: "triangle", endFrequency: 95, gain: 0.035 * amount, delay: 0.035 });
-    } else if (name === "burst") {
-      playTone(170, 0.22, { type: "sine", endFrequency: 92, gain: 0.07 * amount });
-      playNoise(0.18, { frequency: 620, gain: 0.035 * amount, q: 0.9 });
-    } else if (name === "bash") {
-      playNoise(0.13, { filterType: "lowpass", frequency: 520, gain: 0.07 * amount });
-      playTone(94, 0.13, { type: "triangle", endFrequency: 58, gain: 0.065 * amount });
-    } else if (name === "enemyHit") {
-      playNoise(0.1, { frequency: 850, gain: 0.04 * amount });
-      playTone(180, 0.08, { type: "triangle", endFrequency: 118, gain: 0.035 * amount });
-    } else if (name === "hit") {
-      playNoise(0.12, { frequency: 650, gain: 0.052 * amount });
-      playTone(122, 0.13, { type: "sawtooth", endFrequency: 72, gain: 0.035 * amount });
-    } else if (name === "crowns") {
-      playNoise(.065, {frequency: 2650, q: 1.6, gain: .016 * amount});
-      playTone(740, .075, {type:"sine", gain:.018*amount, attack:.004});
-      playTone(1110, .115, {type:"sine", gain:.012*amount, attack:.005, delay:.046});
-    } else if (name === "potion") {
-      playTone(420, 0.1, { type: "sine", endFrequency: 640, gain: 0.04 * amount });
-      playTone(700, 0.14, { type: "sine", endFrequency: 980, gain: 0.035 * amount, delay: 0.07 });
-    } else if (name === "arrow") {
-      playNoise(0.08, { frequency: 2400, gain: 0.03 * amount, q: 0.5 });
-      playTone(320, 0.1, { type: "triangle", endFrequency: 130, gain: 0.03 * amount, delay: 0.015 });
-    } else if (name === "flamingArrow") {
-      playNoise(0.08, { frequency: 2400, gain: 0.026 * amount, q: 0.55 });
-      playTone(320, 0.1, { type: "triangle", endFrequency: 130, gain: 0.026 * amount, delay: 0.012 });
-      playNoise(0.17, { frequency: 1080, gain: 0.024 * amount, q: 0.9, delay: 0.02 });
-      playTone(480, 0.08, { type: "triangle", endFrequency: 760, gain: 0.012 * amount, delay: 0.035 });
-    } else if (name === "flamingArrowImpact") {
-      playNoise(0.1, { filterType: "lowpass", frequency: 640, gain: 0.032 * amount, q: 0.7 });
-      playNoise(0.055, { frequency: 2800, gain: 0.018 * amount, q: 1.1, delay: 0.015 });
-      playTone(150, 0.075, { type: "triangle", endFrequency: 90, gain: 0.018 * amount });
-    } else if (name === "pierce") {
-      playNoise(0.12, { frequency: 1900, gain: 0.04 * amount, q: 0.6 });
-      playTone(210, 0.18, { type: "sawtooth", endFrequency: 95, gain: 0.04 * amount, delay: 0.02 });
-    } else if (name === "roll") {
-      playNoise(0.16, { filterType: "lowpass", frequency: 460, gain: 0.045 * amount });
-      playTone(140, 0.12, { type: "sine", endFrequency: 90, gain: 0.03 * amount });
-    } else if (name === "thrust") {
-      // Quick air-cut plus a low haft grunt: a spear jab, brighter than slash.
-      playNoise(0.1, { frequency: 1850, gain: 0.032 * amount, q: 0.6 });
-      playTone(190, 0.09, { type: "triangle", endFrequency: 88, gain: 0.032 * amount, delay: 0.025 });
-    } else if (name === "shove") {
-      // Blunt wooden shunt: lowpass thud with a short knock.
-      playNoise(0.12, { filterType: "lowpass", frequency: 480, gain: 0.06 * amount });
-      playTone(120, 0.1, { type: "square", endFrequency: 70, gain: 0.03 * amount, delay: 0.01 });
-    } else if (name === "moulinet") {
-      // Two whooshes as the halberd carries through the full turn.
-      playNoise(0.16, { frequency: 1150, gain: 0.034 * amount, q: 0.7 });
-      playNoise(0.14, { frequency: 1500, gain: 0.028 * amount, q: 0.7, delay: 0.16 });
-      playTone(160, 0.14, { type: "triangle", endFrequency: 95, gain: 0.024 * amount, delay: 0.08 });
-    } else if (name === "hook") {
-      // Metallic catch then a dragging scrape toward the player.
-      playTone(620, 0.07, { type: "square", endFrequency: 410, gain: 0.03 * amount });
-      playNoise(0.18, { filterType: "bandpass", frequency: 900, gain: 0.03 * amount, q: 1.1, delay: 0.05 });
-      playTone(140, 0.12, { type: "triangle", endFrequency: 90, gain: 0.024 * amount, delay: 0.08 });
-    } else if (name === "skewer") {
-      // Charge step plus a deep committed punch-through.
-      playNoise(0.12, { filterType: "lowpass", frequency: 520, gain: 0.04 * amount });
-      playNoise(0.1, { frequency: 2000, gain: 0.03 * amount, q: 0.6, delay: 0.08 });
-      playTone(150, 0.2, { type: "sawtooth", endFrequency: 68, gain: 0.04 * amount, delay: 0.06 });
-    } else if (name === "uiMove") {
-      playTone(330, 0.04, { type: "triangle", endFrequency: 385, gain: 0.018 * amount });
-    } else if (name === "uiBack") {
-      playTone(420, 0.07, { type: "triangle", endFrequency: 250, gain: 0.024 * amount });
-    } else if (name === "enemyFoot") {
-      playNoise(0.075, { filterType: "lowpass", frequency: 560, gain: 0.0055 * amount, q: 0.7 });
-      playTone(110, 0.045, { type: "triangle", endFrequency: 82, gain: 0.0025 * amount });
-    } else if (name === "spiderStep") {
-      playNoise(0.045, { filterType: "bandpass", frequency: 1850, gain: 0.0048 * amount, q: 1.35 });
-      playTone(155, 0.035, { type: "square", endFrequency: 118, gain: 0.0016 * amount });
-    } else if (name === "dragonFlap") {
-      playNoise(0.18, { filterType: "lowpass", frequency: 330, gain: 0.04 * amount, q: 0.55 });
-      playTone(74, 0.12, { type: "triangle", endFrequency: 52, gain: 0.018 * amount });
-    } else if (name === "dragonRoar") {
-      playTone(92, 0.46, { type: "sawtooth", endFrequency: 54, gain: 0.052 * amount, attack: 0.035 });
-      playNoise(0.5, { filterType: "lowpass", frequency: 420, gain: 0.048 * amount, q: 0.6, delay: 0.03 });
-    } else if (name === "dragonFire") {
-      playNoise(0.28, { filterType: "bandpass", frequency: 780, gain: 0.055 * amount, q: 0.8 });
-      playTone(138, 0.22, { type: "sawtooth", endFrequency: 220, gain: 0.028 * amount });
-    } else if (name === "fireballImpact") {
-      playNoise(0.2, { filterType: "lowpass", frequency: 520, gain: 0.058 * amount, q: 0.7 });
-      playTone(116, 0.16, { type: "triangle", endFrequency: 64, gain: 0.042 * amount });
-    } else if (name === "barbarianAttack") {
-      playTone(150, 0.16, { type: "sawtooth", endFrequency: 102, gain: 0.036 * amount, attack: 0.018 });
-      playNoise(0.1, { filterType: "bandpass", frequency: 760, gain: 0.025 * amount, q: 0.8, delay: 0.03 });
-    } else if (name === "barbarianHeavy") {
-      playTone(112, 0.3, { type: "sawtooth", endFrequency: 64, gain: 0.048 * amount, attack: 0.025 });
-      playNoise(0.16, { filterType: "lowpass", frequency: 420, gain: 0.04 * amount, q: 0.72, delay: 0.08 });
-    } else if (name === "spiderLunge") {
-      playNoise(0.16, { filterType: "bandpass", frequency: 2100, gain: 0.038 * amount, q: 1.4 });
-      playTone(190, 0.09, { type: "square", endFrequency: 122, gain: 0.016 * amount });
-    } else if (name === "wispPulse") {
-      playTone(520, 0.18, { type: "sine", endFrequency: 860, gain: 0.034 * amount, attack: 0.04 });
-      playTone(1040, 0.16, { type: "triangle", endFrequency: 620, gain: 0.018 * amount, delay: 0.05 });
-    } else if (name === "wispHum") {
-      playTone(392, 0.38, { type: "sine", endFrequency: 415, gain: 0.014 * amount, attack: 0.08 });
-      playTone(784, 0.22, { type: "sine", endFrequency: 740, gain: 0.008 * amount, delay: 0.04 });
-    } else if (name === "remoteImpact") {
-      playNoise(0.12, { filterType: "bandpass", frequency: 720, gain: 0.032 * amount, q: 0.7 });
-      playTone(165, 0.08, { type: "triangle", endFrequency: 92, gain: 0.022 * amount });
-    }
+  function playSfx(name, intensity = 1, pan = 0, distance = null) {
+    if (!audio.levels.sfx || !ensureAudio()) return;
+    const amount = clamp(intensity, 0, 1.8);
+    if (audio.effects.play(name, amount, pan, distance)) return;
+    // Musical cues use the instruments of the current score.
+    const now = audio.context.currentTime;
+    if (now - (audio.lastPlayed.get(name) ?? -Infinity) < .1) return;
+    if (audio.ensemble.cue(name, amount)) audio.lastPlayed.set(name, now);
   }
 
   const createMaterialDetailTexture = makePrintShop(renderer);
@@ -1895,7 +1658,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (wearable) progress.equipment.apparel = id;
     else progress.equipment.weapon = id;
-    playSfx("ui", 1);
+    playSfx("equip");
     showBanner(wearable ? "Wearing " + apparelDefs[id].name
       : "Kit: " + equipmentDefs[id].name + (handheldMode ? " - Menu to swap" : " - G to swap"), 2.2);
     applyProgressionStats(false);
@@ -2822,7 +2585,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     inventory.push(normalized);
     if (showMessage) {
       showBanner("Stored " + storedPotionName(normalized) + " " + inventory.length + "/" + unlockedSlots, 2.2);
-      playSfx("ui", 0.75);
+      playSfx("bottle", .82);
     }
     saveProgress();
     updateHud();
@@ -6326,7 +6089,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       site.mask |= 1<<index;
       saved.caveFinds[plan.id]=site.mask;
       spawnImpact(player.group.position,0xffd377,18,"boon");
-      playSfx("beacon",1);
+      playSfx("rune");
       showBanner(plan.relic+" · "+(site.mask===3 ? "2/2 · Find the deep ascent" : "1/2"));
       saveProgress();
       return true;
@@ -6362,7 +6125,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       awardExplorationXp(plan.xp);
       showBanner(plan.name+" cleared · +"+fieldXp(plan.xp)+" XP · +"+plan.crowns+" crowns",4);
     } else showBanner(enter ? plan.name+" · Gather both gold fragments and defeat "+plan.boss : "Back in Suncrest Vale",4);
-    playSfx("beacon",1);
+    playSfx(kind === "claim" ? "level" : "cavern");
     saveProgress();
     updateHud();
     updateQuestLog();
@@ -6444,7 +6207,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (!result) continue;
       const set = result.bonus ? "Set complete" : (find.beacon ? "Beacons " : "Treasure ") + result.count + "/" + result.total;
       announceCrowns(result.amount,find.name+" · "+set);
-      playSfx("beacon",.8);
+      playSfx("crowns");
       spawnImpact(player.group.position,0xffd260,14,"boon");
       saveProgress();
     }
@@ -6612,7 +6375,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           if (canReachDelvePoint(player.position,point,11)) site.seen |= 1<<i;
         });
         if (site.lastMask !== undefined && site.lastMask !== site.mask) {
-          playSfx("beacon",.8);
+          playSfx(site.mask === 3 ? "vault" : site.mask ? "rune" : "uiBack");
           showBanner(site.mask === 3 ? "Vault open · "+(site.plan.theme === "sun" ? "By the entrance" : "Beyond the altar")
             : site.mask ? site.plan.hint : "The flame faded · Try again",2.5);
         } else if (site.lastCount && !site.remaining) showBanner("Guardians slain · Claim the altar",3);
@@ -7057,7 +6820,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       node.respawnTimer = 80 + (node.bobSeed % 8) * 5;
       node.group.visible = false;
       spawnImpact(node.position, 0xa8d97a, 10, "boon");
-      playSfx("quest", 0.55);
+      playSfx("gather", 0.85);
       if (!progression.exploration.herbHintSeen) {
         progression.exploration.herbHintSeen = true;
         showBanner("Valley herbs " + herbCount() + "/" + HERB_POUCH_CAP + " - every village well has a potion bench" + (handheldMode ? " (tap Brew)" : " (E to brew)"), 3.6);
@@ -7282,7 +7045,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     rebuildActiveMount();
     spawnImpact(game.exploration.horse.position, 0x9fffd1, 16, "boon");
     showBanner("Mount: " + (mountDisplayNames[next] || next));
-    playSfx("quest", 0.8);
+    playSfx("mount", 0.8);
     saveProgress();
     sendOnlineMessage({ kind: "state", state: serializePlayerState() });
     return true;
@@ -7321,6 +7084,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.velocity.multiplyScalar(0.25);
       player.group.visible = true;
       startVault(horse, player.group.position, player.position, false, quietMotion.checked);
+      playSfx("dismount");
       showBanner("Dismounted");
       return true;
     }
@@ -7328,6 +7092,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return false;
     }
     startVault(horse, player.group.position, horse.group.position, true, quietMotion.checked);
+    playSfx("mount");
     horse.mounted = true;
     horse.yaw = player.yaw;
     player.attacking = false;
@@ -7547,7 +7312,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         item.visibleActive = false;
         item.group.visible = false;
         spawnImpact(item.position, item.color || 0x9fffd1, 12, "boon");
-        playSfx("quest", 0.7);
+        playSfx("gather", 1);
         awardExplorationXp(5);
         updateQuestProgress(item.questId, 1);
       }
@@ -7666,6 +7431,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     talkPrompt.hidden = doorHint.hidden = true;
     learnPlace(progression.exploration, "house-" + door.id);
     visit.open(door);
+    playSfx("doorOpen");
     document.exitPointerLock?.();
     saveProgress();
   }
@@ -7679,7 +7445,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateHud();
     updateQuestMap();
     updateTalkPrompt();
-    playSfx("uiBack",.7);
+    playSfx("doorClose");
     if (lock && game.state==="playing") requestGamePointerLock();
   }
 
@@ -8254,7 +8020,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.activeBench) game.activeBench.stir = 1;
     if (room) {
       storedPotions().push(item);
-      playSfx("potion", 0.95);
+      playSfx("brew", 1);
     } else {
       applyStoredPotion(item);
     }
@@ -8852,7 +8618,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
     }
     journalDetails.scrollTop = 0;
-    if (focus) tab.focus({preventScroll:true});
+    if (focus) {
+      playSfx("page",.72);
+      tab.focus({preventScroll:true});
+    }
   }
 
   function preferNearbyMap() {
@@ -8956,7 +8725,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       }
       saveProgress();
-      playSfx(item.owned ? "ui" : "quest",.8);
+      playSfx(item.owned ? "equip" : "crowns",.98);
       sendOnlineMessage({kind:"state",state:serializePlayerState()});
       updateHud();
       showJournalGear();
@@ -13535,10 +13304,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // same replicated fireball pipeline; only the look and impact cue differ.
   function fireballVariantStyle(variant) {
     if (variant === "venom") {
-      return { shellMat: materials.venomOrb, coreMat: materials.venomOrbCore, glow: 0x8fd94a, impact: 0x9be04a, impactSfx: "spiderLunge" };
+      return { shellMat: materials.venomOrb, coreMat: materials.venomOrbCore, glow: 0x8fd94a, impact: 0x9be04a, impactSfx: "venomImpact" };
     }
     if (variant === "hex") {
-      return { shellMat: materials.hexOrb, coreMat: materials.hexOrbCore, glow: 0x6ff0cf, impact: 0x8affd2, impactSfx: "wispPulse" };
+      return { shellMat: materials.hexOrb, coreMat: materials.hexOrbCore, glow: 0x6ff0cf, impact: 0x8affd2, impactSfx: "hexImpact" };
     }
     return { shellMat: materials.fire, coreMat: materials.fireCore, glow: 0xff7b2e, impact: 0xff7b2e, impactSfx: "fireballImpact" };
   }
@@ -13562,7 +13331,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       head.rotation.x = -Math.PI / 2;
       const fletch = makeBox(0.014, 0.1, 0.16, materials.banditTunic, 0, 0, 0.34);
       group.add(shaft, head, fletch);
-      style = { impact: 0xe7d4a6, impactSfx: "fireballImpact" };
+      style = { impact: 0xe7d4a6, impactSfx: "arrowImpact" };
     } else {
       style = fireballVariantStyle(variant);
       shell = new THREE.Mesh(new THREE.DodecahedronGeometry(.19), style.shellMat.clone());
@@ -13612,7 +13381,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!fireball) {
       fireball = createFireballVisual(state);
       game.fireballs.push(fireball);
-      playPositionalSfx("dragonFire", fireball.group.position, 0.75, 70);
+      const sound = fireball.variant === "arrow" ? "arrow" : fireball.variant === "venom" ? "spit"
+        : fireball.variant === "hex" ? "hex" : "dragonFire";
+      playPositionalSfx(sound, fireball.group.position, .75, sound === "dragonFire" ? 70 : 46);
     }
     fireball.remoteControlled = true;
     fireball.networkTargetPosition = fireball.networkTargetPosition || new THREE.Vector3();
@@ -13845,7 +13616,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const position = new THREE.Vector3(effect.x || 0, effect.y || 0, effect.z || 0);
       if (effect.enemyId) showStrikeCue(position, effect.reward);
       spawnImpact(position, effect.color || 0xffffff, effect.count || 10, effect.kill ? "kill" : "hit");
-      playPositionalSfx(effect.sfx || "remoteImpact", position, effect.sfxIntensity || 0.8, effect.sfxDistance || 42);
+      playPositionalSfx(effect.sfx || "enemyHit", position, effect.sfxIntensity || 0.8, effect.sfxDistance || 42);
       return;
     }
     if (effect.type === "action" && effect.state) {
@@ -13906,7 +13677,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       healAmount: potion.healAmount,
       fullHeal: potion.fullHeal
     });
-    broadcastOnlineEffect({ type: "impact", x: potion.position.x, y: 0, z: potion.position.z, color: potionPickupColor(potion), count: 16, sfx: "potion", sfxIntensity: 0.9, sfxDistance: 36 });
+    const sfx = wantsStore ? "bottle" : "potion";
+    playPositionalSfx(sfx,potion.position,.9,36);
+    broadcastOnlineEffect({ type: "impact", ownerId: message.id, x: potion.position.x, y: 0, z: potion.position.z, color: potionPickupColor(potion), count: 16, sfx, sfxIntensity: 0.9, sfxDistance: 36 });
   }
 
   function handleRemotePotionDrop(message) {
@@ -13937,8 +13710,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       activityId: inArena ? game.exploration.arenaActivity.activityId : ""
     }));
     trimPotionDrops();
-    playSfx("potion", 0.85);
-    broadcastOnlineEffect({ type: "impact", ownerId: message.id, x, y: 0, z, color: 0x7ae8ff, count: 12, sfx: "potion", sfxIntensity: 0.85, sfxDistance: 36 });
+    playPositionalSfx("bottle", {x,z}, .85, 36);
+    broadcastOnlineEffect({ type: "impact", ownerId: message.id, x, y: 0, z, color: 0x7ae8ff, count: 12, sfx: "bottle", sfxIntensity: 0.85, sfxDistance: 36 });
     sendWorldSnapshot(true);
   }
 
@@ -14005,8 +13778,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const impact = target.position.clone();
     impact.y += 1.05;
     spawnImpact(impact, color, 12, outcome === "ward" ? "parry" : outcome);
-    const sound = outcome === "parry" ? "parry" : outcome === "evade" ? "roll"
-      : outcome === "hit" ? "remoteImpact" : "block";
+    const sound = outcome === "parry" ? "parry" : outcome === "evade" ? "evade"
+      : outcome === "hit" ? "enemyHit" : "block";
     playPositionalSfx(sound, impact, .8, 36);
   }
 
@@ -14653,7 +14426,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           remote.group.worldToLocal(landing);
         }
       }
-      movementFeedback(remote, remote.mounted ? remote.horse : null, remoteSpeed, id);
+      movementFeedback(remote, remote.mounted ? remote.horse : null, remoteSpeed);
       if (!quietMotion.checked) remote.marker.rotation.z += dt * 0.9;
       if (clock.elapsedTime - (remote.lastSeen || 0) > 12) {
         forgetRoomPlayer(id);
@@ -14694,23 +14467,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!hero?.abilities.some(ability => ability.id === action)
         || (numberOrZero(state.level) || 1) < abilityUnlockLevels[action]) return;
     const source = new THREE.Vector3(state.x || 0, 0, state.z || 0);
-    if (action === "lightning" || action === "frostbind") {
-      playPositionalSfx("lightning", source, 0.82, 42);
-    } else if (action === "burst" || action === "stormcrown") {
-      playPositionalSfx("burst", source, action === "stormcrown" ? 1.0 : 0.82, 36);
-    } else if (action === "bash") {
-      playPositionalSfx("bash", source, 0.82, 32);
-    } else if (action === "arrow" || action === "pierce" || action === "heartseeker" || action === "parting") {
-      playPositionalSfx(action === "pierce" ? "flamingArrow" : action === "heartseeker" ? "pierce" : "arrow", source, 0.8, 36);
-    } else if (action === "roll") {
-      playPositionalSfx("roll", source, 0.7, 24);
-    } else if (action === "resolve") {
-      playPositionalSfx("block", source, 0.8, 28);
-    } else if (action === "thrust" || action === "shove" || action === "moulinet" || action === "hook" || action === "skewer") {
-      playPositionalSfx(action, source, 0.8, 30);
-    } else {
-      playPositionalSfx("slash", source, 0.78, 30);
-    }
+    playPositionalSfx(action, source, .8, action === "roll" ? 24 : 40);
     triggerRemoteActionPose(action, state);
     if (options.broadcast) {
       broadcastOnlineEffect({ type: "action", ownerId: state.id || "", action, state });
@@ -16579,7 +16336,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       activityId: activity ? activity.activityId : ""
     }));
     trimPotionDrops();
-    playSfx("potion", 1);
+    playSfx("bottle", 1);
   }
 
   function dropDragonHealthPotion(enemy) {
@@ -16601,7 +16358,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       activityId: activity ? activity.activityId : ""
     }));
     trimPotionDrops();
-    playSfx("potion", 0.8);
+    playPositionalSfx("bottle", dropPosition, .8, 36);
   }
 
   function dropWizardHealthPotion() {
@@ -16643,7 +16400,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.potionCooldown = player.potionCooldownMax;
       spawnImpact(dropPosition, 0x7ae8ff, 12);
       showBanner("Healing Draught dropped");
-      playSfx("potion", 0.85);
+      playSfx("bottle", .85);
       return true;
     }
     game.potions.push(createHealthPotion(dropPosition.x, dropPosition.z, {
@@ -16656,9 +16413,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     trimPotionDrops();
     player.potionCooldown = player.potionCooldownMax;
     spawnImpact(dropPosition, 0x7ae8ff, 12);
-    broadcastOnlineEffect({ type: "impact", x: dropPosition.x, y: 0, z: dropPosition.z, color: 0x7ae8ff, count: 12, sfx: "potion", sfxIntensity: 0.85, sfxDistance: 36 });
+    broadcastOnlineEffect({ type: "impact", x: dropPosition.x, y: 0, z: dropPosition.z, color: 0x7ae8ff, count: 12, sfx: "bottle", sfxIntensity: 0.85, sfxDistance: 36 });
     showBanner("Healing Draught dropped");
-    playSfx("potion", 0.85);
+    playSfx("bottle", .85);
     return true;
   }
 
@@ -17222,7 +16979,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.attackTimer = contactBeat[kind] * player.attackDuration;
     player.attackHitDone = false;
     player.attackCooldown = Math.max(.24, (kind === "arrow" ? .6 : kind === "pierce" ? 1.1 : .85) - time);
-    playSfx(kind === "pierce" ? "flamingArrow" : kind === "heartseeker" ? "pierce" : "arrow", .83 + .19 * power);
+    playSfx(kind, .83 + .19 * power);
     sendOnlineAction(kind);
   }
 
@@ -17245,7 +17002,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         showAbilityLocked("arrow");
         return;
       }
-      return beginDraw(player, "arrow");
+      if (!beginDraw(player, "arrow")) return false;
+      playSfx("bowDraw", .74);
+      return true;
     } else if (player.character === "sentinel") {
       if (!hasAbility("thrust")) {
         showAbilityLocked("thrust");
@@ -17417,7 +17176,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       showBanner("Not enough focus");
       return false;
     }
-    return beginDraw(player, "pierce");
+    if (!beginDraw(player, "pierce")) return false;
+    playSfx("bowDraw", .74);
+    return true;
   }
 
   function startSentinelShove() {
@@ -17493,7 +17254,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.utilityCooldown = tuning.resolveCooldown;
       spawnImpact(player.position, 0xffd889, 18, "boon");
       showBanner("Warden's Resolve", 1.6);
-      playSfx("block", 1.15);
+      playSfx("resolve", 1.15);
       sendOnlineAction("resolve");
       return true;
     }
@@ -17518,7 +17279,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.attackCooldown = 0.6;
       player.attackHitDone = false;
       captureRangedAim();
-      playSfx("lightning", 0.8);
+      playSfx("frostbind", 0.8);
       sendOnlineAction("frostbind");
       return true;
     }
@@ -17594,7 +17355,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.attackDuration = 0.62;
       player.attackCooldown = 0.7;
       player.attackHitDone = false;
-      playSfx("slash", 1.15);
+      playSfx("sweep", 1.15);
       sendOnlineAction("sweep");
       return true;
     }
@@ -17615,7 +17376,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.attackDuration = 0.62;
       player.attackCooldown = 0.7;
       player.attackHitDone = false;
-      playSfx("burst", 1.2);
+      playSfx("stormcrown", 1.2);
       sendOnlineAction("stormcrown");
       return true;
     }
@@ -17628,7 +17389,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         showBanner("Not enough focus");
         return false;
       }
-      return beginDraw(player, "heartseeker");
+      if (!beginDraw(player, "heartseeker")) return false;
+      playSfx("bowDraw", .74);
+      return true;
     }
     if (player.character === "sentinel") {
       if (!hasAbility("skewer")) {
@@ -17677,7 +17440,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.invulnTimer = Math.max(player.invulnTimer || 0, DODGE_IFRAME_SECONDS);
     player.partingPoseTimer = 0.3;
     player.draw = null;
-    playSfx("arrow", 1.05);
+    playSfx("parting", 1.05);
     sendOnlineAction("parting");
   }
 
@@ -18130,8 +17893,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const maxProjectileDistance = game.mode === "exploration" ? game.exploration.radius + 28 : arenaRadius + 14;
       if (groundHit || projectile.life <= 0 || (dist > maxProjectileDistance && !caveAt(game.exploration,projectile.group.position))) {
         spawnImpact(projectile.group.position, impactColor, projectile.expireImpactCount ?? (projectile.type === "arrow" ? 6 : 10), "hit");
-        if (projectile.impactSfx && projectile.flaming) {
-          playPositionalSfx(projectile.impactSfx, projectile.group.position, 0.4, 30);
+        if (groundHit && projectile.type === "arrow") {
+          playPositionalSfx(projectile.impactSfx || "arrowImpact", projectile.group.position, .53, 30);
         }
         removeProjectile(projectile);
         game.playerProjectiles.splice(i, 1);
@@ -18226,7 +17989,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       brush.burst(impactPosition, 0x85ffc0, 16, "parry");
     } else if (reward?.label === "Guarded") {
       brush.burst(impactPosition, 0x7fcaff, 8, "block");
-      playPositionalSfx("block", impactPosition, .64, 24);
     } else if (reward?.label && !["Distant", "Already marked", "Weak shot", "Weak bolt"].includes(reward.label)) {
       brush.burst(impactPosition, reward.label === "Overload" ? 0x67ffff : 0xffdc77, 14, "parry");
     }
@@ -18291,14 +18053,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const impactColor = enemy.type === "dragon" ? 0xffb15d : enemy.type === "spider" ? 0xd9a648 : enemy.type === "wisp" ? 0x8affd2 : enemy.type === "briarBeast" ? 0xb9d678 : enemy.type === "banditArcher" ? 0xd9c08a : enemy.type === "sandViper" ? 0xc9b06a : enemy.type === "bonewarden" ? 0xe6e0c8 : enemy.type === "bogLurker" ? 0x86b06a : 0xffd19b;
     showStrikeCue(impactPosition, reward);
     spawnImpact(impactPosition, impactColor, enemy.type === "dragon" ? 14 : 10, enemy.health <= 0 ? "kill" : "hit");
-    playSfx("enemyHit", enemy.type === "dragon" ? 1.2 : 0.9);
+    const sfx = enemy.health <= 0 ? "fall" : reward?.guarded ? "block"
+      : reward?.label === "Guard break" ? "guardBreak"
+      : enemy.type === "bonewarden" || enemy.type === "bellDiver" ? "boneHit"
+      : enemy.type === "spider" || enemy.type === "sunScorpion" ? "shellHit"
+      : enemy.type === "wisp" ? "hexImpact" : "enemyHit";
+    playPositionalSfx(sfx, impactPosition, enemy.type === "dragon" ? 1.2 : .9);
     broadcastOnlineEffect({
       type: "impact",
       x: impactPosition.x,
       y: impactPosition.y || 0,
       z: impactPosition.z,
       color: impactColor,
-      hitBy: sourceId, reward, combatKey: combatKey(),
+      hitBy: sourceId, reward, sfx, combatKey: combatKey(),
       enemyId: enemy.netId, health: Math.max(0, Math.round(enemy.health)),
       openTime: enemy.openTime, sparkTime: enemy.sparkTime, stunned: enemy.stunned, interrupted,
       followUp: enemy.followUp ? { id: enemy.followUp.id, time: netRound(enemy.followUp.time) } : undefined,
@@ -18538,6 +18305,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.state = "chase";
     enemy.yaw = yawFromDirection(direction);
     if (tryEvade(enemy, target, distance, direction, game.playerProjectiles, wallBetween, enemyBodyHeight)) {
+      playPositionalSfx("evade", enemy.position, .86, 27);
       spawnImpact(enemy.group.position, 0xbfe9ff, 6, "evade");
       return;
     }
@@ -18719,7 +18487,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else if (event) {
         const full=event==="centre";
         spawnImpact(player.group.position,full?0x72ffd6:0xffc65e,full?17:7,"boon");
-        playSfx(full?"beacon":"ui",.55);
+        playSfx("trail",full ? 1 : .55);
         updateQuestMap();
       }
     }
@@ -18980,10 +18748,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.attackHitDone = false;
     enemy.volleyCount = 0;
     enemy.velocity.set(0, 0, 0);
-    if (melee) playPositionalSfx(move.kind === "heavy" ? "barbarianHeavy" : "barbarianAttack", enemy.position, .9, 36);
-    if (move.kind === "lunge" || move.kind === "spit") playPositionalSfx("spiderLunge", enemy.position, .87, 38);
-    if (move.kind === "hex" || move.kind === "pulse") playPositionalSfx("wispPulse", enemy.position, .88, 42);
-    if (move.kind === "fire") playPositionalSfx("dragonRoar", enemy.group.position, 1, 72);
+    playEnemyStateSound(enemy);
   }
 
   // The shot converges from its muzzle onto the committed line. Never read
@@ -19072,7 +18837,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // host honors for joiners who dodged on their own screen.
     if ((player.invulnTimer || 0) > 0) {
       spawnImpact(player.position, 0xbfe9ff, 8, "evade");
-      playSfx("roll", 0.7);
+      playSfx("evade", 0.7);
       showDefense("Evaded");
       return;
     }
@@ -19084,7 +18849,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ring.ward = false;
       showDefense("Ward absorbed");
       spawnImpact(player.group.position, 0x8dffd4, 15, "parry");
-      playSfx("block", 1.2);
+      playSfx("resolve", 1.2);
       return;
     }
     let finalDamage = damage;
@@ -19106,13 +18871,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       showDefense(player.guard > 0 ? "Blocked" : "Guard broken");
       finalDamage = Math.ceil(damage * (player.guard <= 0 ? 0.55 : 0.18));
       spawnImpact(player.position, 0x99ddff, 8, "block");
-      playSfx("block", 1);
+      playSfx(player.guard > 0 ? "block" : "guardBreak");
     } else {
       const angle = Math.atan2(-direction.x, direction.z) + game.cameraYaw;
       incomingHit.style.transform = "translate(-50%, -50%) rotate(" + angle + "rad)";
       flashFeedback(incomingHit, 550);
       spawnImpact(player.position, 0xff6350, 12);
-      playSfx("hit", 1);
+      playSfx(stun > 0 && !(player.stunGrace > 0) ? "stunned" : "hit");
     }
 
     if (player.resolveTimer > 0) {
@@ -19172,13 +18937,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (player.burstRing) player.burstRing.visible = false;
     player.body.material.emissive?.setRGB(0, 0, 0);
     if (kind === "death") {
-      playTone(142, .91, { endFrequency: 74, attack: .06, gain: .064 });
-      playNoise(.31, { filterType: "lowpass", frequency: 450, gain: .08, delay: .51 });
+      playSfx("death");
     } else {
-      const tones = kind === "arrival" ? [220, 330, 440, 494] : [147, 220, 294];
-      tones.forEach((pitch, i) => playTone(pitch, .9, {
-        delay: i * .22, gain: .031, attack: .09, endFrequency: pitch * 1.004
-      }));
+      playSfx(kind === "arrival" ? "arrival" : "revive");
     }
   }
 
@@ -19436,7 +19197,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const healed = Math.ceil(player.health - beforeHeal);
         spawnImpact(player.position, potionPickupColor(potion), 18, "boon");
         playSfx("potion", potion.fullHeal ? 1.25 : 0.95);
-        broadcastOnlineEffect({ type: "impact", x: player.position.x, y: 0, z: player.position.z, color: potionPickupColor(potion), count: 18 });
+        broadcastOnlineEffect({ type: "impact", x: player.position.x, y: 0, z: player.position.z, color: potionPickupColor(potion), count: 18, sfx: "potion" });
         showBanner(potion.fullHeal ? "Fully recovered" : "Recovered +" + healed);
         gathering.take(potion, player.group);
         scene.remove(potion.group);
@@ -20321,6 +20082,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     document.getElementById("handheldProgress").textContent = Number.isFinite(span) ? earned + " / " + span + " XP" : "Max level";
     document.getElementById("journalFill").style.transform = xpFill.style.transform;
     handheldJournal.hidden = false;
+    playSfx("page");
     purseBalance.textContent = progression.exploration.purse.balance;
     startCard.hidden = true;
     nearbyMap = preferNearbyMap();

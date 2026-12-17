@@ -8,7 +8,7 @@ import { openEnemy, tickEnemyCombat, interrupt, crestCovers } from "../src/syste
 
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const functions = ["enemyBodyHeight", "projectileSegmentHitsEnemy", "forwardFromYaw", "yawFromDirection", "approachEnemyTarget", "prepareEnemyShot",
-  "updateEnemyIntent", "beginEnemyAttack", "launchEnemyOrb", "updateEnemyAttack", "tryHitPlayer"];
+  "updateEnemyIntent", "beginEnemyAttack", "playEnemyStateSound", "launchEnemyOrb", "updateEnemyAttack", "tryHitPlayer"];
 const host = functions.map(name => {
   const start = source.indexOf("  function " + name + "(");
   assert.ok(start >= 0, name + " found");
@@ -268,7 +268,7 @@ test("only marked heavy blows can stun and each gives at least 750 ms of warning
 test("agile foes physically dodge an incoming arrow but a second shot can hit", () => {
   for (const hz of [30,60,120]) for (const type of ["banditArcher","sandViper","spider"]) {
     const context = { ...tactics, clamp:THREE.MathUtils.clamp, tmpVec:new THREE.Vector3(),
-      wallBetween:()=>false, spawnImpact(){}, game:{playerProjectiles:[]} };
+      wallBetween:()=>false, spawnImpact(){}, playPositionalSfx(){}, game:{playerProjectiles:[]} };
     runInNewContext(host,context);
     const enemy = { type, state:"chase", radius:.72, velocity:new THREE.Vector3(),
       position:new THREE.Vector3(), group:new THREE.Group() };

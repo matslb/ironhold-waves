@@ -7,49 +7,49 @@ export const STRIKE_AT = Object.freeze({
 export const DRAGON_VOLLEY_TIMES = Object.freeze([STRIKE_AT.fire, .68, .86]);
 export const DRAGON_VOLLEY_SPREAD = Object.freeze([0, .25, -.25]);
 
-const slash = { kind: "slash", duration: .97, arc: .91, reach: 1.85, damage: 19, guard: 25, push: 0, cooldown: .49 };
-const heavy = { kind: "heavy", duration: 1.36, arc: .57, reach: 2.15, damage: 36, guard: 49, push: .22, cooldown: .56 };
+const slash = { kind: "slash", warning: "barbarianAttack", duration: .97, arc: .91, reach: 1.85, damage: 19, guard: 25, push: 0, cooldown: .49 };
+const heavy = { kind: "heavy", warning: "barbarianHeavy", duration: 1.36, arc: .57, reach: 2.15, damage: 36, guard: 49, push: .22, cooldown: .56 };
 const swings = {
   barbarian: { slash, heavy: { ...heavy, stun: .48 } },
   bellDiver: {
-    slash: { ...slash, duration: 1.09, reach: 2.04, arc: 1.13, guard: 34 },
+    slash: { ...slash, warning: "boneRattle", duration: 1.09, reach: 2.04, arc: 1.13, guard: 34 },
     // The wave breaks beyond the diver's fists. Roll in to punish.
-    heavy: { ...heavy, duration: 1.85, arc: Math.PI, inner: 2.15, stun: .5, reach: 5.6, damage: 25, guard: 44, push: .45 }
+    heavy: { ...heavy, warning: "bellSurge", duration: 1.85, arc: Math.PI, inner: 2.15, stun: .5, reach: 5.6, damage: 25, guard: 44, push: .45 }
   },
   sunScorpion: {
-    slash: { ...slash, duration: .98, arc: 1.23, damage: 15 },
-    heavy: { ...heavy, duration: 1.34, arc: .32, reach: 3.26, damage: 23, guard: 32 }
+    slash: { ...slash, warning: "spiderLunge", duration: .98, arc: 1.23, damage: 15 },
+    heavy: { ...heavy, warning: "tailSting", duration: 1.34, arc: .32, reach: 3.26, damage: 23, guard: 32 }
   },
   frostHart: {
-    slash: { ...slash, duration: 1.12, arc: 1.45, reach: 2.56, damage: 22, guard: 35 },
+    slash: { ...slash, warning: "iceStep", duration: 1.12, arc: 1.45, reach: 2.56, damage: 22, guard: 35 },
     // The circle stays where its target stood at commitment.
-    heavy: { ...heavy, duration: 1.72, arc: Math.PI, atTarget: true, reach: 1.85, damage: 25, guard: 38, cooldown: 1.04 }
+    heavy: { ...heavy, warning: "frostCall", duration: 1.72, arc: Math.PI, atTarget: true, reach: 1.85, damage: 25, guard: 38, cooldown: 1.04 }
   },
   bonewarden: {
-    slash: { ...slash, duration: .97, arc: .4, damage: 21 },
-    heavy: { ...heavy, duration: 1.28, arc: 1.18, damage: 29, guard: 43 }
+    slash: { ...slash, warning: "boneRattle", duration: .97, arc: .4, damage: 21 },
+    heavy: { ...heavy, warning: "boneSweep", duration: 1.28, arc: 1.18, damage: 29, guard: 43 }
   },
   bogLurker: {
-    slash: { ...slash, duration: 1.07, arc: 1.19, damage: 21 },
-    heavy: { ...heavy, duration: 1.64, stun: .56, arc: Math.PI, reach: 2.36, damage: 28, guard: 40 }
+    slash: { ...slash, warning: "mireSwing", duration: 1.07, arc: 1.19, damage: 21 },
+    heavy: { ...heavy, warning: "mireSlam", duration: 1.64, stun: .56, arc: Math.PI, reach: 2.36, damage: 28, guard: 40 }
   },
   briarBeast: {
-    slash: { ...slash, duration: .99, arc: .67 },
-    heavy: { ...heavy, duration: 1.46, stun: .6, arc: .46, reach: 2.65, guard: 56, push: .42 }
+    slash: { ...slash, warning: "branchSnap", duration: .99, arc: .67 },
+    heavy: { ...heavy, warning: "rootCharge", duration: 1.46, stun: .6, arc: .46, reach: 2.65, guard: 56, push: .42 }
   }
 };
 
 const shot = { arc: .2, reach: 3.2, ranged: true, aimHeight: .95 };
 const specials = {
-  lunge: { kind: "lunge", duration: .94, arc: .63, reach: 1.3, damage: 17, guard: 23, push: .18, cooldown: .48 },
-  pulse: { kind: "pulse", duration: 1.09, arc: Math.PI, reach: 2.65, damage: 17, guard: 25, push: .16, cooldown: .57 },
-  draw: { ...shot, kind: "draw", duration: .99, cooldown: .78, variant: "arrow", speed: 23, life: 1.7,
+  lunge: { kind: "lunge", warning: "spiderLunge", duration: .94, arc: .63, reach: 1.3, damage: 17, guard: 23, push: .18, cooldown: .48 },
+  pulse: { kind: "pulse", warning: "wispPulse", duration: 1.09, arc: Math.PI, reach: 2.65, damage: 17, guard: 25, push: .16, cooldown: .57 },
+  draw: { ...shot, kind: "draw", warning: "bowDraw", duration: .99, cooldown: .78, variant: "arrow", speed: 23, life: 1.7,
     damage: 16, guard: 22, muzzle: [-.5, 1.55, -.5], sound: "arrow" },
-  spit: { ...shot, kind: "spit", duration: .96, cooldown: .71, variant: "venom", speed: 16, life: 2.4,
-    damage: 18, guard: 24, muzzle: [0, .75, -.85], sound: "wispPulse" },
-  hex: { ...shot, kind: "hex", duration: 1.08, cooldown: .82, variant: "hex", speed: 14, life: 3,
-    damage: 16, guard: 24, muzzle: [0, 1, 0], sound: "wispPulse" },
-  fire: { ...shot, kind: "fire", duration: 1.5, cooldown: .96, variant: "fire", arc: .29, speed: 9.5, life: 3.8,
+  spit: { ...shot, kind: "spit", warning: "hiss", duration: .96, cooldown: .71, variant: "venom", speed: 16, life: 2.4,
+    damage: 18, guard: 24, muzzle: [0, .75, -.85], sound: "spit" },
+  hex: { ...shot, kind: "hex", warning: "wispHum", duration: 1.08, cooldown: .82, variant: "hex", speed: 14, life: 3,
+    damage: 16, guard: 24, muzzle: [0, 1, 0], sound: "hex" },
+  fire: { ...shot, kind: "fire", warning: "dragonRoar", duration: 1.5, cooldown: .96, variant: "fire", arc: .29, speed: 9.5, life: 3.8,
     damage: 24, guard: 40, muzzle: [0, .28, -2.02], sound: "dragonFire" }
 };
 

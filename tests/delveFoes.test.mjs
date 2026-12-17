@@ -11,7 +11,7 @@ import { STRIKE_AT, enemyMove, nextEnemyMove } from "../src/systems/enemyTactics
 import { encodeWorld, decodeWorld } from "../src/systems/worldWire.js";
 
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
-const functions = ["normalizeEnemyType","createEnemyOfType","beginEnemyAttack","serializeEnemyState",
+const functions = ["normalizeEnemyType","createEnemyOfType","beginEnemyAttack","playEnemyStateSound","serializeEnemyState",
   "netRound","createEnemyFromSnapshot","applyEnemySnapshot","applyEnemyTierVisual"];
 const factory = functions.map(name => {
   const start = source.indexOf("  function " + name + "(");
@@ -21,7 +21,7 @@ const factory = functions.map(name => {
 const shared = new Proxy({}, {get:() => new THREE.MeshStandardMaterial()});
 const terrain = (x,z) => x*.1 + z*.074;
 const context = {
-  caverns, dressCaveEnemy, THREE, ENEMY_SPEED_MULTIPLIER, foeArt:createBestiary(THREE,shared),
+  caverns, dressCaveEnemy, enemyMove, THREE, ENEMY_SPEED_MULTIPLIER, foeArt:createBestiary(THREE,shared),
   scene:new THREE.Scene(), game:{enemies:[]}, online:{}, clock:{elapsedTime:0}, playPositionalSfx(){},
   REMOTE_TELEGRAPH_STATES:new Set(["attack","spit"]), explorationGroundWorldY:terrain,
   assignEnemyId(foe,id) { foe.netId = id || foe.type; }

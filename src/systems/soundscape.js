@@ -357,14 +357,21 @@ export function soundscape(ctx, buses) {
     index++;
     next=now+start+(beats+(!battle && index%4===0 ? 2 : 0))*step;
   }
-  const spellVariation = seededRandom("witchlight");
   function cue(name, amount) {
     const play = (instrument,freq,start,gain,length=1.35) =>
       note(instrument,freq,start,length,amount*gain,0,"sfx");
-    if (["level","waveStart","arenaStart","arenaMilestone","arenaDefeat","arenaYield","waveClear","beacon","quest","travel","oath"].includes(name)) {
+    if (["revive","arrival","level","waveStart","arenaStart","arenaMilestone","arenaDefeat","arenaYield","waveClear","beacon","quest","travel","oath"].includes(name)) {
       cueUntil = ctx.currentTime + .95;
     }
+    const root = current?.theme.root || D;
     switch (name) {
+      case "arrival":
+      case "revive":
+        play("strings",root,0,.055,1.56);
+        play("lute",root*1.5,.12,.059);
+        play("bell",root*2,.32,.052,1.78);
+        if (name === "arrival") play("flute",root*3,.53,.043,.86);
+        break;
       case "arenaYield":
         play("lute",330,0,.069);
         play("lute",220,.16,.056);
@@ -375,39 +382,46 @@ export function soundscape(ctx, buses) {
         play("bell",110,.29,.09,2.3);
         break;
       case "waveStart":
+        play("drum",88,0,.11);
+        play("drum",68,.15,.115);
+        play("shawm",root,.175,.054,.59);
+        break;
       case "arenaStart":
         play("bell",220,0,.13,2.8);
         play("drum",76,.08,.11);
         break;
       case "arenaMilestone":
+        play("drum",77,0,.11);
+        play("shawm",root*2,.24,.053,.92);
+        // Fall through to the usual victory cadence.
       case "waveClear":
+        [1,1.5,2].forEach((r,i)=>play("lute",root*2*r,i*.113,.07));
+        break;
       case "level":
+        [1,1.5,2,3].forEach((r,i)=>play(i===3 ? "bell" : "lute",root*2*r,.113*i,.068));
+        play("strings",root,.025,.054,1.41);
+        break;
       case "beacon":
-        [1,1.5,2,3].forEach((r,i)=>play(i===3 ? "bell" : "lute",2*(current?.theme.root || D)*r,.113*i,.055));
+        play("bell",root*2,0,.089,2.4);
+        play("flute",root*3,.13,.048,1);
+        play("bell",root*4,.37,.044,1.4);
         break;
-      case "block":
-      case "parry":
-        play("click",340,0,.11);
-        play("bell",659.25,0,.046,name==="parry" ? 1.1 : .28);
-        if (name==="parry") play("bell",987.76,.048,.045);
-        break;
-      case "ui":
       case "redraw":
         play("click",210,0,.081);
         play("lute",440,.016,.046,.52);
-        if (name==="redraw") play("lute",659,.08,.046,.48);
+        play("lute",659,.08,.046,.48);
         break;
       case "oath":
         play("drum",72,0,.13);
         play("shawm",110,.05,.06,.77);
         break;
       case "quest":
-      case "travel":
-        play("lute",391.99,0,.087);
-        play("bell",587.33,.12,.064);
+        play("lute",root*2,0,.087);
+        play("bell",root*3,.12,.064);
         break;
-      case "lightning":
-        play("spell", 173 + spellVariation() * 14, 0, .045, .48);
+      case "travel":
+        play("strings",root,.01,.063,1.64);
+        [1,1.5,2].forEach((r,i)=>play("flute",root*2*r,.13*i,.042,.56));
         break;
       default: return false;
     }

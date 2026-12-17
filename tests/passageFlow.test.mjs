@@ -42,7 +42,7 @@ function run(activity = "") {
     currentExplorationRespawnPosition: () => "town", explorationLocalPosition: p => p,
     applyDeathLevelPenalty: () => { charges.push(1); return { level: 3 }; },
     endCrownringArenaActivity: reason => exits.push(["arena", reason]),
-    serializePlayerState: noop, sendOnlineMessage: noop, playTone: noop, playNoise: noop,
+    serializePlayerState: noop, sendOnlineMessage: noop, playSfx: noop,
     constrainExplorationPlayer: noop, updateCamera: noop, VALLEY_PITCH: -.2,
     brush: { clear: noop }, kitEffects: { clear: noop }, explorationGroundWorldY: () => 3, posePassage: noop, updateCharacterGrips: noop,
     showBanner: noop, beacons: [1,2,3,4,5].map(id=>({id})), THREE: { Vector3 }
