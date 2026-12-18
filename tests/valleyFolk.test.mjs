@@ -58,6 +58,24 @@ test("companion rigs keep independent tack, grounded feet and clear wingbeats", 
   }
 });
 
+test("ground mounts tuck their legs and settle back to the same stance after jumping", () => {
+  for (const mount of [folk.horse(), folk.courser(), folk.stag()]) {
+    const pose = () => mount.legs.map(leg => [leg.position.y,leg.rotation.x,leg.knee.rotation.x]);
+    advanceMount(mount,0,.02,0);
+    const standing = pose();
+    for (let i=0; i<24; i++) {
+      const y = advanceMount(mount,0,.02,0,1,{phase:.5,rise:1.58});
+      assert.equal(y,1.58);
+      for (const [j,[hip,thigh]] of pose().entries()) {
+        assert.ok(Math.abs(hip-standing[j][0]-.1)<1e-6);
+        assert.ok(Math.abs(thigh-standing[j][1])>.45);
+      }
+    }
+    assert.equal(advanceMount(mount,0,.02,0),0);
+    assert.deepEqual(pose(), standing);
+  }
+});
+
 test("the eight quest models rest on their base while their enamel pulses", () => {
   for (const type of ["herbs", "horse", "waymark", "bogRelics", "cityWrits", "citySanctuary", "skyDrake", "duneCourser"]) {
     const p = new THREE.Group();
@@ -78,6 +96,11 @@ test("gatherable herbs preserve deterministic world draws and the bottle bases s
   goods.herb(herb, () => { rolls++; return .411; });
   assert.equal(rolls, 10);
   assert.ok(bounds(herb).min.y <= 0);
+  assert.ok(bounds(herb).max.y > .78, "blossoms stand above the grass");
+  const petals = [];
+  herb.traverse(o => { if (o.material?.isMeshBasicMaterial) petals.push(o.material); });
+  assert.equal(petals.length, 3);
+  assert.equal(new Set(petals).size, 1, "all three flowers share daylight-independent paint");
   for (const kind of ["full", "small", "wizard"]) {
     const bottle = new THREE.Group();
     goods.flask(bottle, kind);

@@ -19,9 +19,9 @@ const offers = {
 const designs = {
   knight: {
     cinder:["Emberbrand", "slash", "Slash burns for 6 over 1.5s", "−1 Slash damage", {slashDamageMin:19}],
-    gale:["Kestrel Saber", "slash", "Close slashes repel foes · +4 Guard", "Within 2 m · −0.2 m Slash reach", {slashRange:2.35}],
+    gale:["Kestrel Saber", "slash", "Close slashes repel foes · +4 Guard", "Within 2 m · −0.2 m Slash reach", {slashRange:2.55}],
     storm:["Thunderedge", "slash", "Slash arcs 10 damage to a nearby foe", "−3 Slash damage · Arc reaches 5 m", {slashDamageMin:17}],
-    rime:["Iceglass", "slash", "Slash slows pursuit by 45% for 1.8s", "−2 Guard per hit · +0.2 m reach", {guardOnSlashHit:4, slashRange:2.75}],
+    rime:["Iceglass", "slash", "Slash slows pursuit by 45% for 1.8s", "−2 Guard per hit · +0.2 m reach", {guardOnSlashHit:4, slashRange:2.95}],
     thorn:["Briar Saw", "bash", "Slash → Bash within 3s deals +19", "Bash costs 34 Guard before perks", {bashGuardCost:34}],
     dawn:["First Light", "precise", "Riposte restores 6 HP once per foe", "−8 max Guard", {kitGuardBonus:-8}],
     dusk:["Red Crescent", "any", "+14 damage vs foes under 40% HP", "−2 Slash damage · −4 Bash damage", {slashDamageMin:18, bashDamageMin:14}],

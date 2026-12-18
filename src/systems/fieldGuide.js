@@ -118,11 +118,11 @@ function renderHero(body, page, progress, touch) {
 
 function renderControls(body, touch) {
   const groups = touch ? [
-    ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
+    ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Jump", "Leap over low rocks"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
     ["Play", [["Hold attack", "Repeat attacks or draw your bow"], ["Drink", "Use a stored potion"], ["World", "Map, quests and gear"], ["Menu", "Settings and kits"], ["Chat", "Message your party"]]]
   ] : [
     ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["P", "First / third person"], ["Q / E", "Turn with the cursor free"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["M", "Change mount"], ["G", "Change kit"]]],
-    ["Play", [["Space", "Hold to repeat or draw a bow"], ["H", "Drink a stored potion"], ["Tab", "Map, quests and gear"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["V", "Mute sound"], ["Esc", "Pause or go back"]]]
+    ["Play", [["Space", "Jump or climb on a flyer"], ["I", "Hold to repeat or draw a bow"], ["H", "Drink a stored potion"], ["Tab", "Map, quests and gear"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["V", "Mute sound"], ["Esc", "Pause or go back"]]]
   ];
   const grid = el("div", "guide-controls");
   for (const [heading, rows] of groups) {
@@ -150,9 +150,13 @@ function renderWorld(body, rewards, touch) {
     ["Moonwake Observatory", "Restore the northern sky.", worldIcon,
       "Mark Moonwake in Places. Dismount at the central dial. Turn mirrors to light each star at once. Prisms split light and paired gold gears turn together.",
       "Restore all three constellations to ride the starwhale. Steer through 14 stars for a first-crossing reward. Blue stars widen your reach. Catch all 20 in one flight to unlock the Starwhale mount."],
+    ["Mounted combat", "Keep moving to charge your next strike.", actionIcons.slash,
+      journal + " → Gear → Mounts to choose a steed. Use your class skills in the saddle. Aim across your path to strike as you pass. A Ranger spurs the mount instead of rolling.",
+      "Gallop 10 m without slowing. Your next primary attack spends the charge, even on a miss. The first hit gains 20% damage and your mount’s gift, or 45% damage on the Courser.",
+      (touch ? "Tap Jump" : "Press Space") + " to clear small rocks and spider lunges on foot or on a ground mount. Flyers climb instead."],
     ["Above the clouds", "Three islands, three chimes.", worldIcon,
       "Ride the Skyhatched Drake or Starwhale. "+(touch ? "Hold Rise or Dive." : "Hold Space to climb or Shift to descend.")+" Follow the compass above the clouds. Fly past the island rim to descend to the valley.",
-      (touch ? "Hold Fire" : "Hold left click or J")+" facing a guardian. Dodge its volley by changing height when the red ring closes. Clear the sky, land inside the golden circle and dismount. Walk to the chime. Each island pays once per player."],
+      (touch ? "Hold Fire" : "Hold left click or J")+" facing a guardian. Dodge when the red ring closes. Drake breath hits harder within 17 m. A Starwhale note deflects one incoming bolt within 6 m. Clear the sky, land inside the golden circle and dismount. Walk to the chime. Each island pays once per player."],
     ["Deep caverns", "Find four descents in Places → Mark a route.", worldIcon,
       "Dismount at the glowing arch. Follow the compass to two gold fragments and defeat the guardian. At the last ladder, rescue a familiar and claim crowns and XP. Call one familiar at a time in Gear. Only direct hits can trigger its combat aid.",
       "Green dots mark ladders. The first two lead out at any time. Keep your fragments when you leave or resume at the entrance. Underground hunts pay crowns directly."],
@@ -164,7 +168,7 @@ function renderWorld(body, rewards, touch) {
       "Archers, vipers and spiders sidestep shots and basic swings. Follow up quickly or pin them against a wall."],
     ["Healing & revival", "Brew at a well. Revive in a churchyard.", actionIcons.potion,
       "Leveling up heals 15% of your maximum health. Your cooldowns keep running.",
-      "Walk over herbs to collect them. At a potion bench, spend 3 for 32 HP or 7 for a full heal. Rest indoors to heal and choose a boon.",
+      "Look for cream flowers on road verges and mint greenfire by lakes. Walk over cream flowers to collect potion herbs. At a potion bench, spend 3 for 32 HP or 7 for a full heal. Rest indoors to heal and choose a boon.",
       "Visit a town to bind its churchyard. Falling outside the Crownring costs a quarter of the XP earned this level, up to 60 XP. You keep levels and gear."],
     ["Co-op", "Join by room code. Follow an ally’s hit.", partyIcon,
       "Share the host’s four digits. Online play continues in menus. Your progress saves in this browser.",

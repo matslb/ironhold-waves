@@ -1,8 +1,14 @@
+import { runDistance } from "./mountedCombat.js";
 import { marketIcon } from "./marketView.js";
 import { kitColors } from "../content/marketKits.js";
 
 // Small engraved silhouettes use the same 32-unit grid as the action icons.
 const engravings = {
+  horse:"M7 29q-1-8 5-13l-6 3-3-4 6-8 1-5 4 4 5-3-1 5q10 4 10 21zM17 8q7 7 2 15l5 6M6 12l5 4m0-6h1M6 25h14",
+  drake:"M6 29q7-8 9-13L4 19l-2-4 7-6-3-6 8 4 8-5-3 7 10-2-6 7 6 2-5 4 4 8zM11 11l3 1m6 0-3 9 6 7M5 15l1-1",
+  courser:"M12 29q7-10 2-14L3 17q1-7 8-9L7 3l10 3 9-3-4 7q7 10 4 19zM9 10l5 5m2-5h2m4 5-4 8 6-2-5 6",
+  stag:"M12 14Q3 10 5 2m2 7L2 7m9 5-1-7m10 9q9-4 7-12m-2 7 5-2m-9 5 1-7M10 15l-7-2q1 6 7 6l2 7 4 4 4-4 2-7q6 0 7-6l-7 2-6-3zM12 20l1 1m7-1-1 1m-5 5h4",
+  starwhale:"M3 17q9-9 17-1 4 4 6 0l-4-5 5 1 3-4q1 6-2 9-2 8-12 8L9 29l1-5q-7 0-7-7ZM8 18h1m4 2 6 1M13 2l1 4 4 1-4 1-1 4-1-4-4-1 4-1z",
   glowroot:"M16 13Q4 0 2 8q1 9 10 10-9 1-7 10l10-6m1-9Q28 0 30 8q-1 9-10 10 9 1 7 10l-10-6M12 4l4 6 4-6m-4 6v16M7 11l3 2m15-2-3 2",
   amber:"M4 3l9 7h6l9-7-2 12 3 4-8 4-5 6-5-6-8-4 3-4zM6 15l7 4 3 8 3-8 7-4M16 12l2 3-2 2-2-2z",
   undertow:"M2 7l10 3 4-5 4 5 10-3-6 10-8 6-8-6zM16 23q9 1 4 6M8 12l4 2m12-2-4 2M16 9v9",
@@ -64,15 +70,17 @@ export function renderJournalGear(root, options) {
   hero.append(portrait, element("strong", "gear-class", character[0].toUpperCase() + character.slice(1)),
     element("span", "gear-hp", hp + " / " + maxHealth + " HP"), life,
     element("span", "gear-held", resource));
-  root.replaceChildren(hero);
-  if (next) root.append(element("p", "gear-reason", "Next · " + next));
+  if (root.dataset.section === "Mounts") root.replaceChildren();
+  else root.replaceChildren(hero);
+  if (next && root.dataset.section !== "Mounts") root.append(element("p", "gear-reason", "Next · " + next));
 
   const controls = element("div","gear-sections");
   controls.setAttribute("role","group");
   controls.setAttribute("aria-label","Gear sections");
   root.append(controls);
   function section(label, count) {
-    const button = element("button","secondary",label + (count ? " · " + count : ""));
+    const button = element("button","secondary",label);
+    if (count) button.append(element("span","gear-count"," · " + count));
     button.type = "button";
     button.dataset.section = label;
     button.setAttribute("aria-pressed",String((root.dataset.section || "Loadout") === label));
@@ -80,13 +88,17 @@ export function renderJournalGear(root, options) {
       root.dataset.section = label;
       renderJournalGear(root, options);
       root.querySelector('[data-section="' + label + '"]').focus({preventScroll:true});
+      root.closest("#journalDetails")?.scrollTo(0,0);
     });
     controls.append(button);
   }
   section("Loadout");
   section("Outfits");
+  const { stable, activeMount, mountBlocked, chooseMount } = options;
+  section("Mounts",stable.filter(m=>!m.disabled).length+"/"+stable.length);
   section("Familiars",companions.filter(c=>c.owned).length+"/"+companions.length);
-  if (blocked) {
+  const mountsOpen = root.dataset.section === "Mounts";
+  if (blocked && !mountsOpen) {
     const reason = typeof blocked === "string" ? blocked : "Finish your move before changing gear.";
     root.append(element("p", "gear-reason", reason));
   }
@@ -97,7 +109,7 @@ export function renderJournalGear(root, options) {
     row.setAttribute("aria-pressed", String(active));
     // Keep the new selection focusable after the journal redraws.
     if (active) row.setAttribute("aria-disabled", "true");
-    else if (blocked || kit.disabled) row.disabled = true;
+    else if ((mountsOpen ? mountBlocked : blocked) || kit.disabled) row.disabled = true;
     else row.addEventListener("click", () => select(kit.id));
 
     const icon = kit.affix ? marketIcon(kit.affix) : kit.marketIcon ? marketIcon(kit.marketIcon) : engraving(kit.id);
@@ -108,6 +120,18 @@ export function renderJournalGear(root, options) {
       element("span", "gear-effect", kit.summary));
     if (kit.detail) row.append(element("span", "gear-detail", kit.detail));
     return row;
+  }
+  if (mountsOpen) {
+    const note = mountBlocked || ("Gallop " + runDistance + " m to charge your next primary attack.");
+    root.append(element("p","gear-reason",note));
+    const list = element("div","gear-kits");
+    for (const mount of stable) {
+      const active = activeMount === mount.id;
+      const action = active ? "Active" : mount.disabled ? "Locked" : "Select";
+      list.append(itemButton(mount,active,action,chooseMount));
+    }
+    root.append(list);
+    return;
   }
   if (root.dataset.section === "Familiars") {
     const note = companions.every(c=>c.owned)

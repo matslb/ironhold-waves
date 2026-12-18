@@ -1,7 +1,14 @@
-/* A compact altimeter replaces the ground action bar while riding a flyer. */
+/* Keep the same captured Rise button during takeoff and landing. */
 .sky-rider .action-dock, .sky-rider #touchLookHint, .above-clouds #minimapPanel,
 .sky-rider #touchControls .touch-actions, .sky-walk .flight-pad,
-body:not(.sky-rider) .flight-pad {display:none!important;}
+body:not(.sky-rider) .flight-pad button:not([data-touch-action="rise"]) {display:none!important;}
+body:not(.sky-rider) .flight-pad {
+  position:absolute; bottom:calc(159px + env(safe-area-inset-bottom)); right:calc(16px + env(safe-area-inset-right));
+  width:60px;
+}
+@media (max-height: 540px) {
+  body:not(.sky-rider) .flight-pad { width:50px; right:calc(23px + env(safe-area-inset-right)); }
+}
 #flightHud:not([hidden]) {
   position:absolute; bottom:calc(18px + env(safe-area-inset-bottom)); left:50%;
   transform:translateX(-50%); color:#fff1c8; background:linear-gradient(110deg,#081932ef,#142042e6);

@@ -90,6 +90,7 @@
             <span id="guardText">100</span>
           </div>
         </div>
+        <div id="chargeCue" hidden><span></span><i></i></div>
         <div id="combatCue" hidden><span></span><i></i></div>
         <div id="trialReadout" hidden></div>
         <div id="roomCombatHud" hidden role="status"></div>
@@ -251,7 +252,7 @@
     <div class="action-dock" aria-hidden="true">
       <div class="action" id="attackIcon">
         <svg viewBox="0 0 32 32"><path d="M22 4l6 6M18 8l6 6M4 28l6-2 15-15-4-4L6 22zM6 22l4 4"/></svg>
-        <span class="keybind">LMB / Space</span>
+        <span class="keybind">LMB / I</span>
       </div>
       <div class="action" id="blockIcon">
         <svg viewBox="0 0 32 32"><path d="M16 3l10 4v7c0 7-4 12-10 15C10 26 6 21 6 14V7z"/><path d="M16 7v17"/></svg>
@@ -287,7 +288,7 @@
       </div>
       <button id="touchInteractButton" data-touch-action="interact" type="button" hidden>Interact</button>
       <div class="flight-pad">
-        <button type="button" data-touch-action="rise"><span aria-hidden="true">↑</span>Rise</button>
+        <button type="button" data-touch-action="rise"><span aria-hidden="true">↑</span><b>Jump</b></button>
         <button type="button" data-touch-action="dive"><span aria-hidden="true">↓</span>Dive</button>
         <button type="button" data-touch-action="fire"><span aria-hidden="true">✦</span>Fire</button>
       </div>
@@ -561,8 +562,8 @@
         <article>
           <img src="assets/textures/tutorial-valley.jpg" width="544" height="306" loading="lazy" alt="A knight on the road outside the Homestead">
           <h3>Move and fight</h3>
-          <p class="tutorial-desktop"><kbd>WASD</kbd> to move, mouse to look. Left-click to attack.</p>
-          <p class="tutorial-touch">Left stick to move. Swipe to look. Tap the attack button to fight.</p>
+          <p class="tutorial-desktop"><kbd>WASD</kbd> to move, mouse to look. Click to attack. <kbd>Space</kbd> to jump.</p>
+          <p class="tutorial-touch">Left stick to move. Swipe to look. Tap Jump or attack.</p>
         </article>
         <article>
           <img src="assets/textures/tutorial-sella.jpg" width="544" height="306" loading="lazy" alt="The New Quest prompt beside Sella">

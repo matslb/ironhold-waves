@@ -11,10 +11,14 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
   const localX=()=>player.position.x-origin.x, localZ=()=>player.position.z-origin.z;
   const floor=()=>ground(player.position.x,player.position.z);
   const events={
-    shot(target,whale) {
-      art.fire(air,target,whale);
+    deflect(bolt) {
+      impact(bolt,14);
+      sound(932,.31,{gain:.048});
+    },
+    shot(target,whale,close) {
+      art.fire(air,target,whale,close);
       impact(target,target.hp ? 8 : 32);
-      sound(whale ? 622 : 294,.21,{gain:.046});
+      sound(whale ? 622 : close ? 220 : 294,.21,{gain:.046});
     },
     clear(plan) {
       sound(784,.85,{gain:.06});
@@ -96,8 +100,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     return {target,name:target.name,meters:Math.round(distance(air,target))};
   }
   function hud(visible,handheld,horse) {
-    const flyer=horse?.mounted && mounts[horse.mountId]?.airSpeed;
-    const shown=visible && !!(flyer || air);
+    const shown=visible && !!air;
     document.body.classList.toggle("sky-rider",shown);
     document.body.classList.toggle("sky-walk",shown && !!air?.foot);
     if (panel.hidden===shown) panel.hidden=!shown;
@@ -120,8 +123,10 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
           const foe=air.target || site.foes.find(f=>f.hp);
           const height=Math.round(foe.y-air.y);
           const direction=Math.abs(height)>18 ? (height>0 ? "Climb " : "Dive ")+Math.abs(height)+" m" : "Face the arrow";
-          title=left+" guarding · "+(air.target ? air.target.name : direction);
-          detail=(air.target ? "Hold "+fire : "Close in")+" · Dodge with "+up+" / "+down;
+          const range = Math.ceil(Math.hypot(foe.x-air.x, foe.y-air.y, foe.z-air.z));
+          title=left+" guarding · "+(air.target ? air.target.name+" · "+range+" m" : direction);
+          detail=air.target ? "Hold "+fire+" · "+(horse.mountId === "starwhale" ? "Song turns aside a bolt"
+            : range<=17 ? "Fierce breath +40%" : "Stronger within 17 m") : "Close in · Dodge with "+up+" / "+down;
         } else if (air.deck && chimes().includes(air.deck.id)) detail="Chime claimed · Fly past the rim";
         else if (air.deck) detail=handheld?"Tap Dismount":"R to dismount";
         else if (site.clear && d<plan.radius-2 && !chimes().includes(plan.id)) detail=down+" to land · "+plan.y+" m";

@@ -55,7 +55,7 @@ export const equipmentDefs = {
     name: "Roadwarden Blade",
     summary: "Long reach · More Guard per hit",
     tuning: {
-      slashRange: 2.88,
+      slashRange: 3.08,
       guardOnSlashHit: 7
     }
   },
@@ -64,7 +64,7 @@ export const equipmentDefs = {
     name: "Crownring Maul",
     summary: "Heavy hits · No Guard on slash",
     tuning: {
-      slashRange: 2.32,
+      slashRange: 2.52,
       slashDamageBonus: 3,
       slashKnockback: 0.62,
       guardOnSlashHit: 0,
@@ -79,7 +79,7 @@ export const equipmentDefs = {
     name: "Briarfall Hookblade",
     summary: "Faster movement · Stronger Bash",
     tuning: {
-      slashRange: 2.43,
+      slashRange: 2.63,
       slashKnockback: 0.54,
       bashDamageMin: 20,
       bashKnockback: 1.08,
@@ -318,7 +318,7 @@ export function perkAtLevel(id, level) {
 }
 
 export const defaultCombatTuning = {
-  slashRange: 2.55,
+  slashRange: 2.75,
   slashDamageMin: 20,
   slashDamageSpread: 5,
   slashDamageBonus: 0,
@@ -388,7 +388,7 @@ export const defaultCombatTuning = {
   resolveDamageTaken: 0.65,
   sweepGuardCost: 24,
   sweepCooldown: 6,
-  sweepRange: 3.55,
+  sweepRange: 3.75,
   sweepDamageMin: 32,
   sweepDamageSpread: 7,
   sweepStun: 0.65,

@@ -140,7 +140,7 @@ function step(leg, phase, run, bird, rise, gallop) {
 
 // Drive local and online mounts from the same phase. Only a single clock
 // advances per rendered frame, and the saddle samples this exact pose.
-export function advanceMount(mount, speed, dt, yaw, direction = 1) {
+export function advanceMount(mount, speed, dt, yaw, direction = 1, jump = null) {
   const bird = mount.locomotion === "stride";
   const hover = mount.locomotion === "hover";
   // A waiting mount often faces the rider. Turn into the new heading
@@ -215,7 +215,18 @@ export function advanceMount(mount, speed, dt, yaw, direction = 1) {
   neck.rotation.x = (mount.neckBaseTilt || 0) + .022 * breath - .11 * look
     + (bird ? -.089 : .059) * state.beat - (bird ? .091 : .024) * run;
   mount.tail.rotation.x = .06 * breath + run * (bird ? -.163 : -.39) + .107 * state.beat;
-  return state.bob;
+  const fold = jump?.rise ? sin(PI * jump.phase) : 0;
+  mount.group.rotation.x = fold ? fold * (.22 - .44 * jump.phase) : 0;
+  if (fold) {
+    for (const leg of mount.legs) {
+      const front = leg.position.z < 0;
+      leg.rotation.x += (front ? .67 : -.48) * fold;
+      leg.knee.rotation.x += (front ? -1 : .69) * fold;
+      leg.position.y += .1 * fold;
+    }
+    neck.rotation.x -= .17 * fold;
+  }
+  return state.bob + (jump?.rise || 0);
 }
 
 // Logical boarding remains instantaneous. The visual leap is cancellable,
@@ -242,17 +253,25 @@ export function advanceVault(mount, position, dt) {
   position.y = height + (vault.quiet ? .085 : .48) * arc;
 }
 
-export function ridePosture(actor, mount, dt) {
+export function ridePosture(actor, mount, dt, twist = 0) {
   const { run = 0, lean = 0, beat = 0 } = mount?.motion || {};
   const ease = damp(14, dt);
   const rise = mount?.vault && !mount.vault.quiet ? sin(PI * clamp(mount.vault.elapsed / mount.vault.duration, 0, 1)) : 0;
-  // poseHero has already prepared a neutral upper body and weapon grips.
+  // Keep the aimed weapon and shoulder line together above the saddle.
   // Absorb the rising saddle in the waist while keeping both boots seated.
   const m = actor.motion;
   const hover = mount?.locomotion === "hover";
   const pitch = -.115 * run - .129 * rise - beat * (hover ? .022 : .044);
   const bank = lean * (hover ? .58 : .34);
-  m.waist.rotation.x += pitch;
+  const seal = actor.burstRing || actor.resolveAura;
+  if (seal?.visible) seal.position.y -= mount.seatHeight + (mount.hoverLift || 0) + (mount.motion?.bob || 0);
+  const braced = actor.attacking || actor.actionAnim || actor.draw || actor.blocking;
+  const dodge = actor.rollTimer > 0 ? sin(PI * actor.rollTimer / .38) : 0;
+  const fold = actor.jump?.rise ? sin(PI * actor.jump.phase) : 0;
+  // The horse finishes a reversal over several frames. Keep the spine
+  // within a seated turn while the hips catch up.
+  m.waist.rotation.y += clamp(twist, -1.57, 1.57);
+  m.waist.rotation.x += pitch * (braced ? .32 : 1) - .31 * dodge - .24 * fold;
   m.waist.rotation.z += bank;
   m.waist.position.y -= .029 * beat + .094 * rise;
   m.neck.rotation.x -= pitch * .62;
@@ -261,6 +280,7 @@ export function ridePosture(actor, mount, dt) {
   m.mantle.rotation.z = lerp(m.mantle.rotation.z, -lean * .72, ease);
   m.drape.morphTargetInfluences[0] = (.29 + .64 * run) * (.53 + .44 * sin((mount?.motion?.time || 0) * 9));
   if (m.plume) m.plume.rotation.x -= .33 * run + .115 * beat;
+  if (braced) return;
   for (const side of [-1, 1]) {
     const arm = side < 0 ? actor.leftArm : actor.rightArm;
     arm.rotation.x += .18 + .15 * run - .066 * beat + .29 * rise;

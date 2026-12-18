@@ -143,11 +143,29 @@ export function fight(site,air,dt,yaw,fire,whale,events) {
   }
   const target=air.target=aim(foes,air,yaw);
   if (target && fire && air.cooldown<=0) {
-    const power=whale ? 26 : 15;
+    // Fly through the guard's arc for a hotter breath, or time a song
+    // as a volley arrives. Each note can turn aside just one incoming bolt.
+    const close = range(air,target) <= 17;
+    const power=whale ? 26 : close ? 21 : 15;
+    if (whale) {
+      let picked = -1, nearest = 6;
+      for (let i=0; i<shots.length; i++) {
+        const s = shots[i], x=air.x-s.x, y=air.y+2-s.y, z=air.z-s.z;
+        const d = Math.hypot(x,y,z);
+        if (d<nearest && x*s.vx + y*s.vy + z*s.vz > 0) {
+          picked=i;
+          nearest=d;
+        }
+      }
+      if (picked>=0) {
+        const [bolt] = shots.splice(picked,1);
+        events.deflect?.(bolt);
+      }
+    }
     air.cooldown=whale ? .51 : .29;
     target.hp=Math.max(0,target.hp-power);
     target.flash=.14;
-    events.shot(target,whale);
+    events.shot(target,whale,close);
     if (!foes.some(f=>f.hp)) {
       site.clear=true;
       shots.length=0;

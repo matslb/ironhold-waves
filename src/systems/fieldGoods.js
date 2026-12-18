@@ -37,8 +37,9 @@ export function createFieldGoods(m) {
     ring.quaternion.setFromUnitVectors(up, normal);
   }
 
-  // Offset the blossom *with* its stem. A shared vertex-painted mesh for
-  // each of three stalks keeps the ~50 herb patches inexpensive.
+  // Pale petals stay legible in a dark wood. Share a single unlit
+  // vertex-painted material rather than placing lights at every patch.
+  const petalPaint = new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false});
   function blossom(p, color, center) {
     for (let i = 0; i < 5; i++) {
       const a = i * tau / 5;
@@ -71,12 +72,16 @@ export function createFieldGoods(m) {
       stems.push(stem);
       stem.rotation.y = (i + random() * .42) * tau / 3;
       stem.scale.setScalar(.89 + random() * .23);
-      const h = .382 + i * .081;
+      const h = .58 + i * .12;
       link(stem, pine, [0, -.052, 0], [0, h, .188], .023, .015, 5);
+      chip(stem, lime, .11, h*.6, .12, .18, .042, .071).rotation.z = .51;
+      inlay(stem, "stem/" + i);
       const flower = joint(stem, 0, h, .188);
+      flower.scale.setScalar(1.44);
       flower.rotation.x = .48;
-      blossom(flower, cream, amber);
+      blossom(flower, 0xfff8d9, gold);
       inlay(flower, "daisy");
+      flower.children[0].material = petalPaint;
     }
     return stems;
   }
@@ -224,6 +229,7 @@ export function createFieldGoods(m) {
   function questItem(p, kind, glow) {
     const sculpt = joint(p, 0, 0, 0);
     const bloom = (builders[kind] || greenfire)(sculpt, glow);
+    if (kind === "herbs") sculpt.scale.setScalar(1.44);
     bloom.kind = kind;
     bloom.token ||= sculpt;
     inlay(sculpt, "quest/" + kind);

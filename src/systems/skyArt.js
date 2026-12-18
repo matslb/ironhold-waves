@@ -215,6 +215,7 @@ function sentinel(type) {
     root.position.set(foe.x,foe.y,foe.z);
     root.rotation.y=Math.atan2(air.x-foe.x,air.z-foe.z);
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion);
+    hp.material.color.setHex(air.target===foe ? 0xffdd7c : 0xff6984);
     hp.scale.x=foe.hp/foe.health;
     hp.position.x=2*(hp.scale.x-1);
     warning.visible=foe.wait<.8;
@@ -266,21 +267,41 @@ export function cloudArt(parent, sites) {
   const beam=new T.Mesh(new T.CylinderGeometry(.049,.16,1,7),new T.MeshBasicMaterial({color:sun}));
   const up=new T.Vector3(0,1,0), v=new T.Vector3();
   beam.visible=false; root.add(beam);
-  let flash=0;
-  function fire(air,target,whale) {
+  // The same three low-poly hoops carry the whale's note or break up
+  // the edge of the drake's flame. They live for the whole flight.
+  const ripple = new T.Mesh(new T.TorusGeometry(1,.065,4,10),new T.MeshBasicMaterial({color:mint}));
+  const rings = [ripple,ripple.clone(),ripple.clone()];
+  root.add(...rings);
+  let flash=0, song=false, hot=false;
+  function fire(air,target,whale,close) {
+    song=whale;
+    hot=close && !whale;
     v.set(target.x-air.x,target.y-air.y-2,target.z-air.z);
     beam.position.set(air.x,air.y+2,air.z).addScaledVector(v,.5);
     beam.scale.y=v.length();
     beam.quaternion.setFromUnitVectors(up,v.normalize());
-    beam.material.color.setHex(whale ? mint : 0xff912f);
-    flash=.125;
+    beam.material.color.setHex(whale ? mint : hot ? 0xffdd72 : 0xff912f);
+    ripple.material.color.setHex(whale ? 0xbde9ff : 0xff752d);
+    flash=whale ? .26 : .17;
   }
   function render(air,t,dt,cam,chimes) {
     root.visible=!!air && air.y>=cloudLine && !air.rising;
     if (!root.visible) { flash=0; return; }
     sea.position.set(air.x*.66,Math.min(cloudLine-5,air.y-26),air.z*.66);
     beam.visible=flash>0;
-    beam.scale.x=beam.scale.z=Math.max(.1,flash*6);
+    const progress=1-flash/(song ? .26 : .17);
+    beam.scale.x=beam.scale.z=Math.max(.1,1-progress)*(song ? .7 : hot ? 3.6 : 2);
+    for (let i=0;i<rings.length;i++) {
+      const ring=rings[i];
+      ring.visible=flash>0;
+      if (!ring.visible) continue;
+      const u=(progress+i*.24)*.66;
+      ring.position.copy(beam.position).addScaledVector(v,(u-.5)*beam.scale.y);
+      ring.quaternion.copy(beam.quaternion);
+      ring.rotateX(-Math.PI/2);
+      ring.rotateZ(i+progress);
+      ring.scale.setScalar((song ? .42+u : .14+u*(hot ? .88 : .49))*(1-progress*.55));
+    }
     flash-=dt;
     let n=0;
     sites.forEach((site,i)=>{

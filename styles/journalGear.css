@@ -141,7 +141,7 @@
 
 #journalGear .gear-sections {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.45fr;
+  grid-template-columns: .9fr .8fr 1.25fr 1.4fr;
   gap: 4px;
   margin: 10px 0;
 }
@@ -157,4 +157,10 @@
   color: #172935;
   text-shadow: none;
   border-color: #ffda92;
+}
+
+@container (max-width: 408px) {
+  #journalGear .gear-sections { grid-template-columns: 1fr .95fr 1fr 1.17fr; margin: 5px 0; }
+  #journalGear .gear-count { display:none; }
+  #handheldJournal #journalGear .gear-sections button { min-height: 36px; padding: 6px 1px; font-size: clamp(11px,4cqi,14px); }
 }

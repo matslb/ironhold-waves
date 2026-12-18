@@ -58,7 +58,7 @@ function setup(character = "knight", level = 1) {
     "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip", "hasDelveGear", "claimDelveGear",
     "grantPerkToCharacter", "grantRpgRewardForQuest", "numberOrZero", "getCharacterLevel", "levelFromXp",
     "applyProgressionStats", "levelRewardText", "awardExplorationXp", "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "releaseBow", "startSecondaryAbility",
-    "abilityReadyForUse", "startPayoffAbility", "updatePlayer", "forwardFromYaw", "localAttack",
+    "commitAttack", "abilityReadyForUse", "startPayoffAbility", "updatePlayer", "forwardFromYaw", "localAttack",
     "normalizeCharacterProgress", "normalizeProgression", "defaultProgression"
   ]) {
     const start = source.indexOf("  function " + name + "(");

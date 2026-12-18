@@ -172,3 +172,19 @@ test("Starwhale animation, coat and fitted armor are independent per mount",()=>
   assert.equal(whale.group.children.length,count);
   assert.deepEqual(whale.body.geometry.attributes.color.array,initial);
 });
+
+test("a Drake rewards closing distance and a Starwhale song deflects only the nearest incoming bolt",()=>{
+  const plan=islands[0];
+  function shot(whale,offset) {
+    const site=islandWatch(plan), air=takeOff(plan.x,plan.y+7,plan.z+offset);
+    site.foes.length=1;
+    const bolt={x:air.x,y:air.y+2,z:air.z-4,vx:0,vy:0,vz:10,life:3};
+    site.shots.push(bolt,{...bolt,z:air.z-5},{...bolt,vz:-10,z:air.z-3});
+    fight(site,air,dt,0,true,whale,{...events,deflect:s=>assert.equal(s,bolt)});
+    const foe=site.foes[0];
+    return [foe.health-foe.hp,site.shots.length];
+  }
+  assert.deepEqual(shot(false,24),[21,3]);
+  assert.deepEqual(shot(false,43),[15,3]);
+  assert.deepEqual(shot(true,24),[26,2]);
+});

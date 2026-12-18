@@ -216,6 +216,8 @@ export function poseHero(actor, dt, time, dx, dz, mounted = false) {
   const root = actor.rider || actor.group;
   if (!mounted) root.rotation.x = root.rotation.z = 0;
   else actor.leftLeg.rotation.order = actor.rightLeg.rotation.order = "XYZ";
+  const seal = actor.burstRing || actor.resolveAura;
+  if (seal?.visible) seal.position.y = .08 - (actor.jump?.rise || 0);
   const style = stride[actor.character] || stride.knight;
   const pivot = actor.weaponPivot || actor.staffPivot || actor.bowPivot || actor.swordPivot;
   const yaw = actor.group.rotation.y;
@@ -234,7 +236,7 @@ export function poseHero(actor, dt, time, dx, dz, mounted = false) {
   m.contactIndex = Math.floor(m.phase / PI + .5);
   m.planted = (m.contactIndex % 2 ? actor.leftLeg : actor.rightLeg).userData.ankle;
   const action = actor.attacking ? actor.attackKind : actor.actionAnim;
-  const kind = !mounted && Object.hasOwn(contactBeat, action) ? action : "";
+  const kind = Object.hasOwn(contactBeat, action) ? action : "";
   const t = !kind ? 0 : actor.attacking ? sat(actor.attackTimer / actor.attackDuration)
     : sat(actor.actionAnimTimer / actor.actionAnimDuration);
   const beat = contactBeat[kind] || .5;
@@ -246,7 +248,7 @@ export function poseHero(actor, dt, time, dx, dz, mounted = false) {
   const weight = sat(drive + wind);
   const tuck = actor.character === "ranger" && !mounted && actor.rollTimer > 0 && !(actor.partingPoseTimer > 0)
     ? ease(.0, .24, 1 - actor.rollTimer / .38) * ease(.0, .23, actor.rollTimer / .38) : 0;
-  m.guard = damp(m.guard, actor.blocking && !mounted ? 1 : 0, actor.blocking ? 28 : 15, dt);
+  m.guard = damp(m.guard, actor.blocking ? 1 : 0, actor.blocking ? 28 : 15, dt);
   m.parry = max(0, (m.parry || 0) - dt);
   const hurt = sat((actor.hurtTimer || 0) / .42);
   m.hurt = sin(PI * hurt ** 2) * hurt;
@@ -290,13 +292,36 @@ export function poseHero(actor, dt, time, dx, dz, mounted = false) {
   if (!mounted) {
     stepLeg(actor.leftLeg, m, style, brace, tuck);
     stepLeg(actor.rightLeg, m, style, brace, tuck);
+    if (actor.jump?.rise) {
+      const fold = sin(PI * actor.jump.phase);
+      for (const leg of [actor.leftLeg, actor.rightLeg]) {
+        const lead = leg === actor.leftLeg;
+        leg.rotation.x += (lead ? .84 : .38) * fold;
+        leg.userData.rideRig.knee.rotation.x -= (lead ? 1.03 : .94) * fold;
+        leg.userData.ankle.rotation.x -= .18 * fold;
+      }
+      m.waist.rotation.x -= .19 * fold;
+      m.waist.position.y -= .08 * fold;
+    }
     const cape = m.mantle;
     const lift = .04 + .03 * sin(time * 2.4) + .26 * m.gait + .19 * drive + .06 * tuck;
     cape.rotation.x = damp(cape.rotation.x, -lift, 12, dt);
     cape.rotation.z = damp(cape.rotation.z, .16 * swing + .53 * turnLead + .14 * m.strafe * m.gait - .24 * m.waist.rotation.y, 10, dt);
   } else {
-    // Keep a slight bend when the mounted shoulder driver takes over.
-    if (m.offHand) offHand(actor, m, .68);
+    // Cut down beside the neck. A mounted moulinet turns the weapon
+    // around the shoulders while both boots stay planted in the stirrups.
+    if (kind === "moulinet") {
+      pivot.rotation.y += m.turn.rotation.y;
+      m.turn.rotation.y = 0;
+      pivot.position.y += .38 * drive;
+    } else if (actor.character === "knight" || actor.character === "sentinel") {
+      pivot.rotation.x -= (kind === "slash" ? .64 : .45) * drive;
+      pivot.position.x += .20 * drive;
+      pivot.position.y -= .19 * drive;
+      m.waist.rotation.z -= .15 * drive;
+    }
+    if (kind === "shove") offHand(actor, m, .69 + .08 * drive, ease(.86, 1, drive));
+    else if (m.offHand && !kind) offHand(actor, m, .68);
     actor.leftLeg.userData.ankle.rotation.set(0, 0, 0);
     actor.rightLeg.userData.ankle.rotation.set(0, 0, 0);
   }

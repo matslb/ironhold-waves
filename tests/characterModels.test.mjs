@@ -4,6 +4,7 @@ import { createBrushwork, sunSeal } from "../src/systems/brushwork.js";
 import { passageDuration, posePassage } from "../src/systems/heroPassage.js";
 import { poseHero, settleRoll, contactBeat } from "../src/systems/heroMotion.js";
 import { createArmGripSolver } from "../src/systems/characterGrip.js";
+import { ridePosture } from "../src/systems/valleyMotion.js";
 import { createValleyFolk } from "../src/systems/valleyFolk.js";
 import { sculptHero, crestRelief, poseRiderLegs } from "../src/systems/suncrestHeroes.js";
 import { defaultWeaponByCharacter, equipmentDefs } from "../src/content/rpg.js";
@@ -389,9 +390,10 @@ function animatedHero(character, remote = false, weaponId) {
     update(actor);
     actor.group.updateMatrixWorld(true);
   };
-  actor.frame = (dt, time, dx = 0, dz = 0) => {
-    poseRiderLegs(actor, false, 0, 1);
-    poseHero(actor, dt, time, dx, dz);
+  actor.frame = (dt, time, dx = 0, dz = 0, mount = null) => {
+    poseRiderLegs(actor, !!mount, 0, 1);
+    poseHero(actor, dt, time, dx, dz, !!mount);
+    if (mount) ridePosture(actor,mount,dt,.83);
     update(actor);
     settleRoll(actor);
   };
@@ -691,5 +693,28 @@ test("new heraldries and apparel fit every class and restore the original silhou
     assert.equal(badges.size,4);
     motion.wearSkin("");
     assert.deepEqual(visible(root),plain);
+  }
+});
+
+
+test("mounted heroes keep both feet in the stirrups through side attacks, bracing and release",()=>{
+  const mount = { seatHeight:1.382, motion:{run:1, lean:.22, beat:.5, time:1} };
+  for (const character of Object.keys(actions)) for (const remote of [false,true]) {
+    const actor = animatedHero(character,remote);
+    const weapon = actor.weaponPivot || actor.swordPivot || actor.staffPivot || actor.bowPivot;
+    actor.frame(1/60,0,0,0,mount);
+    const rest = point(weapon,0,0,-1);
+    const feet = [actor.leftLeg,actor.rightLeg].map(l=>point(l.userData.ankle));
+    for (const kind of actions[character]) {
+      if (remote) Object.assign(actor,{actionAnim:kind,actionAnimDuration:1,actionAnimTimer:contactBeat[kind]});
+      else Object.assign(actor,{attacking:true,attackKind:kind,attackDuration:1,attackTimer:contactBeat[kind]});
+      actor.frame(1/60,.2,.1,.1,mount);
+      assert.ok(point(weapon,0,0,-1).distanceTo(rest)>.08,kind);
+      for (const [i, leg] of [actor.leftLeg,actor.rightLeg].entries()) {
+        assert.ok(point(leg.userData.ankle).distanceTo(feet[i])<.001,kind);
+      }
+      if (character==="ranger") assert.equal(actor.weaponGroup.userData.bowString.drawAmount,1);
+      if (kind==="shove") close(point(actor.leftArm.userData.gripRig.hand).distanceTo(point(weapon,0,0,-1.16)),0,"braced");
+    }
   }
 });

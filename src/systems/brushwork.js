@@ -168,7 +168,7 @@ export function createBrushwork(scene) {
       actor.castGlow.position.z -= .17;
     }
     const cut = cuts[kind];
-    if (!Object.hasOwn(cuts, kind) || reduced || mounted) return;
+    if (!Object.hasOwn(cuts, kind) || reduced) return;
     const u = actor.attacking ? actor.attackTimer / actor.attackDuration : actor.actionAnimTimer / actor.actionAnimDuration;
     if (u < cut[0] || u > cut[1]) return;
     const pivot = actor.swordPivot || actor.weaponPivot;
@@ -180,7 +180,7 @@ export function createBrushwork(scene) {
     const edge = sweep || kind === "slash" || kind === "hook";
     if (edge) dir.set(0,0,1).transformDirection(pivot.matrixWorld);
     trace(pivot,kind,point,edge ? dir : null,long ? 0x86d5e2 : 0xffbd4a,
-      edge ? (sweep ? .52 : .36) : .087, sweep ? .225 : .16);
+      edge ? (sweep ? .52 : mounted ? .46 : .36) : .087, sweep ? .225 : .16);
   }
 
   function enemy(actor, contact) {

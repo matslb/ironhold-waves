@@ -1,6 +1,6 @@
 import { ceiling } from "../src/systems/skyIsles.js";
 import { starwhaleMount } from "../src/systems/skyArt.js";
-import { mountIds } from "../src/systems/mounts.js";
+import { mountIds, mounts } from "../src/systems/mounts.js";
 import { caveAt } from "../src/systems/caverns.js";
 import { alertPatrol } from "../src/systems/enemyTactics.js";
 import { helpClassGuide } from "../src/content/help.js";
@@ -13,6 +13,8 @@ import { readFile } from "node:fs/promises";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
 import * as roomCombat from "../src/systems/roomCombat.js";
 import { roomEvents } from "../src/systems/roomEvents.js";
+import * as mountedCombat from "../src/systems/mountedCombat.js";
+import { readJump } from "../src/systems/jump.js";
 import * as combat from "../src/systems/combat.js";
 import * as rpg from "../src/content/rpg.js";
 import { familiarId, familiars, selectedFamiliar, assistTarget } from "../src/systems/familiars.js";
@@ -25,7 +27,7 @@ import { EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET, placeEyes, setPerspective } fr
 // replaces the transport so the action, relay and hit all cross JSON.
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const actions = [
-  "assistHit", "showAssist", "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "releaseBow", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
+  "commitAttack", "abilityReadyForUse", "assistHit", "showAssist", "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "releaseBow", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
   "combatKey", "netRound", "numberOrZero", "messageFromKnownHost", "handleOnlineMessage", "upsertRemotePlayer",
   "characterKey", "validEquipmentForCharacter", "sanitizedCombatProfile", "combatTuningFor", "canSimulateSharedWorld",
   "applyRemoteAction", "triggerRemoteActionPose", "releaseRemoteContact", "updateRemoteActionPose", "endRemoteActionPose",
@@ -83,7 +85,7 @@ function peer(id, character, queue, trial, handheldMode = false) {
     caveAt, alertPatrol, helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
     ...roomCombat, settlement: {}, simulationActive: () => true,
     handlePlayerDamageMessage: hit => notices.push(hit),
-    ...rpg, ...combat, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
+    ...rpg, ...combat, ...mountedCombat, readJump, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
     clock: { elapsedTime: 1 }, scene: new THREE.Group(), brush: { burst: noop, scatter: noop }, up: v(0,1,0),
     burnTickDirection: v(), clamp: THREE.MathUtils.clamp, REMOTE_LAG_COMP_MAX: .35, ROADWARDEN_TACK_ID: "",
     AIM_PITCH_MIN: -1.15, AIM_PITCH_MAX: 1, questDialog: { hidden: true }, hasAbility: () => true,
@@ -92,9 +94,9 @@ function peer(id, character, queue, trial, handheldMode = false) {
     aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
     huntPay,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => player.level ?? 15,
-    ceiling, buildMountModel: starwhaleMount, mountIds, isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
+    ceiling, buildMountModel: starwhaleMount, mountIds, mounts, isPlayerMounted: () => !!game.exploration.horse?.mounted, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
     createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
-      targetPosition: v(), horse: { group: new THREE.Group() }, renderedMountId: "horse" }),
+      targetPosition: v(), horse: { group: new THREE.Group(), seatHeight:1.382 }, renderedMountId: "horse" }),
     cachedPrimitiveGeometry: (type, args, factory) => factory(), addShadow: mesh => mesh,
     explorationGroundWorldY: () => ring ? 0 : 7, activeCombatActivity: () => ring,
     arenaActivityActive: () => !!ring, localPlayerInSharedActivity: () => !!ring, dungeonActivityActive: () => false,
@@ -1092,4 +1094,70 @@ test("the host resolves a guest's arrow against another guest once and never gra
   assert.equal(hits[0].targetId, witness.online.localId);
   assert.deepEqual(host.xp, []);
   assert.deepEqual(guest.xp, []);
+});
+
+
+test("a guest's gallop spends a single charge on a passing stroke and cannot hit a protected player",()=>{
+  const {guest,host,enemy,windup,contact,flush}=room("knight");
+  host.online.combatRules=["pvp",1];
+  guest.game.exploration.horse={mountId:"horse",mounted:true,position:v(),yaw:0,seatHeight:1.382};
+  guest.player.velocity=v(0,0,-10);
+  const near=enemy(.75,-.45), other=enemy(-2,-.6), behind=enemy(0,2);
+  // Send actual positions to the host. No charge field in the action.
+  for (let z=12;z>=1;z--) {
+    guest.player.position.z=z;
+    guest.sendOnlineMessage({kind:"state",state:guest.serializePlayerState()});
+    flush();
+  }
+  guest.player.position.z=0;
+  const remote=windup();
+  assert.ok(remote.pendingAttack.ride.charged);
+  assert.equal(host.roomCombatant("guest"),null);
+  remote.targetPosition.z=-1.8;
+  contact();
+  assert.ok(near.health<500 && other.health<500);
+  assert.equal(behind.health,500);
+  assert.equal(near.stunned,.44);
+  assert.ok(!other.stunned);
+  assert.equal(guest.confirmations.length,2);
+  assert.equal(host.notices.length,0);
+});
+
+test("mounted bow and bolt travel down the same eye line for the guest, host and witness",()=>{
+  for (const character of ["wizard","ranger"]) {
+    const {host,guest,witness,enemy,windup,contact,fly}=room(character);
+    guest.game.exploration.horse={mountId:"starwhale",mounted:true,position:v(),yaw:0,seatHeight:.13,hoverLift:1.48};
+    guest.firstPersonMode.checked=true;
+    guest.game.cameraPitch=-.32-SIGHT_OFFSET;
+    guest.player.group.position.y+=1.61;
+    const foe=enemy(0,-7);
+    windup();
+    const action=guest.player.attackKind;
+    guest.releaseAttack(guest.localAttack(action),guest.player.position,0);
+    contact();
+    for (const peer of [guest,host,witness]) {
+      const [shot]=peer.game.playerProjectiles;
+      assert.equal(shot.visualOnly,peer!==host);
+      const y=7+1.61+EYE_HEIGHT+Math.sin(-.32)*(character==="wizard" ? .72 : .62);
+      assert.ok(Math.abs(shot.group.position.y-y)<.001);
+    }
+    fly(.8);
+    assert.ok(foe.health<500);
+    assert.equal(guest.confirmations.length,1);
+  }
+});
+
+test("a mounted strike is cancelled on takeoff, a change of steed or dismount",()=>{
+  for (const change of ["flight","swap","dismount"]) {
+    const {guest,enemy,windup,contact}=room("sentinel");
+    guest.game.exploration.horse={mountId:"drake",mounted:true,position:v(),yaw:0,seatHeight:1.289,hoverLift:.85};
+    const foe=enemy(0,-2);
+    const remote=windup();
+    if (change==="flight") remote.airY=35;
+    if (change==="swap") remote.renderedMountId="horse";
+    if (change==="dismount") remote.mounted=false;
+    contact();
+    assert.equal(foe.health,500);
+    assert.equal(guest.confirmations.length,0);
+  }
 });

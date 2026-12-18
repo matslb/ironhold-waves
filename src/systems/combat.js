@@ -101,7 +101,7 @@ export function rollDamage(action, tuning, random = Math.random) {
 export function sweepProfile(action, t, technique) {
   switch (action) {
     case "slash": return { reach: t.slashRange + (technique === "riposte" ? .65 : 0), dot: .18, centre: true, push: t.slashKnockback * 1.8 };
-    case "bash": return { reach: 2.35, dot: .26, stun: t.bashKnockback, push: t.bashVelocity + 3 };
+    case "bash": return { reach: 2.55, dot: .26, stun: t.bashKnockback, push: t.bashVelocity + 3 };
     case "sweep": return { reach: t.sweepRange, dot: .26, stun: t.sweepStun, push: 8 };
     case "thrust": return { reach: t.thrustRange, dot: .82, push: t.thrustKnockback * 2.5 };
     case "shove": return { reach: 2.4, dot: .2, stun: t.shoveStun, push: t.shoveVelocity + 3 };
