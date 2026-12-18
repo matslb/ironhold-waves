@@ -13,7 +13,7 @@ export const requests = {
   wisps: ["Banish four wisps near the plank roads in Mistfen.", "+8 magica/focus/vigor · +5 max HP · Full heal", "Banish wisps"],
   briarStalkers: ["Clear six rootmaws from the timber road in Briarfall Woods.", "4 Briarfall kits · Pathcraft · +4 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Get Briarfall kits"],
   bogRelics: ["Recover three glowing shrine bells from the pools in Mistfen.", "Full recovery potion · Full restore", "Recover relics"],
-  skyDrake: ["Bring me five warm eggs. Search Dragonspine from the foothills to the high ridges.", "Skyhatched Drake · +12% speed · No river slowdown", "Get a drake"],
+  skyDrake: ["Bring me five warm eggs. Search Dragonspine from the foothills to the high ridges.", "Skyhatched Drake · Flight · +12% speed · No river slowdown", "Get a drake"],
   duneCourser: ["Recover five waterskin caches along the well road in Amber Dunes.", "Dune Courser · +6% speed · Extra 20% in the dunes", "Get a courser"],
   roadwardenTack: ["Ride through four waymarks. Start at the Crownring gate.", "Roadwarden Tack · +8% horse speed", "Ride faster"],
   cityWrits: ["Inspect all four waystones around the Crownford beacon.", "Crownford Drill · +6 guard/magica/focus/vigor", "Learn Crownford Drill"],

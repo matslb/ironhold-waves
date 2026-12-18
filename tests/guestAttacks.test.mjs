@@ -1,3 +1,5 @@
+import { ceiling } from "../src/systems/skyIsles.js";
+import { starwhaleMount } from "../src/systems/skyArt.js";
 import { mountIds } from "../src/systems/mounts.js";
 import { caveAt } from "../src/systems/caverns.js";
 import { alertPatrol } from "../src/systems/enemyTactics.js";
@@ -86,7 +88,7 @@ function peer(id, character, queue, trial, handheldMode = false) {
     aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
     huntPay,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => player.level ?? 15,
-    mountIds, isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
+    ceiling, buildMountModel: starwhaleMount, mountIds, isPlayerMounted: () => false, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
     createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
       targetPosition: v(), horse: { group: new THREE.Group() }, renderedMountId: "horse" }),
     cachedPrimitiveGeometry: (type, args, factory) => factory(), addShadow: mesh => mesh,
@@ -1023,4 +1025,23 @@ test("the local ray arcs to an engaged target only following a direct hit", () =
   assert.equal(b.health,492);
   assert.equal(idle.health,500);
   assert.equal(host.player.bondCooldown,5);
+});
+
+test("a guest's flight altitude crosses the wire and the host stops targeting them until landing",()=>{
+  const {guest,host}=room("knight");
+  guest.game.exploration.horse={mountId:"starwhale",mounted:true,position:v(),yaw:0};
+  guest.game.exploration.sky={air:{y:104.5}};
+  const sync=()=>host.upsertRemotePlayer(JSON.parse(JSON.stringify(guest.serializePlayerState())));
+  sync();
+  const remote=host.online.remotePlayers.get("guest");
+  assert.equal(remote.renderedMountId,"starwhale");
+  assert.equal(remote.targetPosition.y,104.5);
+  assert.equal(remote.horseTargetPosition.y,104.5);
+  assert.equal(host.combatTargetById("guest"),null);
+  assert.equal(guest.combatTargetById("guest"),null);
+  guest.game.exploration.sky.air=null;
+  sync();
+  assert.equal(remote.targetPosition.y,7);
+  assert.ok(host.combatTargetById("guest"));
+  assert.ok(guest.combatTargetById("guest"));
 });

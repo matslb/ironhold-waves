@@ -58,7 +58,7 @@ function device(c) {
     '<path d="M-23 16 16-23 24-16-16 24Z" fill="currentColor"/><path d="M-20 18 17-20" stroke="#fffde7" stroke-width="4"/></g></svg>';
 }
 
-export function createMoonwake({progress, save, award, leave, tone, print, keys, reveal}) {
+export function createMoonwake({progress, save, award, leave, tone, print, keys, reveal, unlockWhale}) {
   const root=document.getElementById("moonwake");
   root.innerHTML=sky()+
     '<header><strong>Moonwake Observatory</strong><button data-action="leave">Leave</button></header>'+
@@ -159,15 +159,19 @@ export function createMoonwake({progress, save, award, leave, tone, print, keys,
     screen("port");
     if(!voyage) voyage=skyVoyage();
     port.hidden=false;
+    const earned=finished && run.score===stars.length && progress().record<stars.length;
     const result=finished && landFlight(progress(),run);
     if(result) {
+      if(earned) unlockWhale();
       if(result.first) award(105,35);
       save();
     }
     port.querySelector("h2").textContent=finished ? run.score+" / "+stars.length+" stars" : "Ride the starwhale";
-    port.querySelector("p").textContent=(result?.first?"First crossing · +35 crowns · +105 XP. ":
-      progress().record>=flightGoal?"Crossing mastered. ":"Catch "+flightGoal+" stars for 35 crowns and 105 XP. ")+
-      "Drag or steer with WASD or arrows. Follow the guide ring. Blue stars widen your reach for 6 seconds. Best "+progress().record+"/"+stars.length+".";
+    const prize=earned ? "Starwhale mount unlocked! Ride it outside to fly above the clouds. " :
+      progress().record===stars.length ? "Starwhale mount earned. " : "Catch all 20 in one flight to unlock the Starwhale mount. ";
+    port.querySelector("p").textContent=prize+(result?.first ? "+35 crowns · +105 XP. " :
+      progress().record<flightGoal ? "14 stars earns 35 crowns and 105 XP. " : "")+
+      "Drag or use WASD or arrows. Blue stars widen your reach for 6s. Best "+progress().record+"/"+stars.length+".";
     action("launch").textContent=finished?"Fly again":"Take flight";
     action("launch").focus({preventScroll:true});
     run=newFlight();

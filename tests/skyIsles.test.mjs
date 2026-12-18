@@ -1,0 +1,174 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Group, PerspectiveCamera } from "../src/vendor/three-0.160.0.module.min.js";
+import { mounts, mountUnlocked } from "../src/systems/mounts.js";
+import { landFlight, newFlight, readMoonwake, flightLength } from "../src/systems/moonwake.js";
+import { advanceMount } from "../src/systems/valleyMotion.js";
+import {
+  islands, islandWatch, takeOff, fly, ceiling, cloudLine, fight, walkDeck, distance,
+  recoverChime, readChimes
+} from "../src/systems/skyIsles.js";
+import { cloudArt, starwhaleMount } from "../src/systems/skyArt.js";
+
+const dt=1/30;
+const events={shot(){},clear(){},hurt(){}};
+
+test("only a single completed 20/20 flight unlocks the Starwhale",()=>{
+  const save={moonwake:readMoonwake({best:[3,4,6]})};
+  const finish=score=>landFlight(save.moonwake,{...newFlight(),time:flightLength,score});
+  assert.equal(finish(14).first,true);
+  assert.equal(finish(19).first,false);
+  assert.ok(!mountUnlocked(save,"starwhale"));
+  landFlight(save.moonwake,{...newFlight(),time:flightLength-.1,score:20});
+  assert.ok(!mountUnlocked(save,"starwhale"));
+  assert.equal(finish(20).first,false);
+  finish(4);
+  assert.ok(mountUnlocked(save,"starwhale"));
+  assert.ok(!mountUnlocked({starwhaleUnlocked:true},"starwhale"));
+  assert.ok(!mountUnlocked({moonwake:readMoonwake({best:[3],record:20})},"starwhale"));
+});
+
+test("both flying mounts climb, hover at absolute height and descend only onto clear terrain",()=>{
+  assert.deepEqual(Object.keys(mounts).filter(k=>mounts[k].airSpeed),["drake","starwhale"]);
+  assert.ok(mounts.drake.climb>mounts.starwhale.climb);
+  assert.ok(mounts.drake.airSpeed<mounts.starwhale.airSpeed);
+  for (const mount of [mounts.drake,mounts.starwhale]) {
+    const air=takeOff(0,5,0);
+    for(let i=0;i<450;i++) assert.equal(fly(air,mount,dt,1,5,true),false);
+    assert.equal(air.y,ceiling);
+    for(let i=0;i<120;i++) fly(air,mount,dt,-1,6,true);
+    const y=air.y;
+    assert.ok(y<ceiling && y>cloudLine);
+    for(let i=0;i<60;i++) fly(air,mount,dt,0,i/3,true);
+    assert.equal(air.y,y);
+    for(let i=0;i<400;i++) assert.ok(!fly(air,mount,dt,-1,4,false));
+    assert.ok(air.blocked && air.y>4);
+    let landed=false;
+    for(let i=0;i<50 && !landed;i++) landed=fly(air,mount,dt,-1,4,true);
+    assert.ok(landed);
+  }
+});
+
+test("riders can ascend through each hidden island, walk its rim and fly away",()=>{
+  for(const deck of islands) {
+    assert.ok(Math.hypot(deck.x,deck.z)+deck.radius<460);
+    assert.ok(deck.y>cloudLine && deck.y<ceiling);
+    const air=takeOff(deck.x,0,deck.z);
+    for(let i=0;i<500;i++) fly(air,mounts.drake,dt,1,0,true);
+    for(let i=0;i<400;i++) assert.ok(!fly(air,mounts.drake,dt,-1,0,true));
+    assert.equal(air.deck,deck);
+    assert.equal(air.y,deck.y);
+    air.foot=true;
+    air.x+=100;
+    walkDeck(air);
+    assert.ok(distance(air,deck)<deck.radius);
+    air.foot=false;
+    air.x+=15;
+    fly(air,mounts.drake,dt,-1,0,true);
+    assert.equal(air.deck,null);
+    assert.ok(air.y<deck.y);
+  }
+});
+
+test("hidden guards never shoot at the valley, both mount attacks can defeat every watch",()=>{
+  for(const whale of [false,true]) for(const plan of islands) {
+    const site=islandWatch(plan);
+    const air=takeOff(plan.x,1,plan.z+22);
+    for(let i=0;i<160;i++) fight(site,air,dt,0,true,whale,events);
+    assert.equal(site.active,false);
+    assert.equal(site.shots.length,0);
+    assert.ok(site.foes.every(f=>f.hp===f.health));
+    air.y=plan.y+10;
+    let cleared=0;
+    for(let i=0;i<750 && !site.clear;i++) {
+      air.cooldown-=dt;
+      fight(site,air,dt,0,true,whale,{...events,clear(){cleared++;}});
+    }
+    assert.equal(cleared,1);
+    assert.ok(site.foes.every(f=>f.hp===0));
+    assert.equal(site.shots.length,0);
+    air.deck=plan;
+    air.foot=true;
+    for(let i=0;i<2000;i++) fight(site,air,dt,0,false,whale,events);
+    assert.ok(site.clear,"a player still exploring must be able to remount");
+    for(let i=0;i<1780;i++) fight(site,null,dt,0,false,whale,events);
+    assert.ok(site.clear);
+    for(let i=0;i<30;i++) fight(site,null,dt,0,false,whale,events);
+    assert.ok(!site.clear);
+    assert.ok(site.foes.every(f=>f.hp===f.health));
+  }
+});
+
+test("sky attacks telegraph, lock on release and can be dodged by changing altitude",()=>{
+  const plan=islands[0];
+  function encounter(dodge) {
+    const site=islandWatch(plan), air=takeOff(plan.x,plan.y+8,plan.z+30);
+    site.foes.length=1;
+    let hits=0,warning=false;
+    for(let i=0;i<120;i++) {
+      const foe=site.foes[0];
+      if (foe.wait<.8 && !site.shots.length) warning=true;
+      if (dodge && site.shots.length) fly(air,mounts.drake,dt,1,0,true);
+      fight(site,air,dt,0,false,false,{...events,hurt(s){hits++;assert.ok(s.power>0);}});
+    }
+    assert.ok(warning);
+    return hits;
+  }
+  assert.equal(encounter(false),1);
+  assert.equal(encounter(true),0);
+});
+
+test("chimes require landing, victory and reaching the centre on foot, once per player",()=>{
+  const me=[],other=[];
+  for(const plan of islands) {
+    const site=islandWatch(plan), air=takeOff(plan.x,plan.y,plan.z);
+    air.deck=plan;
+    assert.ok(!recoverChime(air,site,me));
+    site.clear=true;
+    assert.ok(!recoverChime(air,site,me));
+    air.foot=true;
+    air.x+=10;
+    assert.ok(!recoverChime(air,site,me));
+    air.x=plan.x;
+    assert.ok(recoverChime(air,site,me));
+    assert.ok(!recoverChime(air,site,readChimes(me)));
+    assert.ok(recoverChime(air,site,other));
+  }
+  assert.deepEqual(readChimes([...me,...me,"unknown"]),other);
+  assert.deepEqual(readChimes(),[]);
+});
+
+test("sky render hides the islands from below, updates threats and disposes its resources",()=>{
+  const parent=new Group(), camera=new PerspectiveCamera();
+  const sites=islands.map(islandWatch), art=cloudArt(parent,sites);
+  const p=islands[0], air=takeOff(p.x,0,p.z);
+  art.render(air,1,dt,camera,[]);
+  assert.equal(art.root.visible,false);
+  air.y=p.y+10;
+  fight(sites[0],air,dt,0,true,true,events);
+  art.fire(air,sites[0].foes[0],true);
+  art.render(air,2,dt,camera,[]);
+  assert.equal(art.root.visible,true);
+  art.root.updateMatrixWorld();
+  art.root.traverse(obj=>assert.ok(obj.matrixWorld.elements.every(Number.isFinite)));
+  art.render(null,3,dt,camera,[]);
+  assert.equal(art.root.visible,false);
+  art.dispose();
+  assert.equal(parent.children.length,0);
+});
+
+test("Starwhale animation, coat and fitted armor are independent per mount",()=>{
+  const whale=starwhaleMount(), other=starwhaleMount();
+  const initial=whale.body.geometry.attributes.color.array.slice();
+  const count=whale.group.children.length;
+  for (const id of ["scale","plate","briarweave","breakwater","sunhawk","frosthart"]) {
+    whale.dress("orchid",id);
+    assert.equal(whale.group.children.length,count+1);
+    assert.ok(Number.isFinite(advanceMount(whale,23,dt,.52)));
+    assert.notDeepEqual(whale.body.geometry.attributes.color.array,initial);
+    assert.deepEqual(other.body.geometry.attributes.color.array,initial);
+  }
+  whale.dress("","");
+  assert.equal(whale.group.children.length,count);
+  assert.deepEqual(whale.body.geometry.attributes.color.array,initial);
+});

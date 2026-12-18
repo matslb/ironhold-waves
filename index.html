@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="styles/guide.css">
   <link rel="stylesheet" href="styles/saveMenu.css">
   <link rel="stylesheet" href="styles/moonwake.css">
+  <link rel="stylesheet" href="styles/skyFlight.css">
 </head>
 <body>
   <div id="game"></div>
@@ -113,6 +114,7 @@
     </div>
     <div id="incomingHit" aria-hidden="true"></div>
     <div id="defenseNotice" role="status"></div>
+    <div id="flightHud" hidden><b></b><strong></strong><small></small></div>
     <div id="compass" hidden>
       <svg id="compassArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 21 22 12 17 3 22Z"/></svg>
       <svg id="hoofprint" viewBox="0 0 24 24" aria-hidden="true">
@@ -282,6 +284,11 @@
         <span class="stick-caption">Move</span>
       </div>
       <button id="touchInteractButton" data-touch-action="interact" type="button" hidden>Interact</button>
+      <div class="flight-pad">
+        <button type="button" data-touch-action="rise"><span aria-hidden="true">↑</span>Rise</button>
+        <button type="button" data-touch-action="dive"><span aria-hidden="true">↓</span>Dive</button>
+        <button type="button" data-touch-action="fire"><span aria-hidden="true">✦</span>Fire</button>
+      </div>
       <div class="touch-actions">
         <button data-touch-action="secondary" type="button"><span class="touch-label">Guard</span></button>
         <button data-touch-action="special" type="button"><span class="touch-label">Bash</span></button>

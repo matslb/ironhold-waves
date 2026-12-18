@@ -13,7 +13,7 @@ function random(seed) {
 
 // Bake each independently moving part once. Luminous inlays use the same
 // coordinates as the cut stone without a separate light for each star.
-function workshop() {
+export function workshop() {
   const xyz=[], rgb=[], dye=new T.Color();
   function face(a,b,c,color) {
     xyz.push(...a,...b,...c);
@@ -85,7 +85,7 @@ export function disposeMoonArt(root) {
 
 // Longitudinal sections run nose to tail. Each vertex keeps a rest position,
 // so the flexible spine, wing tips and markings move as one animal.
-function swimmer(kind) {
+export function swimmer(kind) {
   const w=workshop(), whale=kind===2, ray=kind===1;
   const colors=whale ? [0x241b54,0x444094,0x678fe2,0xa4dbf5,0xfff4db]
     : ray ? [0x123962,0x18798f,0x34c0c4,0x95f8ec,0xdfffe3]

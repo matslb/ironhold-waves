@@ -1,3 +1,4 @@
+import { islands } from "./skyIsles.js";
 import { observatory } from "./moonwake.js";
 import { familiars } from "./familiars.js";
 import { isAcquiredQuest } from "./journal.js";
@@ -107,7 +108,11 @@ export function renderPlaces({world, places, save, player, route, select, follow
   if (world.moonGarden) {
     const {best,record}=save.moonwake;
     road(list, {...observatory, point:{x:world.origin.x+observatory.x,z:world.origin.z+observatory.z}},
-      best.length===3 ? "Starwhale · Best flight "+record+"/20" : "Far north · Star charts "+best.length+"/3");
+      record===20 ? "Starwhale unlocked · 20/20" : best.length===3 ? "Earn the Starwhale · Best flight "+record+"/20" : "Far north · Star charts "+best.length+"/3");
+    if (save.chimes?.length) {
+      const names=islands.filter(site=>save.chimes.includes(site.id)).map(site=>site.relic);
+      line(list,"p","Cloud islands · "+names.length+"/"+islands.length+" · "+names.join(", "));
+    }
   }
   for (const town of places.towns) road(list, town, found(town) ? "Visited" : "Charted road");
   for (const poi of places.dungeons) {

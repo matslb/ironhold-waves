@@ -3,7 +3,7 @@ import { amber, gold, ink, pine, red, teal, violet } from "./woodcraft.js";
 
 // Coat, mane, stockings and tips. The hide, feather and scale textures
 // still come from the original rig. Dyes never touch another rider's copy.
-const dyes = {
+export const dyes = {
   pearl: [0xfff1d2, 0x11898c, 0x236071, 0x63efce],
   ember: [0x352535, 0xe95519, 0x9c371c, 0xffbb39],
   orchid: [0x573989, 0xbd92fa, 0x7753ad, 0xffb0ef]
@@ -20,7 +20,7 @@ const cuts = {
 
 // Chest and rump panel counts follow the scale of each motif. The head
 // and body share a palette, but move on separate joints.
-const designs = {
+export const designs = {
   scale:      { chest:9, rump:4, metal:0xdc7034, shade:0x863924, shine:0xffb558, jewel:red },
   plate:      { chest:5, rump:2, metal:0xb4cddd, shade:0x587aa0, shine:0xeaf9fb, jewel:violet },
   briarweave: { chest:9, rump:4, metal:0x349057, shade:0x105141, shine:0xb4e263, jewel:0xff6050 },

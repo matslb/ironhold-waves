@@ -32,6 +32,7 @@ Completion rules:
 
 ## Camera and navigation
 
+- [x] A perfect Moonwake flight unlocks the Starwhale. It and the Skyhatched Drake can climb above the clouds, fight airborne guardians and land at three islands for personal chimes.
 - [x] Mark Moonwake Observatory in Places, restore three constellations and ride the starwhale. Chart progress, records and first-time rewards belong to each player.
 - [x] Players choose what to track after accepting or discovering a quest and can switch in the journal. Verified both choices, touch controls, background progress and offline resume in Chrome.
 - [x] The larger minimap turns with the view and keeps compass labels upright. Checked valley and vault bearings in Chrome and touch layouts down to 568×320.

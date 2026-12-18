@@ -1,3 +1,4 @@
+import { charts, stars } from "./moonwake.js";
 import { stagTrails } from "./wildQuests.js";
 
 // Base speeds are metres per second. Tack modifies the horse alone.
@@ -5,12 +6,14 @@ import { stagTrails } from "./wildQuests.js";
 export const mounts = {
   horse: { name:"Horse", giver:"Rowan", speed:10.4, radius:1.38, terrain:"road", bonus:.20,
     follow:{followDistance:7, minFollowDistance:4.6, mountDistance:7.6}, quality:"+20% on roads" },
-  drake: { name:"Skyhatched Drake", giver:"Brunna", speed:11.6, radius:1.36,
-    follow:{followDistance:7.4, minFollowDistance:4.9, mountDistance:8}, quality:"+12% speed · No river slowdown" },
+  drake: { name:"Skyhatched Drake", giver:"Brunna", speed:11.6, radius:1.36, airSpeed:19, climb:15,
+    follow:{followDistance:7.4, minFollowDistance:4.9, mountDistance:8}, quality:"Flight · Fast climb · Fire breath" },
   courser: { name:"Dune Courser", giver:"Saffa", speed:11, radius:1.2, terrain:"desert", bonus:.20,
     follow:{followDistance:7.8, minFollowDistance:5.2, mountDistance:8.4}, quality:"+6% speed · Extra 20% in the dunes" },
   stag: { name:"Silver Stag", speed:10.4, radius:1.04, terrain:"wild", bonus:.18,
-    follow:{followDistance:5.8, minFollowDistance:3.9, mountDistance:6.6}, quality:"+18% off road · Fits narrow gaps" }
+    follow:{followDistance:5.8, minFollowDistance:3.9, mountDistance:6.6}, quality:"+18% off road · Fits narrow gaps" },
+  starwhale: { name:"Starwhale", speed:11.2, radius:1.46, airSpeed:24, climb:12,
+    follow:{followDistance:8, minFollowDistance:5, mountDistance:9}, quality:"Flight · Fast cruise · Star song" }
 };
 export const mountIds = Object.keys(mounts);
 
@@ -22,6 +25,7 @@ export function followDistances(id,tack) {
 
 export function mountUnlocked(save,id) {
   if (!save || !mountIds.includes(id)) return false;
+  if (id==="starwhale") return save.moonwake?.best?.length === charts.length && save.moonwake.record === stars.length;
   if (id==="stag") return stagTrails.every(t=>save.quests?.[t.id]?.state==="done");
   return !!save[id+"Unlocked"];
 }

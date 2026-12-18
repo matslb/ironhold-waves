@@ -159,6 +159,14 @@ export function advanceMount(mount, speed, dt, yaw, direction = 1) {
   const turn = Math.atan2(sin(change), cos(change)) / Math.max(.001, dt);
   const lean = state.lean = lerp(state.lean, clamp(turn * .14, -.42, .42) * run, damp(6, dt));
   state.yaw = yaw;
+  if (mount.swim) {
+    state.beat = sin(t * 2.4);
+    state.contactIndex = Math.floor(t * 2.4 / (2 * PI));
+    state.bob = .08 * state.beat;
+    mount.swim(t);
+    mount.group.rotation.set(-.045 * run, yaw, .64 * lean, "YXZ");
+    return mount.hoverLift + state.bob;
+  }
   const neck = mount.neck;
   const breath = sin(2.22 * t + .36);
   const look = (1 - run) * pulse(t % 6.1, 1.2, 1.64, 2.16, 3.42);

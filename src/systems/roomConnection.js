@@ -10,7 +10,7 @@ function validState(state) {
   if (state.character != null && !["knight", "ranger", "wizard", "sentinel"].includes(state.character)) return false;
   if (state.name != null && typeof state.name !== "string") return false;
   if (state.passage && !["arrival", "death", "rise"].includes(state.passage.kind)) return false;
-  return ["x", "z", "yaw", "vx", "vz", "health", "maxHealth", "horseX", "horseZ", "horseYaw"].every(
+  return ["x", "z", "yaw", "vx", "vz", "health", "maxHealth", "horseX", "horseZ", "horseYaw", "airY"].every(
     key => state[key] == null || Number.isFinite(state[key]) && Math.abs(state[key]) < 100000
   );
 }

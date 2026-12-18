@@ -1,5 +1,6 @@
 import { familiarId, selectedFamiliar } from "../src/systems/familiars.js";
 import { mountIds, mountUnlocked } from "../src/systems/mounts.js";
+import { readChimes } from "../src/systems/skyIsles.js";
 import { readMoonwake } from "../src/systems/moonwake.js";
 import { caverns } from "../src/systems/caverns.js";
 import { resolveKitStrike, tickKitStatus } from "../src/systems/kitCombat.js";
@@ -24,7 +25,7 @@ function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
-    mountIds, familiarId, selectedFamiliar, caverns, readMoonwake, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
+    readChimes, mountIds, familiarId, selectedFamiliar, caverns, readMoonwake, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
     POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY,
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
@@ -557,4 +558,23 @@ test("the Silver Stag requires all three trails after reload and grants no other
   assert.deepEqual(mountIds.filter(id=>mountUnlocked(restored,id)),["stag"]);
   delete quests.stagBriar;
   assert.ok(!mountUnlocked(game.normalizeProgression(save).exploration,"stag"));
+});
+
+test("a perfect pre-flight Moonwake record grants the Starwhale and chimes survive a save round trip",()=>{
+  const game=setup();
+  Object.assign(game, {
+    readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
+  });
+  const legacy={exploration:{moonwake:{best:[5,6,9],record:20}}};
+  const save=game.normalizeProgression(legacy);
+  assert.deepEqual(mountIds.filter(id=>mountUnlocked(save.exploration,id)),["starwhale"]);
+  save.exploration.activeMountId="starwhale";
+  save.exploration.chimes=["bell","bell","crown","unknown"];
+  const loaded=game.normalizeProgression(JSON.parse(JSON.stringify(save))).exploration;
+  assert.deepEqual(loaded.chimes,["bell","crown"]);
+  assert.equal(loaded.activeMountId,"starwhale");
+  assert.ok(mountUnlocked(loaded,"starwhale"));
+  legacy.exploration.moonwake.record=19;
+  assert.ok(!mountUnlocked(game.normalizeProgression(legacy).exploration,"starwhale"));
 });
