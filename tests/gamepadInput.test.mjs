@@ -141,7 +141,7 @@ test("opening the journal cancels an attack and holding the touchpad cannot clos
   assert.deepEqual(f.released, []);
 });
 
-test("near a mount, controller interaction never falls through to riding", () => {
+test("only the touch interaction button can double as a ride control", () => {
   const source = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
   const start = source.indexOf("  function performPlayerAction(");
   const calls = [];
@@ -165,8 +165,26 @@ test("near a mount, controller interaction never falls through to riding", () =>
   context.game.exploration.sky.air = {};
   use("X");
   assert.deepEqual(calls, ["utility","ride","deliver"]);
-  context.performPlayerAction("interact");
-  assert.equal(calls.at(-1), "ride", "the contextual touch button still boards a flying mount");
+  const key = code => context.performPlayerAction(keyboardActions[code]);
+  calls.length = 0;
+  key("KeyE");
+  context.performPlayerAction("interact", "touch");
+  assert.deepEqual(calls, ["ride"], "only touch boards a flying mount through interaction");
+  context.game.exploration.sky.air = null;
+  context.useWildSite = () => false;
+  key("KeyE");
+  assert.deepEqual(calls, ["ride"], "E cannot dismount");
+  key("KeyR");
+  context.isPlayerMounted = () => false;
+  key("KeyE");
+  assert.deepEqual(calls, ["ride","ride"], "E cannot mount");
+  key("KeyR");
+  context.game.exploration.horse.firstRide = true;
+  context.nearObservatory = () => true;
+  context.observatory = {};
+  context.enterInterior = () => calls.push("enter");
+  key("KeyE");
+  assert.deepEqual(calls, ["ride","ride","ride","enter"]);
 });
 
 test("keyboard combat and gear controls are accessible from WASD", () => {

@@ -21169,10 +21169,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     else if (action === "drink") handlePotionHotkey();
     else if (action === "interact") {
       if (localPlayerInSharedActivity()) return;
-      // The touch prompt and keyboard retain their contextual ride action.
-      // A controller has a dedicated ride button even next to a quest target.
-      const contextRide = source !== "gamepad";
-      if (game.exploration.sky?.air || (game.exploration.horse?.firstRide && nearObservatory() && nearestHorse())) {
+      // Only touch shares one button between interactions and riding.
+      const contextRide = source === "touch";
+      if (game.exploration.sky?.air || (contextRide && game.exploration.horse?.firstRide && nearObservatory() && nearestHorse())) {
         if (contextRide) toggleHorseMount();
         return;
       }
@@ -21499,7 +21498,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         turnCamera(dx * 0.006, dy * 0.004);
         if (dx || dy) document.getElementById("touchLookHint").hidden = true;
       },
-      onAction: performPlayerAction, onSecondaryRelease: releaseGuard,
+      onAction: action => performPlayerAction(action, "touch"), onSecondaryRelease: releaseGuard,
       canAimWith: action => action === "fire" || (!!player.draw && action === bowButton[player.draw.kind]),
       onCancel: action => {
         if (player.draw && action === bowButton[player.draw.kind]) player.draw = null;
