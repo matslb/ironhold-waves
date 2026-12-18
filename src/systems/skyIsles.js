@@ -58,9 +58,33 @@ export function takeOff(x,y,z) {
     press:0, tap:0, combo:0, chainTime:0};
 }
 
+// Check the landing footprint separately from the narrower flying body.
+// Slide along tall obstacles at the current altitude instead of lifting
+// the rider to the roof. The previous position is in valley coordinates.
+export function valleyClearance(air, position, origin, radius, safe, obstacleTop) {
+  function sample(x,z) {
+    const canLand=safe(x,z,radius);
+    return {canLand, top:canLand ? -Infinity : obstacleTop(x,z,radius*.55)};
+  }
+  const {x,z}=position;
+  const next=sample(x,z);
+  if (next.top<=air.y) return next;
+  const oldX=origin.x+air.x, oldZ=origin.z+air.z;
+  const alongX=sample(x,oldZ);
+  if (alongX.top<=air.y) {
+    position.z=oldZ;
+    return alongX;
+  }
+  const alongZ=sample(oldX,z);
+  position.x=oldX;
+  if (alongZ.top<=air.y) return alongZ;
+  position.z=oldZ;
+  return sample(oldX,oldZ);
+}
+
 // The cloud column beneath an island is a thermal. Follow it through the
 // cloud bank to the surface instead of trapping a rider under solid rock.
-export function fly(air, mount, dt, axis, ground, safe) {
+export function fly(air, mount, dt, axis, ground, safe, obstacleTop=-Infinity) {
   const deck = summits.find(s=>distance(s,air)<rimRadius(s,air.x,air.z)+1);
   air.blocked=false;
   if (air.foot || !mount?.airSpeed) return false;
@@ -77,12 +101,18 @@ export function fly(air, mount, dt, axis, ground, safe) {
     air.floor=deck.y;
     if (y===deck.y && distance(deck,air)<rimRadius(deck,air.x,air.z)-2) air.deck=deck;
   }
-  // Hold a safe clearance over roofs, water and cliffs until there is room to land.
-  const clearance = safe ? .12 : 11;
-  if (y<=ground+clearance && axis<0 && safe && !rising) return true;
-  if (axis>=0 && y<ground+2.5) y=Math.min(ground+2.5,air.y+mount.climb*dt);
-  if (!safe && y<=ground+clearance) air.blocked=true;
-  air.y=clamp(y,ground+clearance,ceiling);
+  const hover=ground+2.5;
+  if (y<=ground+.12 && axis<0 && safe && !rising) return true;
+  if (axis>=0 && y<hover) y=Math.min(hover,air.y+mount.climb*dt);
+  // A blocked descent stops at hover height or the actual roof. Crossing
+  // a landing boundary below that height must never kick the rider up.
+  const limit=Math.max(hover,obstacleTop);
+  if (!safe && axis<0 && y<=limit) {
+    air.blocked=true;
+    air.vy=0;
+    y=Math.min(air.y,limit);
+  }
+  air.y=clamp(y,ground+.12,ceiling);
   return false;
 }
 

@@ -1,11 +1,11 @@
 import { mounts } from "./mounts.js";
 import { cloudArt } from "./skyArt.js";
-import { summits, takeOff, cloudLine, fly, fight, distance, islandWatch, walkDeck, recoverChime, windways, catchWind } from "./skyIsles.js";
+import { summits, takeOff, cloudLine, valleyClearance, fly, fight, distance, islandWatch, walkDeck, recoverChime, windways, catchWind } from "./skyIsles.js";
 import { stepTrial, trialTarget } from "./skyTrials.js";
 import { islandCombat } from "./skyCombat.js";
 import { flightPanel } from "./skyPanel.js";
 
-export function createSkyFlight({parent, player, ground, safe, chimes, reward, impact, weaponHit, sound, daylight, effect=()=>{}, damage, banner, quiet=()=>false, level=()=>1}) {
+export function createSkyFlight({parent, player, ground, safe, obstacleTop, chimes, reward, impact, weaponHit, sound, daylight, effect=()=>{}, damage, banner, quiet=()=>false, level=()=>1}) {
   const origin=parent.position, sites=summits.map(islandWatch), gates=windways();
   const panel=flightPanel();
   let air=null, art=null, combat=null, yaw=0;
@@ -184,6 +184,9 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
       sound(392,.6,{gain:.06});
     }
     if (air) {
+      const mount=mounts[horse?.mountId];
+      const clearance=mount && !air.foot && air.y<cloudLine
+        ? valleyClearance(air,player.position,origin,mount.radius,safe,obstacleTop) : null;
       air.x=localX(); air.z=localZ();
       air.target=null;
       axis=air.press || axis;
@@ -193,8 +196,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
       if (air.foot) explore(dt);
       else {
         const y=floor(), previous=air.y;
-        const canLand=air.y>y+12 || safe(player.position.x,player.position.z,mounts[horse.mountId].radius);
-        if (fly(air,mounts[horse.mountId],dt,axis,y,canLand)) reset();
+        if (fly(air,mount,dt,axis,y,clearance?.canLand ?? true,clearance?.top)) reset();
         else if (previous<cloudLine && air.y>=cloudLine) {
           effect("dragonFlap",.45);
           chords(294,[1,1.5,2,2.5]);

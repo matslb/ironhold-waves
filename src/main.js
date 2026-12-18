@@ -85,7 +85,7 @@ import { caverns, raidSites, caveLanding, caveSection, caveAt, cavePoint, inside
 import { caveMouth, caveInterior, disposeCave, dressCaveEnemy } from "./systems/cavernArt.js";
 import { drawDelveMap, inTreasury, rematchRank, delves, gradeDelves, reservedForDelve, delveObstructed, touchSeal, tickSeal } from "./systems/delves.js";
 import { buildDelve } from "./systems/delveArt.js";
-import { indexScenery, shoulderRig, blocksLens } from "./systems/sightlines.js?v=20261216-groves";
+import { indexScenery, shoulderRig, blocksLens, sceneryTop } from "./systems/sightlines.js?v=20261216-groves";
 import { cutHorizon } from "./systems/skyline.js?v=20261216-air";
 import { cutFir, meadowTuft, plantVerge } from "./systems/hedgerows.js";
 import { makeInkPass, makeMiniaturist } from "./systems/woodcut.js?v=20261218-ink";
@@ -11827,6 +11827,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Keep personal encounters and drops outside the static scenery batches.
     game.exploration.sky=createSkyFlight({
       parent:group, player, ground:explorationGroundWorldY, safe:clearFooting, daylight:materials.cloud.color, level:getCharacterLevel,
+      obstacleTop:(x,z,radius)=>sceneryTop(game.valleyBounds,x,z,radius),
       chimes:()=>progression.exploration.chimes, sound:playTone, effect:playSfx, banner:showBanner,
       quiet:()=>quietMotion.checked,
       reward(plan) {

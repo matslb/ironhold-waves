@@ -47,6 +47,25 @@ export function indexScenery(root, excluded = [], trunks = [], gates = []) {
   return grid;
 }
 
+// Highest solid under the mount's body. A no-landing zone such as a
+// riverbank can be completely empty at flight height.
+export function sceneryTop(grid, x, z, radius) {
+  let top = -Infinity;
+  for (let i = cell(x - radius); i <= cell(x + radius); i++) {
+    for (let j = cell(z - radius); j <= cell(z + radius); j++) {
+      const boxes = grid.get(key(i,j));
+      if (!boxes) continue;
+      for (const box of boxes) {
+        if (box.max.y <= top || (box.gate && !box.gate.visible)) continue;
+        const dx = Math.max(0, box.min.x - x, x - box.max.x);
+        const dz = Math.max(0, box.min.z - z, z - box.max.z);
+        if (dx*dx + dz*dz < radius*radius) top = box.max.y;
+      }
+    }
+  }
+  return top;
+}
+
 const ray = new THREE.Ray(), hit = new THREE.Vector3();
 export function safeBoom(grid, eye, desired, ground) {
   ray.origin.copy(eye);

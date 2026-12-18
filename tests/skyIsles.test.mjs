@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Group, PerspectiveCamera } from "../src/vendor/three-0.160.0.module.min.js";
+import { indexScenery, sceneryTop } from "../src/systems/sightlines.js";
+import { Box3, Vector3, Group, PerspectiveCamera } from "../src/vendor/three-0.160.0.module.min.js";
 import { mounts, mountUnlocked } from "../src/systems/mounts.js";
 import { landFlight, newFlight, readMoonwake, flightLength } from "../src/systems/moonwake.js";
 import { advanceMount } from "../src/systems/valleyMotion.js";
 import {
-  islands, islandWatch, takeOff, fly, ceiling, cloudLine, fight, walkDeck, distance,
+  islands, islandWatch, takeOff, valleyClearance, fly, ceiling, cloudLine, fight, walkDeck, distance,
   recoverChime, readChimes
 } from "../src/systems/skyIsles.js";
 import { cloudArt, starwhaleMount } from "../src/systems/skyArt.js";
@@ -47,6 +48,59 @@ test("both flying mounts climb, hover at absolute height and descend only onto c
     for(let i=0;i<50 && !landed;i++) landed=fly(air,mount,dt,-1,4,true);
     assert.ok(landed);
   }
+});
+
+test("crossing blocked landing spots at low altitude never lifts either flying mount",()=>{
+  for(const mount of [mounts.drake,mounts.starwhale]) {
+    for(const hz of [30,60,120]) {
+      const air=takeOff(5,5,-7);
+      for(const clear of [true,false,true,false]) {
+        fly(air,mount,1/hz,0,1,clear);
+        assert.equal(air.y,5);
+        assert.equal(air.blocked,false);
+      }
+      for(let i=0;i<hz;i++) {
+        const before=air.y;
+        assert.equal(fly(air,mount,1/hz,-1,1,false),false);
+        assert.ok(air.y<=before);
+      }
+      assert.equal(air.y,3.5);
+      assert.equal(air.vy,0);
+      assert.equal(air.blocked,true);
+      let landed=false;
+      for(let i=0;i<hz && !landed;i++) landed=fly(air,mount,1/hz,-1,1,true);
+      assert.ok(landed);
+    }
+  }
+});
+
+test("a low rider clears small props, slides along tall walls and can descend onto neither",()=>{
+  const origin={x:180,z:-10};
+  const grid=indexScenery(new Group(),[],[
+    new Box3(new Vector3(181,1,-12),new Vector3(182,2,-8)),
+    new Box3(new Vector3(190,1,-12),new Vector3(193,7,-8))
+  ]);
+  const air=takeOff(0,5,0), mount=mounts.drake;
+  const top=(x,z,radius)=>sceneryTop(grid,x,z,radius);
+  const step=(position,axis)=>{
+    const {canLand,top:roof}=valleyClearance(air,position,origin,mount.radius,()=>false,top);
+    air.x=position.x-origin.x;
+    air.z=position.z-origin.z;
+    assert.equal(fly(air,mount,dt,axis,1,canLand,roof),false);
+  };
+  step({x:181,z:-10},0);
+  assert.equal(air.x,1);
+  assert.equal(air.y,5);
+  step({x:189,z:-10},0);
+  step({x:189.5,z:-9.5},0);
+  assert.equal(air.x,9);
+  assert.equal(air.z,.5);
+  assert.equal(air.y,5);
+  for(let i=0;i<8;i++) step({x:189,z:-9.5},1);
+  for(let i=0;i<12;i++) step({x:191,z:-9.5},-1);
+  assert.equal(air.x,11);
+  assert.equal(air.y,7);
+  assert.equal(air.blocked,true);
 });
 
 test("riders can ascend through each hidden island, walk its rim and fly away",()=>{
