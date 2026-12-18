@@ -6,7 +6,7 @@ import {
 } from "../src/content/dialogue.js";
 import { villagerLeads } from "../src/content/villagerLeads.js";
 import { delves } from "../src/systems/delves.js";
-import { requests } from "../src/content/localHelp.js";
+import { requests, drakeTrials } from "../src/content/localHelp.js";
 
 const ask = (npcName, query, extra = {}) => respondToPlayerInput(query, { npcName, ...extra });
 
@@ -97,7 +97,11 @@ test("simple phrasing distinguishes directions, progress, reward and turn-in", (
   assert.equal(ask("Mira", "what now?", { questState: "done" }).targetNpc, "Sister Edda");
   assert.equal(ask("Quartermaster Pell", "why locked?", { locked: true }).targetNpc, "Rowan");
   assert.match(ask("Quartermaster Pell", "where are the waymarks?").text, /Ride through four/);
-  assert.match(ask("Brunna", "how many eggs?").text, /five warm eggs/);
+  assert.match(ask("Brunna", "how many eggs?").text, /one warm egg/);
+  for (const [i,query] of ["Where is the egg?", "Where do I get an ember?", "How much heat?", "How do I lead the hatchling?", "How do I race?"].entries()) {
+    const trial = drakeTrials[i].line;
+    assert.equal(ask("Brunna",query,{questState:"active",trial}).text,trial);
+  }
   assert.match(ask("Saffa", "where?").text, /five waterskin/i);
   assert.match(ask("Edda Thorn", "what do you need?").text, /six rootmaws/);
 });

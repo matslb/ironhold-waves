@@ -3,6 +3,20 @@
 // mirror grantQuestReward and include both immediate and permanent gains.
 import { villagerLeads } from "./villagerLeads.js";
 
+export const drakeTrials = [
+  { objective:"Rescue a Dragonspine egg on foot", cue:"rescue",
+    line:"Find one warm egg on Dragonspine. Leave your mount a little way off so you don’t scare the mothers." },
+  { objective:"Slay a wild dragon for an ember", cue:"ember", message:"Egg safe · Hunt a wild dragon",
+    line:"Feel that shell. It’s going cold. Hunt a dragon in the open peaks. One live ember will keep my fire burning." },
+  { objective:"Hatch the egg at Brunna’s fire", cue:"fire", message:"Ember won · Return to Brunna’s fire",
+    line:"Three breaths of heat. Step into the gold on foot, then back outside the red ring as soon as it flares." },
+  { objective:"Lead the hatchling up the pass", cue:"feathers", message:"It hatched! Follow the feathers on foot",
+    line:"Look, it follows you! Walk to each feather and wait there until it catches up. If you lose sight of it, go back." },
+  { objective:"Race home on foot", cue:"race", message:"First flight · Race back to camp",
+    line:"It’s ready to race. Start at the far feather and run through both marks on your way home. Beat it to the nest!" },
+  { objective:"Return to Brunna" }
+];
+
 export const requests = {
   villages: ["Visit three settlements. Follow the chimney smoke into each village.", "Full restore · Full recovery potion · Wizard draught cooldown up to 4s shorter", "Map settlements"],
   herbs: ["Bring me six greenfire stems. Look for glowing green flowers by the lakes.", "+12 max HP · Full heal", "Increase health"],
@@ -13,7 +27,7 @@ export const requests = {
   wisps: ["Banish four wisps near the plank roads in Mistfen.", "+8 magica/focus/vigor · +5 max HP · Full heal", "Banish wisps"],
   briarStalkers: ["Clear six rootmaws from the timber road in Briarfall Woods.", "4 Briarfall kits · Pathcraft · +4 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Get Briarfall kits"],
   bogRelics: ["Recover three glowing shrine bells from the pools in Mistfen.", "Full recovery potion · Full restore", "Recover relics"],
-  skyDrake: ["Bring me five warm eggs. Search Dragonspine from the foothills to the high ridges.", "Skyhatched Drake · Flight · +12% speed · No river slowdown", "Get a drake"],
+  skyDrake: ["Five trials. Rescue one egg on foot, win a dragon’s ember, then teach a drake to fly.", "Skyhatched Drake · Flight · +12% speed · No river slowdown", "Get a drake"],
   duneCourser: ["Recover five waterskin caches along the well road in Amber Dunes.", "Dune Courser · +6% speed · Extra 20% in the dunes", "Get a courser"],
   roadwardenTack: ["Ride through four waymarks. Start at the Crownring gate.", "Roadwarden Tack · +8% horse speed", "Ride faster"],
   watchBells: ["Sound three bells on foot. Stand still on each lit seal until you hear the note.", "Full restore · Full recovery potion", "Join the watch"],

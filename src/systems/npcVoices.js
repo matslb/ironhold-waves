@@ -1,5 +1,5 @@
 import { villagerLeads } from "../content/villagerLeads.js";
-import { requests } from "../content/localHelp.js";
+import { requests, drakeTrials } from "../content/localHelp.js";
 
 // Keep the printed line and the recording in step. Counters, free-text
 // questions and other dynamic UI never go to a synthesizer or a server.
@@ -9,7 +9,7 @@ export const thanks = {
   "raiders": "The carts made it through. Pick out a weapon. You’ve earned it.",
   "horse": "Easy now. Let him smell the oats. There, he’s yours.",
   "dragons": "Two dragons down. The high pass is ours again.",
-  "skyDrake": "Listen. That one’s hatching. A drake of your own!",
+  "skyDrake": "You won the race! Look who’s waiting for you. Go on, try the saddle.",
   "spiders": "Clear water, at last. Take a drink.",
   "duneCourser": "You brought the water back. Take my swiftest courser.",
   "wisps": "The lights are gone. We can cross the marsh again.",
@@ -33,6 +33,7 @@ export function recording(npc, text) {
   if (text === villagerLeads[name].greeting) cue = "greeting";
   else if (questId && text === requests[questId]?.[0]) cue = "quest";
   else if (questId && text === thanks[questId]) cue = "ready";
+  else if (name === "Brunna") cue = drakeTrials.find(trial => trial.line === text)?.cue;
   else if (name === "Quartermaster Pell" && text === needsHorse) cue = "locked";
   else if (name === "Steward Bryn" && text === trialInvitation) cue = "trial";
   return cue ? "assets/audio/" + name.toLowerCase().replaceAll(" ","-") + "-" + cue + ".mp3" : "";

@@ -586,7 +586,7 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
     inlay(wing, "wing/" + side);
   }
 
-  function drake() {
+  function drake(young = false) {
     const group = new THREE.Group();
     const scale = m.drakeScale, belly = m.drakeBelly;
     const body = round(group, scale, 0, 1.037, .048, .445, .417, 1.068);
@@ -617,8 +617,8 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
     for (const [y, z] of [[1.846, -.946], [1.698, -.763], [1.52, -.586], [1.366, .578], [1.28, .793]]) {
       chip(z < 0 ? crest : group, gold, 0, y, z, .055, .188, .101).rotation.x = .498;
     }
-    const saddle = saddleSeat(group, 1.449);
-    saddleCloth(group, violet, .416, 1.366, .685);
+    const saddle = young ? null : saddleSeat(group, 1.449);
+    if (!young) saddleCloth(group, violet, .416, 1.366, .685);
     const tail = joint(group, 0, .996, .803);
     link(tail, scale, [0, 0, 0], [0, -.193, .788], .206, .092);
     const fin = hinge(tail, 0, -.193, .788);
@@ -637,12 +637,13 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
         legs.push(leg);
       }
     }
-    inlay(group, "drake");
+    inlay(group, young ? "hatchling" : "drake");
     inlay(crest, "drakeHead");
     inlay(fin, "drakeFin");
     group.rotation.order = "YXZ";
-    group.scale.setScalar(1.26);
-    const dress = fit("drake", group, crest, [...wings, fin]);
+    group.scale.setScalar(young ? .55 : 1.26);
+    if (young) crest.parent.scale.setScalar(1.19);
+    const dress = young ? null : fit("drake", group, crest, [...wings, fin]);
     return { group, dress, body, legs, tail, fin: fin.parent, saddle, neck: crest.parent, wings, tackDetails: [], tackId: "",
       locomotion: "hover", hoverLift: .85, seatHeight: 1.289 };
   }

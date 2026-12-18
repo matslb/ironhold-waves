@@ -4,6 +4,8 @@ import { islandCombat } from "../src/systems/skyCombat.js";
 import { createSkyFlight } from "../src/systems/skyFlight.js";
 import { valleyRadius } from "../src/systems/windTrails.js";
 import { starwhaleMount } from "../src/systems/skyArt.js";
+import { drakeTrials } from "../src/content/localHelp.js";
+import { wildDragon } from "../src/systems/drakeQuest.js";
 import { mountIds, mounts } from "../src/systems/mounts.js";
 import { caveAt } from "../src/systems/caverns.js";
 import { alertPatrol } from "../src/systems/enemyTactics.js";
@@ -102,7 +104,7 @@ function peer(id, character, queue, trial, handheldMode = false) {
     CAMERA_PITCH_MIN: -1.05, CAMERA_PITCH_MAX: .61, lookSpeed: { valueAsNumber: 100 },
     playerAimPitch: () => 0, firstPersonMode, camera, handheldMode, EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET,
     aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
-    huntPay,
+    huntPay, drakeTrials, wildDragon,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => player.level ?? 15,
     ceiling: skyIsles.ceiling, buildMountModel: starwhaleMount, mountIds, mounts, isPlayerMounted: () => !!game.exploration.horse?.mounted, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
     createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
@@ -115,7 +117,7 @@ function peer(id, character, queue, trial, handheldMode = false) {
     updateRoomRoster: noop, updateSessionMenu: noop, updateOnlineStatus: noop, playSfx: noop,
     playPositionalSfx: noop, spawnImpact: noop, updateWizardCastLight: noop, getQuest: id => quests[id],
     fieldBoon: () => false, updateEnemyHealthBillboard: noop, saveProgress: noop, updateQuestLog: noop, showBanner: noop,
-    createHealthPotion: noop, trimPotionDrops: noop, scheduleWildsRespawn: noop, awardExplorationXp: n => xp.push(n),
+    dropDragonHealthPotion: noop, createHealthPotion: noop, trimPotionDrops: noop, scheduleWildsRespawn: noop, awardExplorationXp: n => xp.push(n),
     confirmHit: kill => confirmations.push(kill), showDefense: message => notices.push(message)
   };
   const api = new Function(...Object.keys(env), duration + "\n" + bodies +
@@ -548,6 +550,28 @@ test("an outdoor guest assist gives full XP, active quests and one confirmation 
   assert.equal(guest.quests.raiders.progress, 1);
   assert.equal(witness.quests.raiders.progress, 0);
   assert.match(guest.notices.at(-1), /Assist.*\+16 XP/);
+});
+
+test("wild dragon assists earn a single ember only for players who have rescued an egg", () => {
+  const {host,guest,enemy,windup,contact,flush} = room("knight");
+  host.quests.skyDrake = {state:"active",progress:0,target:5};
+  guest.quests.skyDrake = {state:"active",progress:1,target:5};
+  const foe = enemy(0,-2);
+  foe.type = "dragon";
+  windup();
+  contact();
+  host.damageEnemy(foe,foe.health,v(),0,"host");
+  flush();
+  assert.equal(host.quests.skyDrake.progress,0);
+  assert.equal(guest.quests.skyDrake.progress,2);
+  assert.equal(guest.quests.skyDrake.objective,drakeTrials[2].objective);
+  const kill = extra => guest.grantExplorationKill(60,host.explorationProgressForEnemy({type:"dragon",...extra}),false,0,0);
+  kill({});
+  assert.equal(guest.quests.skyDrake.progress,2);
+  guest.quests.skyDrake.progress=1;
+  kill({delveId:"rimehorn"});
+  kill({activityId:"arena"});
+  assert.equal(guest.quests.skyDrake.progress,1);
 });
 
 test("a guest burn finisher shares credit with the host and another guest", () => {

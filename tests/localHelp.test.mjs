@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  briefQuest, knownContacts, nearestPlace, offerFor, requests, specialty, travelHint
+  briefQuest, drakeTrials, knownContacts, nearestPlace, offerFor, requests, specialty, travelHint
 } from "../src/content/localHelp.js";
 import { villagerLeads } from "../src/content/villagerLeads.js";
 import { mergeQuestDialogueOptions } from "../src/content/dialogue.js";
@@ -23,7 +23,7 @@ function questGame() {
   const game = { quests: [], potions: [] };
   const noop = () => {};
   const env = {
-    game, wildQuestDefs, defaultWeaponByCharacter, questGear, ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID,
+    game, drakeTrials, wildQuestDefs, defaultWeaponByCharacter, questGear, ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID,
     numberOrZero: value => Number(value) || 0, mergeQuestDialogueOptions,
     player: { position: { x: 0, z: 0 } }, progression: { exploration: {} },
     grantEquipmentToCharacter: (_, id) => game.gear.push(equipmentDefs[id].name),

@@ -34,6 +34,7 @@ export function objectivePoint(quest, from, world, fallbackAreas) {
     const npc = world.npcs.find(n => n.questId === quest.id) || world.npcs.find(n => n.name === quest.giver);
     return npc?.group.position ?? null;
   }
+  if (quest.id === "skyDrake") return closest(from, fallbackAreas(quest));
   // Prefer the next usable pickup or living target. On a client with only
   // nearby actors replicated, fall back to the quest's search region.
   if (quest.id === "raiders" || Object.hasOwn(prey, quest.id)) {
@@ -68,6 +69,7 @@ export function waypointFor(route, from, world, fallbackAreas) {
   if (!point) return null;
   const label = quest.state === "ready" ? "Return to " + quest.giver
     : quest.state === "available" ? "Talk to " + quest.giver
+    : quest.id === "skyDrake" ? quest.objective
     : quest.title + "  " + quest.progress + "/" + quest.target;
   return { x: point.x, z: point.z, label };
 }

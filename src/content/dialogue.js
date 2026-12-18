@@ -544,11 +544,11 @@ export const npcRewardHints = {
   "Kael": {
     text: "Bring down the dragons over the passes and the mountain folk can teach steadier guard and stronger magica.",
     ready: "The ridge is quiet. I have the mountain lesson ready for your hands.",
-    done: "The pass lesson is yours. Take five warm eggs to Brunna at the roost to earn a Skyhatched Drake."
+    done: "The pass lesson is yours. Brunna at the roost can teach you to raise a Skyhatched Drake."
   },
   "Brunna": {
-    text: "Warm drake eggs sit in the roost wind-shadows. Bring all five back and the strongest hatchling can learn your saddle.",
-    ready: "The clutch is warm. Stay close while I choose the hatchling that has already chosen you.",
+    text: "Rescue one warm egg on foot. A wild dragon’s ember will wake it. Then we’ll see if it trusts you enough to follow.",
+    ready: "It let you set the pace all the way home. Let’s see how the saddle fits.",
     done: "Your drake knows your shadow. Switch mounts as the road demands."
   },
   "Saffa": {
@@ -917,8 +917,8 @@ const errands = {
     where: "Clear six rootmaws along the timber road in Briarfall Woods. Return for your kits and Pathcraft."
   },
   skyDrake: {
-    topic: /\b(drakes?|eggs?|clutch|brood|hatchlings?|skyhatched)\b/,
-    where: "Bring five warm eggs to the Dragonspine roost for a drake. Check the foothills and the high shelves."
+    topic: /\b(drakes?|eggs?|clutch|brood|hatchlings?|skyhatched|dragon embers?|hatch|hatching|feathers?)\b/,
+    where: "Rescue one warm egg from Dragonspine on foot. Slay a wild dragon for its ember, hatch the egg at my fire, lead the little one up the pass and race it home."
   },
   duneCourser: {
     topic: /\b(coursers?|water ?skins?|caches?|well road)\b/,
@@ -1075,7 +1075,7 @@ function taskReply(context, task, status) {
   const { questState, progress, reward, questLine, objective } = context;
   if (questState === "ready") return answer("status", "That’s everything. Claim your reward here." + (reward ? " " + reward + "." : ""));
   if (questState === "done") return answer("status", "You’ve completed this job and collected the reward. Ask me for another lead.");
-  const details = task?.where || objective || questLine;
+  const details = context.trial || task?.where || objective || questLine;
   if (status && progress) return answer("status", progress + ". " + (questState === "available" ? "Accept the task here to begin." : details));
   const start = questState === "available" ? "Accept the task here. " : "";
   return answer(status ? "status" : "quest", start + details);
@@ -1139,6 +1139,9 @@ function selectCanonResponse(input, context, packet) {
   }
   if (/\b(where are we|where am i|this place|where is this)\b/.test(query) && place) {
     return answer("role", "You’re " + place + ". " + contact.greeting);
+  }
+  if (context.trial && /\b(heat|fire|shell|embers?|race|racing|follow|lead the (drake|hatchling))\b/.test(query)) {
+    return taskReply(context, task, false);
   }
   if (/\b(another lead|lead|leads|who else|who next|anyone else|other work|other jobs|rumou?rs?|news|gossip)\b/.test(query)) return lead();
 

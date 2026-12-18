@@ -69,6 +69,8 @@ import { MUSIC_THEMES } from "./content/songbook.js";
 import { effectMixer, directionPan } from "./systems/effectMixer.js";
 import { soundscape, score } from "./systems/soundscape.js";
 import { createArchitecture } from "./systems/architecture.js?v=20261216-scale";
+import { createBrood, wildDragon } from "./systems/drakeQuest.js";
+import { broodArt } from "./systems/drakeQuestArt.js";
 import { cityActivities, lapLimit } from "./systems/cityActivities.js";
 import { cityGrounds } from "./systems/cityGrounds.js";
 import { settlement, villagePlot, footprint, wallDistance, gateWaypoint, inSettlement } from "./systems/settlementScale.js";
@@ -163,7 +165,7 @@ import {
 } from "./content/help.js?v=20261216-duel";
 import { mergeQuestDialogueOptions, respondToPlayerInput, suggestedTopicsFor } from "./content/dialogue.js?v=20261216-talk";
 import { villagerLeads } from "./content/villagerLeads.js";
-import { briefQuest, requests, offerFor, specialty, nearestPlace, namedDestination, nextEmployer, travelHint, knownContacts } from "./content/localHelp.js";
+import { briefQuest, requests, drakeTrials, offerFor, specialty, nearestPlace, namedDestination, nextEmployer, travelHint, knownContacts } from "./content/localHelp.js";
 import { createConversation } from "./systems/conversation.js";
 import { clamp, hashString, lerp, lerpAngle, quantizeStep, seededRandom, smoothstep } from "./core/math.js";
 import {
@@ -1172,6 +1174,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       city: null,
       arenaCity: null,
       duties: null,
+      brood: null,
       delves: [],
       caves: [],
       dungeonPois: [],
@@ -2482,6 +2485,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       quest.heard = heardOffer({ ...savedQuest, giver:quest.giver }, saved.contacts);
       if (quest.type !== "wild" && quest.heard && !saved.contacts.includes(quest.giver)) saved.contacts.push(quest.giver);
       quest.progress = clamp(Math.floor(numberOrZero(savedQuest.progress)), 0, quest.target);
+      if (quest.id === "skyDrake") quest.objective = drakeTrials[quest.progress].objective;
       if (quest.progress >= quest.target && quest.state === "active") {
         quest.state = "ready";
       }
@@ -3725,6 +3729,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.city = null;
     game.exploration.arenaCity = null;
     game.exploration.duties = null;
+    game.exploration.brood = null;
     game.exploration.dungeonPois = [];
     game.exploration.respawnTownId = "";
     game.exploration.respawnLocal = null;
@@ -6785,7 +6790,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       npc.target.copy(npc.home);
     }
     for (const item of [...game.questItems, ...world.herbNodes]) {
-      place(item.position, item.requiresMounted ? 1.4 : .64);
+      place(item.position, item.requiresMounted ? 1.4 : .64, item.questId === "skyDrake");
       item.group.position.copy(item.position).sub(world.origin);
       if (item.ring) fieldGoods.layMarker(item.ring, item.group, item.position, explorationGroundWorldY);
     }
@@ -7402,6 +7407,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     quest.progress = Math.min(quest.target, quest.progress + amount);
+    if (id === "skyDrake") {
+      const trial = drakeTrials[quest.progress];
+      quest.objective = trial.objective;
+      if (trial.message) showBanner(trial.message, 3);
+      if (quest.progress < quest.target) game.exploration.brood?.interrupt();
+    }
     if (quest.progress >= quest.target) {
       quest.state = "ready";
       showBanner(quest.title + " complete");
@@ -7493,7 +7504,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       }
       const quest = getQuest(item.questId);
-      const active = !item.collected && !!quest && quest.state === "active";
+      const egg = item.questId === "skyDrake";
+      const active = !item.collected && quest?.state === "active" && (!egg || !quest.progress);
       if (!active) {
         item.visibleActive = false;
         item.group.visible = false;
@@ -7508,7 +7520,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         item.light.intensity = 0;
         continue;
       }
-      const eligible = !item.requiresMounted || isPlayerMounted();
+      const eligible = egg ? !isPlayerMounted() && !(player.jump?.rise > .05)
+        : !item.requiresMounted || isPlayerMounted();
       animateRelic(item, sceneryTime, quietMotion.checked ? 0 : dt, distanceSq, eligible);
       const pickupRadius = item.pickupRadius || 1.25;
       if (distanceSq < pickupRadius * pickupRadius && eligible) {
@@ -7950,6 +7963,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       npcName: npc.name, role: villagerLeads[npc.name]?.role, biome: npc.biome,
       questId: quest?.id, questState: quest?.state || "generic", locked,
       questLine: quest && briefQuest(quest, locked), objective: quest?.objective,
+      trial: quest?.id === "skyDrake" && quest.state === "active" ? drakeTrials[quest.progress].line : "",
       reward: quest && fieldXp(quest.rewardXp) + " XP · " + questPay + " crowns · " + (requests[quest.id]?.[1] || quest.reward),
       progress: quest && questProgressText(quest), serviceType,
       serviceName: serviceType && serviceButtonLabel(serviceType, npc).replace(/^Enter /, ""),
@@ -8485,7 +8499,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (job || notice) {
         view.state = locked ? "Requires horse" : ({ available: "New quest", active: "In progress", ready: "Complete", done: "Claimed" })[quest.state];
         if (!notice && quest.state === "active") view.state = quest.progress + " / " + quest.target;
-        const script = locked ? needsHorse : quest.state === "ready" ? thanks[quest.id] : requests[quest.id]?.[0];
+        const script = locked ? needsHorse : quest.state === "ready" ? thanks[quest.id]
+          : quest.id === "skyDrake" && quest.state === "active" ? drakeTrials[quest.progress].line : requests[quest.id]?.[0];
         view.line = notice || script || briefQuest(quest, locked);
         view.task = quest.title;
         view.xp = "+" + fieldXp(quest.rewardXp) + " XP · " + questPay + " crowns";
@@ -8794,7 +8809,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Reading a print is local to the player, independent of their chosen route.
     const reading = wild?.printSecondsLeft > 0 && !shared && !player.passage && canUpdateWildQuests();
     compass.classList.toggle("watching", reading);
-    compass.classList.toggle("racing", !!run);
+    const duty = game.exploration.brood?.guide() || game.exploration.duties?.guide();
+    const timing = !reading && !shared && !player.passage && duty?.fill != null && canUpdateWildQuests();
+    compass.classList.toggle("racing", !!run || timing);
     if (reading) {
       const quest = wild.trail;
       const label = "Stand still · Print " + (quest.progress + 1) + "/" + quest.target;
@@ -8855,9 +8872,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       return;
     }
-    const duty = game.exploration.duties?.guide();
     if (duty && canUpdateWildQuests()) {
-      const { angle } = bearingTo(player.position,duty.mark.position,game.cameraYaw);
+      if (timing) {
+        // Keep short reaction cues visible through discovery and XP banners.
+        compass.style.setProperty("--gust", Math.round(duty.fill*100)+"%");
+      }
+      const { angle } = bearingTo(player.position,duty.mark.position,game.cameraYaw+(duty.back ? Math.PI : 0));
       compassArrow.style.transform = "rotate("+angle+"rad)";
       setUiHidden(compass,false);
       compassText.textContent = duty.label;
@@ -9455,7 +9475,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       wisps: "Mistfen",
       briarStalkers: "Briarfall Woods",
       bogRelics: "Mistfen pools",
-      skyDrake: "Dragonspine shelves and peaks",
+      skyDrake: quest.objective,
       duneCourser: "Amber Dunes well-road",
       roadwardenTack: "road waymarks",
       watchBells: (game.exploration.duties?.target(quest)?.name || "Crownford") + " · Stand still on foot",
@@ -9501,6 +9521,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (quest.state === "ready") {
       const giver = questGiverPosition(quest);
       return giver ? [{ ...giver, radius: 10, color, ready: true }] : [];
+    }
+    if (quest.id === "skyDrake" && quest.state === "active") {
+      if (!quest.progress) return game.questItems.filter(i => i.questId === quest.id && !i.collected)
+        .map(item => ({x:item.position.x,z:item.position.z,radius:4,color}));
+      if (quest.progress === 1) {
+        const dragons = game.enemies.filter(e => !e.dead && wildDragon(e));
+        if (dragons.length) return dragons.map(e => ({x:e.position.x,z:e.position.z,radius:6,color}));
+      } else {
+        const point = game.exploration.brood?.target();
+        return point ? [{x:point.x,z:point.z,radius:3,color}] : [];
+      }
     }
     if (quest.type === "city") {
       const mark = game.exploration.duties?.target(quest);
@@ -10163,20 +10194,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "skyDrake",
         "The Skyhatched Brood",
         "Brunna",
-        "A clutch hatched cold across the high shelves after the dread drakes drove the mothers off. The wind scattered five sun-warmed eggs from the foothills to the far ridges. Bring them all to my warming pit and the strongest hatchling will learn your saddle instead of the open sky.",
-        "Recover warm drake eggs",
+        "The mothers fled when the dread drakes came. Save an egg from the wind and win a live ember for Brunna’s fire. The little one must learn to follow before it will carry you.",
+        drakeTrials[0].objective,
         "Flying Skyhatched Drake mount and XP",
-        "collect",
-        5,
+        "brood",
+        drakeTrials.length-1,
         {
-          rewardXp: 90,
+          rewardXp: 125,
           conversationTags: ["mountain", "dragons", "roost", "mount"],
           dialogue: {
-            available: "Five eggs still hold their warmth, strewn the whole breadth of the Dragonspine - shelf, pass, and ridge. Walk the peaks, carry them to my warming pit before the wind takes them, and one hatchling will take your saddle when it stands.",
-            active: "Look where the rock holds the sun - wind shadows on far shelves, not just my spire ring. Warm eggs sit the length of the peaks, and so do the drakes that watch them.",
-            ready: "All five, still warm, carried down from half the mountain. You climbed like mountain-born. The gray one already turns its head when you walk past.",
-            readyStatus: "Clutch warming",
-            done: "The drake answers to your shadow now. Choose your horse in the journal whenever you miss the saddle.",
+            available: "One egg is all you can keep warm. Bring it down from Dragonspine, then hunt a wild dragon for its ember.",
+            active: "Keep close to the little one. Its first flight is the one it remembers.",
+            ready: "See how it folds its wings when you come near? It trusts you now.",
+            readyStatus: "First flight won",
+            done: "The drake answers to your shadow now. Choose a mount in the journal whenever you want to switch.",
             doneStatus: "Brunna's hatchling rides with you."
           }
         }
@@ -11177,6 +11208,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const [ex, ez] of eggSpots) {
       createQuestItem(group, "skyDrake", ex, ez, random, {
         color: 0x7ad9c9,
+        oneShot: true,
         pickupRadius: 1.6
       });
     }
@@ -11653,6 +11685,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     placeHoards(group);
     addWaysideHerbs(group);
     settleFieldObjects();
+    const broodQuest = getQuest("skyDrake");
+    const brood = game.exploration.brood = createBrood(broodQuest, game.exploration.origin);
+    brood.art = broodArt(group, broodQuest, brood, game.exploration.origin, explorationGroundWorldY, fieldGoods, valleyFolk);
     // Shared actors come from the host. Enemy rolls are the final use of
     // the seeded stream, after all scenery and items have been placed.
     if (canSimulateSharedWorld()) {
@@ -11662,7 +11697,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       for (const site of game.exploration.delves) stockDelve(site);
     }
     const excludeRoots = [
-      city.grounds.dynamic, arenaCity.grounds.dynamic,
+      city.grounds.dynamic, arenaCity.grounds.dynamic, brood.art.root,
       game.exploration.moonGarden.root,
       ...game.exploration.landmarkRotors,
       ...game.exploration.hoards.map(item => item.art.group),
@@ -14636,6 +14671,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       progress.push("spiders");
     } else if (enemy.type === "dragon") {
       progress.push("dragons");
+      if (wildDragon(enemy)) progress.push("drakeEmber");
     } else if (enemy.type === "wisp") {
       progress.push("wisps");
     } else if (enemy.type === "briarBeast") {
@@ -14651,7 +14687,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     else game.exploration.crownDrops.add(x, z, huntPay(xp));
     awardExplorationXp(xp);
     if (assist) showDefense("Assist  ·  +" + fieldXp(xp) + " XP");
-    for (const questType of progress) updateQuestProgress(questType, 1);
+    for (const questType of progress) {
+      if (questType === "drakeEmber") {
+        if (getQuest("skyDrake")?.progress === 1) updateQuestProgress("skyDrake", 1);
+      } else if (questType !== "skyDrake") updateQuestProgress(questType, 1);
+    }
   }
 
   function applyExplorationEnemyReward(enemy, sourceId) {
@@ -19602,6 +19642,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       && !signs.active && !chat.open && completionScreen.hidden && !document.hidden;
   }
 
+  function updateBrood(dt) {
+    const brood = game.exploration.brood;
+    if (!brood) return;
+    if (canUpdateWildQuests()) {
+      const event = brood.tick(dt,player.position,isPlayerMounted(),!(player.jump?.rise > .05));
+      if (event?.message) showBanner(event.message,2.4);
+      if (event?.note) {
+        playTone(event.note,.62,{gain:.09});
+        spawnImpact(player.group.position,0xffdc80,9,"boon");
+        if (event.complete) updateQuestProgress("skyDrake",1);
+        else updateQuestMap();
+      }
+    }
+    brood.art.paint(dt,sceneryTime,quietMotion.checked,player.position);
+  }
+
   function updateDuties(dt) {
     const duties = game.exploration.duties;
     if (!duties) return;
@@ -21085,14 +21141,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateCompass();
       if (game.mode === "exploration") {
         updateDelves(dt);
-        if (player.passage || localPlayerInSharedActivity() || game.exploration.sky?.air)
+        if (player.passage || localPlayerInSharedActivity() || game.exploration.sky?.air) {
           game.exploration.duties?.interrupt();
+          game.exploration.brood?.interrupt();
+        }
         if (game.exploration.sky?.air) {
           updateHorse(dt);
           updateTalkPrompt();
         } else if (!player.passage && !localPlayerInSharedActivity()) {
           updateExplorationGoals();
           updateQuestItems(dt);
+          updateBrood(dt);
           updateDuties(dt);
           gatherTreasure();
           updateHerbNodes(dt);

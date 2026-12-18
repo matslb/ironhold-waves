@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readdirSync,statSync} from "node:fs";
 import { recording, thanks, needsHorse, trialInvitation, createVoicePlayer } from "../src/systems/npcVoices.js";
 import { villagerLeads } from "../src/content/villagerLeads.js";
-import { requests } from "../src/content/localHelp.js";
+import { requests, drakeTrials } from "../src/content/localHelp.js";
 import { npcVoiceSheets } from "../src/content/dialogue.js";
 
 test("every resident has a greeting, and each quest has a spoken offer and hand-in", () => {
@@ -27,6 +27,7 @@ test("every resident has a greeting, and each quest has a spoken offer and hand-
   check({name:"Quartermaster Pell"},needsHorse);
   check({name:"Steward Bryn"},trialInvitation);
   assert.equal(paths.size,Object.keys(villagerLeads).length+2*Object.keys(requests).length+2);
+  for (const {line} of drakeTrials.slice(0,-1)) check({name:"Brunna",questId:"skyDrake"},line);
   assert.equal(paths.size,readdirSync(new URL("../assets/audio",import.meta.url)).filter(file=>file.endsWith(".mp3")).length);
 });
 
