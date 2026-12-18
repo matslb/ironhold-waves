@@ -219,3 +219,68 @@ test("idle autosaves do not spend a new revision on the clock alone", () => {
   sync.save(JSON.stringify(data));
   assert.equal(sync.local.payload, writes[0].data);
 });
+
+test("Save to cloud sends the newest checkpoint now and restarts the minute", async t => {
+  const clock = mockClock(t);
+  const { sync, writes, send } = setup();
+  sync.connect(send);
+  sync.receive(record(1));
+  sync.save(payload(2));
+  writes[0].resolve();
+  await tick();
+  clock.tick(5000);
+  sync.save(payload(3));
+  sync.save(payload(4));
+  sync.saveNow();
+  sync.saveNow();
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].data, payload(4));
+  assert.equal(sync.status(), "saving");
+  writes[1].resolve();
+  await tick();
+  assert.equal(sync.status(), "synced");
+  sync.saveNow();
+  sync.save(payload(5));
+  clock.tick(59999);
+  assert.equal(writes.length, 2);
+  clock.tick(1);
+  assert.equal(writes.length, 3);
+});
+
+test("a manual save behind an active upload waits for its revision", async t => {
+  mockClock(t);
+  const { sync, writes, send } = setup();
+  sync.connect(send);
+  sync.receive(record(1));
+  sync.save(payload(2));
+  sync.save(payload(3));
+  sync.saveNow();
+  assert.equal(writes.length, 1);
+  writes[0].resolve();
+  await tick();
+  assert.equal(writes[1].revision, 3);
+  assert.equal(writes[1].data, payload(3));
+  writes[1].resolve();
+  await tick();
+  assert.equal(sync.status(), "synced");
+});
+
+test("manual saves respect offline state and unresolved device conflicts", async t => {
+  mockClock(t);
+  const { sync, writes, send } = setup();
+  sync.connect(send);
+  sync.receive(record(1));
+  sync.save(payload(2));
+  writes[0].resolve();
+  await tick();
+  sync.disconnect();
+  sync.save(payload(4));
+  sync.saveNow();
+  assert.equal(sync.status(), "offline");
+  sync.receive(record(3));
+  sync.connect(send);
+  sync.saveNow();
+  assert.equal(sync.status(), "conflict");
+  assert.equal(writes.length, 1);
+  assert.equal(sync.local.dirty, true);
+});

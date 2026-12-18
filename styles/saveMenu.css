@@ -45,3 +45,20 @@
   #saveDialog { padding: 14px 18px; }
   #saveDialog p { margin: 8px 0; }
 }
+
+#saveNow:not([hidden]) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 15px;
+}
+#saveNow svg {
+  width: 21px;
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}

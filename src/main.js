@@ -21885,6 +21885,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   if (!LOCAL_GOD_MODE) {
     document.getElementById("saveAccount").hidden = false;
     saveMenu = setupSaveMenu({
+      checkpoint: saveProgress,
       guest: () => readSetting(saveKey) ? loadProgression() : null,
       fresh: defaultProgression,
       canApply: () => game.menuPhase === "landing" && !sessionIsActive() && !roomIsOpen(),

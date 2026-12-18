@@ -20,11 +20,14 @@ async function withTimeout(request) {
   }
 }
 
-export function setupSaveMenu({ guest, fresh, apply, describe, canApply, hint }) {
+export function setupSaveMenu({ checkpoint, guest, fresh, apply, describe, canApply, hint }) {
   const byId = id => document.getElementById(id);
   const dialog = byId("saveDialog"), button = byId("saveAccount"), login = byId("googleLogin");
   const signOut = byId("cloudLogout"), retry = byId("retrySave"), copy = byId("copyGuest");
   const notice = byId("saveNotice");
+  const saveNow = byId("saveNow"), pauseSave = byId("pauseSaveNow");
+  let requested = false, feedbackTimer;
+  const feedback = { saving: "Saving…", synced: "Cloud saved", offline: "Offline", checking: "Checking…", error: "Retry cloud save" };
   let service, uid, sync, busy = false, problem = "", cached = true;
   let subscriptions = [], signingOut = false;
   const online = () => navigator.onLine;
@@ -36,11 +39,26 @@ export function setupSaveMenu({ guest, fresh, apply, describe, canApply, hint })
     const conflict = state === "conflict";
     const text = !cached ? "Device save failed" : messages[state];
     button.querySelector("span").textContent = sync ? text : "Cloud saves";
+    saveNow.hidden = false;
+    pauseSave.hidden = !sync;
+    if (requested && state === "synced" && !feedbackTimer) {
+      feedbackTimer = setTimeout(() => {
+        requested = false;
+        feedbackTimer = null;
+        render();
+      }, 2500);
+    }
+    for (const action of [saveNow, pauseSave]) {
+      action.disabled = busy || (requested && state === "saving") || (conflict && action === pauseSave);
+      action.querySelector("span").textContent = conflict
+        ? action === pauseSave ? "Resolve on title screen" : "Choose a save"
+        : (requested && feedback[state]) || "Save to cloud";
+    }
     button.dataset.warning = String(conflict || !!problem || !cached);
     hint(sync ? text : "Saved locally");
     byId("saveIdentity").textContent = name() || (sync ? "Google account" : "Play on another device");
     byId("saveInfo").textContent = conflict ? "Two devices made progress. Choose which journey to keep on both."
-      : state === "pending" && cached ? "Saved on this device. Cloud saves run once a minute. Wait for “Cloud saved” before switching devices."
+      : state === "pending" && cached ? "Saved on this device. Use Save to cloud to upload now, or wait for the next automatic save."
       : sync?.local.dirty ? "This journey hasn’t synced yet. Keep this device until it uploads."
       : sync ? "Sign out to return to your separate guest journey."
       : "Sign in to sync heroes, quests and gear. Your guest journey stays on this device.";
@@ -171,6 +189,7 @@ export function setupSaveMenu({ guest, fresh, apply, describe, canApply, hint })
       if (localStorage.getItem(activeKey) === uid) localStorage.removeItem(activeKey);
       if (!sync.local.dirty) localStorage.removeItem(slot(uid));
     } catch { /* browser storage unavailable */ }
+    requested = false;
     sync = uid = null;
     problem = "";
     cached = true;
@@ -182,6 +201,19 @@ export function setupSaveMenu({ guest, fresh, apply, describe, canApply, hint })
     dialog.showModal();
     render();
     if (!service) prepare();
+  };
+  saveNow.onclick = pauseSave.onclick = () => {
+    if (!sync || status() === "conflict") {
+      if (canApply()) button.click();
+      return;
+    }
+    clearTimeout(feedbackTimer);
+    feedbackTimer = null;
+    requested = true;
+    checkpoint();
+    sync.saveNow();
+    if (status() === "error" && online()) prepare();
+    render();
   };
   retry.onclick = prepare;
   dialog.addEventListener("cancel", event => { if (signingOut) event.preventDefault(); });

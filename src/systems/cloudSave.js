@@ -108,6 +108,14 @@ export function createCloudSave({ initial, store, apply, canApply, notify }) {
       cache({ revision: local.revision, updatedAt: Date.now(), payload, dirty: true });
       reconcile();
     },
+    saveNow() {
+      // A manual request advances just this deadline. If a newer checkpoint
+      // is queued behind an in-flight write, its ACK will run reconcile.
+      if (stopped || !local.dirty || pending?.payload === local.payload) return;
+      cancelUploadTimer();
+      nextUploadAt = 0;
+      reconcile();
+    },
     reconcile,
     resolve(useDevice) {
       if (!canApply() || !conflict() || pending) return;
