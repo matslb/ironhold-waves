@@ -46,6 +46,9 @@ import { sculptValley, bankDistance, bridges, bridgeAt, crossingSpeed, walkingHe
 import { buildWaterways } from "./systems/riverArt.js";
 import { survey } from "./systems/atlas.js";
 import { createVisit } from "./systems/houseVisit.js";
+import { observatory, readMoonwake, reservedForMoonwake } from "./systems/moonwake.js";
+import { moonGarden } from "./systems/moonArt.js";
+import { createMoonwake } from "./systems/moonRoom.js";
 import { atDoor, crafts, entrances, readLedger, sealReach } from "./systems/lodgings.js";
 import { valleyWind, swifts } from "./systems/valleyWind.js?v=20261216-groves";
 import { createBrushwork, sunSeal } from "./systems/brushwork.js";
@@ -1861,6 +1864,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         records: {},
         townLayout: 2,
         ledger: readLedger(),
+        moonwake: readMoonwake(),
         purse: readPurse(),
         crownDrops: [],
         trackedPerson: "",
@@ -1958,6 +1962,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     base.exploration.records = readRecords(sourceExploration.records);
     base.exploration.townLayout = sourceExploration.townLayout===2 ? 2 : 1;
     base.exploration.ledger = readLedger(sourceExploration.ledger);
+    base.exploration.moonwake = readMoonwake(sourceExploration.moonwake);
     base.exploration.contacts = knownContacts(sourceExploration.contacts);
     base.exploration.leads = readLeads(sourceExploration.leads);
     if (base.exploration.contacts.includes(sourceExploration.trackedPerson)) {
@@ -3580,6 +3585,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.atlas = null;
     game.exploration.windRun = null;
     game.exploration.lightGates = null;
+    game.exploration.moonGarden?.dispose();
+    game.exploration.moonGarden = null;
     game.exploration.churchyards?.dispose();
     game.exploration.churchyards = null;
     game.exploration.wildSites?.dispose();
@@ -7363,7 +7370,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   const doorHint = document.getElementById("doorHint");
   const roomKeys = new Set();
-  const visit = createVisit({
+  const houses = createVisit({
     THREE, player, game, keys: roomKeys,
     art: { THREE, architecture, materials, makeBox, makeCylinder, makeSphere, makeCone },
     pose(dt,time,dx,dz) {
@@ -7372,8 +7379,46 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     },
     print: (room,view) => printScene(room,view,economyMode.checked),
     progress: () => progression.exploration,
-    save: saveProgress, sound: playSfx, award: xp => awardExplorationXp(xp, false), leave: leaveHouse, select: chooseRoute
+    save: saveProgress, sound: playSfx, award: xp => awardExplorationXp(xp, false), leave: leaveInterior, select: chooseRoute
   });
+
+  const valleyPosition = new THREE.Vector3();
+  const moonwake = createMoonwake({
+    keys: roomKeys, progress: () => progression.exploration.moonwake,
+    print(sky,view,seat) {
+      // Borrow the equipped hero for this draw only, as in house visits.
+      const body=player.group, parent=body.parent, yaw=body.rotation.y;
+      valleyPosition.copy(body.position);
+      seat.add(body);
+      try {
+        body.position.set(0,0,0);
+        body.rotation.y=0;
+        poseRiderLegs(player,true,0,1);
+        printScene(sky,view,economyMode.checked);
+      } finally {
+        parent.add(body);
+        body.position.copy(valleyPosition);
+        body.rotation.y=yaw;
+        poseRiderLegs(player,false,0,1);
+      }
+    },
+    save: saveProgress, leave: leaveInterior, tone: playTone,
+    reveal(index,time,aspect) {
+      const garden = game.exploration.moonGarden;
+      const view = garden.reveal(index,time,aspect);
+      printScene(scene,view,economyMode.checked);
+    },
+    award(xp,crowns) {
+      payCrowns(crowns);
+      awardExplorationXp(xp,false);
+    }
+  });
+  let visit = houses;
+  function nearObservatory() {
+    const {origin,moonGarden,windRun}=game.exploration;
+    return moonGarden && !windRun && Math.hypot(player.position.x-origin.x-observatory.x,
+      player.position.z-origin.z-observatory.z) <= 4.5;
+  }
 
   function fieldBoon(trade) {
     return game.mode === "exploration" && !localPlayerInSharedActivity() && progression?.exploration.ledger.trade === trade;
@@ -7400,7 +7445,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   });
 
-  function enterHouse(door) {
+  function enterInterior(door) {
     if (!door || visit.active || isPlayerMounted() || localPlayerInSharedActivity()) return;
     if (player.attacking || player.rollTimer > 0 || player.hurtTimer > 0 || playerHasNearbyCombatThreat()) {
       showBanner("Clear the doorstep before entering", 1.5);
@@ -7412,14 +7457,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.blockHeld = player.blocking = false;
     player.velocity.set(0,0,0);
     talkPrompt.hidden = doorHint.hidden = true;
-    learnPlace(progression.exploration, "house-" + door.id);
+    visit = door === observatory ? moonwake : houses;
+    if (visit === houses) learnPlace(progression.exploration, "house-" + door.id);
     visit.open(door);
     playSfx("doorOpen");
     document.exitPointerLock?.();
     saveProgress();
   }
 
-  function leaveHouse(lock = true) {
+  function leaveInterior(lock = true) {
     if (!visit.active) return;
     visit.close();
     player.draw = null;
@@ -7463,6 +7509,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       talkKey.textContent = "R";
       talkAction.textContent = "Dismount";
       talkTarget.textContent = activeMountDisplayName();
+      talkPrompt.hidden = false;
+      return;
+    }
+    if (nearObservatory()) {
+      game.activeNpc = null;
+      talkKey.textContent = "E";
+      talkAction.textContent = "Read stars";
+      talkTarget.textContent = "Moonwake";
       talkPrompt.hidden = false;
       return;
     }
@@ -10428,6 +10482,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function isExplorationBlocked(localX, localZ) {
+    if (reservedForMoonwake(localX,localZ)) return true;
     if (reservedForDelve(localX,localZ)) return true;
     if (game.exploration.churchyards?.reserved(localX, localZ)) return true;
     if (game.exploration.wildSites?.reserved(localX, localZ)) return true;
@@ -10959,6 +11014,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       {points:[fordApproach,townSite("crownford",14,98)],width:6}
     ]);
     gradeDelves(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS);
+    // Grade the northern terrace on the terrain mesh used for both feet and scenery.
+    const terrace = groundHeight(pos, EXPLORATION_TERRAIN_SIZE, EXPLORATION_TERRAIN_SEGMENTS,
+      observatory.x, observatory.z) + 3;
+    for (let i=0; i<pos.count; i++) {
+      const r = Math.hypot(pos.getX(i)-observatory.x, -pos.getY(i)-observatory.z);
+      if (r<36) pos.setZ(i, lerp(terrace, pos.getZ(i), smoothstep(19,36,r)));
+    }
     // Freeze the sampled heights for all later placement and movement.
     game.exploration.groundVertices = pos;
     groundGeometry.computeVertexNormals();
@@ -11133,6 +11195,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
     game.exploration.signs = signLocations(group,game.exploration.origin);
     game.exploration.doors = entrances(group,game.exploration);
+    game.exploration.moonGarden = moonGarden(group, explorationGroundLocalY, addExplorationCollider);
     placeHoards(group);
     settleFieldObjects();
     // Shared actors come from the host. Enemy rolls are the final use of
@@ -11142,6 +11205,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       for (const site of game.exploration.delves) stockDelve(site);
     }
     const excludeRoots = [
+      game.exploration.moonGarden.root,
       ...game.exploration.hoards.map(item => item.art.group),
       game.exploration.wildSites?.root, game.exploration.churchyards.root,
       ...game.exploration.lookouts.flatMap(item => [item.spindle, item.rotor]),
@@ -12430,7 +12494,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function openSessionMenu() {
     if (signs.active) signs.close(false);
-    if (visit.active) leaveHouse(false);
+    if (visit.active) leaveInterior(false);
     if (game.state !== "playing") {
       return;
     }
@@ -18670,6 +18734,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     const world = game.exploration;
+    if (!world.discovered.has(observatory.id) && Math.hypot(player.position.x-world.origin.x-observatory.x,
+        player.position.z-world.origin.z-observatory.z)<23) {
+      world.discovered.add(observatory.id);
+      world.atlas.uncover(observatory.x,observatory.z,55);
+      showBanner("Moonwake Observatory · Read the stars at the central dial",4);
+      playSfx("beacon",.8);
+      saveProgress();
+      updateQuestMap();
+    }
     if (route?.road && horizontalDistanceSq(route.point,player.position)<4**2) {
       showBanner(route.label+" · Arrived", 1.5);
       resumeQuestRoute();
@@ -19018,7 +19091,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       finalDamage = Math.max(1, Math.round(finalDamage * armor.damage));
     }
     if (signs.active && finalDamage > 0) signs.close(false);
-    if (visit.active && finalDamage > 0) leaveHouse(false);
+    if (visit.active && finalDamage > 0) leaveInterior(false);
     if (!questDialog.hidden && finalDamage > 0) closeQuestDialog();
     player.health = Math.max(0, player.health - finalDamage);
     // A shield taking the hit protects even if that hit empties guard.
@@ -19483,6 +19556,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.arenaGroup.visible) game.gateArt.update(elapsed, game.enemies);
     if (game.explorationGroup?.visible) {
       game.exploration.waterways?.update(sceneryTime);
+      game.exploration.moonGarden?.update(sceneryTime,progression.exploration.moonwake.best.length,player.position);
       for (const site of game.exploration.delves) site.art.update(sceneryTime,quietMotion.checked ? 1 : dt);
       game.exploration.lightGates?.(game.exploration.windRun,game.exploration.discovered);
       game.exploration.verge?.focus(player.position);
@@ -19982,7 +20056,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateLights(dt, sceneryTime);
     renderDayNightAtmosphere();
     if (signs.active && localPlayerInSharedActivity()) signs.close(false);
-    if (visit.active && localPlayerInSharedActivity()) leaveHouse(false);
+    if (visit.active && localPlayerInSharedActivity()) leaveInterior(false);
     if (visit.active) {
       visit.tick(dt, camera.aspect, quietMotion.checked);
       return;
@@ -20149,8 +20223,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       else if (isPlayerMounted()) toggleHorseMount();
       else {
         const door = atDoor(game.exploration.doors,player.position);
+        if (nearObservatory()) { enterInterior(observatory); return; }
         if (useDelveAction()) return;
-        if (door) { enterHouse(door); return; }
+        if (door) { enterInterior(door); return; }
         const npc = nearestNpc(), bench = nearestPotionBench();
         if (npc) openNpcDialog(npc);
         else if (bench) openBenchDialog(bench);
@@ -20466,9 +20541,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const sign = signs.near();
         if (sign) { event.preventDefault(); signs.read(sign); return; }
         if (isPlayerMounted()) return;
+        if (nearObservatory()) {
+          event.preventDefault();
+          if (!event.repeat) enterInterior(observatory);
+          return;
+        }
         if (!event.repeat && useDelveAction()) { event.preventDefault(); return; }
         const door = atDoor(game.exploration.doors,player.position);
-        if (door) { event.preventDefault(); enterHouse(door); return; }
+        if (door) { event.preventDefault(); enterInterior(door); return; }
         const npc = nearestNpc();
         if (npc) {
           event.preventDefault();

@@ -1,0 +1,179 @@
+/* The illuminated star atlas fills the same viewport as the outdoor scene. */
+#moonwake:not([hidden]) {
+  --star: #ffce75;
+  position:fixed;
+  inset:0;
+  z-index:8;
+  color:#f8edce;
+  touch-action:none;
+  user-select:none;
+  overflow:hidden;
+  font:600 16px/1.45 system-ui,sans-serif;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#moonwake[data-mode="chart"] {
+  background:radial-gradient(ellipse at 29% 90%,#b15b70 0%,#436886 26%,transparent 54%),
+    linear-gradient(165deg,#050e26,#134460 69%,#564477);
+}
+.mw-sky {position:absolute; inset:0; width:100%; height:100%; pointer-events:none;}
+#moonwake button {
+  font:700 clamp(11px,1vw,14px)/1.2 system-ui,sans-serif;
+  text-transform:none;
+  padding:0 17px;
+  border:1px solid #d4ad69aa;
+  border-radius:4px;
+  min-width:44px;
+  background:#0b2038cf;
+  color:var(--paper);
+  box-shadow:none;
+}
+#moonwake button:disabled { opacity:.5; }
+#moonwake button:focus-visible { outline:2px solid #ffdf89; outline-offset:1px; }
+#moonwake header {
+  position:relative; display:flex; align-items:center; justify-content:space-between;
+  padding:0 4vw; height:clamp(58px,10vh,92px); z-index:2; pointer-events:none;
+  background:linear-gradient(#04102ad9,transparent);
+}
+#moonwake header button {pointer-events:auto;}
+#moonwake[data-mode="flying"] header {background:none;}
+#moonwake[data-mode="flying"] header strong {font-size:clamp(13px,1.9vh,18px);}
+#moonwake header strong {
+  color:#ffe7a7; text-shadow:0 1px 6px #040e20;
+  font:600 clamp(14px,2.3vh,22px) Georgia,serif; letter-spacing:.035em;
+}
+#moonwake header strong::before {content:"✦"; margin-right:.72em; color:#ffc16d;}
+.mw-room {
+  display:flex; gap:clamp(20px,5vw,90px); justify-content:center; align-items:center;
+  position:relative; height:calc(95% - clamp(58px,10vh,92px));
+  max-width:1500px; margin:auto; padding:0 4vw;
+}
+.mw-story {
+  display:flex; flex-direction:column; justify-content:center;
+  width:min(30vw,375px); text-align:left; text-shadow:0 2px 5px #081728;
+  isolation:isolate; position:relative; gap:clamp(6px,1.4vh,15px);
+}
+.mw-story::before {
+  content:""; position:absolute; inset:-14% -23%;
+  background:radial-gradient(ellipse,#061430c9 0%,#0d213e77 52%,transparent 74%); z-index:-1;
+}
+.mw-story nav, .mw-controls {display:flex; align-items:center; gap:8px;}
+#moonwake nav button {font:600 16px Georgia,serif; padding:0 14px;}
+#moonwake nav button[aria-pressed="true"] {border-color:var(--star);color:var(--star);background:#152b4e;}
+.mw-crest { width:min(26vw,34vh,280px); max-height:21vh; }
+.mw-crest svg {display:block; fill:#0c244077;stroke:var(--star);stroke-width:1.9;stroke-linejoin:round;
+  filter:drop-shadow(0 0 7px color-mix(in srgb,var(--star) 55%,transparent));}
+.mw-crest path { paint-order:stroke fill; }
+#moonwake small {color:var(--star); text-transform:uppercase; letter-spacing:.17em; font-size:clamp(10px,1.6vh,13px); }
+#moonwake h2 {margin:0; font:bold clamp(32px,min(5vw,7vh),70px)/1.02 Georgia,serif;color:#fff1cd; letter-spacing:-.035em;}
+#moonwake p {font:500 clamp(14px,2.17vh,20px)/1.52 system-ui,sans-serif;margin:0; color:#fff8e9; text-wrap:pretty;}
+.mw-status {color:#ffefb3; font-size:clamp(12px,1.75vh,16px); font-variant-numeric:tabular-nums;}
+#moonwake .mw-controls button {background:#07182ee6;}
+#moonwake .mw-controls :is([data-action="next"],[data-action="launch"]) {
+  background:linear-gradient(#ffe599,#e7a247); border-color:#ffdb88; color:#132743; text-shadow:none;
+}
+.mw-board {
+  position:relative;
+  width:min(55vw,102vh,820px);
+  aspect-ratio:7 / 5;
+  background:radial-gradient(ellipse,#174161,#0a203e 68%,#08172e);
+  border:1px solid #f4d691;
+  outline:1px solid #e5ba78b3; outline-offset:5px;
+  border-radius:7px;
+  box-shadow:inset 0 0 45px #020924, 0 0 0 8px #08162e,0 18px 64px #010b26a6;
+}
+.mw-plate, .mw-devices, .mw-path {position:absolute;inset:0; width:100%;height:100%;}
+.mw-devices {display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(5,1fr);}
+#moonwake .mw-devices button {
+  padding:0; min-width:0; min-height:0; border:none; background:none;
+  color:#9accff; display:grid; place-items:center;
+}
+#moonwake .mw-devices button:is(:hover,:focus-visible,.mw-hint) svg { filter:drop-shadow(0 0 6px currentColor); }
+#moonwake .mw-devices button.mw-hint {outline:3px dotted #ffdd80;outline-offset:-3px;}
+#moonwake .mw-devices button:disabled {opacity:1;}
+#moonwake .mw-devices .mw-gear {color:#ffba55;}
+#moonwake .mw-devices .mw-prism {color:#72f6d3;}
+.mw-devices svg {width:100%;height:100%;overflow:visible;pointer-events:none;}
+.mw-down .mw-face {transform:rotate(90deg);}
+.mw-plate :is(.mw-halo,.mw-rail,.mw-light) {fill:none;stroke-linecap:round;}
+.mw-halo {stroke:var(--star);stroke-width:16;filter:blur(8px);opacity:.54;}
+.mw-rail {stroke:var(--star);stroke-width:6;}
+.mw-light {stroke:#fffcdf;stroke-width:3;stroke-dasharray:10 25;}
+.mw-star, .mw-source {fill:#06182b;stroke:var(--star);stroke-width:2;}
+.mw-star path {fill:#132b4b;stroke-width:2.3;}
+.mw-star.on path,.mw-source path {fill:#fff4c5;}
+.mw-star.on, .mw-source {filter:drop-shadow(0 0 10px var(--star));}
+.mw-complete .mw-board {outline-color:var(--star); box-shadow:0 0 36px color-mix(in srgb,var(--star) 62%,transparent);}
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.quiet-motion) .mw-face {transition:transform .22s ease-in-out;}
+  body:not(.quiet-motion) .mw-light {animation:mw-flow 1.35s linear infinite;}
+  body:not(.quiet-motion) .mw-crest {animation:mw-drift 5s ease-in-out infinite;}
+}
+@keyframes mw-flow { to{stroke-dashoffset:-70;} }
+@keyframes mw-drift {50%{transform:translateY(-5px);}}
+#moonwake:is([data-mode="chart"],[data-mode="release"]) .mw-sail,
+#moonwake:not([data-mode="chart"]) .mw-sky,
+#moonwake[data-mode="release"] :is(.mw-board,.mw-crest,nav,small,.mw-status),
+#moonwake:is([data-mode="port"],[data-mode="flying"]) .mw-room,
+#moonwake[data-mode="port"] :is(.mw-guide,.mw-score,.mw-track) {display:none;}
+.mw-sail {position:absolute;inset:0;display:grid;place-items:center;}
+.mw-port:not([hidden]) {
+  text-align:center; display:grid; gap:16px; justify-items:center;
+  max-width:min(90%,520px); max-height:calc(100% - 68px); overflow:auto;
+  margin-top:44px; padding:clamp(16px,4vw,36px);
+  background:linear-gradient(145deg,#0c2246f7,#0b1736ed);
+  border:1px solid #f4d691; box-shadow:0 16px 46px #02091ca8;
+}
+#moonwake .mw-port h2 {font-size:clamp(24px,5.6vh,48px);}
+.mw-port p {max-width:42ch;}
+.mw-score, .mw-guide {
+  position:absolute; padding:8px 14px; background:#091431ce; color:var(--paper);
+  border-radius:3px; font-weight:bold; font-variant-numeric:tabular-nums; pointer-events:none;
+}
+.mw-score {top:calc(15px + env(safe-area-inset-top)); }
+.mw-track {position:absolute; bottom:0; width:100%; height:5px; background:#040b29b5;}
+.mw-track div {background:#ffdf86; height:100%;}
+.mw-guide {bottom:calc(20px + env(safe-area-inset-bottom));}
+.mw-guide:empty {visibility:hidden;}
+@media (max-height:600px), (max-width:850px) {
+  .mw-story {width:32vw; gap:6px;}
+  .mw-crest {width:min(16vw,21vh);}
+  #moonwake header {height:54px; padding:0 2.6vw;}
+  .mw-room {height:calc(100% - 59px); padding:0 2.5vw;gap:3vw;}
+  .mw-board {width:min(57vw,calc(140vh - 112px));}
+  #moonwake :is(.mw-story,.mw-port) button {font-size:12px; padding:0 9px;}
+  #moonwake .mw-story h2 {font-size:clamp(22px,4.7vw,34px);}
+  #moonwake p {font-size:clamp(12px,1.92vw,15px);line-height:1.3;}
+  .mw-status {font-size:11px;}
+  .mw-port:not([hidden]) {gap:8px;padding:12px;}
+  .mw-guide, .mw-score {font-size:12px;}
+  #moonwake:not([data-mode="chart"]) header strong {display:none;}
+  #moonwake:not([data-mode="chart"]) header {justify-content:flex-end;}
+}
+@media (max-height:450px) {
+  .mw-crest {display:none;}
+  .mw-story {gap:5px;}
+  .mw-story nav,.mw-story .mw-controls {gap:4px;}
+  .mw-story small {letter-spacing:.08em;}
+}
+@media (max-height:355px) {
+  .mw-story small {display:none;}
+  #moonwake p {font-size:12px;}
+  #moonwake .mw-story h2 {font-size:22px;}
+}
+
+#moonwake[data-mode="release"] .mw-room {
+  position:absolute; inset:auto 0 0; height:auto; padding:0 3vw max(3vh,env(safe-area-inset-bottom));
+}
+#moonwake[data-mode="release"] .mw-story {
+  background:linear-gradient(110deg,#0d2245f5,#111d36ec);
+  border:1px solid #d7b572;
+  padding:14px 22px; width:min(96%,760px); gap:6px 20px;
+  display:grid; grid-template-columns:1fr auto; align-items:center;
+}
+#moonwake[data-mode="release"] .mw-story::before {display:none;}
+#moonwake[data-mode="release"] h2 {font-size:clamp(20px,4vh,33px);color:var(--star);}
+#moonwake[data-mode="release"] p {font-size:clamp(12px,1.92vh,16px);}
+#moonwake[data-mode="release"] .mw-controls {grid-area:1 / 2 / 3 / 3;}
+@media(max-height:450px){
+  #moonwake[data-mode="release"] .mw-story {padding:7px 10px;gap:2px 8px;}
+}

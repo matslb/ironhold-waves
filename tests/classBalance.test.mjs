@@ -1,5 +1,6 @@
 import { familiarId, selectedFamiliar } from "../src/systems/familiars.js";
 import { mountIds, mountUnlocked } from "../src/systems/mounts.js";
+import { readMoonwake } from "../src/systems/moonwake.js";
 import { caverns } from "../src/systems/caverns.js";
 import { resolveKitStrike, tickKitStatus } from "../src/systems/kitCombat.js";
 import {readPurse, marketApparel} from "../src/systems/market.js";
@@ -23,7 +24,7 @@ function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
-    mountIds, familiarId, selectedFamiliar, caverns, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
+    mountIds, familiarId, selectedFamiliar, caverns, readMoonwake, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
     POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY,
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,

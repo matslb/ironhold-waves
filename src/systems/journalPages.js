@@ -1,3 +1,4 @@
+import { observatory } from "./moonwake.js";
 import { familiars } from "./familiars.js";
 import { isAcquiredQuest } from "./journal.js";
 import { treasureCount, questPay } from "./market.js";
@@ -103,6 +104,11 @@ export function renderPlaces({world, places, save, player, route, select, follow
   }
   road(list, {id:"home",name:"Homestead",point:world.spawn}, "Home");
   const found = item => world.discovered.has(item.id);
+  if (world.moonGarden) {
+    const {best,record}=save.moonwake;
+    road(list, {...observatory, point:{x:world.origin.x+observatory.x,z:world.origin.z+observatory.z}},
+      best.length===3 ? "Starwhale · Best flight "+record+"/20" : "Far north · Star charts "+best.length+"/3");
+  }
   for (const town of places.towns) road(list, town, found(town) ? "Visited" : "Charted road");
   for (const poi of places.dungeons) {
     if (poi.cave) {

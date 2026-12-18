@@ -182,6 +182,13 @@ export function drawJournalMap(canvas, {
       line([[-4,6],[-4,-7],[6,-4],[-4,0]],ink,2,gold);
     });
   }
+  if (world.moonGarden) {
+    const p=world.moonGarden.root.position;
+    marker(local(p.x,p.z),"Moonwake",()=>{
+      disk(0,0,8,ink);
+      line([[0,-7],[2,-2],[7,0],[2,2],[0,7],[-2,2],[-7,0],[-2,-2],[0,-7]],gold,1.2,mint);
+    });
+  }
   for (const poi of world.dungeonPois) if (discovered.has(poi.id)) {
     marker(local(poi.localX,poi.localZ),poi.name,()=>{
       line([[-6,5],[-6,-2],[0,-7],[6,-2],[6,5]],ink,2,paper);
