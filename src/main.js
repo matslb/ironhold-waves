@@ -1751,7 +1751,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function mountedMoveSpeed() {
     const id=game.exploration.horse.mountId;
-    if (game.exploration.sky?.air) return mounts[id].airSpeed;
+    const air=game.exploration.sky?.air;
+    if (air) return mounts[id].airSpeed * (air.boost>0 ? 1.52 : 1);
     const {origin}=game.exploration;
     const x=player.position.x-origin.x, z=player.position.z-origin.z;
     const terrain=id==="courser" ? biomeAt(x,z)
@@ -7686,7 +7687,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       setPromptText(talkKey, padLabels?.Y || "R");
       talkAction.textContent=air.foot ? "Ride" : "Dismount";
       talkTarget.textContent="";
-      talkPrompt.hidden=!air.foot && !game.exploration.sky.sites.some(s=>s.plan===air.deck && s.clear);
+      talkPrompt.hidden=!air.foot && !game.exploration.sky.sites.some(s=>s.plan===air.deck && (s.clear || s.plan.pack));
       return;
     }
     if ((handheldMode || padLabels) && game.exploration.horse?.firstRide && nearObservatory() && nearestHorse()) {
@@ -11579,14 +11580,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Keep personal encounters and drops outside the static scenery batches.
     game.exploration.sky=createSkyFlight({
       parent:group, player, ground:explorationGroundWorldY, safe:clearFooting,
-      chimes:()=>progression.exploration.chimes, sound:playTone, banner:showBanner,
+      chimes:()=>progression.exploration.chimes, sound:playTone, effect:playSfx, banner:showBanner,
+      quiet:()=>quietMotion.checked,
       reward(plan) {
-        payCrowns(plan.crowns);
+        if (plan.crowns) payCrowns(plan.crowns);
         awardExplorationXp(plan.xp,false);
         saveProgress();
       },
-      impact(foe,count) {
-        spawnImpact(new THREE.Vector3(foe.x,foe.y,foe.z).add(group.position),0xffda61,count,"hit");
+      impact(foe,count,color=0xffda61) {
+        spawnImpact(new THREE.Vector3(foe.x,foe.y,foe.z).add(group.position),color,count,"hit");
       },
       damage(shot) {
         const dir=new THREE.Vector3(shot.vx,0,shot.vz).normalize();
@@ -17679,6 +17681,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const free = flying || !(player.attacking || player.draw || player.blocking || player.rollTimer > 0);
         sky.move(dt,horse,control && free ? Number(!!rise)-Number(!!dive) : 0,flying && control && fire,game.cameraYaw);
         if (!flying && sky.air) releaseGuard();
+        if (sky.air?.target && (fire || sky.air.cooldown>.16)) {
+          const {target,x,z}=sky.air;
+          player.yaw=lerpAngle(player.yaw,Math.atan2(x-target.x,z-target.z),1-Math.exp(-20*dt));
+        }
       }
     } else {
       const dist = Math.hypot(player.position.x, player.position.z);
@@ -17857,6 +17863,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startAttack() {
+    if (game.exploration?.sky?.air) return game.exploration.sky.trigger();
     if (player.stunTime > 0 || player.rollTimer > 0 || player.secondaryBuffer > 0) return;
     if (!abilityReadyForUse(true) || player.attacking || player.attackCooldown > 0 || player.blocking) {
       return;
@@ -20903,7 +20910,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const sky=game.exploration.sky;
     if (sky) {
       sky.hud(game.mode==="exploration" && !localPlayerInSharedActivity() && canUseHandheldControls(),handheldMode,game.exploration.horse,padLabels);
-      if (sky.air) sky.render(sceneryTime,dt,camera);
+      if (sky.air) sky.render(sceneryTime,dt,camera,game.exploration.horse);
     }
     updateLights(dt, sceneryTime);
     renderDayNightAtmosphere();
@@ -20942,7 +20949,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         sceneryTime, quietMotion.checked);
       equipment = hands;
     }
+    const hideValley=game.explorationGroup?.visible && sky?.air?.y>=cloudLine && !sky.air.rising;
+    if (hideValley) game.explorationGroup.visible=false;
     printScene(scene, camera, economyMode.checked, equipment);
+    if (hideValley) game.explorationGroup.visible=true;
     for (const group of foreground) group.visible = true;
     foreground.length = 0;
     player.group.visible = riderVisible;
@@ -21060,7 +21070,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (action === "kit") cycleEquippedWeapon();
     else if (action === "mount") cycleActiveMount();
     else if (action === "ride") toggleHorseMount();
+    else if (game.exploration.sky?.air && (action==="rise" || action==="dive")) {
+      game.exploration.sky.pressAxis(action==="rise"?1:-1);
+    }
     else if (action === "rise") jumpOrClimb();
+    else if (action === "fire") game.exploration.sky?.trigger();
     else if (action === "attack") startAttack();
     else if (action === "secondary") startSecondaryAbility();
     else if (action === "special") {
@@ -21310,7 +21324,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       else if (action === "Down") openChatInput();
       else if (action === "L3") openPvpBoard();
       else if (action === "view") changePerspective(!firstPersonMode.checked);
-      else if (!game.exploration.sky?.air || action !== "utility") performPlayerAction(action, "gamepad");
+      else if (game.exploration.sky?.air && action==="utility") game.exploration.sky.pressAxis(-1);
+      else performPlayerAction(action, "gamepad");
       return !!screen();
     }
 
@@ -21403,7 +21418,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (dx || dy) document.getElementById("touchLookHint").hidden = true;
       },
       onAction: performPlayerAction, onSecondaryRelease: releaseGuard,
-      canAimWith: action => !!player.draw && action === bowButton[player.draw.kind],
+      canAimWith: action => action === "fire" || (!!player.draw && action === bowButton[player.draw.kind]),
       onCancel: action => {
         if (player.draw && action === bowButton[player.draw.kind]) player.draw = null;
       }
@@ -21596,6 +21611,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       if (event.ctrlKey || event.metaKey || event.altKey || !canUseHandheldControls()) return;
       keys.add(event.code);
+      if (game.exploration.sky?.air) {
+        const sky=game.exploration.sky;
+        if (event.code==="KeyJ") return sky.trigger();
+        if (event.code==="ShiftLeft" || event.code==="ShiftRight" || event.code==="Space") {
+          event.preventDefault();
+          if (!event.repeat) sky.pressAxis(event.code==="Space" ? 1 : -1);
+          return;
+        }
+      }
       const action = keyboardActions[event.code];
       if (!action) return;
       event.preventDefault();

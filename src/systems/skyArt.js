@@ -2,6 +2,9 @@ import * as T from "../vendor/three-0.160.0.module.min.js";
 import { workshop, swimmer, disposeMoonArt } from "./moonArt.js";
 import { dyes, designs } from "./mountFinery.js";
 import { cloudLine, distance } from "./skyIsles.js";
+import { roost, prowler } from "./skyWildArt.js";
+import { sealArt } from "./skyTrialArt.js";
+import { highCountry, wavePool, slipstream } from "./skyJourney.js";
 
 const tau=2*Math.PI, {sin,cos}=Math;
 const gold=0xffbf58, sun=0xfff5b1, ink=0x20264a, stone=0x504b78, mint=0x74fff0;
@@ -165,7 +168,19 @@ function summit(plan) {
   const terrain=w.mesh();
   terrain.receiveShadow=true;
   root.add(terrain,glow.mesh(true),chime,halo,beam);
-  return {root,halo,chime,beam,landmarks};
+  const seal=sealArt(plan);
+  root.add(seal.root);
+  function animate(site,air,cam,t,claimed) {
+    chime.visible=!claimed;
+    chime.position.y=2.5+.3*sin(t*2);
+    chime.rotation.y=t;
+    halo.rotation.y=t*.44;
+    halo.rotation.x=.32*sin(t);
+    halo.material.color.setHex(claimed?mint:plan.tint);
+    beam.visible=!claimed && !site.active;
+    seal.animate(site,air,cam,t,claimed);
+  }
+  return {root,landmarks,animate};
 }
 
 // Wings hinge independently. The eye instead turns two copper gyroscopes.
@@ -208,7 +223,14 @@ function sentinel(type) {
   hp.position.z=.04; bar.position.y=eye?6:2.8;
   bar.add(bg,hp);
   const core=body.mesh(true);
-  root.add(core,warning,bar);
+  const lock=workshop();
+  for(let i=0;i<4;i++){
+    const a=(i+.5)*tau/4,r=eye?5.6:3.5;
+    const edge=(u,k)=>[sin(u)*k,cos(u)*k,0];
+    lock.face(edge(a-.07,r),edge(a+.07,r),edge(a,r-.85),mint);
+  }
+  const sight=lock.mesh(true);
+  root.add(core,warning,bar,sight);
   function animate(foe,t,air,cam) {
     root.visible=!!foe.hp;
     if (!root.visible) return;
@@ -218,6 +240,11 @@ function sentinel(type) {
     hp.material.color.setHex(air.target===foe ? 0xffdd7c : 0xff6984);
     hp.scale.x=foe.hp/foe.health;
     hp.position.x=2*(hp.scale.x-1);
+    sight.visible=air.target===foe;
+    sight.quaternion.copy(bar.quaternion);
+    sight.scale.setScalar(1+.05*sin(6*t));
+    warning.quaternion.copy(bar.quaternion);
+    warning.material.color.setHex(foe.wait<.26?0xffb458:0xff293b);
     warning.visible=foe.wait<.8;
     warning.scale.setScalar((eye?4:2)+foe.wait*3);
     core.material.color.setScalar(foe.flash>0 ? 3.4 : 1);
@@ -249,21 +276,31 @@ function cloudbank() {
   return w.mesh(true);
 }
 
-export function cloudArt(parent, sites) {
+export function cloudArt(parent, sites, gates=[]) {
   const root=new T.Group(), sea=cloudbank();
-  parent.add(root);
+  // The cloud deck occludes the valley. Keep sky scenery beside it so
+  // the renderer can skip the entire valley subtree for this pass.
+  if (parent.parent) {
+    root.position.copy(parent.position);
+    parent.parent.add(root);
+  } else parent.add(root);
+  const wake=slipstream(root.parent);
+  wake.trail.position.copy(root.position);
   root.add(sea);
   root.visible=false;
+  const country=highCountry(root,gates), waves=wavePool(root);
   const views=sites.map(site=>{
-    const view=summit(site.plan);
-    const guards=site.foes.map(f=>sentinel(f.type));
+    const view=site.plan.pack ? roost(site.plan) : summit(site.plan);
+    const guards=site.foes.map(f=>site.plan.pack ? prowler(f.type) : sentinel(f.type));
     root.add(view.root,...guards.map(g=>g.root));
     return {...view,guards};
   });
-  const sparks=[];
+  const sparks=[],forward=new T.Vector3(0,0,1),velocity=new T.Vector3();
   const bolt=new T.Mesh(new T.OctahedronGeometry(.67),new T.MeshBasicMaterial({color:0xff4163}));
   const shell=new T.Mesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xff9658,wireframe:true}));
-  bolt.add(shell); bolt.visible=false; root.add(bolt);
+  const tail=new T.Mesh(new T.ConeGeometry(.39,2.8,5),new T.MeshBasicMaterial({color:0xff924e,transparent:true,opacity:.72,depthWrite:false}));
+  tail.rotation.x=-Math.PI/2; tail.position.z=-1.6;
+  bolt.add(shell,tail); bolt.visible=false; root.add(bolt);
   const beam=new T.Mesh(new T.CylinderGeometry(.049,.16,1,7),new T.MeshBasicMaterial({color:sun}));
   const up=new T.Vector3(0,1,0), v=new T.Vector3();
   beam.visible=false; root.add(beam);
@@ -273,20 +310,24 @@ export function cloudArt(parent, sites) {
   const rings = [ripple,ripple.clone(),ripple.clone()];
   root.add(...rings);
   let flash=0, song=false, hot=false;
-  function fire(air,target,whale,close) {
+  function fire(air,target,whale,close,chain) {
     song=whale;
     hot=close && !whale;
-    v.set(target.x-air.x,target.y-air.y-2,target.z-air.z);
-    beam.position.set(air.x,air.y+2,air.z).addScaledVector(v,.5);
+    const h=air.foot?1.3:2;
+    v.set(target.x-air.x,target.y-air.y-h+(air.foot?1.4:0),target.z-air.z);
+    beam.position.set(air.x,air.y+h,air.z).addScaledVector(v,.5);
     beam.scale.y=v.length();
     beam.quaternion.setFromUnitVectors(up,v.normalize());
-    beam.material.color.setHex(whale ? mint : hot ? 0xffdd72 : 0xff912f);
+    beam.material.color.setHex(chain ? sun : whale ? mint : hot ? 0xffdd72 : 0xff912f);
     ripple.material.color.setHex(whale ? 0xbde9ff : 0xff752d);
     flash=whale ? .26 : .17;
   }
-  function render(air,t,dt,cam,chimes) {
-    root.visible=!!air && air.y>=cloudLine && !air.rising;
+  function render(air,t,dt,cam,chimes,quiet=false,horse) {
+    wake.update(air,horse,dt,quiet);
+    root.visible=!!air && air.y>=cloudLine && !air.rising && parent.visible;
     if (!root.visible) { flash=0; return; }
+    country(air,t,quiet);
+    waves.animate(dt,cam,quiet);
     sea.position.set(air.x*.66,Math.min(cloudLine-5,air.y-26),air.z*.66);
     beam.visible=flash>0;
     const progress=1-flash/(song ? .26 : .17);
@@ -314,13 +355,7 @@ export function cloudArt(parent, sites) {
         const k=Math.max(0,Math.min(1,(x*dx+z*dz)/Math.max(.01,x*x+z*z)));
         marker.piece.visible=air.y>site.plan.y+19 || Math.hypot(dx-x*k,dz-z*k)>5;
       }
-      view.chime.visible=!claimed;
-      view.chime.position.y=2.5+.3*sin(t*2);
-      view.chime.rotation.y=t;
-      view.halo.rotation.y=t*.44;
-      view.halo.rotation.x=.32*sin(t);
-      view.halo.material.color.setHex(claimed?mint:site.plan.tint);
-      view.beam.visible=!claimed && !site.active;
+      if (here) view.animate(site,air,cam,t,claimed);
       view.guards.forEach((guard,j)=>{
         guard.root.visible=site.active && !site.clear;
         if (guard.root.visible) guard.animate(site.foes[j],t,air,cam);
@@ -330,10 +365,20 @@ export function cloudArt(parent, sites) {
         const spark=sparks[n++];
         spark.visible=true;
         spark.position.set(s.x,s.y,s.z);
-        spark.rotation.set(t*2,t*5,t);
+        spark.quaternion.setFromUnitVectors(forward,velocity.set(s.vx,s.vy,s.vz).normalize());
+        spark.children[0].rotation.set(t*2,t*5,t);
+        spark.scale.setScalar(s.type==="eye"?1.25:1);
       }
     });
     for(;n<sparks.length;n++) sparks[n].visible=false;
   }
-  return {root,render,fire,dispose:()=>disposeMoonArt(root)};
+  function hide() {
+    root.visible=wake.trail.visible=false;
+    flash=0;
+    wake.update(null);
+  }
+  return {root,render,fire,hide,burst:waves.burst,dispose(){
+    disposeMoonArt(wake.trail);
+    disposeMoonArt(root);
+  }};
 }

@@ -118,7 +118,24 @@ test("sky attacks telegraph, lock on release and can be dodged by changing altit
   assert.equal(encounter(true),0);
 });
 
-test("chimes require landing, victory and reaching the centre on foot, once per player",()=>{
+import { stepTrial } from "../src/systems/skyTrials.js";
+
+function solve(site,air) {
+  const {plan,trial}=site;
+  const where=(x,z)=>{air.x=x;air.z=z;stepTrial(site,air,dt,()=>{});};
+  if (plan.id==="bell") {
+    where(plan.x,plan.z);
+    for(let i=0;i<105;i++)stepTrial(site,air,dt,()=>{});
+  }
+  const steps={bell:[1,3,0,2],tide:[0,1,2],crown:[0,0,1,2,2,2]};
+  for(const i of steps[plan.id]) {
+    where(plan.x+4,plan.z+4);
+    where(trial.pads[i].x,trial.pads[i].z);
+  }
+  assert.equal(trial.solved,true,plan.name);
+}
+
+test("chimes require a solved seal after victory, then a visit to the centre on foot, once per player",()=>{
   const me=[],other=[];
   for(const plan of islands) {
     const site=islandWatch(plan), air=takeOff(plan.x,plan.y,plan.z);
@@ -127,12 +144,21 @@ test("chimes require landing, victory and reaching the centre on foot, once per 
     site.clear=true;
     assert.ok(!recoverChime(air,site,me));
     air.foot=true;
-    air.x+=10;
+    assert.ok(!recoverChime(air,site,me),"landing at the centre cannot skip the puzzle");
+    solve(site,air);
+    air.x=plan.x+10;
+    air.z=plan.z;
     assert.ok(!recoverChime(air,site,me));
     air.x=plan.x;
     assert.ok(recoverChime(air,site,me));
     assert.ok(!recoverChime(air,site,readChimes(me)));
-    assert.ok(recoverChime(air,site,other));
+    const separate=islandWatch(plan);
+    separate.clear=true;
+    assert.ok(!recoverChime(air,separate,other));
+    solve(separate,air);
+    air.x=plan.x;
+    air.z=plan.z;
+    assert.ok(recoverChime(air,separate,other));
   }
   assert.deepEqual(readChimes([...me,...me,"unknown"]),other);
   assert.deepEqual(readChimes(),[]);
