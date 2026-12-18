@@ -216,6 +216,7 @@ export function createWildQuests(sites, quests) {
       return stag;
     },
     get emberSeconds() { return ember; },
+    get printSecondsLeft() { return anchor ? quietSeconds - quiet : 0; },
     get stillness() { return quiet / quietSeconds; }
   };
 }

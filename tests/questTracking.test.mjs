@@ -8,7 +8,8 @@ import { createWildQuests, wildQuestDefs } from "../src/systems/wildQuests.js";
 // journal entries. The fake view retains the same actions the user can select.
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 const actions = ["acceptCurrentQuest", "tracksNpc", "trackedQuest", "getQuest", "promptQuestTracking",
-  "finishQuestChoice", "chooseRoute", "finishTracking", "restoreTracking", "resumeQuestRoute", "wildFeedback"];
+  "finishQuestChoice", "chooseRoute", "finishTracking", "restoreTracking", "resumeQuestRoute", "wildFeedback",
+  "updateCompass", "canUpdateWildQuests", "setUiHidden", "questColor"];
 const handlers = actions.map(name => {
   const start = main.indexOf("  function " + name + "(");
   assert.ok(start >= 0, name);
@@ -16,7 +17,7 @@ const handlers = actions.map(name => {
 }).join("\n");
 const noop = () => {};
 
-function valley() {
+function valley(view = {}) {
   const old = {id:"villages", giver:"Sella", title:"Map the Hearths", state:"active", progress:2};
   const job = {id:"herbs", giver:"Mira", title:"Greenfire Remedies", state:"available", heard:true,
     objective:"Gather greenfire herbs", progress:0, target:6};
@@ -33,7 +34,8 @@ function valley() {
     player:{group:{position:{}}}, payCrowns:noop, questPay:1, awardExplorationXp:noop, fieldXp:n=>n,
     maybeCelebrateAllQuestsComplete:noop,
     updateQuestLog:noop, updateQuestMarkers:noop, refreshDestinations:noop, showBanner:noop,
-    closeQuestDialog:() => { game.dialogNpc = null; }
+    closeQuestDialog:() => { game.dialogNpc = null; },
+    ...view
   };
   const api = new Function(...Object.keys(env), "let route, waypoint, questChoice;\n" + handlers +
     "\nrestoreTracking(); return { " + actions.join(",") + ", get route(){ return route; } };")(...Object.values(env));
@@ -101,6 +103,43 @@ test("a wilderness discovery asks once, then progress cannot take back the compa
   assert.equal(f.route.questId, f.old.id);
   f.chooseRoute({questId:f.wild.id});
   assert.equal(f.trackedQuest(), f.wild);
+});
+
+test("reading a print shows the countdown without a waypoint or a change of tracked quest", () => {
+  const classes = new Set(), styles = new Map();
+  const compass = {
+    hidden: true,
+    classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) },
+    style: { setProperty: (key, value) => styles.set(key, value) }
+  };
+  const compassText = {}, printTime = {}, questDialog = { hidden: true };
+  const f = valley({
+    compass, compassText, printTime, questDialog, benchDialog: { hidden: true }, completionScreen: { hidden: true },
+    visit: {}, signs: {}, chat: {}, document: {}, localPlayerInSharedActivity: () => false,
+    currentCave: noop, currentDelve: noop
+  });
+  f.game.state = "playing";
+  const stag = Array.from({ length: 5 }, (_, x) => ({ x: x * 12, z: 0 }));
+  const quest = { ...wildQuestDefs.find(q => q.id === "stag"), state: "active", progress: 2 };
+  const wild = createWildQuests({ stag }, [quest]);
+  f.game.exploration.wildQuests = wild;
+  wild.update(.01, stag[2]);
+  wild.update(.5, stag[2]);
+  f.updateCompass();
+  assert.equal(compass.hidden, false);
+  assert.ok(classes.has("watching"));
+  assert.match(compassText.textContent, /Print 3\/5/);
+  assert.equal(printTime.textContent, "0.75s");
+  assert.equal(styles.get("--gust"), "40.0%");
+  questDialog.hidden = false;
+  f.updateCompass();
+  assert.equal(compass.hidden, true);
+  questDialog.hidden = true;
+  wild.update(.75, stag[2]);
+  f.updateCompass();
+  assert.equal(compass.hidden, true);
+  assert.ok(!classes.has("watching"));
+  assert.equal(f.route.questId, f.old.id);
 });
 
 test("the next stag trail inherits the compass only if the previous trail was selected",()=>{

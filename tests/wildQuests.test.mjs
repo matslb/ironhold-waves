@@ -126,6 +126,7 @@ test("the silver trail rewards stillness, ignores camera and altitude, and never
     assert.ok(wild.stillness > 0 && wild.stillness < 1);
     wild.update(1, first, interrupt);
     assert.equal(wild.stillness, 0);
+    assert.equal(wild.printSecondsLeft, 0);
   }
   const moving = { ...first };
   for (let i = 0; i < 40; i++) {
@@ -172,7 +173,12 @@ test("three trails must be followed in order, and the last print grants the stag
       wild.update(1.3,point,{mounted:true});
       assert.equal(quest.progress,i);
       wild.update(.01,point);
-      const event=wild.update(1.3,point);
+      assert.equal(wild.printSecondsLeft, 1.25);
+      wild.update(.5, point);
+      assert.equal(wild.printSecondsLeft, .75);
+      assert.equal(wild.stillness, .4);
+      const event=wild.update(.75,point);
+      assert.equal(wild.printSecondsLeft, 0);
       assert.equal(event.earnedStag===true,index===2 && i===4);
       if (i===4) {
         assert.equal(quest.state,"done");

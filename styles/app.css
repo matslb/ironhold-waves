@@ -1803,8 +1803,8 @@ button { touch-action: manipulation; }
 }
 #compassArrow { width: 19px; flex: none; fill: #ffcb61; }
 #compassText { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-#hud:has(#banner.visible) #compass:not(.racing) { visibility: hidden; }
-#hud:has(#compass.racing:not([hidden])) #banner { visibility: hidden; }
+#hud:has(#banner.visible) #compass:not(.racing,.watching) { visibility: hidden; }
+#hud:has(#compass:is(.racing,.watching):not([hidden])) #banner { visibility: hidden; }
 #compass.racing::after, #compass.watching::after {
   content: "";
   position: absolute;
@@ -1814,7 +1814,12 @@ button { touch-action: manipulation; }
   width: var(--gust);
   background: #72ffd6;
 }
-#compass.racing #compassArrow, #compass.watching #compassArrow { fill: #72ffd6; }
+#compass.racing #compassArrow { fill: #72ffd6; }
+#compass.watching #compassArrow, #compass:not(.watching) :is(#hoofprint,#printTime) { display: none; }
+#compass.watching { font-variant-numeric: tabular-nums; }
+#hoofprint { width: 1.5em; flex: none; fill: var(--print-color); }
+#printTime { color: var(--print-color); font-weight: 800; }
+#compass.watching::after { height: 4px; background: var(--print-color); }
 #chimeNotes { font-size: 13px; color: #ffe0a1; padding-left: 16px; line-height: 1.5; }
 .map-key { display: block; font-size: 11px; text-shadow: 0 1px 4px #000; text-align: center; margin: 6px auto; font-weight: 750; }
 #hud .quest-row:nth-child(n+3) { display: none; }

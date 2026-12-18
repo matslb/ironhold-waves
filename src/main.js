@@ -8367,6 +8367,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const compass = document.getElementById("compass");
   const compassArrow = document.getElementById("compassArrow");
   const compassText = document.getElementById("compassText");
+  const printTime = document.getElementById("printTime");
   const travelList = document.getElementById("travelList");
   const journalHint = document.getElementById("journalHint");
   let route = null;
@@ -8433,11 +8434,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateCompass() {
-    const run=game.exploration.windRun;
-    compass.classList.toggle("racing",!!run);
-    if (localPlayerInSharedActivity()) compass.classList.remove("watching");
+    const { windRun: run, wildQuests: wild } = game.exploration;
+    const shared = localPlayerInSharedActivity();
+    // Reading a print is local to the player, independent of their chosen route.
+    const reading = wild?.printSecondsLeft > 0 && !shared && !player.passage && canUpdateWildQuests();
+    compass.classList.toggle("watching", reading);
+    compass.classList.toggle("racing", !!run);
+    if (reading) {
+      const quest = wild.trail;
+      const label = "Stand still · Print " + (quest.progress + 1) + "/" + quest.target;
+      if (compassText.textContent !== label) {
+        compassText.textContent = label;
+        compass.style.setProperty("--print-color", questColor(quest.id).hex);
+      }
+      printTime.textContent = Math.max(.01, wild.printSecondsLeft).toFixed(2) + "s";
+      compass.style.setProperty("--gust", (wild.stillness * 100).toFixed(1) + "%");
+      setUiHidden(compass, false);
+      return;
+    }
     if (run) compass.style.setProperty("--gust", Math.ceil(run.boost/6*100)+"%");
-    if (localPlayerInSharedActivity()) {
+    if (shared) {
       let nearest = null, queued = null;
       let near = Infinity;
       for (const enemy of game.enemies) {
@@ -8465,7 +8481,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const cave=currentCave();
     if (cave) {
-      compass.classList.remove("watching");
       const {goal,label}=caveObjective(cave,player.position,caveGuardian(cave));
       const {angle}=bearingTo(player.position,goal,game.cameraYaw);
       setUiHidden(compass,game.state!=="playing");
@@ -8485,7 +8500,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       return;
     }
-    const visible = waypoint && game.state === "playing" && !localPlayerInSharedActivity()
+    const visible = waypoint && game.state === "playing"
       && questDialog.hidden && benchDialog.hidden && completionScreen.hidden && !chat.open;
     setUiHidden(compass, !visible);
     if (!visible) return;
@@ -8494,13 +8509,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const next = run ? waypoint : gateWaypoint(player.position, trail?.aim || waypoint, [city, arenaCity]);
     const { angle, distance } = bearingTo(player.position, next, game.cameraYaw);
     compassArrow.style.transform = "rotate(" + angle + "rad)";
-    const wild = game.exploration.wildQuests;
     const task = !run && route?.questId && wild?.hint(getQuest(route.questId));
-    const holding = route?.questId === wild?.trail?.id && wild?.stillness > 0;
-    compass.classList.toggle("watching", !!holding);
-    if (holding) compass.style.setProperty("--gust", (wild.stillness * 100).toFixed(1) + "%");
-    const label = holding ? "Stand still · Reading tracks"
-      : task ? task + (distance > 3.5 ? " · " + Math.round(distance) + " m" : "")
+    const label = task ? task + (distance > 3.5 ? " · " + Math.round(distance) + " m" : "")
       : run ? run.next+"/"+(run.trail.gates.length-1)+" · "+run.seconds.toFixed(1)+"s · "+Math.round(distance)+" m"
       : trail ? route.label+" · "+Math.round(trail.remaining)+" m by road"
       : next.label + " · " + Math.round(distance) + " m";
@@ -18520,11 +18530,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return true;
   }
 
+  function canUpdateWildQuests() {
+    return !game.exploration.windRun && game.state === "playing" && questDialog.hidden && benchDialog.hidden && !visit.active
+      && !signs.active && !chat.open && completionScreen.hidden && !document.hidden;
+  }
+
   function updateWildSites(dt) {
-    const { wildSites, wildQuests, windRun } = game.exploration;
+    const { wildSites, wildQuests } = game.exploration;
     if (!wildSites || !wildQuests) return;
-    if (!windRun && game.state === "playing" && questDialog.hidden && benchDialog.hidden && !visit.active
-        && !signs.active && !chat.open && completionScreen.hidden && !document.hidden) {
+    if (canUpdateWildQuests()) {
       wildFeedback(wildQuests.update(dt, player.position, {
         mounted: isPlayerMounted(), attacking: player.attacking, rolling: player.rollTimer > 0
       }));
