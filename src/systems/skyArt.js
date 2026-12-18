@@ -2,12 +2,13 @@ import * as T from "../vendor/three-0.160.0.module.min.js";
 import { workshop, swimmer, disposeMoonArt } from "./moonArt.js";
 import { dyes, designs } from "./mountFinery.js";
 import { cloudLine, distance } from "./skyIsles.js";
-import { roost, prowler } from "./skyWildArt.js";
-import { sealArt } from "./skyTrialArt.js";
+import { mountain } from "./skyTerrain.js";
+import { furnish } from "./skyWildArt.js";
+import { prowler, sentinel } from "./skyCreatures.js";
 import { highCountry, wavePool, slipstream } from "./skyJourney.js";
 
 const tau=2*Math.PI, {sin,cos}=Math;
-const gold=0xffbf58, sun=0xfff5b1, ink=0x20264a, stone=0x504b78, mint=0x74fff0;
+const gold=0xffbf58, sun=0xfff5b1, mint=0x74fff0;
 const radial=(angle,r,y)=>[sin(angle)*r,y,cos(angle)*r];
 function random(seed) {
   return ()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
@@ -68,215 +69,63 @@ export function starwhaleMount() {
     tackDetails:[],dispose:()=>disposeMoonArt(group)};
 }
 
-// A ring of stepped cliffs, gilded paths and suspended basalt needles.
-// Each summit has its own silhouette and palette, readable from flight height.
-function summit(plan) {
-  const root=new T.Group(), w=workshop(), glow=workshop(), rng=random(plan.y);
-  const {radius:r,tint}=plan;
-  const bell=plan.id==="bell", tide=plan.id==="tide";
-  root.position.set(plan.x,plan.y,plan.z);
-  const landmarks=[];
-  const turf=bell ? 0x4a9c85 : tide ? 0x19798a : 0x45397b;
-  const rim=bell ? 0x91d796 : tide ? 0x76cde1 : 0x9f89dd;
-  for(let i=0;i<48;i++) {
-    const a=i*tau/48,b=(i+1)*tau/48;
-    const p=radial(a,r,0),q=radial(b,r,0);
-    const bottom=radial(a+.05,r*(.75+rng()*.3),-3-rng()*6);
-    w.face([0,0,0],q,p,[turf,rim,turf]);
-    w.face(p,q,bottom,[rim,turf,stone]);
-    w.stone(bottom,2+rng()*3,Math.min(-bottom[1]-.6,rng()*6+1),4,i%2 ? stone : ink);
-    w.face(p,q,[0,-27,0],[stone,ink,0x111430]);
-    const tip=radial(a,r*.6,-16-rng()*4);
-    w.stone(tip,4,8+rng()*8,3.6,i%3 ? stone : 0x666995);
-    glow.rod(tip,[tip[0],tip[1]-15,tip[2]],.06,tint);
-    if (!(i%3)) glow.stone([tip[0],tip[1]-16,tip[2]],.26,1,.26,sun);
-    for(let j=0;j<7;j++) {
-      const pos=radial(a+rng()*.1,r*(.73+.26*rng()),.1);
-      w.stone(pos,.35,rng()*.68,.43,j%2 ? rim : tint,4);
-    }
-  }
-  w.post([0,-.85,0],r*.92,r,.8,turf,48);
-  w.post([0,0,0],r*.52,r*.52,.07,ink,48);
-  for(const k of [.17,.23,.46,.5,.85,.87]) glow.ring(r*k,.12,.092,k>.45 ? gold : tint);
-  for(let i=0;i<12;i++) {
-    const a=tau*i/12;
-    glow.face(radial(a-.085,r*.23,.087),radial(a+.085,r*.23,.087),radial(a,r*.45,.087),i%2 ? gold : tint);
-    const [x,,z]=radial(a,r*.89,0);
-    if (i%3===0) {
-      glow.stone([x,1.3,z],.55,1.4,.55,tint);
-      w.post([x,0,z],.95,.72,.69,ink);
-      continue;
-    }
-    const h=5+rng()*6;
-    const landmark=workshop(), light=workshop();
-    if (bell) {
-      const crown=[x*.94,h,z*.94];
-      landmark.rod([x,0,z],crown,.51,0x51304c);
-      for(let j=0;j<8;j++) {
-        const bud=[crown[0]+rng()*8-4,h+rng()*4-1,crown[2]+rng()*8-4];
-        landmark.rod([x,h*.46,z],bud,.19,0x622d4b);
-        landmark.stone(bud,3.5,2.6,3.15,[0xf67496,0xffb8b0,0xfccfd0][j%3]);
-        light.rod(bud,[bud[0],bud[1]-3.4,bud[2]],.022,gold);
-        light.stone([bud[0],bud[1]-3.5,bud[2]],.19,.45,.19,sun);
-      }
-    } else if (tide) {
-      landmark.post([x,0,z],1.4,.96,10,0xa1dbdb);
-      for(let k=0;k<=10;k+=5) landmark.post([x,k,z],1.62,1.62,.46,gold);
-      const angle=a+(i%3===1 ? 1 : -1)*tau/12;
-      const end=radial(angle,r*.89,10.3);
-      landmark.rod([x,10.3,z],end,.75,0xeac792);
-      for(let k=0;k<7;k++) {
-        const sx=x*1.22+rng()*3-1.5,sz=z*1.22+rng()*3-1.5;
-        light.rod([x,1,z],[sx,0,sz],.31,mint);
-        light.rod([sx,0,sz],[sx,-21-rng()*13,sz],.27,k%2 ? 0x34bde1 : mint);
-      }
-    } else {
-      landmark.post([x,0,z],2.3,1.4,h,ink,6);
-      landmark.post([x,h,z],1.89,1.68,.54,gold,6);
-      light.stone([x,h+4,z],1.21,4,1.21,tint);
-      landmark.rod([x,h,z],[x*1.14,h+10,z*1.14],.24,gold);
-      light.rod([x,h,z],[x,0,z],.23,tint);
-      if(i%3===1) {
-        const [u,,v]=radial(a+tau/12,r*.89,0);
-        landmark.rod([x,h,z],[u,8,v],.09,gold);
-        for(let j=1;j<8;j++) {
-          const c=[x+(u-x)*j/8,h+(8-h)*j/8,z+(v-z)*j/8];
-          light.stone(c,.23,1.28,.23,j%2 ? gold : tint);
-        }
-      }
-    }
-    const piece=new T.Group();
-    piece.add(landmark.mesh(),light.mesh(true));
-    landmarks.push({piece,x:x+plan.x,z:z+plan.z});
-    root.add(piece);
-  }
-  w.post([0,.08,0],2.76,2.5,.22,stone,16);
-  glow.ring(2.17,.22,.31,tint);
-  const relic=workshop();
-  relic.stone([0,0,0],.77,1.54,.77,sun);
-  for (let i=0;i<8;i++){
-    const [x,,z]=radial(i*tau/8,1.18,0);
-    relic.rod([x,.84,z],[x,-.81,z],.065,gold);
-    relic.stone([x,-.82,z],.15,.51,.15,tint);
-  }
-  const chime=relic.mesh(true);
-  const halo=new T.Mesh(new T.TorusGeometry(5,.18,6,64),new T.MeshBasicMaterial({color:tint}));
-  halo.position.y=23;
-  const beam=new T.Mesh(new T.CylinderGeometry(.31,.64,43,8),new T.MeshBasicMaterial({
-    transparent:true,opacity:.35,depthWrite:false,color:tint,blending:T.AdditiveBlending}));
-  beam.position.y=21.5;
-  const terrain=w.mesh();
-  terrain.receiveShadow=true;
-  root.add(terrain,glow.mesh(true),chime,halo,beam);
-  const seal=sealArt(plan);
-  root.add(seal.root);
-  function animate(site,air,cam,t,claimed) {
-    chime.visible=!claimed;
-    chime.position.y=2.5+.3*sin(t*2);
-    chime.rotation.y=t;
-    halo.rotation.y=t*.44;
-    halo.rotation.x=.32*sin(t);
-    halo.material.color.setHex(claimed?mint:plan.tint);
-    beam.visible=!claimed && !site.active;
-    seal.animate(site,air,cam,t,claimed);
-  }
-  return {root,landmarks,animate};
-}
-
-// Wings hinge independently. The eye instead turns two copper gyroscopes.
-function sentinel(type) {
-  const body=workshop(), root=new T.Group(), wings=[];
-  const eye=type==="eye", ray=type==="ray", tint=eye ? 0xff4580 : ray ? 0x46eafa : 0xff863a;
-  if (eye) {
-    body.stone([0,0,0],3.15,3.15,3.15,0x321648,12);
-    body.stone([0,0,2.65],1.89,1.88,.85,tint,12);
-    body.stone([0,0,3.36],.65,1.37,.34,ink);
-    for(let i=0;i<2;i++) {
-      const hoop=new T.Mesh(new T.TorusGeometry(4+i,.18,6,48),new T.MeshBasicMaterial({color:i ? gold : tint}));
-      root.add(hoop); wings.push(hoop);
-    }
-    for(let i=0;i<10;i++) {
-      const a=i*tau/10;
-      body.stone([3.6*sin(a),3.6*cos(a),0],.45,.91,.55,gold);
-    }
-  } else {
-    body.stone([0,0,0],1.08,.93,2.2,ray ? 0x3c5281 : 0x711c3b);
-    body.stone([0,.17,1.57],.64,.51,1.1,gold);
-    for (const s of [-1,1]) {
-      body.stone([s*.61,.35,1.18],.22,.24,.42,sun);
-      body.rod([s*.52,.15,-.67],[s*1.14,.24,-3.86],.12,tint);
-      const w=workshop();
-      for(let i=0; i<6; i++) {
-        const a=[s*.55,0,1.2-i*.46], b=[s*.55,0,.51-i*.46];
-        const tip=[s*((ray?6.5:5)-i*.43),.49-.18*i,(ray?1.1:.1)-i*.74];
-        w.face(a,b,tip,[ink,i%2 ? tint : 0x7f4774,tint]);
-        w.rod(a,tip,.064,i%2 ? gold : tint);
-      }
-      const wing=w.mesh(true);
-      wings.push(wing); root.add(wing);
-    }
-  }
-  const warning=new T.Mesh(new T.TorusGeometry(1,.067,5,36),new T.MeshBasicMaterial({color:0xff3636}));
-  const bar=new T.Group();
-  const hp=new T.Mesh(new T.PlaneGeometry(4,.28),new T.MeshBasicMaterial({color:0xff6984}));
-  const bg=new T.Mesh(new T.PlaneGeometry(4.25,.51),new T.MeshBasicMaterial({color:ink}));
-  hp.position.z=.04; bar.position.y=eye?6:2.8;
-  bar.add(bg,hp);
-  const core=body.mesh(true);
-  const lock=workshop();
-  for(let i=0;i<4;i++){
-    const a=(i+.5)*tau/4,r=eye?5.6:3.5;
-    const edge=(u,k)=>[sin(u)*k,cos(u)*k,0];
-    lock.face(edge(a-.07,r),edge(a+.07,r),edge(a,r-.85),mint);
-  }
-  const sight=lock.mesh(true);
-  root.add(core,warning,bar,sight);
-  function animate(foe,t,air,cam) {
-    root.visible=!!foe.hp;
-    if (!root.visible) return;
-    root.position.set(foe.x,foe.y,foe.z);
-    root.rotation.y=Math.atan2(air.x-foe.x,air.z-foe.z);
-    bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion);
-    hp.material.color.setHex(air.target===foe ? 0xffdd7c : 0xff6984);
-    hp.scale.x=foe.hp/foe.health;
-    hp.position.x=2*(hp.scale.x-1);
-    sight.visible=air.target===foe;
-    sight.quaternion.copy(bar.quaternion);
-    sight.scale.setScalar(1+.05*sin(6*t));
-    warning.quaternion.copy(bar.quaternion);
-    warning.material.color.setHex(foe.wait<.26?0xffb458:0xff293b);
-    warning.visible=foe.wait<.8;
-    warning.scale.setScalar((eye?4:2)+foe.wait*3);
-    core.material.color.setScalar(foe.flash>0 ? 3.4 : 1);
-    for(let j=0;j<2;j++) {
-      if(eye) wings[j].rotation.set(.65,t*(j?1:-1),t);
-      else wings[j].rotation.z=(j?1:-1)*sin(t*(ray ? 3 : 6))*.51;
-    }
-  }
-  return {root,animate};
-}
-
+// Overlapping, scalloped cloud tops. The gradient across each bank is
+// baked once, then the clock tints the whole layer along with the horizon.
 function cloudbank() {
   const rng=random(307), w=workshop();
-  w.post([0,-5,0],445,445,.1,0xb3b7e4,64);
-  for(let i=0;i<520;i++){
-    const [x,,z]=radial(i*2.39996,Math.sqrt(i)*17,0);
-    const r=rng()*19+16,h=rng()*7+3;
-    w.stone([x,-3,z],r,h,.84*r,0xb5c0e1);
-    w.stone([x+2,1,z],r*.78,h*.73,.66*r,i%3 ? 0xeddfed : 0xffefdc);
+  w.post([0,-6,0],515,515,.1,0x929ecc,64);
+  function roll(x,y,z,r,h,n) {
+    const ring=(i,k,v)=>{
+      const a=tau*i/n;
+      return [x+r*k*sin(a)+v*h*.27,y+v*h,z+r*k*cos(a)*.79];
+    };
+    const peak=ring(0,0,1);
+    const shade=i=>sin(tau*i/n-.48)>.2?0xeae4f3:0xc7cfea;
+    for(let i=0;i<n;i++) {
+      const a=ring(i,1,0), b=ring(i+1,1,0);
+      const c=ring(i,.72,.72), d=ring(i+1,.72,.72);
+      const l=shade(i), m=shade(i+1);
+      w.face(a,b,c,[0x929ecc,0x929ecc,l]);
+      w.face(c,b,d,[l,0x929ecc,m]);
+      w.face(c,d,peak,[l,m,0xfff4e2]);
+    }
   }
-  for(let i=0;i<215;i++){
-    const [x,,z]=radial(i*2.4,Math.sqrt(i)*26,0);
-    const h=5+rng()*14;
-    for(let j=-1;j<2;j++) {
-      const height=h*(1-.4*Math.abs(j));
-      w.stone([x+j*9,5,z],14,height,14,j%2 ? 0xe7e6fb : 0xfff4ed,9);
+  for(let i=0;i<300;i++) {
+    const [x,,z]=radial(i*2.39996,Math.sqrt(i)*25,0);
+    const r=32+rng()*17, h=9+rng()*10;
+    roll(x,-6,z,r,h,10);
+    // Overlapping banks of different lengths break up the spiral grid.
+    if (i%3) {
+      roll(x+10,0,z-6,r*.62,h*(.63+rng()*.47),9);
+      roll(x-11,0,z+4,r*.46,h*.57,8);
     }
   }
   return w.mesh(true);
 }
 
-export function cloudArt(parent, sites, gates=[]) {
+// A hot centre, spiral fins and a tapered streak all share a single mesh.
+// A full Tempest Eye fan costs one draw per missile, even from head on.
+function firebolt() {
+  const w=workshop(), n=12;
+  const point=(angle,r,z)=>[r*cos(angle),r*sin(angle),z];
+  const red=0xe62b54, flame=0xff8036;
+  for(let i=0;i<n;i++) {
+    const a=i*tau/n, b=a+tau/n;
+    const u=point(a,.6,0), v=point(b,.6,0);
+    w.face([0,0,.77],u,v,[sun,flame,flame]);
+    w.face(u,v,[0,0,-3.48],[flame,red,red]);
+    const p=point(a,.87,0), q=point(b,.87,0);
+    w.quad(p,q,point(b,.76,.025),point(a,.76,.025),red);
+    if (i%3===0) {
+      const tip=point(a+.42,1.02,-.84);
+      w.face(u,tip,point(a,.23,.61),[flame,red,sun]);
+      w.face(u,tip,point(a+.82,.32,-2.72),[sun,red,red]);
+    }
+  }
+  return w.mesh(true);
+}
+
+export function cloudArt(parent, sites, gates=[], daylight) {
   const root=new T.Group(), sea=cloudbank();
   // The cloud deck occludes the valley. Keep sky scenery beside it so
   // the renderer can skip the entire valley subtree for this pass.
@@ -288,33 +137,31 @@ export function cloudArt(parent, sites, gates=[]) {
   wake.trail.position.copy(root.position);
   root.add(sea);
   root.visible=false;
-  const country=highCountry(root,gates), waves=wavePool(root);
+  const country=highCountry(root,gates,daylight), waves=wavePool(root);
   const views=sites.map(site=>{
-    const view=site.plan.pack ? roost(site.plan) : summit(site.plan);
+    const view=furnish(mountain(site.plan),site.plan);
     const guards=site.foes.map(f=>site.plan.pack ? prowler(f.type) : sentinel(f.type));
     root.add(view.root,...guards.map(g=>g.root));
     return {...view,guards};
   });
   const sparks=[],forward=new T.Vector3(0,0,1),velocity=new T.Vector3();
-  const bolt=new T.Mesh(new T.OctahedronGeometry(.67),new T.MeshBasicMaterial({color:0xff4163}));
-  const shell=new T.Mesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xff9658,wireframe:true}));
-  const tail=new T.Mesh(new T.ConeGeometry(.39,2.8,5),new T.MeshBasicMaterial({color:0xff924e,transparent:true,opacity:.72,depthWrite:false}));
-  tail.rotation.x=-Math.PI/2; tail.position.z=-1.6;
-  bolt.add(shell,tail); bolt.visible=false; root.add(bolt);
+  const bolt=firebolt();
+  bolt.visible=false;
+  root.add(bolt);
   const beam=new T.Mesh(new T.CylinderGeometry(.049,.16,1,7),new T.MeshBasicMaterial({color:sun}));
   const up=new T.Vector3(0,1,0), v=new T.Vector3();
   beam.visible=false; root.add(beam);
   // The same three low-poly hoops carry the whale's note or break up
   // the edge of the drake's flame. They live for the whole flight.
-  const ripple = new T.Mesh(new T.TorusGeometry(1,.065,4,10),new T.MeshBasicMaterial({color:mint}));
+  const ripple = new T.Mesh(new T.TorusGeometry(1,.061,5,24),new T.MeshBasicMaterial({color:mint}));
   const rings = [ripple,ripple.clone(),ripple.clone()];
   root.add(...rings);
   let flash=0, song=false, hot=false;
   function fire(air,target,whale,close,chain) {
     song=whale;
     hot=close && !whale;
-    const h=air.foot?1.3:2;
-    v.set(target.x-air.x,target.y-air.y-h+(air.foot?1.4:0),target.z-air.z);
+    const h=2;
+    v.set(target.x-air.x,target.y-air.y-h,target.z-air.z);
     beam.position.set(air.x,air.y+h,air.z).addScaledVector(v,.5);
     beam.scale.y=v.length();
     beam.quaternion.setFromUnitVectors(up,v.normalize());
@@ -326,6 +173,7 @@ export function cloudArt(parent, sites, gates=[]) {
     wake.update(air,horse,dt,quiet);
     root.visible=!!air && air.y>=cloudLine && !air.rising && parent.visible;
     if (!root.visible) { flash=0; return; }
+    if (daylight) sea.material.color.copy(daylight);
     country(air,t,quiet);
     waves.animate(dt,cam,quiet);
     sea.position.set(air.x*.66,Math.min(cloudLine-5,air.y-26),air.z*.66);
@@ -355,7 +203,7 @@ export function cloudArt(parent, sites, gates=[]) {
         const k=Math.max(0,Math.min(1,(x*dx+z*dz)/Math.max(.01,x*x+z*z)));
         marker.piece.visible=air.y>site.plan.y+19 || Math.hypot(dx-x*k,dz-z*k)>5;
       }
-      if (here) view.animate(site,air,cam,t,claimed);
+      if (here) view.animate(site,air,cam,quiet ? 0 : t,claimed);
       view.guards.forEach((guard,j)=>{
         guard.root.visible=site.active && !site.clear;
         if (guard.root.visible) guard.animate(site.foes[j],t,air,cam);
@@ -366,7 +214,7 @@ export function cloudArt(parent, sites, gates=[]) {
         spark.visible=true;
         spark.position.set(s.x,s.y,s.z);
         spark.quaternion.setFromUnitVectors(forward,velocity.set(s.vx,s.vy,s.vz).normalize());
-        spark.children[0].rotation.set(t*2,t*5,t);
+        if (!quiet) spark.rotateZ(t*5);
         spark.scale.setScalar(s.type==="eye"?1.25:1);
       }
     });

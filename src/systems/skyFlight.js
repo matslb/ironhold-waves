@@ -2,12 +2,13 @@ import { mounts } from "./mounts.js";
 import { cloudArt } from "./skyArt.js";
 import { summits, takeOff, cloudLine, fly, fight, distance, islandWatch, walkDeck, recoverChime, windways, catchWind } from "./skyIsles.js";
 import { stepTrial, trialTarget } from "./skyTrials.js";
+import { islandCombat } from "./skyCombat.js";
 import { flightPanel } from "./skyPanel.js";
 
-export function createSkyFlight({parent, player, ground, safe, chimes, reward, impact, sound, effect=()=>{}, damage, banner, quiet=()=>false}) {
+export function createSkyFlight({parent, player, ground, safe, chimes, reward, impact, weaponHit, sound, daylight, effect=()=>{}, damage, banner, quiet=()=>false}) {
   const origin=parent.position, sites=summits.map(islandWatch), gates=windways();
   const panel=flightPanel();
-  let air=null, art=null, yaw=0;
+  let air=null, art=null, combat=null, yaw=0;
   const localX=()=>player.position.x-origin.x, localZ=()=>player.position.z-origin.z;
   const floor=()=>ground(player.position.x,player.position.z);
   function at(name,point,gain) {
@@ -48,19 +49,29 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
       impact(point,17,0xff7752);
       art.burst(point,0xff8045,foe.radius,true);
     },
+    hit(beast,amount,reward) {
+      const point={...beast,y:beast.y+(beast.type==="brute"?2.1:1.2)};
+      const kill=beast.hp<=0;
+      if (kill && air.target===beast) air.target=null;
+      weaponHit(point,kill,reward);
+      panel.hit(point,amount,kill || !!reward?.precise);
+      impact(point,kill ? 25 : 9,kill ? 0xffbc5b : 0xffe19b);
+      if (kill) art.burst(point,0xffb666,4);
+      at(kill?"shellHit":"hit",point,kill ? .9 : .48);
+    },
     shot(target,whale,close,power,chain) {
       air.buffer=0;
       art.fire(air,target,whale,close,chain);
       const color=chain ? 0xffed8c : whale ? 0x80fff2 : 0xff962f;
-      const point=air.foot ? {...target,y:target.y+1.4} : target;
+      const point=target;
       impact(point,target.hp ? 8 : 28,color);
       panel.hit(point,power,chain);
       if (!target.hp || chain) {
         art.burst(point,color,chain?4:6);
         at(target.hp ? "guardBreak" : "shellHit",target,.8);
       }
-      at(air.foot?"wispPulse":whale?"frostbind":"dragonFire",target,.42);
-      const pitch=air.foot?523:whale?622:close?220:294;
+      at(whale?"frostbind":"dragonFire",target,.42);
+      const pitch=whale?622:close?220:294;
       sound(pitch*(1+air.combo*.12),.24,{gain:.034,endFrequency:chain?1046:pitch*(whale?1.72:.66),type:whale?"sine":"triangle"});
     },
     clear(plan) {
@@ -86,7 +97,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     }
   }
   function reset() {
-    air=null;
+    air=combat=null;
     art?.hide();
     panel.reset();
   }
@@ -96,7 +107,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     }
     if (!air.chainTime) air.combo=0;
     if (axis && (air.press || axis!==air.lastAxis)) {
-      const dash=air.foot ? axis<0 && air.deck.pack && !sites.find(s=>s.plan===air.deck).clear : air.tap && axis===air.tapAxis && air.y>=cloudLine;
+      const dash=air.foot ? axis>0 && air.deck.pack && !sites.find(s=>s.plan===air.deck).clear : air.tap && axis===air.tapAxis && air.y>=cloudLine;
       if (dash && !air.dodge && !air.rising) {
         air.evade=.33;
         air.dodge=1.55;
@@ -156,7 +167,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     if (!air && axis>0 && horse?.mounted && !horse.vault && mounts[horse.mountId].airSpeed) {
       air=takeOff(localX(),floor(),localZ());
       air.departure=player.position.clone();
-      art ||= cloudArt(parent,sites,gates);
+      art ||= cloudArt(parent,sites,gates,daylight);
       sound(392,.6,{gain:.06});
     }
     if (air) {
@@ -181,8 +192,9 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
       if (air) catchWind(air,gates,dt,events);
     }
     for (const site of sites) {
-      if (air || site.active || site.reset>0) fight(site,air,dt,yaw,fire || air?.buffer>0,horse?.mountId==="starwhale",events);
+      if (air || site.active || site.reset>0) fight(site,air,dt,yaw,!air?.foot && (fire || air?.buffer>0),horse?.mountId==="starwhale",events);
     }
+    combat?.update(dt);
   }
   function board(horse) {
     const site=sites.find(s=>s.plan===air.deck);
@@ -192,14 +204,27 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     }
     horse.mounted=air.foot;
     air.foot=!horse.mounted;
+    combat=air.foot ? islandCombat(site,origin,events) : null;
+    air.cooldown=air.dodge=0;
     air.evade=air.buffer=air.combo=air.press=air.tap=0;
     air.target=air.lock=null;
     if (air.foot) {
-      horse.position.copy(player.position);
-      player.position.x+=1.85;
+      // Leave the player on the landing spot. Park the wings to the side
+      // with the most room, even when we landed right next to the rim.
+      let room=-1;
+      for (const side of [-6,6]) {
+        const spot={deck:air.deck,x:air.x+side*Math.cos(yaw),z:air.z-side*Math.sin(yaw)};
+        walkDeck(spot);
+        const gap=distance(spot,air);
+        if (gap>room) {
+          room=gap;
+          horse.position.set(origin.x+spot.x,player.position.y,origin.z+spot.z);
+        }
+      }
       sound(330,.38,{gain:.04});
     } else {
       horse.position.copy(player.position);
+      for (const beast of site.foes) beast.slow=beast.burning=beast.marked=false;
       if (site.trial) site.trial.touching=-1;
       sound(440,.4,{gain:.04});
     }
@@ -238,7 +263,8 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     panel.render({air,dt,camera,origin,quiet:reduced,site,sites,gates,yaw,chimes:chimes()});
   }
   return {move,board,render,route,hud,reset,sites,gates,get air(){return air;},
-    trigger(){ if (air) air.buffer=.21; },
+    get combat(){return combat;},
+    trigger(){ if (air && !air.foot) air.buffer=.21; },
     pressAxis(axis){ if (air) air.press=axis; },
     dispose(){reset(); art?.dispose(); panel.dispose();}};
 }

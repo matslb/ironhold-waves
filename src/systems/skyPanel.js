@@ -15,10 +15,11 @@ function instructions(air,site,claimed,whale,handheld,pad) {
     if (!air.foot) return [p.name,(handheld&&!pad?"Tap Dismount":ride+" to explore")+" · "+(site.clear?"Safe spring":"Wild beasts")];
     if (site.clear) return [p.name,site.harvested?ride+" to fly again":"Enter the spring to heal"];
     const danger=site.foes.find(b=>b.hp && b.mode==="windup");
-    const evade=pad?pad.B:handheld?"Dodge":"Shift";
+    const evade=pad?pad.A:handheld?"Dodge":"Space";
     const count=site.foes.filter(b=>b.hp).length;
-    return [danger?danger.name+" · Dodge!":count+" prowling · "+(air.target?.name || p.name),
-      fire+" pulse · "+(air.dodge ? "Dodge "+air.dodge.toFixed(1)+" s" : handheld && !pad ? evade : evade+" dodge")];
+    const dodge=air.dodge ? "Dodge "+air.dodge.toFixed(1)+" s" : handheld && !pad ? "Dodge ready" : evade+" to dodge";
+    return [danger ? danger.name+" · Incoming!" : (air.target?.name || p.name)+" · "+count+" left",
+      handheld && !pad ? dodge : dodge+" · "+ride+" to ride"];
   }
   if (air.foot) return got?[p.relic+" found",ride+" to fly again"]:trialHint(site.trial);
   if (site.active && !site.clear && !p.pack) {
@@ -47,7 +48,6 @@ function instructions(air,site,claimed,whale,handheld,pad) {
 export function flightPanel() {
   const hud=document.getElementById("flightHud");
   const title=hud.querySelector("strong"), detail=hud.querySelector("small"), altitude=hud.querySelector("b");
-  const dive=document.querySelector('.flight-pad [data-touch-action="dive"]');
   const layer=document.createElement("div");
   layer.className="sky-effects";
   layer.setAttribute("aria-hidden","true");
@@ -87,8 +87,6 @@ export function flightPanel() {
     document.body.classList.toggle("sky-rider",shown);
     document.body.classList.toggle("sky-walk",foot);
     document.body.classList.toggle("sky-hunt",wild);
-    const action=wild?"Dodge":"Dive";
-    if (dive.lastChild.textContent!==action) dive.lastChild.textContent=action;
     if (hud.hidden===shown) hud.hidden=layer.hidden=!shown;
   }
   function update(visible,handheld,horse,pad,air,site,chimes) {
@@ -103,9 +101,9 @@ export function flightPanel() {
     if (altitude.textContent!==height) altitude.textContent=height;
     if (title.textContent!==heading) title.textContent=heading;
     setPromptText(detail,tip);
-    hud.classList.toggle("locked",!!air.target);
-    if (air.target) {
-      const period=air.foot ? .38 : horse.mountId==="starwhale" ? .41 : .245;
+    hud.classList.toggle("locked",!foot && !!air.target);
+    if (!foot && air.target) {
+      const period=horse.mountId==="starwhale" ? .41 : .245;
       hud.style.setProperty("--charge",Math.max(0,1-air.cooldown/period));
     }
   }

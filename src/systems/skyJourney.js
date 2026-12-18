@@ -6,32 +6,75 @@ const mint=0x95fff6, ice=0xa4d9ff, cream=0xfff6bc;
 
 // Distant, folded glaciers rise behind the cloud sea. Two layers move at
 // different speeds so the peaks don't turn with the camera or pass through a rider.
-function range(seed,count,radius) {
+function range(seed,count,radius,far) {
   const w=workshop();
   const random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-  for(let i=0;i<count;i++){
-    const a=i*tau/count,r=radius+random()*28,x=r*sin(a),z=r*cos(a);
-    const h=46+random()*104+sin(a*5)*36, wide=32+random()*33;
-    const peak=[x+random()*26-13,h,z+random()*31-15];
-    const n=9, ridge=[];
-    for(let j=0;j<n;j++) {
-      const angle=j*tau/n, span=wide*(.67+random()*.65);
-      const base=[x+span*sin(angle),-20,z+span*cos(angle)];
-      const f=random()*.28+.38;
-      const cap=peak.map((v,k)=>v+(base[k]-v)*f);
-      ridge.push({base,cap});
+  // Adjacent spurs share their saddle, with a broken snow line running
+  // across both sunlit and shadowed faces. The lower slopes fade into mist.
+  const n=count*9, runs=[];
+  const crest=Array.from({length:count},()=>random()*60+53);
+  for(let i=0;i<n;i++) {
+    const a=(i+.36*random())*tau/n, peak=Math.floor(i/9), k=i%9;
+    const cutline=far ? 11*sin(a*5) : 19*sin(a*4)+14*cos(a*7);
+    const height=crest[peak]*(.92-Math.abs(k-4)*.119)+cutline+random()*13;
+    const r=radius+random()*17, offset=18+random()*25;
+    const cut=t=>[sin(a)*t,cos(a)*t];
+    function point(depth,y,lean) {
+      const [x,z]=cut(r-depth);
+      return [x+cos(a)*lean,y,z-sin(a)*lean];
     }
-    for(let j=0;j<n;j++){
-      const p=ridge[j],q=ridge[(j+1)%n];
-      const shade=cos(j*tau/n+.45);
-      const snow=shade>.42?0xfff0cd:shade>-.5?0xd7e4ff:0x808cc9;
-      const rock=shade>.42?0x907092:shade>-.5?0x465486:0x212950;
-      w.face(peak,p.cap,q.cap,[0xfff7d8,snow,snow]);
-      w.quad(p.cap,q.cap,q.base,p.base,rock);
-      w.face(p.cap,q.cap,p.cap.map((v,k)=>v*.7+q.base[k]*.3),snow);
-    }
+    const h=height*(.71+.2*random());
+    const sun=k<4 ? i%2===0 : i%3===1;
+    runs.push({
+      top:point(0,height,0), snow:point(offset*.43,h,1),
+      spur:point(offset,height*.34,3), foot:point(offset+29,-35,4),
+      light:far ? (sun?0xfff2d6:0xc1cced) : (sun?0xffebd7:0xa8bfe4),
+      stone:far ? (sun?0xb8b1cb:0x939dc1) : (sun?0x9c96af:0x656f99)
+    });
+  }
+  for(let i=0;i<n;i++){
+    const p=runs[i], q=runs[(i+1)%n];
+    const sun=p.top[1]>q.top[1], ice=sun?0xfff4df:0xcad4f1;
+    w.face(p.top,q.top,p.snow,[ice,ice,p.light]);
+    w.face(q.top,q.snow,p.snow,[ice,q.light,p.light]);
+    w.face(p.snow,q.snow,p.spur,[p.stone,p.stone,q.stone]);
+    w.face(p.spur,q.snow,q.spur,[p.stone,q.stone,q.stone]);
+    w.face(p.spur,q.spur,p.foot,[p.stone,q.stone,0xc0c6e0]);
+    w.face(p.foot,q.spur,q.foot,[0xc0c6e0,q.stone,0xc0c6e0]);
   }
   return w.mesh(true);
+}
+
+// Grade the air above the glaciers into the existing day/night sky.
+// High streaks share this one translucent layer, behind the birds and sun.
+function cirrus() {
+  const xyz=[],rgba=[];
+  function point(a,y,alpha) {
+    xyz.push(425*sin(a),y,425*cos(a));
+    rgba.push(.94,.97,1,alpha);
+  }
+  for(let i=0;i<80;i++) {
+    const a=i*tau/80,b=a+tau/80;
+    point(a,-64,.62); point(b,-64,.62); point(b,222,0);
+    point(b,222,0); point(a,222,0); point(a,-64,.62);
+  }
+  for(let i=1;i<=31;i++){
+    const a=i*2.4, y=77+sin(i*17)*37+sin(i*8)*57;
+    const wide=.056+.16*sin(i*.91)**2;
+    for(let j=0;j<3;j++){
+      const b=a+j*.034,h=y-6*j;
+      point(b-wide,h,0); point(b+wide,h+5,.07); point(b+.05,h+11-j*2,.56);
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(xyz,3));
+  geometry.setAttribute("color",new T.Float32BufferAttribute(rgba,4));
+  const mist=new T.Mesh(geometry,new T.MeshBasicMaterial({
+    transparent:true,vertexColors:true,depthWrite:false,side:T.DoubleSide,fog:false,toneMapped:false
+  }));
+  mist.material.forceSinglePass=true;
+  mist.renderOrder=-5;
+  return mist;
 }
 
 function gateArt() {
@@ -57,9 +100,10 @@ function gateArt() {
   return w.mesh(true);
 }
 
-export function highCountry(root,gates) {
-  const near=range(867,31,299), far=range(231,42,377);
-  root.add(near,far);
+export function highCountry(root,gates,daylight) {
+  const near=range(867,31,299), far=range(231,42,377,true);
+  const veil=cirrus();
+  root.add(near,far,veil);
   const arch=gateArt();
   const hoops=gates.map((g,i)=>{
     const ring=i?arch.clone():arch;
@@ -90,8 +134,14 @@ export function highCountry(root,gates) {
   root.add(gust);
   const before=new T.Vector3(),forward=new T.Vector3();
   function animate(air,t,quiet) {
-    near.position.set(air.x*.87,31,air.z*.87);
-    far.position.set(air.x*.95,68,air.z*.95);
+    if (daylight) {
+      veil.material.color.copy(daylight);
+      near.material.color.copy(daylight);
+      far.material.color.copy(daylight);
+    }
+    veil.position.set(air.x,air.y,air.z);
+    near.position.set(air.x*.87,22,air.z*.87);
+    far.position.set(air.x*.95,52,air.z*.95);
     gates.forEach((gate,i)=>{
       const hoop=hoops[i];
       hoop.visible=gate.wait<=0 && distance(air,gate)<185;

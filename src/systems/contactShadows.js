@@ -37,6 +37,21 @@ export function contactShadows(scene) {
     floor = ground;
     focus = player.position;
     count = 0;
+    const deck=game.exploration.sky?.combat;
+    if (deck) {
+      // The cloud deck hides the valley and has its own flat walking surface.
+      // Do not project shadows of the villagers underneath onto the summit.
+      floor=()=>deck.floor;
+      stamp(player.group,.87);
+      stamp(player.follower?.group,.48);
+      stamp(game.exploration.horse?.group,2.4);
+      for (const remote of online.remotePlayers.values()) {
+        if (remote.playing && remote.airY===deck.floor) stamp(remote.group,remote.mounted ? 1.3 : .76);
+      }
+      stamps.count=count;
+      stamps.instanceMatrix.needsUpdate=true;
+      return;
+    }
     if (floor) {
       for (const npc of game.npcs) stamp(npc.group,.61);
       stamp(game.exploration.horse?.group,1.32);

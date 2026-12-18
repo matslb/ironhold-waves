@@ -48,7 +48,7 @@ export function hatch(plan) {
 }
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function walk(beast,plan,speed,dt) {
-  const length=speed*dt;
+  const length=speed*dt*(beast.slow && beast.mode!=="rush" ? .58 : 1);
   beast.x+=Math.sin(beast.heading)*length;
   beast.z+=Math.cos(beast.heading)*length;
   beast.stride+=length*2.2;
@@ -99,11 +99,11 @@ function stalk(b,site,air,dt,events) {
   }
 }
 
-// A short-range, mount-powered pulse is available on foot. Mounted players
-// can't farm ground creatures from outside the reach of their attacks.
-export function hunt(site,air,dt,fire,events) {
+// Keep the nearest beast marked on the compass. Weapon contacts are resolved
+// separately, at the same animation beat as on the valley floor.
+export function hunt(site,air,dt,events) {
   const landed=air.deck===site.plan && air.foot;
-  let nearest=null, best=10.5;
+  let nearest=null, best=Infinity;
   for (const b of site.foes) {
     if (!b.hp) continue;
     if (stalk(b,site,air,dt,events)) return;
@@ -126,15 +126,4 @@ export function hunt(site,air,dt,fire,events) {
   }
   if (!landed) return;
   air.target=nearest;
-  if (!nearest || !fire || air.cooldown>0) return;
-  air.cooldown=.38;
-  const power=nearest.mode==="rest"?36:19;
-  nearest.hp=Math.max(0,nearest.hp-power);
-  nearest.flash=.13;
-  events.shot(nearest,true,false,power);
-  if (!site.foes.some(b=>b.hp)) {
-    site.clear=true;
-    air.target=null;
-    events.clear(site.plan);
-  }
 }

@@ -7251,6 +7251,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return false;
     }
     if (game.exploration.sky?.air) {
+      if (player.attacking || player.draw || player.rollTimer>0) return false;
+      releaseGuard();
       game.exploration.sky.board(horse);
       updateTalkPrompt();
       return true;
@@ -11609,7 +11611,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ]);
     // Keep personal encounters and drops outside the static scenery batches.
     game.exploration.sky=createSkyFlight({
-      parent:group, player, ground:explorationGroundWorldY, safe:clearFooting,
+      parent:group, player, ground:explorationGroundWorldY, safe:clearFooting, daylight:materials.cloud.color,
       chimes:()=>progression.exploration.chimes, sound:playTone, effect:playSfx, banner:showBanner,
       quiet:()=>quietMotion.checked,
       reward(plan) {
@@ -11620,9 +11622,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       impact(foe,count,color=0xffda61) {
         spawnImpact(new THREE.Vector3(foe.x,foe.y,foe.z).add(group.position),color,count,"hit");
       },
+      weaponHit(point,kill,reward) {
+        rewardStrike(kill,reward,online.localId);
+        showStrikeCue(new THREE.Vector3(point.x,point.y,point.z).add(group.position),reward);
+      },
       damage(shot) {
         const dir=new THREE.Vector3(shot.vx,0,shot.vz).normalize();
-        applyPlayerDamage(shot.power,0,dir,.26,0,true);
+        applyPlayerDamage(shot.power,shot.power*1.3,dir,.26,0,true);
       }
     });
     game.exploration.crownDrops = createCrownDrops({
@@ -13432,7 +13438,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function sendOnlineAction(action) {
-    if (!online.connected || !online.topic) {
+    // Island encounters are personal, even in a shared valley.
+    if (game.exploration?.sky?.air?.foot || !online.connected || !online.topic) {
       return;
     }
     const state = { ...serializePlayerState(), technique: techniqueFor(action, player.technique), combatKey: combatKey() };
@@ -15405,6 +15412,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function releaseRemoteContact(remote, action) {
     remote.actionAnimHitDone = true;
+    if (remote.airY!=null) {
+      remote.pendingAttack=remote.visualShot=null;
+      return;
+    }
     if (remote.pendingAttack) {
       const attack = remote.pendingAttack;
       remote.pendingAttack = null;
@@ -17245,6 +17256,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return false;
     }
     const tier = wizardPotionTier();
+    if (game.exploration?.sky?.air?.foot) {
+      // There is no shared pickup layer on the islands. Drink the brew here.
+      if (player.health>=player.maxHealth) return false;
+      player.health=Math.min(player.maxHealth,player.health+tier.heal+tier.splash);
+      player.potionCooldown=player.potionCooldownMax;
+      spawnImpact(player.group.position,0x7ae8ff,12);
+      playSfx("bottle",.85);
+      showBanner("Healing Draught used");
+      return true;
+    }
     const behind = forwardFromYaw(player.yaw, tmpVec).multiplyScalar(-0.9);
     const dropPosition = tmpVec2.copy(player.position).add(behind);
     const activity = activeCombatActivity();
@@ -17329,6 +17350,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // (flat y=0 floors in arena activities). No THREE.Raycaster / scene
   // traversal - this runs once per ranged attack start, not per frame.
   function resolveReticleTarget(origin, dir, out) {
+    const deck=game.exploration?.sky?.combat;
     const maxRange = 60;
     // Ignore hits between the camera and the character: the camera orbits
     // behind the player, so anything closer than the player along the ray is
@@ -17336,13 +17358,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const minT = Math.max(2, origin.distanceTo(player.group.position) - 1);
     let bestT = Infinity;
     let candidate = null;
-    for (const enemy of game.enemies) {
+    for (const enemy of deck?.targets ?? game.enemies) {
       if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
         continue;
       }
       getEnemyAimPosition(enemy, aimRayTmp).sub(origin);
       const t = aimRayTmp.dot(dir);
-      if (t < minT || t > maxRange || t >= bestT || wallBetween(player.position,enemy.position)) {
+      if (t < minT || t > maxRange || t >= bestT || (!deck && wallBetween(player.position,enemy.position))) {
         continue;
       }
       const slack = enemy.radius + (handheldMode ? .8 : .55);
@@ -17352,7 +17374,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     const groundLimit = Math.min(bestT, maxRange);
-    const sampleTerrain = game.mode === "exploration" && !localPlayerInSharedActivity();
+    const sampleTerrain = !deck && game.mode === "exploration" && !localPlayerInSharedActivity();
     if (sampleTerrain) {
       // Coarse march, then a short bisection refine on the crossing step.
       let prev = minT;
@@ -17374,7 +17396,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         prev = s;
       }
     } else if (dir.y < -0.001) {
-      const t = -origin.y / dir.y;
+      const t = ((deck?.floor ?? 0)-origin.y) / dir.y;
       if (t > minT && t < groundLimit) {
         bestT = Math.min(bestT, t);
       }
@@ -17659,7 +17681,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else {
       const guardHeld = player.blockHeld || keys.has("MouseSecondary") || keys.has("KeyK") ||
         keys.has("ShiftLeft") || keys.has("ShiftRight") || handheldInput?.state.secondaryHeld || padInput?.held("secondary");
-      const wantsBlock = !mounted && !game.exploration?.sky?.air && !game.exploration?.horse?.vault && !player.stunTime && guardHeld;
+      const wantsBlock = !mounted && !game.exploration?.horse?.vault && !player.stunTime && guardHeld;
       player.blocking = wantsBlock && player.guard > 2 && !player.attacking;
       if (player.blocking) player.yaw = game.cameraYaw;
       else player.parryWindow = 0;
@@ -17723,13 +17745,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (sky && !currentCave()) {
         const control=canMove && !windRun && canUseHandheldControls();
         const rise=keys.has("Space") || handheldInput?.held("rise") || padInput.held("rise");
-        const dive=keys.has("ShiftLeft") || keys.has("ShiftRight") || handheldInput?.held("dive") || (sky.air && padInput.held("utility"));
-        const fire=keys.has("MousePrimary") || keys.has("KeyI") || keys.has("KeyJ") || handheldInput?.held("fire") || padInput.held("attack");
+        const dive=!sky.air?.foot && (keys.has("ShiftLeft") || keys.has("ShiftRight") || handheldInput?.held("dive") || (sky.air && padInput.held("utility")));
+        const fire=!sky.air?.foot && (keys.has("MousePrimary") || keys.has("KeyI") || keys.has("KeyJ") || handheldInput?.held("fire") || padInput.held("attack"));
         const flying = !!sky.air;
         const free = flying || !(player.attacking || player.draw || player.blocking || player.rollTimer > 0);
         sky.move(dt,horse,control && free ? Number(!!rise)-Number(!!dive) : 0,flying && control && fire,game.cameraYaw);
         if (!flying && sky.air) releaseGuard();
-        if (sky.air?.target && (fire || sky.air.cooldown>.16)) {
+        if (sky.air?.target && !sky.air.foot && (fire || sky.air.cooldown>.16)) {
           const {target,x,z}=sky.air;
           player.yaw=lerpAngle(player.yaw,Math.atan2(x-target.x,z-target.z),1-Math.exp(-20*dt));
         }
@@ -17911,7 +17933,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function startAttack() {
-    if (game.exploration?.sky?.air) return game.exploration.sky.trigger();
+    const air=game.exploration?.sky?.air;
+    if (air && !air.foot) return game.exploration.sky.trigger();
     if (player.stunTime > 0 || player.rollTimer > 0 || player.secondaryBuffer > 0) return;
     if (!abilityReadyForUse(true) || player.attacking || player.attackCooldown > 0 || player.blocking) {
       return;
@@ -18165,7 +18188,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function abilityReadyForUse(primary = false) {
     const horse = game.exploration?.horse;
     if (horse?.mounted && (!primary || horse.vault || horse.run?.fill !== 1)) return false;
-    return game.state === "playing" && questDialog.hidden && !game.exploration?.sky?.air && !(player.stunTime > 0);
+    const air=game.exploration?.sky?.air;
+    return game.state === "playing" && questDialog.hidden && (!air || air.foot) && !(player.stunTime > 0);
   }
 
   // Utility slot (F): Warden's Resolve / Frostbind Bolt / Parting Shot.
@@ -18182,7 +18206,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.resolveTimer = tuning.resolveDuration;
       player.resolveFlourishTimer = 0.45;
       player.utilityCooldown = tuning.resolveCooldown;
-      spawnImpact(player.position, 0xffd889, 18, "boon");
+      spawnImpact(player.group.position, 0xffd889, 18, "boon");
       showBanner("Warden's Resolve", 1.6);
       playSfx("resolve", 1.15);
       sendOnlineAction("resolve");
@@ -18379,6 +18403,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // Direct hits use horizontal range. Projectiles keep their aim and owner.
   function releaseAttack(attack, origin, yaw) {
     const { action, tuning, technique, sourceId } = attack;
+    const deck=sourceId===online.localId && game.exploration?.sky?.combat;
     const base = sweepProfile(action, tuning, technique);
     const profile = attack.ride ? mountedSweep(base, action) : base;
     if (!profile) {
@@ -18389,12 +18414,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const targets = [];
     const authoritative = canSimulateSharedWorld();
     if (authoritative || sourceId === online.localId) {
-      for (const enemy of game.enemies) {
+      for (const enemy of deck?.targets ?? game.enemies) {
         if (enemy.dead || !enemyMatchesActiveCombat(enemy)) continue;
         const dx = enemy.position.x - origin.x, dz = enemy.position.z - origin.z;
         let distance = Math.hypot(dx, dz);
         const passing = !!attack.ride;
-        if (distance > profile.reach + enemy.radius + (passing ? 4.5 : 0) || wallBetween(origin,enemy.position)) continue;
+        if (distance > profile.reach + enemy.radius + (passing ? 4.5 : 0) || (!deck && wallBetween(origin,enemy.position))) continue;
         const direction = new THREE.Vector3(dx, 0, dz);
         if (distance < .001) direction.copy(forward);
         else direction.multiplyScalar(1 / distance);
@@ -18411,7 +18436,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         targets.push({ enemy, direction, distance });
       }
-      if (online.role === "host" && online.combatRules[0] !== "coop") {
+      if (!deck && online.role === "host" && online.combatRules[0] !== "coop") {
         const height = explorationGroundWorldY(origin.x, origin.z);
         for (const hero of roomCombatTargets(sourceId)) {
           if (Math.abs(combatTargetGroundY(hero) - height) > 1.5 || wallBetween(origin, hero.position)) continue;
@@ -18433,6 +18458,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           applyRoomCombatContact(hero, attack, rollDamage(action, tuning), direction, profile.push, profile.stun || 0);
           continue;
         }
+        if (deck) {
+          deck.strike(enemy,attack,distance,rollDamage(action,tuning),direction,profile.push,profile.stun);
+          continue;
+        }
         if (!authoritative) {
           // A small glint at local contact. HP, hit markers and refunds
           // still wait for the host's verdict.
@@ -18446,7 +18475,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (action === "burst" || action === "stormcrown") {
       const centre = origin.clone();
-      centre.y = activeCombatActivity() ? 0 : explorationGroundWorldY(centre.x, centre.z);
+      centre.y = deck ? deck.floor : activeCombatActivity() ? 0 : explorationGroundWorldY(centre.x, centre.z);
       spawnImpact(centre, targets.length ? 0x7ae8ff : 0xbff8ff, targets.length ? 26 : 16);
       if (action === "stormcrown") {
         centre.y += 3.1;
@@ -18555,6 +18584,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function launchShot(attack, origin) {
     const { action, tuning, yaw, pitch, technique } = attack;
+    const deck=attack.sourceId===online.localId && game.exploration?.sky?.combat;
     const frost = action === "frostbind";
     const spell = frost || action === "lightning";
     const pierce = action === "pierce";
@@ -18578,8 +18608,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     source.y += shooter?.jump?.rise || 0;
     source.x += origin.x;
     source.z += origin.z;
-    if (wallBetween(origin,source)) return;
-    if (!activeCombatActivity()) source.y += explorationGroundWorldY(origin.x, origin.z);
+    if (!deck && wallBetween(origin,source)) return;
+    if (deck) source.y+=deck.floor;
+    else if (!activeCombatActivity()) source.y += explorationGroundWorldY(origin.x, origin.z);
     const speed = frost ? 22 : spell ? 12.8 : tuning.arrowSpeed * (heavy ? 1.23 : pierce ? 1.15 : 1)
       * (.85 + .15 * (attack.shotPower ?? 1));
     const velocity = direction.multiplyScalar(speed);
@@ -18587,7 +18618,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       // Use the midpoint so a shorter draw cannot out-roll a longer one.
       damage: rollDamage(action, tuning, attack.shotPower === undefined ? Math.random : () => .5),
       stun: frost ? tuning.frostbindStun : heavy ? .8 : 0,
-      visualOnly: !canSimulateSharedWorld()
+      visualOnly: !deck && !canSimulateSharedWorld()
     };
     let shot;
     if (spell) {
@@ -18623,7 +18654,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else shot.ownedMaterials[0].emissive.setHex(hue);
     }
     shot.attack = { ...attack, launch: { x: origin.x, z: origin.z } };
-    shot.roomCombat = online.role === "host" && online.combatRules[0] !== "coop"
+    if (deck) shot.deck=deck;
+    shot.roomCombat = !deck && online.role === "host" && online.combatRules[0] !== "coop"
       && !!roomCombatant(attack.sourceId);
     shot.pvpRound = online.pvpBoard?.round;
     game.playerProjectiles.push(tagActiveCombatActor(shot));
@@ -18637,6 +18669,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // arena) so elevated enemies are targeted at their actual body, not at a
     // fixed world height tuned for flat ground.
     const baseY = enemy.group.position.y;
+    if (enemy.beast) return out.set(enemy.position.x,baseY+enemy.height*.54,enemy.position.z);
     if (enemy.type === "wisp") {
       return out.set(enemy.position.x, baseY + 1.05, enemy.position.z);
     }
@@ -18647,6 +18680,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function enemyBodyHeight(enemy) {
+    if (enemy.beast) return enemy.height;
     const scale = enemy.scale || 1;
     if (enemy.type === "sandViper") {
       return 1.1 * scale;
@@ -18710,14 +18744,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     let best = null;
     let bestScore = Infinity;
     const currentDirection = projectile.velocity.clone().normalize();
-    for (const enemy of game.enemies) {
+    for (const enemy of projectile.deck?.targets ?? game.enemies) {
       if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
         continue;
       }
       const targetPosition = getEnemyAimPosition(enemy, new THREE.Vector3());
       const toTarget = targetPosition.clone().sub(projectile.group.position);
       const distance = toTarget.length();
-      if (distance > 8.5 || distance < 0.001 || wallBetween(projectile.group.position,enemy.position)) {
+      if (distance > 8.5 || distance < 0.001 || (!projectile.deck && wallBetween(projectile.group.position,enemy.position))) {
         continue;
       }
       const aim = currentDirection.dot(toTarget.clone().normalize());
@@ -18736,6 +18770,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function updatePlayerProjectiles(dt) {
     for (let i = game.playerProjectiles.length - 1; i >= 0; i -= 1) {
       const projectile = game.playerProjectiles[i];
+      const deck=projectile.deck;
+      if (deck && deck!==game.exploration.sky?.combat) {
+        // Remounting ends this landing. No arrows carry over to a new one.
+        removeProjectile(projectile);
+        game.playerProjectiles.splice(i,1);
+        continue;
+      }
       projectile.life -= dt;
 
       const target = projectile.turnRate <= 0 ? null : findLightningTarget(projectile);
@@ -18753,7 +18794,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const fromY = projectile.group.position.y;
       const fromZ = projectile.group.position.z;
       projectile.group.position.addScaledVector(projectile.velocity, dt);
-      if (wallBetween({x:fromX,z:fromZ},projectile.group.position)) {
+      if (!deck && wallBetween({x:fromX,z:fromZ},projectile.group.position)) {
         brush.burst(projectile.group.position,0xffe4af,4,"spark");
         removeProjectile(projectile);
         game.playerProjectiles.splice(i,1);
@@ -18785,8 +18826,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       let consumed = false;
       // Even cosmetic shots stop at the visible body instead of
       // passing through until the host's impact message catches up.
-      if (projectile.visualOnly || canSimulateSharedWorld()) {
-        for (const enemy of game.enemies) {
+      if (deck || projectile.visualOnly || canSimulateSharedWorld()) {
+        for (const enemy of deck?.targets ?? game.enemies) {
           if (enemy.dead || !enemyMatchesActiveCombat(enemy)) {
             continue;
           }
@@ -18808,9 +18849,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
             }
             const attack = projectile.attack;
             const distance = Math.sqrt(horizontalDistanceSq(attack.launch, enemy.position));
-            damageEnemy(enemy, projectile.damage, hitDirection, projectile.stun, attack.sourceId, attack, distance, projectile.stun ? 3 : .6);
-            if (projectile.flaming && !enemy.dead) {
-              igniteEnemyBurn(enemy, attack.tuning, attack.sourceId);
+            if (deck) {
+              deck.strike(enemy,attack,distance,projectile.damage,hitDirection,projectile.stun ? 3 : .6,projectile.stun);
+            } else {
+              damageEnemy(enemy, projectile.damage, hitDirection, projectile.stun, attack.sourceId, attack, distance, projectile.stun ? 3 : .6);
+              if (projectile.flaming && !enemy.dead) igniteEnemyBurn(enemy, attack.tuning, attack.sourceId);
             }
             spawnImpact(projectile.group.position, impactColor, projectile.impactCount ?? 16, "hit");
             if (projectile.impactSfx) {
@@ -18840,7 +18883,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       // downward-only terrain check elsewhere.
       let groundHit = false;
       const cave=game.mode==="exploration" && caveAt(game.exploration,projectile.group.position);
-      if (cave || projectile.velocity.y < -0.01) {
+      if (deck) groundHit=projectile.group.position.y<=deck.floor+.06;
+      else if (cave || projectile.velocity.y < -0.01) {
         const groundY = game.mode === "exploration" && !localPlayerInSharedActivity()
           ? explorationGroundWorldY(projectile.group.position.x, projectile.group.position.z)
           : 0;
@@ -19893,7 +19937,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // (not a position test), so it stays fair under latency and is what the
     // host honors for joiners who dodged on their own screen.
     if ((player.invulnTimer || 0) > 0) {
-      spawnImpact(player.position, 0xbfe9ff, 8, "evade");
+      spawnImpact(skyHit ? player.group.position : player.position, 0xbfe9ff, 8, "evade");
       playSfx("evade", 0.7);
       showDefense("Evaded");
       return;
@@ -19927,13 +19971,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.guard = Math.max(0, player.guard - guardDamage);
       showDefense(player.guard > 0 ? "Blocked" : "Guard broken");
       finalDamage = Math.ceil(damage * (player.guard <= 0 ? 0.55 : 0.18));
-      spawnImpact(player.position, 0x99ddff, 8, "block");
+      spawnImpact(skyHit ? player.group.position : player.position, 0x99ddff, 8, "block");
       playSfx(player.guard > 0 ? "block" : "guardBreak");
     } else {
       const angle = Math.atan2(-direction.x, direction.z) + game.cameraYaw;
       incomingHit.style.transform = "translate(-50%, -50%) rotate(" + angle + "rad)";
       flashFeedback(incomingHit, 550);
-      spawnImpact(player.position, 0xff6350, 12);
+      spawnImpact(skyHit ? player.group.position : player.position, 0xff6350, 12);
       playSfx(stun > 0 && !(player.stunGrace > 0) ? "stunned" : "hit");
     }
 
@@ -20524,6 +20568,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Hide the moment the cloud deck passes the camera in a bank of mist.
     const mist=air ? 1-smoothstep(1,10,air.rising ? 0 : Math.abs(air.y-cloudLine)) : 0;
     scene.fog.density=VALLEY_FOG_DENSITY+mist*.079;
+    game.ridgeline.visible=!(air?.y>=cloudLine && !air.rising);
     game.ridgeline.material.color.copy(materials.cloud.color);
     if (daylightReadout && dayPhaseLabel) {
       daylightReadout.hidden = !!currentDelve() || game.mode !== "exploration" || !sessionIsActive();
@@ -20548,11 +20593,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const thrustBase = key === "sentinel" && sweepProfile("thrust", tuning);
     const thrust = horse ? mountedSweep(thrustBase, "thrust") : thrustBase;
     const f = forwardFromYaw(game.cameraYaw, tmpVec);
-    for (const enemy of game.enemies) {
+    const deck=game.exploration.sky?.combat;
+    for (const enemy of deck?.targets ?? game.enemies) {
       if (enemy.dead || !enemyMatchesActiveCombat(enemy)) continue;
       const dx = enemy.position.x - player.position.x, dz = enemy.position.z - player.position.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > 22 * 22 || wallBetween(enemy.position,player.position)) continue;
+      if (d2 > 22 * 22 || (!deck && wallBetween(enemy.position,player.position))) continue;
       const d = Math.sqrt(d2);
       nearest = Math.min(nearest, d);
       const dot = (dx * f.x + dz * f.z) / Math.max(.001, d);
@@ -20585,7 +20631,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     const ranged = key === "wizard" || key === "ranger";
-    const grounded = !atBell() && !game.exploration.sky?.air;
+    const grounded = !atBell() && (!game.exploration.sky?.air || !!deck);
     const fullRun = horse?.run?.fill === 1;
     const spent = (key === "wizard" && player.mana < tuning.lightningManaCost) ||
       (key === "ranger" && player.mana < tuning.arrowFocusCost);
@@ -21014,7 +21060,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.explorationGroup?.visible) {
       game.exploration.churchyards.update(player.position);
       for (const npc of game.npcs) clearLens(npc.group, .78, 2.9);
-      if (!mount) clearLens(game.exploration.horse?.group, 1.1, 3.5);
+      if (!mount) clearLens(game.exploration.horse?.group, sky?.air?.foot ? 3 : 1.1, 3.5);
     }
     if (eyeView) {
       for (const remote of online.remotePlayers.values()) {
@@ -21025,7 +21071,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     stampShadows(game,player,online,game.explorationGroup?.visible ? explorationGroundWorldY : null);
     brush.draw(camera);
     let equipment;
-    if (eyeView && !game.exploration.sky?.air && !game.exploration.horse?.vault) {
+    if (eyeView && (!sky?.air || sky.air.foot) && !game.exploration.horse?.vault) {
       hands ??= createFirstPersonHands({ materials, makeBox, makeCylinder, makeCone, buildWeaponModel });
       hands.update(player, equippedWeapon(), camera.aspect, game.state === "playing" ? dt : 0,
         sceneryTime, quietMotion.checked);
@@ -21212,7 +21258,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!handheldMode) return;
     updateHandheldVisibility();
     const horse = game.exploration.horse;
-    const rise = horse?.mounted && mounts[horse.mountId].airSpeed ? "Rise" : "Jump";
+    const air=game.exploration.sky?.air;
+    const rise = air?.foot ? "Dodge" : horse?.mounted && mounts[horse.mountId].airSpeed ? "Rise" : "Jump";
     if (riseLabel.textContent !== rise) riseLabel.textContent = rise;
     handheldLevel.textContent = "Lv " + getCharacterLevel();
     const activity = document.getElementById("handheldActivity");
@@ -21227,7 +21274,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const source = icons[button.dataset.touchAction];
       if (!source) continue;
       const locked = source.classList.contains("locked");
-      button.disabled = locked || !!game.exploration.sky?.air;
+      button.disabled = locked || !!(air && !air.foot);
       button.setAttribute("aria-label", source.title);
       button.title = source.title;
       button.querySelector(".touch-state").textContent = locked ? source.dataset.lock : "";
@@ -21405,7 +21452,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       else if (action === "Down") openChatInput();
       else if (action === "L3") openPvpBoard();
       else if (action === "view") changePerspective(!firstPersonMode.checked);
-      else if (game.exploration.sky?.air && action==="utility") game.exploration.sky.pressAxis(-1);
+      else if (game.exploration.sky?.air && !game.exploration.sky.air.foot && action==="utility") game.exploration.sky.pressAxis(-1);
       else performPlayerAction(action, "gamepad");
       return !!screen();
     }
@@ -21694,8 +21741,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       keys.add(event.code);
       if (game.exploration.sky?.air) {
         const sky=game.exploration.sky;
-        if (event.code==="KeyJ") return sky.trigger();
-        if (event.code==="ShiftLeft" || event.code==="ShiftRight" || event.code==="Space") {
+        if (!sky.air.foot && event.code==="KeyJ") return sky.trigger();
+        if (event.code==="Space" || (!sky.air.foot && (event.code==="ShiftLeft" || event.code==="ShiftRight"))) {
           event.preventDefault();
           if (!event.repeat) sky.pressAxis(event.code==="Space" ? 1 : -1);
           return;

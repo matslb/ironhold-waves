@@ -1,4 +1,8 @@
-import { ceiling } from "../src/systems/skyIsles.js";
+import * as skyIsles from "../src/systems/skyIsles.js";
+import * as skyTrials from "../src/systems/skyTrials.js";
+import { islandCombat } from "../src/systems/skyCombat.js";
+import { createSkyFlight } from "../src/systems/skyFlight.js";
+import { valleyRadius } from "../src/systems/windTrails.js";
 import { starwhaleMount } from "../src/systems/skyArt.js";
 import { mountIds, mounts } from "../src/systems/mounts.js";
 import { caveAt } from "../src/systems/caverns.js";
@@ -28,6 +32,7 @@ import { EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET, placeEyes, setPerspective } fr
 // replaces the transport so the action, relay and hit all cross JSON.
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const actions = [
+  "updatePlayer", "toggleHorseMount", "releaseGuard",
   "commitAttack", "abilityReadyForUse", "assistHit", "showAssist", "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "releaseBow", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
   "combatKey", "netRound", "numberOrZero", "messageFromKnownHost", "handleOnlineMessage", "upsertRemotePlayer",
   "characterKey", "validEquipmentForCharacter", "sanitizedCombatProfile", "combatTuningFor", "canSimulateSharedWorld",
@@ -81,6 +86,10 @@ function peer(id, character, queue, trial, handheldMode = false) {
     client: { publish: payload => queue.push(payload) }
   };
   const env = {
+    keys: new Set(), handheldInput: null, padInput: { held: () => false }, hasSigil: () => false,
+    movementInputX: () => 0, movementInputZ: () => 0, tmpVec: v(), tmpVec2: v(), lerp: THREE.MathUtils.lerp,
+    updatePlayerHealthRegen: noop, constrainExplorationPlayer: noop, currentCave: noop, canUseHandheldControls: () => true,
+    poseRiderLegs: noop, poseHero: noop, updateCharacterGrips: noop, updateTalkPrompt: noop, settleRoll: noop,
     familiarId, familiars, selectedFamiliar, assistTarget, progression:{exploration:{dungeonClears:{}}},
     wallBetween: (a,b) => game.wallBetween?.(a,b) || false,
     caveAt, alertPatrol, helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
@@ -95,7 +104,7 @@ function peer(id, character, queue, trial, handheldMode = false) {
     aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
     huntPay,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => player.level ?? 15,
-    ceiling, buildMountModel: starwhaleMount, mountIds, mounts, isPlayerMounted: () => !!game.exploration.horse?.mounted, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
+    ceiling: skyIsles.ceiling, buildMountModel: starwhaleMount, mountIds, mounts, isPlayerMounted: () => !!game.exploration.horse?.mounted, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
     createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
       targetPosition: v(), horse: { group: new THREE.Group(), seatHeight:1.382 }, renderedMountId: "horse" }),
     cachedPrimitiveGeometry: (type, args, factory) => factory(), addShadow: mesh => mesh,
@@ -1218,4 +1227,140 @@ test("slowing down during a mounted bow draw cancels the shot without spending f
   assert.equal(guest.player.mana,mana);
   assert.ok(!guest.player.attacking && !guest.player.draw);
   assert.ok(!host.online.remotePlayers.get("guest").pendingAttack);
+});
+
+// Run the actual landing, attack beat and remount handlers with no renderer or DOM.
+const flightDeps = { ...skyIsles, ...skyTrials, mounts, islandCombat,
+  flightPanel: () => ({hit: noop}), cloudArt: () => ({burst: noop}) };
+const headlessFlight = new Function(...Object.keys(flightDeps),
+  "return " + createSkyFlight.toString())(...Object.values(flightDeps));
+
+function landOnRoost(peer, range) {
+  const { game, player, camera } = peer;
+  const world = game.exploration;
+  world.radius = valleyRadius;
+  const origin = world.origin.set(47, 0, -19);
+  const horse = world.horse = { mountId: "drake", mounted: true, position: v(), velocity: v() };
+  Object.assign(player, { velocity: v(), body: { material: {} }, hitFlash: new THREE.Mesh(),
+    guardRegen: 0, manaRegen: 0, hurtTimer: 0, rollTimer: 0, castGlow: {}, burstRing: {} });
+  player.group.rotation = {};
+  const sky = world.sky = headlessFlight({
+    parent: { position: origin }, player, ground: () => 7, safe: () => true, chimes: () => [],
+    sound: noop, impact: noop, banner: noop, damage: noop, reward: noop,
+    weaponHit(point, kill, reward) {
+      peer.rewardStrike(kill, reward, peer.online.localId);
+      peer.showStrikeCue(v(point.x, point.y, point.z).add(origin), reward);
+    }
+  });
+  const site = sky.sites.find(s => s.plan.pack);
+  const target = site.foes[0];
+  player.position.set(origin.x + site.plan.x, 0, origin.z + site.plan.z);
+  sky.move(0, horse, 1, false, 0);
+  sky.air.y = site.plan.y;
+  sky.move(0, horse, 0, false, 0);
+  assert.equal(sky.air.deck, site.plan);
+  assert.equal(peer.toggleHorseMount(), true);
+  assert.ok(sky.air.foot && !horse.mounted && sky.combat);
+  player.position.set(origin.x + target.x, 0, origin.z + target.z + range);
+  peer.updatePlayer(0);
+  camera.position.copy(player.group.position).add(v(0, 1.5, 0));
+  camera.updateMatrixWorld();
+  return { sky, target, horse, site };
+}
+
+for (const [character, action] of Object.entries({knight:"slash", sentinel:"thrust", wizard:"lightning", ranger:"arrow"})) {
+  test(`a dismounted guest's ${action} kills only the roost beast at weapon contact`, () => {
+    const { guest, host, witness, queue, enemy, fly } = room(character);
+    const { player, game } = guest;
+    const ranged = action === "lightning" || action === "arrow";
+    const { sky, target, site } = landOnRoost(guest, ranged ? 7 : 2);
+    const valley = enemy(player.position.x, player.position.z - 2);
+    game.enemies.push(valley);
+    game.wallBetween = () => true; // Valley walls below the deck must not obstruct attacks.
+    if (action === "arrow") Object.assign(player, { weapon: "ranger_dawn", health: 42 });
+    target.hp = 1;
+    guest.startAttack();
+    if (character === "ranger") {
+      assert.equal(player.draw.kind, "arrow");
+      assert.equal(guest.toggleHorseMount(), false);
+      combat.advanceDraw(player, combat.DRAW_TIME, true, false);
+      guest.releaseBow();
+      assert.equal(player.shotPower, 1);
+    }
+    assert.equal(player.attackKind, action);
+    assert.ok(player.attacking && !player.ride);
+    assert.deepEqual(queue, []);
+    assert.equal(guest.toggleHorseMount(), false);
+    const beat = contactBeat[action] * player.attackDuration;
+    guest.updatePlayer(Math.max(0, beat - player.attackTimer - .001));
+    assert.equal(target.hp, 1);
+    assert.equal(game.playerProjectiles.length, 0);
+    guest.updatePlayer(.002);
+    assert.ok(player.attackHitDone);
+    if (ranged) {
+      assert.equal(target.hp, 1);
+      const [shot] = game.playerProjectiles;
+      assert.equal(shot.type, action);
+      assert.ok(!shot.visualOnly && !shot.roomCombat);
+      assert.equal(shot.deck, sky.combat);
+      assert.ok(Math.abs(shot.group.position.y - site.plan.y - (action === "arrow" ? 1.5 : 1.55)) < .001);
+      fly(.8);
+      assert.equal(shot.resourcesDisposed, true);
+    }
+    assert.equal(target.hp, 0);
+    if (action === "arrow") assert.equal(player.health, 48, "equipped Dawn heals the archer");
+    assert.deepEqual(guest.confirmations, [true]);
+    assert.equal(valley.health, 500);
+    assert.deepEqual(queue, []);
+    for (const peer of [guest, host, witness]) {
+      assert.equal(peer.game.kills, 0);
+      assert.deepEqual(peer.drops, []);
+      assert.deepEqual(peer.xp, []);
+      assert.equal(peer.game.playerProjectiles.length, 0);
+    }
+  });
+}
+
+test("a host's Storm blade chains among roost beasts without a valley kill or loot", () => {
+  const { host, enemy, queue } = room("knight");
+  const { site, target } = landOnRoost(host, 2);
+  host.player.weapon = "knight_storm";
+  target.hp = 1;
+  Object.assign(site.foes[1], { x: target.x, z: target.z - 4, hp: 10 });
+  const below = enemy(host.player.position.x, host.player.position.z - 2);
+  below.health = 1;
+  host.startAttack();
+  host.updatePlayer(contactBeat.slash * host.player.attackDuration + .001);
+  assert.ok(site.clear);
+  assert.deepEqual(host.confirmations, [true, true]);
+  assert.deepEqual(host.effects.map(e => e[0]), ["storm"]);
+  assert.equal(below.health, 1);
+  assert.equal(host.game.kills, 0);
+  assert.deepEqual(host.drops, []);
+  assert.deepEqual(host.xp, []);
+  assert.deepEqual(queue, []);
+});
+
+test("remounting cancels a personal bolt and restores the flying mount's attack and climb", () => {
+  const { guest, fly } = room("wizard");
+  const { sky, horse, target } = landOnRoost(guest, 7);
+  target.z -= 5; // Keep the bolt in flight until the cast completes.
+  guest.updatePlayer(0);
+  guest.startAttack();
+  for (let i = 0; i < 30; i++) {
+    guest.updatePlayer(1/60);
+    guest.updatePlayerProjectiles(1/60);
+  }
+  const [shot] = guest.game.playerProjectiles;
+  assert.equal(shot.deck, sky.combat);
+  assert.equal(guest.toggleHorseMount(), true);
+  assert.ok(horse.mounted && !sky.air.foot && !sky.combat);
+  fly(.8);
+  assert.equal(shot.resourcesDisposed, true);
+  assert.equal(target.hp, target.health);
+  guest.startAttack();
+  assert.ok(sky.air.buffer > 0 && !guest.player.attacking);
+  const landed = sky.air.y;
+  sky.move(.05, horse, 1, false, 0);
+  assert.ok(sky.air.y > landed && !sky.air.deck);
 });

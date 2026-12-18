@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Group, PerspectiveCamera } from "../src/vendor/three-0.160.0.module.min.js";
+import { islandCombat } from "../src/systems/skyCombat.js";
+import { Group, PerspectiveCamera, Vector3 } from "../src/vendor/three-0.160.0.module.min.js";
 import { mounts } from "../src/systems/mounts.js";
 import {
   islands, summits, takeOff, fly, walkDeck, fight, distance, islandWatch,
@@ -89,9 +90,12 @@ test("roost packs walk before landing, telegraph on foot, can be evaded and only
     }
     assert.equal(hits,0);
     a.evade=0;
-    for(let i=0;i<1200 && !site.clear;i++){
-      a.cooldown-=dt; a.grace=Math.max(0,a.grace-dt);
-      fight(site,a,dt,0,true,false,events);
+    const deck=islandCombat(site,new Vector3(),{...events,hit(){}});
+    const attack={action:"thrust",tuning:{}};
+    for(let i=0;i<120;i++) fight(site,a,dt,0,true,false,events);
+    assert.ok(site.foes.every(b=>b.hp===b.health),"mount fire cannot replace weapons");
+    for(const enemy of deck.targets) {
+      deck.strike(enemy,attack,2,200,new Vector3(0,0,-1));
     }
     assert.equal(kills,1,p.name);
     assert.equal(recoverChime(a,site,[]),false);
@@ -103,6 +107,65 @@ test("roost packs walk before landing, telegraph on foot, can be evaded and only
     assert.ok(!site.clear && site.foes.every(b=>b.hp===b.health));
   }
   assert.deepEqual(attacks,new Set(["ram","spindle","brute"]));
+});
+
+function skyAttack(affix,action="slash") {
+  const tuning={guardOnSlashHit:2};
+  if (affix) tuning.kit={character:"knight",trigger:"any",affix};
+  return {sourceId:"self",action,tuning};
+}
+
+test("a kit chains across a pack once, and boarding cannot renew Dawn healing",()=>{
+  const site=islandWatch(wildIslands[0]), origin=new Vector3(32,0,-11);
+  const [a,b]=site.foes;
+  Object.assign(b,{x:a.x+3,z:a.z});
+  const rewards=[];
+  const events={hit:(_,amount,reward)=>rewards.push([amount,reward]),clear:assert.fail};
+  const deck=islandCombat(site,origin,events),[first,second]=deck.targets;
+  const dir=new Vector3(0,0,-1);
+  const sweep=skyAttack("storm");
+  deck.strike(first,sweep,1,11,dir);
+  deck.strike(second,sweep,2,11,dir);
+  assert.deepEqual(rewards.map(([amount])=>amount),[11,10,11]);
+  assert.equal(rewards[0][1].guard,2);
+  assert.equal(rewards[2][1].guard,0);
+  assert.equal(rewards[0][1].link.x,b.x+origin.x);
+  deck.strike(first,skyAttack("dawn"),2,10,dir);
+  assert.equal(rewards.at(-1)[1].heal,6);
+  const again=islandCombat(site,origin,events);
+  again.strike(again.targets[0],skyAttack("dawn"),2,10,dir);
+  assert.ok(!rewards.at(-1)[1].heal);
+});
+
+test("stunning a charging beast opens one punish and knockback stays on the ledge",()=>{
+  const site=islandWatch(wildIslands[0]), b=site.foes[0];
+  Object.assign(b,{mode:"rush",timer:.32});
+  const labels=[];
+  const deck=islandCombat(site,new Vector3(),{hit:(_,n,r)=>labels.push(r.label),clear:assert.fail});
+  const [enemy]=deck.targets, out=new Vector3(0,0,1);
+  deck.strike(enemy,skyAttack("rime"),2,10,out,240,.65);
+  deck.update(.1);
+  assert.ok(b.slow && b.mode==="rest");
+  assert.ok(distance(b,site.plan)<=rimRadius(site.plan,b.x,b.z)-2.49);
+  deck.strike(enemy,skyAttack(),2,10,out);
+  deck.strike(enemy,skyAttack(),2,10,out);
+  assert.deepEqual(labels,["Chill","Punish",""]);
+  deck.update(1.8);
+  assert.ok(!b.slow);
+});
+
+test("a burn that finishes a roost triggers one spring, even between attack frames",()=>{
+  const site=islandWatch(wildIslands[1]);
+  site.foes[0].hp=15;
+  site.foes[1].hp=0;
+  const hits=[],cleared=[];
+  const deck=islandCombat(site,new Vector3(),{hit:(_,n)=>hits.push(n),clear:p=>cleared.push(p)});
+  const [enemy]=deck.targets;
+  deck.strike(enemy,skyAttack("cinder"),2,10,new Vector3(0,0,-1));
+  for(let i=0;i<5;i++) deck.update(.5);
+  assert.deepEqual(hits,[10,2,2,2]);
+  assert.ok(enemy.dead && site.clear && !site.harvested);
+  assert.deepEqual(cleared,[site.plan]);
 });
 
 test("bells communicate the melody without sound, reject mistakes and replay",()=>{
@@ -182,6 +245,13 @@ test("the high country can render with valley scenery culled and release its sib
     world.visible=true;
     site.active=false;
   }
+  const tiles=new Set(), released=new Set();
+  view.root.traverse(o=>{
+    if (o.material?.map) tiles.add(o.material.map);
+  });
+  assert.ok(tiles.size>=3);
+  for(const tile of tiles) tile.addEventListener("dispose",()=>released.add(tile));
   view.dispose();
+  assert.deepEqual(released,tiles,"all shared mountain textures were released");
   assert.deepEqual(scene.children,[world]);
 });

@@ -169,7 +169,7 @@ export function fight(site,air,dt,yaw,fire,whale,events) {
   if (site.clear) return;
   site.clock+=dt;
   if (plan.pack) {
-    hunt(site,air,dt,fire,events);
+    hunt(site,air,dt,events);
     return;
   }
   for (const foe of foes) {
