@@ -60,7 +60,7 @@ export const villagerLeads = {
   // Dragonspine
   Kael: {
     role: "Pass watcher",
-    greeting: "For Rimehorn Sanctum, take the west road and fork south. Brunna keeps the high roost.",
+    greeting: "Fork south off the west road for Rimehorn. Brunna’s red pennant marks Frostspire Pass.",
     leads: ["Brunna", "Torren"]
   },
   Ingrid: {

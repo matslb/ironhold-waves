@@ -96,6 +96,7 @@ import {
 import { borderBiomes, landmarks, reservedCourt, trackDistance, borderPatrols } from "./systems/borderlands.js";
 import { buildLandmarks } from "./systems/landmarkArt.js";
 import { escarpment, crag, rockFaceMaterial } from "./systems/escarpment.js";
+import { roost, gradeRoost, hillside, walkingGrade, huntingGrade, groundWalker, walkEnemy } from "./systems/hillside.js";
 import { gradeCourts, groundHeight, paintValley, paveRoad, tintRoad } from "./systems/terrain.js?v=20261216-air";
 import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
 import { beacons, ridgeRoads, beaconAt, buildBeacon } from "./systems/beacons.js?v=20261216-river";
@@ -3664,6 +3665,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.crownDrops?.dispose();
     game.exploration.crownDrops = null;
     game.exploration.groundVertices = null;
+    game.exploration.hillside = null;
     game.exploration.flowers?.dispose();
     game.exploration.woodland?.dispose();
     game.exploration.woodland=null;
@@ -4302,7 +4304,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     zones.push(...landmarkZones);
     if (mountain) {
       zones.push(
-        { x: mountain.x + 8, z: mountain.z - 6, radius: 15, blend: 10, strength: 0.82 },
         { x: 78, z: 112, radius: 7, blend: 8, strength: 0.72 }
       );
     }
@@ -6753,7 +6754,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function settleFieldObjects() {
     const world = game.exploration;
     const occupied = [];
-    function place(point, radius) {
+    function place(point, radius, walking = false) {
       // Search outwards only if an authored point or seeded spawn is blocked.
       for (let i = 0; i <= 480; i++) {
         const angle = i * 2.399963;
@@ -6761,6 +6762,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const x = point.x + Math.sin(angle) * d;
         const z = point.z + Math.cos(angle) * d;
         if (!clearFooting(x, z, radius)) continue;
+        if (walking && !world.hillside.footing(x,z,walkingGrade)) continue;
         if (occupied.some(p => (x - p.x) ** 2 + (z - p.z) ** 2 < (radius + p.radius) ** 2)) continue;
         point.set(x, explorationGroundWorldY(x, z), z);
         occupied.push({ x, z, radius });
@@ -6768,7 +6770,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     for (const npc of game.npcs) {
-      place(npc.home, .74);
+      place(npc.home, .74, true);
       npc.group.position.copy(npc.home);
       npc.target.copy(npc.home);
     }
@@ -10853,6 +10855,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function isExplorationBlocked(localX, localZ) {
     if (reservedForRaid(localX,localZ)) return true;
+    if ((localX-roost.x)**2+(localZ-roost.z)**2<7**2) return true;
     if (reservedCourt(localX,localZ) || trackDistance(localX,localZ)<4) return true;
     if (reservedForMoonwake(localX,localZ)) return true;
     if (reservedForDelve(localX,localZ)) return true;
@@ -11074,38 +11077,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       group.add(spire);
       addExplorationCollider(x, z, footprint * .93, "rock");
     }
-    const nest = new THREE.Group();
-    setExplorationLocalGroundPosition(nest, biome.x + 8, biome.z - 6, 0.24);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(3.8, 0.16, 8, 32), materials.darkStone);
-    ring.rotation.x = Math.PI / 2;
-    const ember = makeSphere(0.22, materials.fireCore.clone(), 0, 0.34, 0);
-    ember.material.opacity = 0.7;
-    nest.add(ring, ember);
-    group.add(nest);
-    addExplorationCollider(biome.x + 8, biome.z - 6, 4.2, "structure");
-
-    // Roost-keeper and her cold clutch: the Skyhatched Brood quest. The five
-    // eggs are scattered across the wider Dragonspine shelves and peaks so
-    // the climb is a real journey, not a lap of the spire ring. Each spot
-    // comes from randomPointInBiome, which already rejects collider-blocked
-    // points (no spire/nest traps), and placements keep a healthy separation
-    // from each other and from the nest so no two eggs share a shelf.
+    // Keep the way in from the pass open. Brunna stays on the level
+    // shelf between the camp supplies and the red pennant.
+    addBannerPole(group,roost.x-3.6,roost.z-.8,-.4,1.1);
+    addWoodPile(group,roost.x+2.6,roost.z+2.3,-.4,.86);
+    addLanternPost(group,roost.x-2.8,roost.z+2.2,-.4,.9);
     game.npcs.push(createFriendlyNpc(
-      game.exploration.origin.x + biome.x + 14.5,
-      game.exploration.origin.z + biome.z - 1.5,
-      random,
-      6.5,
-      "Brunna",
-      "skyDrake",
-      "mountain"
+      game.exploration.origin.x + roost.x, game.exploration.origin.z + roost.z,
+      random, roost.wander, "Brunna", "skyDrake", "mountain"
     ));
     const eggSpots = [];
-    const nestX = biome.x + 8;
-    const nestZ = biome.z - 6;
     const eggSeparation = 30;
     for (let i = 0; i < 5; i += 1) {
       const spot = randomPointInBiome(random, "mountain", 10, (x, z) => {
-        if (Math.hypot(x - nestX, z - nestZ) < 16) {
+        if (Math.hypot(x - roost.x, z - roost.z) < 16) {
           return false;
         }
         for (const [px, pz] of eggSpots) {
@@ -11403,6 +11388,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (r<36) pos.setZ(i, lerp(terrace, pos.getZ(i), smoothstep(19,36,r)));
     }
     gradeCourts(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS);
+    gradeRoost(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS);
+    game.exploration.hillside=hillside(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS,game.exploration.origin);
     // Freeze the sampled heights for all later placement and movement.
     game.exploration.groundVertices = pos;
     groundGeometry.computeVertexNormals();
@@ -11658,6 +11645,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           const angle=j*2.4, radius=8+j*.07;
           const x=point.x+Math.cos(angle)*radius, z=point.z+Math.sin(angle)*radius;
           if (isExplorationBlocked(x-origin.x,z-origin.z) || !wildsPatrolClear(x-origin.x,z-origin.z,2)
+              || !game.exploration.hillside.footing(x,z,huntingGrade)
               || !clearFooting(x,z,1.7) || wilds.seedPoints.some(p=>(x-p.x)**2+(z-p.z)**2<10**2)) continue;
           const foe=createEnemyOfType(guards[i%guards.length],x,z,Math.floor(level/8));
           seedExplorationEnemy(foe,new THREE.Vector3(x,0,z),random,14,2);
@@ -11671,7 +11659,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const {origin,seed}=game.exploration;
     const random=seededRandom(seed+":sentries");
     const clear=(x,z)=>!isExplorationBlocked(x,z) && wildsPatrolClear(x,z,4)
-      && clearFooting(x+origin.x,z+origin.z,1.85);
+      && clearFooting(x+origin.x,z+origin.z,1.85)
+      && game.exploration.hillside.footing(x+origin.x,z+origin.z,huntingGrade);
     for (const {x,z,type} of borderPatrols(game.exploration,clear,explorationGroundLocalY)) {
       const home=explorationToWorld(x,z);
       const foe=createEnemyOfType(type,home.x,home.z,2+Math.floor(random()*3));
@@ -11686,6 +11675,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const suitable = (x, z) => {
         if (biomeAt(x, z) !== biome || !wildsPatrolClear(x, z, homeRadius)) return false;
         const wx = origin.x + x, wz = origin.z + z;
+        if (type!=="dragon" && type!=="wisp" && !game.exploration.hillside.footing(wx,wz,huntingGrade)) return false;
         let nearby = 0;
         for (const other of wilds.seedPoints) {
           const d2 = (other.x - wx) ** 2 + (other.z - wz) ** 2;
@@ -19173,6 +19163,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function chooseExplorationPatrolTarget(enemy) {
+    if (groundWalker(enemy)) {
+      pickWalk(enemy.position,enemy.home,enemy.patrolTarget,enemy.homeRadius || 9.5,huntingGrade);
+      return;
+    }
     const angle = Math.random() * TAU;
     const radius = enemy.delveId ? 1.7 : 2.5 + Math.random() * (enemy.homeRadius || 9.5);
     const targetX = enemy.home.x + Math.cos(angle) * radius;
@@ -19329,16 +19323,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  function pickWalk(from, home, target, radius, limit) {
+    const terrain=game.exploration.hillside;
+    const phase=Math.random()*TAU;
+    for (let i=0;i<10;i++) {
+      const angle=phase+i*2.4;
+      const range=radius*Math.sqrt(Math.random());
+      const x=home.x+Math.cos(angle)*range, z=home.z+Math.sin(angle)*range;
+      if (horizontalDistanceSq(game.exploration.origin,{x,z})>(game.exploration.radius-4)**2) continue;
+      if (!terrain.footing(x,z,limit) || !terrain.path(from,x,z,limit)) continue;
+      target.set(x,explorationGroundWorldY(x,z),z);
+      return;
+    }
+    // A chase may end around a bend from home. Steer back along the
+    // contour instead of picking a new unreachable destination every tick.
+    target.copy(home);
+  }
+
   function walkFriendlyNpc(npc, dt) {
     npc.retarget -= dt;
     const targetDx = npc.group.position.x - npc.target.x;
     const targetDz = npc.group.position.z - npc.target.z;
     if (npc.retarget <= 0 || targetDx * targetDx + targetDz * targetDz < 0.45 * 0.45) {
-      const angle = Math.random() * TAU;
-      const radius = Math.random() * npc.homeRadius;
-      const targetX = npc.home.x + Math.cos(angle) * radius;
-      const targetZ = npc.home.z + Math.sin(angle) * radius;
-      npc.target.set(targetX, explorationGroundWorldY(targetX, targetZ), targetZ);
+      pickWalk(npc.group.position,npc.home,npc.target,npc.homeRadius,walkingGrade);
       npc.retarget = 2 + Math.random() * 3.5;
     }
     const toTarget = tmpVec.copy(npc.target).sub(npc.group.position);
@@ -19349,7 +19356,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const z = npc.group.position.z + toTarget.z * dt * 1.05;
       const crowded = game.npcs.some(other => other !== npc &&
         (x - other.group.position.x) ** 2 + (z - other.group.position.z) ** 2 < 1.21);
-      if (crowded || !clearFooting(x, z, .67)) {
+      if (crowded || !clearFooting(x, z, .67) || game.exploration.hillside.grade(x,z)>walkingGrade) {
         npc.retarget = 0;
         return false;
       }
@@ -19685,7 +19692,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         if (!enemyMove(enemy)) enemySeparationGrid.apply(enemy, .2, .45, 2.4 * dt * 60);
       }
-      enemy.position.addScaledVector(enemy.velocity, dt);
+      if (groundWalker(enemy)) {
+        const committed=!!enemyMove(enemy) || enemy.stepTime>0 || enemy.stunned>0;
+        walkEnemy(enemy,dt,game.exploration.hillside,committed);
+        if (!committed && enemy.state==="patrol" && enemy.velocity.lengthSq()>.01) enemy.yaw=yawFromDirection(enemy.velocity);
+      } else enemy.position.addScaledVector(enemy.velocity, dt);
       enemy.velocity.multiplyScalar(Math.pow(.24, dt));
       constrainExplorationEnemy(enemy);
       if (separationReady) enemySeparationGrid.update(enemy);
@@ -19856,6 +19867,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const victim of targets) {
       if (victim.rise > .85 && (move.kind === "lunge" || move.warning === "bellSurge")) continue;
       if (!inStrikeZone(enemy, move, victim.position) || wallBetween(enemy.position,victim.position)) continue;
+      if (enemy.wildsSeedId!=null && groundWalker(enemy) &&
+          !game.exploration.hillside.path(enemy.position,victim.position.x,victim.position.z,huntingGrade)) continue;
       connected = true;
       const direction = tmpVec2.copy(victim.position).sub(enemy.position);
       direction.y = 0;

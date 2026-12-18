@@ -24,7 +24,7 @@ function valleyRoster() {
 
   // Individually placed residents use a literal name and a quest ID or null.
   // A service can also be attached to the returned NPC after construction.
-  const direct = /(?:const (\w+) = )?createFriendlyNpc\([^;]*?\brandom,\s*[\d.]+,\s*"([^"]+)",\s*([\w"]+),\s*"\w+"\s*\)/g;
+  const direct = /(?:const (\w+) = )?createFriendlyNpc\([^;]*?\brandom,\s*(?:[\d.]+|roost\.wander),\s*"([^"]+)",\s*([\w"]+),\s*"\w+"\s*\)/g;
   for (const [, variable, name, id] of main.matchAll(direct)) {
     const service = variable && main.includes(variable + ".serviceType = ");
     villagers.push({ name, quest: id !== "null", service });

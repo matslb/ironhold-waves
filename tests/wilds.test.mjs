@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
+import { huntingGrade } from "../src/systems/hillside.js";
 import * as tuning from "../src/config/gameplay.js";
 import {clamp,seededRandom} from "../src/core/math.js";
 import {scaleValleyEnemy} from "../src/systems/enemyTactics.js";
@@ -24,9 +25,9 @@ function valley(seed) {
   const biomes=["desert","mountain","briar","swamp"].map((id,i)=>({
     id,x:i%2?215:-215,z:i<2?-165:165,rx:120,rz:95,rotation:.26
   }));
-  const game={enemies:[],exploration:{origin,wilds,roads,biomes,radius:460,
+  const game={enemies:[],exploration:{origin,wilds,roads,biomes,radius:460,hillside:{footing:()=>true},
     churchyards:{reserved:(x,z,p)=>Math.hypot(x-80,z+70)<p}}};
-  const f={...tuning,game,THREE,clamp,clock:{elapsedTime:10},HEARTLAND_RADIUS:350,scaleValleyEnemy,
+  const f={...tuning,huntingGrade,game,THREE,clamp,clock:{elapsedTime:10},HEARTLAND_RADIUS:350,scaleValleyEnemy,
     numberOrZero:x=>x||0,applyEnemyTierVisual(){},explorationGroundWorldY:()=>0,combatTargets:()=>targets,
     isExplorationBlocked:(x,z)=>Math.hypot(x,z)<35,
     createEnemyOfType:(type,x,z,wave)=>({type,position:new THREE.Vector3(x,0,z),group:new THREE.Group(),
