@@ -43,7 +43,7 @@ function valleyRoster() {
 const { names, destinations } = valleyRoster();
 
 test("every named valley resident has a short role and a specific in-world greeting", () => {
-  assert.equal(names.size, 32);
+  assert.equal(names.size, 35);
   assert.deepEqual(new Set(Object.keys(villagerLeads)), names);
   const greetings = new Set();
   for (const [name, { role, greeting }] of Object.entries(villagerLeads)) {
@@ -56,7 +56,7 @@ test("every named valley resident has a short role and a specific in-world greet
 });
 
 test("all leads offer two other residents with quests or services", () => {
-  assert.equal(destinations.size, 18);
+  assert.equal(destinations.size, 21);
   for (const [name, { leads }] of Object.entries(villagerLeads)) {
     assert.equal(leads.length, 2, name);
     assert.notEqual(leads[0], leads[1], name);

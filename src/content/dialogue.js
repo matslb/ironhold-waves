@@ -74,7 +74,7 @@ export const loreBible = {
     { id: "bellwater", tags: ["city", "dungeon", "underworks"], text: "Walk northeast from Crownford into Bellwater Underworks. Defeat the guardians and claim the altar to find Siltwell." },
     { id: "brewing", tags: ["herbalism", "medicine", "potions"], text: "Bring valley herbs to a healer or a potion bench near a village well. Three brew a field potion for 32 HP. Seven restore full health." },
     { id: "beacons", tags: ["travel", "beacons"], text: "Discover Goldsail Mill near home. Travel solo from home, town or a beacon to one you’ve found. Dismount and get clear of danger first." },
-    { id: "market", tags: ["crowns", "market", "treasure"], text: "Walk near fallen foes to collect crowns. Open the Valley Market in your journal for class weapons. Treasure sets at beacons and in dungeons pay a bonus." },
+    { id: "market", tags: ["crowns", "market", "treasure"], text: "Walk near fallen foes to collect crowns. Visit Pippa under the striped awnings in Crownford or open the Valley Market in your journal. Treasure sets at beacons and in dungeons pay a bonus." },
     { id: "mounts", tags: ["mount", "travel", "roads"], text: "A good horse makes the valley small. Riders prove their tack on the posted road waymarks before the Roadwardens trust it." },
     { id: "classes", tags: ["world", "combat"], text: "Knights guard, wizards mend wounds, rangers dodge and sentinels hold the line. Travel together and look after one another." },
     { id: "villages", tags: ["meadow", "settlements", "starter"], text: "Hearth-villages mark themselves by chimney smoke, bells, and well-stones. Mapping them makes every later journey shorter." }
@@ -327,13 +327,16 @@ const residents = [
   ["desert", "at Siltwell Cistern southeast of Amber Dunes village", "Ilyas"],
   ["swamp", "in Mistfen village", "Mirel", "Noll", "Vessa"],
   ["briar", "in Briarfall village", "Edda Thorn", "Hollis", "Wren"],
+  ["city", "by the keep steps in Crownford", "Watchkeeper Linn"],
+  ["city", "at the striped stalls in Crownford", "Pippa"],
+  ["city", "in the practice yard northeast of the Crownring stands", "Captain Orrin"],
   ["city", "in Crownford", "Marshal Rowan Vale", "Sister Edda", "Mason Vale"],
   ["city", "at the Bellwater arch northeast of Crownford", "Bellwater Scout"],
   ["city", "at the Crownring arena east of Crownford", "Steward Bryn"],
   ["city", "at the Crownring gate", "Quartermaster Pell"],
   ["city", "by the Crownring infirmary", "Physicker Maud"]
 ];
-const localTasks = { Brunna: "skyDrake", Saffa: "duneCourser", "Edda Thorn": "briarStalkers" };
+const localTasks = { "Watchkeeper Linn": "watchBells", "Captain Orrin": "quickstep", Brunna: "skyDrake", Saffa: "duneCourser", "Edda Thorn": "briarStalkers" };
 for (const [biome, place, ...names] of residents) {
   for (const name of names) {
     const { role, leads } = villagerLeads[name];
@@ -921,6 +924,14 @@ const errands = {
     topic: /\b(coursers?|water ?skins?|caches?|well road)\b/,
     where: "Find five waterskin caches along the Amber Dunes well-road. Bring them to the oasis for a Dune Courser."
   },
+  watchBells: {
+    topic: /\b(bells?|watch|seals?)\b/,
+    where: "Stand still on each lit seal on foot. Sound the north gate bell, then the garden bell, then the keep bell."
+  },
+  quickstep: {
+    topic: /\b(footwork|marks?|quickstep|practice)\b/,
+    where: "Start on the gold mark in the northeast yard, then follow the light. Cross all four on foot in twelve seconds. Return to the start to retry."
+  },
   cityWrits: {
     topic: /\b(waystones?|writs?|wayfinder beacon|drill)\b/,
     where: "Walk around the Wayfinder Beacon in Crownford. Approach each of the four carved waystones and read the oath."
@@ -1056,7 +1067,7 @@ function directions(name, giveTask = false) {
   const intro = "Find " + name + (giveTask ? " " : ", the " + role.toLowerCase() + ", ") + place + ".";
   const service = serviceEntries[name];
   const hint = service === "Crownring" ? "Ask to enter the Crownring."
-    : service ? "Ask about " + service + "." : errands[questId]?.where;
+    : service ? "Ask about " + service + "." : name === "Pippa" ? "Ask to browse the Valley Market." : errands[questId]?.where;
   return answer(giveTask ? "lead" : "person", giveTask ? intro + " " + hint : intro, name);
 }
 
@@ -1085,8 +1096,8 @@ function selectCanonResponse(input, context, packet) {
     query = query.slice(address[0].length + 1);
   }
   const fact = id => loreBible.facts.find(fact => fact.id === id).text;
-  if (/\b(crowns?|market|treasure|shop|buy|outfits?|mount armor|barding)\b/.test(query)) {
-    return answer(name === "Quartermaster Pell" ? "service" : "lore:market",fact("market"));
+  if (!query.includes("market keeper") && /\b(crowns?|market|treasure|shop|buy|outfits?|mount armor|barding)\b/.test(query)) {
+    return answer(name === "Quartermaster Pell" || name === "Pippa" ? "service" : "lore:market",fact("market"));
   }
   function lead() {
     if (!next) return answer("finished", "No other jobs open. Try a Crownring run or a dungeon.");
@@ -1146,6 +1157,8 @@ function selectCanonResponse(input, context, packet) {
   if (/\b(horses?|oats|stables?)\b/.test(query) && name !== "Rowan" && !/\b(tack|waymarks?)\b/.test(query)) return directions("Rowan", true);
   if (/\b(tack|waymarks?)\b/.test(query) && name !== "Quartermaster Pell") return directions("Quartermaster Pell", true);
   if (/\b(crownring|arena|sigils?|blood oath|redraws?)\b/.test(query) && service !== "Crownring") return directions("Steward Bryn", true);
+  if (/\b(footwork|quickstep)\b/.test(query) && name !== "Captain Orrin") return directions("Captain Orrin", true);
+  if (/\b(watch bells?|bell watch)\b/.test(query) && name !== "Watchkeeper Linn") return directions("Watchkeeper Linn", true);
   if (/\b(bellwater|underworks|grate)\b/.test(query) && service !== bellwater.name) return directions(bellwater.keeper, true);
   if (/\b(siltwell|cisterns?)\b/.test(query) && service !== siltwell.name) return directions(siltwell.keeper, true);
   if (/\bdungeons?\b/.test(query) && (!service || service === "Crownring")) return directions(biome === "desert" ? "Ilyas" : "Bellwater Scout", true);

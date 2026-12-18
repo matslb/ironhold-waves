@@ -1,5 +1,15 @@
 // Buildings are laid out in metres relative to a roughly 2.6 m villager.
 // Keep openings at a consistent height while varying the size of the lot.
+function walledTown(plan) {
+  const {entrance,offset,span,halfX,halfZ,rim} = plan;
+  const pier = side => {
+    const u = offset + side*(span+gateTowerWidth)/2;
+    return entrance === "west" ? [-halfX,u] : [u,-halfZ];
+  };
+  return {...plan, rim:[pier(-1), ...rim, pier(1)]};
+}
+
+const gateTowerWidth = 2.65;
 export const settlement = {
   homestead: 1.49,
   townhouse: 1.48,
@@ -7,15 +17,32 @@ export const settlement = {
   church: { width: 1.2, height: 1.51 },
   castle: { width: 1.4, height: 1.62 },
   stable: { width: 1.65, height: 2.08, depth: 1.72 },
-  gateTowerWidth: 2.65,
-  crownford: {
+  gateTowerWidth,
+  crownford: walledTown({
     halfX: 37, halfZ: 37, entrance: "north", offset: 0,
+    // From one gate pier around to the other. A third value marks a
+    // lookout and gives its extra height above the ordinary wall towers.
+    // The western bailey bows around the keep, the east hugs the church.
+    rim: [
+      [-15,-36], [-24,-33,0], [-32,-26], [-36,-16],
+      [-38,-3,1], [-40,10], [-39,21], [-35,28,1.8], [-23,34],
+      [-9,37], [4,36,0], [18,33], [29,27], [35,17,.5],
+      [37,5], [36,-11], [31,-22,.8], [23,-30], [12,-35]
+    ],
     wall: 6.2, gate: 6.2, span: 6.8, tower: 9.2, radius: 1.92, roof: 4.4
-  },
-  crownring: {
+  }),
+  crownring: walledTown({
     halfX: 29, halfZ: 27, entrance: "west", offset: -18,
+    // The offset west barbican protects the lists. The south curve
+    // follows the stands between the infirmary and barracks.
+    rim: [
+      [-28,-25], [-18,-27,.6], [-5,-27], [8,-25],
+      [18,-21,0], [25,-15], [29,-6], [29,5,.9], [26,15],
+      [20,21], [10,25], [-2,27,0], [-14,25], [-23,20],
+      [-28,12,.4], [-29,2]
+    ],
     wall: 5.4, gate: 5.8, span: 6.2, tower: 8.1, radius: 1.7, roof: 3.65
-  }
+  })
 };
 
 // Leave a full gap facing the road instead of dropping a house across it.
@@ -57,13 +84,17 @@ export function wallDistance(collider, x, z, normal) {
   return d;
 }
 
-// A circular discovery radius would let players discover Crownring and
-// travel from it while standing outside a closed stretch of wall.
+// Include the gate threshold when closing the wall polygon for discovery.
 export function inSettlement(point, town) {
-  const plan = settlement[town.id];
+  const rim = settlement[town.id]?.rim;
   const x = point.x - town.x, z = point.z - town.z;
-  return plan?.halfX ? Math.abs(x) < plan.halfX && Math.abs(z) < plan.halfZ
-    : x*x + z*z < town.radius * town.radius;
+  if (!rim) return x*x + z*z < town.radius * town.radius;
+  let inside = false;
+  for (let i = 0, j = rim.length - 1; i < rim.length; j = i++) {
+    const [a,b] = rim[j], [c,d] = rim[i];
+    if ((b > z) !== (d > z) && x < a + (z-b)*(c-a)/(d-b)) inside = !inside;
+  }
+  return inside;
 }
 
 // The pin stays on the destination. Only the compass leads around the
@@ -83,24 +114,54 @@ export function gateWaypoint(from, target, cities) {
   return target;
 }
 
+// Follow a lane outside the masonry. Project onto its closest leg and
+// look a few metres along the shorter arc, including from a cut corner.
+function outerLane(plan) {
+  const west = plan.entrance === "west";
+  const gate = west ? [-plan.halfX-6, plan.offset] : [plan.offset, -plan.halfZ-6];
+  const points = [gate, ...plan.rim.map(([x,z]) => {
+    const factor = 1 + 7 / Math.hypot(x,z);
+    return [x*factor,z*factor];
+  }), gate];
+  let length = 0;
+  const legs = points.slice(1).map(([x,z],i) => {
+    const [a,b] = points[i], dx = x-a, dz = z-b;
+    const size = Math.hypot(dx,dz), start = length;
+    length += size;
+    return {a,b,dx,dz,start,size};
+  });
+  return {legs,length};
+}
+
+const lanes = { crownford: outerLane(settlement.crownford), crownring: outerLane(settlement.crownring) };
+
 function gateApproach(from, city, leaving) {
   const { halfX, halfZ, entrance, offset } = settlement[city.id];
-  // Work in a frame facing out through the gate. Round the near corner
-  // before the far one so a route from the rear never points into stone.
   const west = entrance === "west";
-  const across = west ? from.z - city.z : from.x - city.x;
-  const out = west ? city.x - from.x : city.z - from.z;
-  const edge = west ? halfZ : halfX, face = west ? halfX : halfZ;
-  const aligned = Math.abs(across - offset) < 1.65;
-  let u = offset, v = face + (leaving ? -5 : 5);
-  if (aligned && Math.abs(out - face) < 8) {
-    v = face + (leaving ? 4 : -4);
-  } else if (!leaving && out < face + 3 && (out <= -face || Math.abs(across) >= edge)) {
-    u = (across < 0 ? -1 : 1) * (edge + 6);
-    if (out <= -face && Math.abs(across) < edge + 3) v = -face - 6;
+  const x = from.x-city.x, z = from.z-city.z;
+  const across = (west ? z : x)-offset;
+  const face = west ? halfX : halfZ;
+  const out = -(west ? x : z)-face;
+  function goal(dx,dz) {
+    return {x:city.x+dx, z:city.z+dz, label:city.name+" gate"};
   }
-  return {
-    x: city.x + (west ? -v : u), z: city.z + (west ? u : -v),
-    label: city.name + " gate"
-  };
+  if (leaving || out >= 4 || Math.abs(across) < 1.65 && out > -8) {
+    const aligned = Math.abs(across) < 1.65 && Math.abs(out) < 8;
+    const v = face + (leaving ? -1 : 1)*(aligned ? -4 : 6);
+    return west ? goal(-v,offset) : goal(offset,-v);
+  }
+  const {legs,length} = lanes[city.id];
+  let best = Infinity, along = 0;
+  for (const {a,b,dx,dz,start,size} of legs) {
+    const t = Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(size*size)));
+    const distance = (x-a-dx*t)**2 + (z-b-dz*t)**2;
+    if (distance < best) {
+      best = distance;
+      along = start + size*t;
+    }
+  }
+  const aim = Math.max(0,Math.min(length,along + (along < length/2 ? -5 : 5)));
+  const leg = legs.find(l => aim <= l.start+l.size);
+  const t = (aim-leg.start)/leg.size;
+  return goal(leg.a+leg.dx*t,leg.b+leg.dz*t);
 }

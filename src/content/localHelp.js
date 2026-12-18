@@ -16,6 +16,8 @@ export const requests = {
   skyDrake: ["Bring me five warm eggs. Search Dragonspine from the foothills to the high ridges.", "Skyhatched Drake · Flight · +12% speed · No river slowdown", "Get a drake"],
   duneCourser: ["Recover five waterskin caches along the well road in Amber Dunes.", "Dune Courser · +6% speed · Extra 20% in the dunes", "Get a courser"],
   roadwardenTack: ["Ride through four waymarks. Start at the Crownring gate.", "Roadwarden Tack · +8% horse speed", "Ride faster"],
+  watchBells: ["Sound three bells on foot. Stand still on each lit seal until you hear the note.", "Full restore · Full recovery potion", "Join the watch"],
+  quickstep: ["Cross four lit marks on foot in twelve seconds. Start on the gold mark.", "32 HP potion · Repeat for a faster time", "Try the footwork drill"],
   cityWrits: ["Inspect all four waystones around the Crownford beacon.", "Crownford Drill · +6 guard/magica/focus/vigor", "Learn Crownford Drill"],
   citySanctuary: ["Relight three sanctuary lamps in Crownford’s church district.", "+8 max HP · Full heal · 34 HP potion", "Light the sanctuary"],
   crownringTrial: ["Clear one Crownring wave. At the bell, bank your bonus or risk it on another wave.", "4 Crownring kits · +5 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Try Crownring"]
@@ -36,6 +38,7 @@ export function offerFor(npc, quest, locked) {
   if (quest && quest.state !== "done") {
     return quest.state === "active" ? quest.title : requests[quest.id]?.[2] || quest.title;
   }
+  if (npc.serviceType === "market") return "Valley Market";
   if (npc.serviceType === "crownring") return "Enter Crownring";
   if (npc.serviceType === "dungeon") return npc.name === "Ilyas" ? "Siltwell Cistern" : "Bellwater Underworks";
   return villagerLeads[npc.name]?.role || "Villager";
@@ -44,7 +47,7 @@ export function offerFor(npc, quest, locked) {
 export function specialty(name) {
   if (["Mira", "Physicker Maud", "Sister Edda", "Nessa", "Ira", "Pavel", "Omid", "Sten", "Vessa", "Amara", "Mirel"].includes(name)) return "supplies";
   if (["Rowan", "Quartermaster Pell", "Saffa", "Brunna", "Ingrid", "Borin", "Zala"].includes(name)) return "mounts";
-  if (["Torren", "Edda Thorn", "Marshal Rowan Vale", "Steward Bryn", "Hollis"].includes(name)) return "gear";
+  if (["Captain Orrin", "Torren", "Edda Thorn", "Marshal Rowan Vale", "Steward Bryn", "Hollis"].includes(name)) return "gear";
   return "travel";
 }
 

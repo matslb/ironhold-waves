@@ -21,7 +21,11 @@ test("the city limits stop at the walls while villages retain their circular rea
   const town = { x: 50, z: 20, radius: 31, id: "crownring" };
   assert.equal(inSettlement({ x: 80, z: 20 }, town), false);
   assert.equal(inSettlement({ x: 50, z: 48 }, town), false);
-  assert.equal(inSettlement({ x: 75, z: 45 }, town), true);
+  assert.equal(inSettlement({ x: 75, z: 45 }, town), false);
+  assert.equal(inSettlement({ x: 70, z: 35 }, town), true);
+  const keep = { x:0,z:0,id:"crownford" };
+  assert.equal(inSettlement({x:-38,z:11},keep),true);
+  assert.equal(inSettlement({x:32,z:-32},keep),false);
   const village = { ...town, id: "village-4" };
   assert.equal(inSettlement({ x: 80, z: 20 }, village), true);
   assert.equal(inSettlement({ x: 75, z: 45 }, village), false);
@@ -43,11 +47,18 @@ for (const id of ["crownford", "crownring"]) {
         pos.x += .3 * (goal.x - pos.x) / d;
         pos.z += .3 * (goal.z - pos.z) / d;
         const dx = pos.x - town.x, dz = pos.z - town.z;
-        if (Math.abs(dx) < plan.halfX + 1.4 && Math.abs(dz) < plan.halfZ + 1.4) {
-          const west = plan.entrance === "west";
-          assert.ok((west ? dx : dz) < 0);
-          assert.ok(Math.abs((west ? dz : dx) - plan.offset) < plan.span / 2 - 1.38);
+        for (let k=1;k<plan.rim.length;k++) {
+          const [ax,az,rise] = plan.rim[k-1], [bx,bz] = plan.rim[k];
+          const u = bx-ax, v = bz-az;
+          const t = Math.max(0,Math.min(1,((dx-ax)*u+(dz-az)*v)/(u*u+v*v)));
+          const label = [i,k,step,dx,dz].join(",");
+          assert.ok(Math.hypot(dx-ax-u*t,dz-az-v*t) > 2.16,label);
+          if (rise != null) assert.ok(Math.hypot(dx-ax,dz-az)>plan.radius+.39+1.38,label);
         }
+        const west = plan.entrance === "west";
+        if (Math.abs((west?dx:dz)+(west?plan.halfX:plan.halfZ))<3.15 &&
+            Math.abs((west?dz:dx)-plan.offset)<plan.span/2+settlement.gateTowerWidth+1.38)
+          assert.ok(Math.abs((west?dz:dx)-plan.offset)<plan.span/2-1.38);
       }
       assert.ok(inSettlement(pos, town));
       assert.equal(gateWaypoint(pos, town, [town]), town);

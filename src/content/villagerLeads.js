@@ -141,6 +141,16 @@ export const villagerLeads = {
   },
 
   // Crownford and Bellwater
+  "Watchkeeper Linn": {
+    role: "Bell warden",
+    greeting: "From the keep I can hear every bell in the city. Even the cracked one.",
+    leads: ["Pippa", "Marshal Rowan Vale"]
+  },
+  Pippa: {
+    role: "Market keeper",
+    greeting: "Have a look under the awning. You can spend your crowns here or at Pell’s post.",
+    leads: ["Watchkeeper Linn", "Quartermaster Pell"]
+  },
   "Marshal Rowan Vale": {
     role: "City marshal",
     greeting: "Mason Vale can mark Bellwater on your map. Bryn oversees the Crownring trials.",
@@ -148,8 +158,8 @@ export const villagerLeads = {
   },
   "Sister Edda": {
     role: "Lamp keeper",
-    greeting: "The marshal guards the beacon. Ask Mason Vale for the path to the Underworks.",
-    leads: ["Marshal Rowan Vale", "Mason Vale"]
+    greeting: "The marshal guards the beacon. Linn keeps watch at the castle steps.",
+    leads: ["Marshal Rowan Vale", "Watchkeeper Linn"]
   },
   "Mason Vale": {
     role: "Stonemason",
@@ -168,10 +178,15 @@ export const villagerLeads = {
     greeting: "For a dune courser, see Saffa. For a skyhatched drake, see Brunna.",
     leads: ["Saffa", "Brunna"]
   },
+  "Captain Orrin": {
+    role: "Footwork coach",
+    greeting: "Feet first, blade second. That’s how I kept my teeth through nine seasons in the ring.",
+    leads: ["Bellwater Scout", "Steward Bryn"]
+  },
   "Steward Bryn": {
     role: "Arena steward",
-    greeting: "Look for the scout at Bellwater or take the marshal’s waystone test.",
-    leads: ["Bellwater Scout", "Marshal Rowan Vale"]
+    greeting: "Train with Captain Orrin in the east yard or take the marshal’s waystone test.",
+    leads: ["Captain Orrin", "Marshal Rowan Vale"]
   },
   "Physicker Maud": {
     role: "Infirmary keeper",

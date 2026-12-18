@@ -15,6 +15,8 @@ export const thanks = {
   "wisps": "The lights are gone. We can cross the marsh again.",
   "bogRelics": "All three bells. I thought I’d never hear them again.",
   "briarStalkers": "I can hear the saws again. Here’s your share.",
+  "watchBells": "Gate, garden, keep. I could hear all three. The watch is yours.",
+  "quickstep": "Quick feet! Take this, and come back to beat your time.",
   "cityWrits": "You know all four roads. Time to learn the drill.",
   "citySanctuary": "Look. The whole street is lit again. Thank you.",
   "roadwardenTack": "Good riding. Let me fit the new tack.",

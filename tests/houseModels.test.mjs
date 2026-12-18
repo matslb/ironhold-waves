@@ -288,20 +288,20 @@ for (const [name, entrance] of [["crownford", "north"], ["crownring", "west"]]) 
       if (mesh.isMesh && mesh.material.visible && [materials.cityWall, materials.darkStone].includes(mesh.material)) stone.push(mesh);
     });
 
-    for (const [side, nx, nz] of [["north", 0, -1], ["south", 0, 1], ["west", -1, 0], ["east", 1, 0]]) {
-      const end = nz ? city.halfX : city.halfZ;
+    assert.ok(city.rim.length >= 12);
+    for (let i=0;i<city.rim.length;i++) {
+      const [ax,az,tower]=city.rim[i];
+      const [bx,bz]=city.rim[(i+1)%city.rim.length];
+      const gate=i===city.rim.length-1;
+      const length=Math.hypot(bx-ax,bz-az);
+      const nx=(bz-az)/length,nz=(ax-bx)/length;
       const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(-nx, 0, -nz), 0, 8);
-      const samples = [];
-      for (let u = -end; u <= end; u += .25) samples.push(u);
-      if (side === entrance) {
-        // Probe immediately beyond each gate tower, even between regular samples.
-        const joint = city.span / 2 + settlement.gateTowerWidth + .02;
-        samples.push(city.offset - joint, city.offset + joint);
-      }
+      const samples = [0,.02,length-.02,length];
+      for (let u=.25;u<length;u+=.25) samples.push(u);
       for (const u of samples) {
-        const x = cx + (nz ? u : nx * city.halfX), z = cz + (nx ? u : nz * city.halfZ);
-        const gap = side === entrance ? city.span / 2 - Math.abs(u - city.offset) : -Infinity;
-        const label = side + " at " + u;
+        const x = cx + ax + (bx-ax)*u/length, z = cz + az + (bz-az)*u/length;
+        const gap = gate ? city.span/2-Math.abs(u-length/2) : -Infinity;
+        const label = "run " + i + " at " + u;
         // The plinth projects slightly into the arch. Sample the rider with
         // its full radius, but check for hairline collision gaps elsewhere.
         if (gap > 1.55) {
@@ -312,7 +312,7 @@ for (const [name, entrance] of [["crownford", "north"], ["crownring", "west"]]) 
           ray.ray.origin.set(x + nx * 4, ground(x, z) + height, z + nz * 4);
           const hit = ray.intersectObjects(stone, false)[0];
           assert.equal(!!hit, gap <= 0, label + " at height " + height);
-          if (Math.abs(u) === end) {
+          if (tower != null && u === 0) {
             assert.ok(hit.distance < 4 - city.radius * .8, "missing corner tower " + label);
             assert.ok(blockedAt(x + nx * city.radius, z + nz * city.radius, .01), "missing corner collider " + label);
           }

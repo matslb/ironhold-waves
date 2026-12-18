@@ -11,7 +11,7 @@ import { requests } from "../src/content/localHelp.js";
 const ask = (npcName, query, extra = {}) => respondToPlayerInput(query, { npcName, ...extra });
 
 test("all named residents can introduce themselves and lead to real destinations", () => {
-  assert.equal(Object.keys(villagerLeads).length, 32);
+  assert.equal(Object.keys(villagerLeads).length, 35);
   assert.deepEqual(Object.keys(npcVoiceSheets).sort(), Object.keys(villagerLeads).sort());
   for (const [npcName, { role, leads }] of Object.entries(villagerLeads)) {
     const context = { npcName };

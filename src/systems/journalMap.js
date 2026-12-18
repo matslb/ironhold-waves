@@ -1,6 +1,7 @@
 import { landmarks } from "./borderlands.js";
 import { rivers, channel, bridges, peaks } from "./watershed.js";
 import { trails } from "./windTrails.js";
+import { settlement } from "./settlementScale.js";
 import { trailAhead } from "./roadGuide.js";
 
 // Logical pixels. Both views stay north-up and share the same playable rim.
@@ -178,6 +179,16 @@ export function drawJournalMap(canvas, {
   const home=world.doors.find(d=>d.id==="home") || world.spawn;
   marker(project(home),"Homestead",()=>house(true,true));
   for (const town of world.villages) if (discovered.has(town.id)) {
+    const wall = settlement[town.id]?.rim;
+    if (nearby && wall) {
+      const [cx,cz] = project(town);
+      const stones = wall.map(([x,z])=>[cx+x*scale,cz+z*scale]);
+      line(stones,ink,5);
+      line(stones,paper,2.4);
+      wall.forEach(([, ,rise],i)=>{
+        if (rise != null) disk(...stones[i],4,ink,gold,1.5);
+      });
+    }
     marker(project(town),town.name,()=>{
       disk(0,0,7,ink,paper,1.6); disk(0,0,3.4,mint);
     });

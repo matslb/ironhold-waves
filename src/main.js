@@ -69,6 +69,8 @@ import { MUSIC_THEMES } from "./content/songbook.js";
 import { effectMixer, directionPan } from "./systems/effectMixer.js";
 import { soundscape, score } from "./systems/soundscape.js";
 import { createArchitecture } from "./systems/architecture.js?v=20261216-scale";
+import { cityActivities, lapLimit } from "./systems/cityActivities.js";
+import { cityGrounds } from "./systems/cityGrounds.js";
 import { settlement, villagePlot, footprint, wallDistance, gateWaypoint, inSettlement } from "./systems/settlementScale.js";
 import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, createGathering } from "./systems/fieldGoods.js";
 import { createMinimap } from "./systems/minimap.js";
@@ -1169,6 +1171,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       terrainFlatZones: [],
       city: null,
       arenaCity: null,
+      duties: null,
       delves: [],
       caves: [],
       dungeonPois: [],
@@ -1911,6 +1914,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         leads: [],
         survey: null,
         records: {},
+        quickstepBest: 0,
         townLayout: 2,
         ledger: readLedger(),
         moonwake: readMoonwake(),
@@ -2010,6 +2014,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (!profile.unlockedApparel.includes(profile.equipment.apparel)) profile.equipment.apparel = "";
     }
     base.exploration.records = readRecords(sourceExploration.records);
+    const best = sourceExploration.quickstepBest;
+    if (Number.isFinite(best) && best > 0 && best <= lapLimit) base.exploration.quickstepBest = best;
     base.exploration.townLayout = sourceExploration.townLayout===2 ? 2 : 1;
     base.exploration.ledger = readLedger(sourceExploration.ledger);
     base.exploration.moonwake = readMoonwake(sourceExploration.moonwake);
@@ -3718,6 +3724,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.terrainFlatZones.length = 0;
     game.exploration.city = null;
     game.exploration.arenaCity = null;
+    game.exploration.duties = null;
     game.exploration.dungeonPois = [];
     game.exploration.respawnTownId = "";
     game.exploration.respawnLocal = null;
@@ -3861,49 +3868,47 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // Join all four sides at the tower centres. Only the side carrying the
   // road has a break, and both ends of that break run into solid gate piers.
   function addCityWalls(group, x, z, city) {
-    const { halfX, halfZ, entrance, offset, span, wall, gate } = city;
+    const { halfX, halfZ, entrance, offset, span, wall, gate, rim } = city;
     const west = entrance === "west";
-    for (const [side, horizontal, fixed] of [
-      ["north", true, -halfZ], ["south", true, halfZ],
-      ["west", false, -halfX], ["east", false, halfX]
-    ]) {
-      const end = horizontal ? halfX : halfZ;
-      const pier = span / 2 + settlement.gateTowerWidth * .5;
-      const runs = side === entrance ? [[-end, offset - pier], [offset + pier, end]] : [[-end, end]];
-      for (const [a, b] of runs) {
-        const mid = (a + b) / 2;
-        addCurtainWall(group, x + (horizontal ? mid : fixed), z + (horizontal ? fixed : mid),
-          horizontal ? b - a : 1.24, horizontal ? 1.24 : b - a, { height: wall });
-      }
-    }
     addGatehouse(group, x + (west ? -halfX : offset), z + (west ? offset : -halfZ), {
       span, height: gate, rotation: west ? Math.PI / 2 : 0, banner: materials.cityBannerRed
     });
-    for (const dx of [-halfX, halfX]) {
-      for (const dz of [-halfZ, halfZ]) {
-        addWallTower(group, x + dx, z + dz, {
-          radius: city.radius, height: city.tower, coneHeight: city.roof, finial: !west,
-          colliderPad: .39, banner: (west ? dx < 0 : dx * dz > 0) ? materials.cityBannerRed : materials.blue
+    for (let i = 1; i < rim.length; i++) {
+      const [ax,az] = rim[i-1], [bx,bz,rise] = rim[i];
+      const angle = Math.atan2(az-bz, bx-ax);
+      addCurtainWall(group, x+(ax+bx)/2, z+(az+bz)/2, Math.hypot(bx-ax,bz-az), angle, wall);
+      if (rise == null && i%2 === 0 && i < rim.length-1) {
+        // Turn the hanging standards into the town on both circuits.
+        const sign = new THREE.Group();
+        const side = west ? 1 : -1;
+        sign.rotation.y = angle + (west ? Math.PI : 0);
+        const u = x+(ax+bx)/2, v = z+(az+bz)/2;
+        sign.position.set(u+side*.94*Math.sin(angle),explorationGroundLocalY(u,v)+wall-.52,
+          v+side*.94*Math.cos(angle));
+        for (const post of [-1,1]) sign.add(makeBox(.14,.15,.4,materials.wood,post,0,.18));
+        architecture.hangingFlag(sign,0,0,0,west ? materials.blue : materials.cityBannerRed,2.23);
+        group.add(sign);
+      }
+      if (rise != null) {
+        const tower = addWallTower(group, x+bx, z+bz, {
+          radius: city.radius, height: city.tower+rise, coneHeight: city.roof,
+          finial: !west, cone: rise !== 0 || !west, colliderPad: .39,
+          banner: rise ? materials.cityBannerRed : materials.blue
         });
+        tower.rotation.y = Math.atan2(-bz,bx);
       }
     }
   }
 
-  function addCurtainWall(group, cx, cz, width, depth, options = {}) {
-    const material = options.material || materials.cityWall;
-    const height = options.height || 3.1;
-    const horizontal = width >= depth;
-    const length = horizontal ? width : depth;
-    const thickness = Math.max(1.24, horizontal ? depth : width);
+  function addCurtainWall(group, cx, cz, length, angle, height) {
+    const material = materials.cityWall;
+    const thickness = 1.24;
     const seg = new THREE.Group();
     seg.position.set(cx, 0, cz);
-    if (!horizontal) {
-      seg.rotation.y = Math.PI / 2;
-    }
-    // Seg-local +x maps to world +x when horizontal, world -z when rotated.
+    seg.rotation.y = angle;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
     const groundAt = (u, side) => explorationGroundLocalY(
-      cx + (horizontal ? u : side),
-      cz + (horizontal ? side : -u)
+      cx + u*cos + side*sin, cz - u*sin + side*cos
     );
     // Ground varies most near the Bellwater slope. Size each terrace from
     // its full range, including both faces, so neither end exposes daylight.
@@ -3931,13 +3936,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       piece.add(base, body);
       // Projecting buttresses cover the joint between adjacent terraces,
       // including sub-pixel seams after batching into float vertex buffers.
-      if (i > 0) {
-        const pierHeight = height + footingDepth - .39;
-        piece.add(makeBox(.64, pierHeight, thickness + .34, material,
-          -pieceLength / 2, pierHeight / 2 - footingDepth, 0));
-      }
+      const pierHeight = height + footingDepth - .39;
+      piece.add(makeBox(.68, pierHeight, thickness + .36, material,
+        -pieceLength / 2, pierHeight / 2 - footingDepth, 0));
       piece.add(makeBox(pieceLength, .21, thickness + .3, materials.darkStone, 0, height - .29, 0));
       piece.add(makeBox(pieceLength, .18, thickness + .39, material, 0, height - .09, 0));
+      if (i === 0) {
+        piece.add(makeCylinder(.91,.91,.24,10,materials.darkStone,-pieceLength/2,height-.29,0));
+        piece.add(makeCylinder(.94,.9,.21,10,material,-pieceLength/2,height-.08,0));
+      }
       // Single centered crenellated parapet keeps the silhouette readable while
       // halving the merlon draw calls vs a double-faced parapet. Per-piece rows
       // make the parapet step with the terrain like terraced construction.
@@ -5174,14 +5181,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function addCrownfordDecor(group, city, random) {
     const x = city.localX;
     const z = city.localZ;
-    addCart(group, x - 19.5, z - 29.5, 1.28, 1.05);
+    addCart(group, x - 19.5, z - 28.5, 1.28, 1.05);
     addCrateStack(group, x - 20.1, z - 25.8, -0.24, 1.05);
     addBarrel(group, x - 19.1, z - 23.6, 0.1, 1.0);
     addLanternPost(group, x - 13.5, z - 17.5, -0.2, 1.05);
     addLanternPost(group, x + 13.5, z - 16.5, 0.2, 1.05);
     addLanternPost(group, x + 32.6, z - 9.5, Math.PI / 2, 1.0);
-    addBannerPole(group, x - 34.65, z + 15.5, Math.PI / 2, 1.05);
+    addBannerPole(group, x - 35.6, z + 13.5, Math.PI / 2, 1.05);
     addBannerPole(group, x - 17.5, z + 28.5, -0.18, 1.05);
+    addBench(group, x + 6.3, z + 20.6, -.52);
+    addLanternPost(group, x - 14.6, z + 17.7, .2);
+    addLanternPost(group, x + 7, z + 14.7, -.2);
     addTrainingDummy(group, x - 12.0, z - 15.0, -0.25, 1.05);
     addTrainingDummy(group, x - 15.5, z - 12.6, 0.18, 0.95);
     addBucket(group, x + 32.07, z - 5.5, 0.2, 1.0);
@@ -8393,7 +8403,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function npcServiceType(npc) {
-    if (npc?.name === "Quartermaster Pell") return "market";
+    if (npc?.name === "Quartermaster Pell" || npc?.serviceType === "market") return "market";
+    if (npc?.questId === "quickstep" && getQuest("quickstep")?.state === "done") return "drill";
     if (npcOffersCrownringService(npc)) {
       return "crownring";
     }
@@ -8407,12 +8418,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (serviceType === "crownring") {
       return arenaActivityActive();
     }
-    if (serviceType === "dungeon" || serviceType === "market") return false;
+    if (serviceType === "dungeon" || serviceType === "market" || serviceType === "drill") return false;
     return true;
   }
 
   function serviceButtonLabel(serviceType, npc = game.dialogNpc) {
     if (serviceType === "market") return "Valley Market";
+    if (serviceType === "drill") return "Run Quickstep again";
     if (serviceType === "dungeon") {
       return "Mark " + dungeonDefinition(npc.dungeonId).shortName;
     }
@@ -8421,6 +8433,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function activateCurrentNpcService() {
     const serviceType = npcServiceType(game.dialogNpc);
+    if (serviceType === "drill") {
+      closeQuestDialog();
+      game.exploration.duties.practise();
+      showBanner("Quickstep · Cross the gold mark to start", 2);
+      return true;
+    }
     if (serviceType === "market") {
       closeQuestDialog(false);
       openHandheldJournal();
@@ -8485,6 +8503,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         view.reward = "Personal best · Wave " + getCharacterProgress().bestWave;
       } else {
         view.line = profile.greeting;
+      }
+      if (service === "drill") {
+        view.task = "Quickstep · Four marks in twelve seconds";
+        view.reward = "Personal best · " + progression.exploration.quickstepBest.toFixed(2) + " s";
       }
       if (blocked) view.state = "Entry closed";
     }
@@ -8649,6 +8671,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.guard = player.maxGuard;
       player.mana = player.maxMana;
       game.potions.push(createHealthPotion(player.position.x + 1.8, player.position.z + 1.2, { kind: "full" }));
+      trimPotionDrops();
+    } else if (quest.id === "watchBells" || quest.id === "quickstep") {
+      const watch = quest.id === "watchBells";
+      if (watch) {
+        player.health = player.maxHealth;
+        player.guard = player.maxGuard;
+        player.mana = player.maxMana;
+      }
+      game.potions.push(createHealthPotion(player.position.x + 1.3, player.position.z - 1.2,
+        watch ? { kind:"full" } : { kind:"small", healAmount:32 }));
       trimPotionDrops();
     } else if (quest.id === "cityWrits") {
       addProgressionBoon({ guard: 6, mana: 6 });
@@ -8821,6 +8853,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         compassArrow.style.transform = "rotate("+angle+"rad)";
         compassText.textContent = (loot ? "Cache" : "Altar")+" · "+Math.round(distance)+" m";
       }
+      return;
+    }
+    const duty = game.exploration.duties?.guide();
+    if (duty && canUpdateWildQuests()) {
+      const { angle } = bearingTo(player.position,duty.mark.position,game.cameraYaw);
+      compassArrow.style.transform = "rotate("+angle+"rad)";
+      setUiHidden(compass,false);
+      compassText.textContent = duty.label;
       return;
     }
     const visible = waypoint && game.state === "playing"
@@ -9366,7 +9406,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       row.style.setProperty("--quest-color", questColor(quest.id).hex);
       const hint = questLocationHint(quest);
       row.textContent = quest.title + " · " + (quest.state === "ready" ? "Return to " + quest.giver
-        : quest.progress + "/" + quest.target + (hint ? " · " + hint : ""));
+        : (quest.id === "quickstep" ? game.exploration.duties?.marksCrossed || 0 : quest.progress)
+          + "/" + quest.target + (hint ? " · " + hint : ""));
       questLogItems.appendChild(row);
     }
     updateQuestMap();
@@ -9417,6 +9458,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       skyDrake: "Dragonspine shelves and peaks",
       duneCourser: "Amber Dunes well-road",
       roadwardenTack: "road waymarks",
+      watchBells: (game.exploration.duties?.target(quest)?.name || "Crownford") + " · Stand still on foot",
+      quickstep: "Crownring yard · On foot · 12 s",
       cityWrits: "Crownford beacon",
       citySanctuary: "church district",
       crownringTrial: "Crownring"
@@ -9458,6 +9501,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (quest.state === "ready") {
       const giver = questGiverPosition(quest);
       return giver ? [{ ...giver, radius: 10, color, ready: true }] : [];
+    }
+    if (quest.type === "city") {
+      const mark = game.exploration.duties?.target(quest);
+      return mark ? [{...mark.position,radius:2.6,color}] : [];
     }
     if (quest.id === "herbs") {
       return game.exploration.lakes.map(lake => ({
@@ -9719,23 +9766,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       const point = localPoint(village.x - originX, village.z - originZ);
       const plan = settlement[village.id];
-      if (plan?.halfX) {
-        const west = plan.entrance === "west";
+      if (plan?.rim) {
         ctx.save();
-        ctx.translate(point.x, point.y);
-        if (west) ctx.transform(0, 1, 1, 0, 0, 0);
-        const edge = (west ? plan.halfZ : plan.halfX) * scale;
-        const face = (west ? plan.halfX : plan.halfZ) * scale;
-        const offset = plan.offset * scale;
         ctx.strokeStyle = "#ffdc99";
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(offset - 1.5, -face);
-        ctx.lineTo(-edge, -face);
-        ctx.lineTo(-edge, face);
-        ctx.lineTo(edge, face);
-        ctx.lineTo(edge, -face);
-        ctx.lineTo(offset + 1.5, -face);
+        for (const [x,z] of plan.rim) ctx.lineTo(point.x+x*scale, point.y+z*scale);
         ctx.stroke();
         ctx.restore();
       }
@@ -10062,6 +10098,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       ),
       createQuest(
+        "watchBells", "The Changing Watch", "Watchkeeper Linn",
+        "The night watch needs a clear signal. Stand still on foot on the lit seal at the north gate, then the abbey garden, then the keep.",
+        "Sound the watch bells", "Full restore, full recovery potion and XP", "city", 3,
+        { rewardXp:55, conversationTags:["city","crownford","bells"], dialogue:{
+          available:"One note wakes the guard. Three tell the city the watch has changed.",
+          active:"Stand still on the lit seal for a beat. The next post answers in gold.",
+          ready:"I heard every note from the keep steps.", done:"Even the old bell sounds sweet after your round."
+        } }
+      ),
+      createQuest(
+        "quickstep", "The Captain’s Quickstep", "Captain Orrin",
+        "In the northeast yard, run across the four lit marks in order on foot. The first starts a twelve-second clock. Miss it and you can try again.",
+        "Cross the lit marks", "Field potion, repeatable timed drill and XP", "city", 4,
+        { rewardXp:50, conversationTags:["city","crownring","training"], dialogue:{
+          available:"Think you can keep your feet in the sand? Start at the gold mark.",
+          active:"Four marks, twelve seconds. Watch for the light as you move.",
+          ready:"Even Bryn looked up from the lists for that one.", done:"The yard is yours whenever you want a faster time."
+        } }
+      ),
+      createQuest(
         "cityWrits",
         "The Beacon Writs",
         "Marshal Rowan Vale",
@@ -10238,15 +10294,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addVillageDecor(group, village, houses, random);
   }
 
-  function addCityPavement(group, x, z, width, depth, rotation = 0) {
-    // Adjacent aprons and access lanes overlap at their junctions. A slight
-    // vertical reveal prevents coplanar flicker without raising the walk plane.
-    const offset = depth > 35 ? 0.015 : width < 12 ? 0.038 : 0.026;
-    const paving = makeBox(width, 0.044, depth, materials.darkStone, x, explorationGroundLocalY(x, z, offset), z);
-    paving.rotation.y = rotation;
-    paving.receiveShadow = true;
-    group.add(paving);
-    return paving;
+  function addCityGrounds(group, city) {
+    return cityGrounds(group,city,{
+      THREE, m:materials, architecture, decor:makeDecorGroup, box:makeBox, round:makeCylinder,
+      cone:makeCone, sphere:makeSphere, canopy:addCanopyCluster, autumn, autumnTip,
+      ribbon:createRoadRibbonGeometry, plaza:createRoadJunctionGeometry, ground:explorationGroundLocalY,
+      random:seededRandom(game.exploration.seed+city.id)
+    });
+  }
+
+  function addCityResidents(ford, ring) {
+    const random = seededRandom(game.exploration.seed+"/ward");
+    const keeper = createFriendlyNpc(ford.x-21,ford.z+4,random,2.4,"Watchkeeper Linn","watchBells","city");
+    const seller = createFriendlyNpc(ford.x-9,ford.z+16,random,1.8,"Pippa",null,"city");
+    seller.serviceType = "market";
+    const captain = createFriendlyNpc(ring.x+10.7,ring.z-19.6,random,1.6,"Captain Orrin","quickstep","city");
+    // Walk between the stalls, inspect the bell and pace the training
+    // lane. Stops use the same world-space clearance as ordinary walkers.
+    const stops = (town,points) => points.map(([x,z,yaw])=>({x:town.x+x,z:town.z+z,yaw}));
+    keeper.rounds = stops(ford,[[-28.6,3,Math.PI/2],[-25,3.8,Math.PI],[-21,4,0]]);
+    seller.rounds = stops(ford,[[-5,17.7,Math.PI],[-9,16,0],[-12,16,Math.PI]]);
+    captain.rounds = stops(ring,[[10,-13,-Math.PI/2],[10.7,-19.6,Math.PI]]);
+    game.npcs.push(keeper,seller,captain);
   }
 
   function addCityHouse(group, x, z, scale, variant, rotation = 0) {
@@ -10318,8 +10387,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     // Round corner towers with corbelled, crenellated heads and conical caps.
     const towerPositions = [[-4.6, -3.4], [4.6, -3.4], [-4.6, 4.4], [4.6, 4.4]];
-    const towerH = 7.7;
     for (const [tx, tz] of towerPositions) {
+      const towerH = tz < 0 ? 7.7 : tx < 0 ? 8.65 : 9.55;
       castle.add(makeCylinder(0.95, 1.14, towerH, 16, materials.cityWall, tx, towerH / 2, tz));
       castle.add(makeCylinder(1.16, 1.0, 0.3, 16, materials.cityWall, tx, towerH + 0.15, tz));
       const ring = new THREE.Group();
@@ -10339,6 +10408,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
 
+    // The round stair and rear solar break up the long square flanks.
+    for (const side of [-1,1]) {
+      const u = side * 3.56, v = side < 0 ? -.1 : 1.6;
+      const h = side < 0 ? 5.75 : 6.3;
+      castle.add(makeCylinder(1.29,1.45,h,16,materials.cityWall,u,h/2,v),
+        makeCylinder(1.53,1.41,.24,16,materials.darkStone,u,h,v),
+        makeCone(1.59,1.72,16,materials.cityRoof,u,h+.96,v),
+        makeSphere(.135,materials.gold,u,h+1.84,v));
+      architecture.light(castle,u+side*1.36,3.78,v,-side*Math.PI/2,materials.blue,architecture.glass,1.24);
+    }
     // Lantern roof on the keep makes Crownford visible over the curtain wall.
     const crown = makePitchedHouseRoof({
       width: 5.28, depth: 4.282, wallWidth: 4.834, wallDepth: 3.862, wallTop: 9.116,
@@ -10355,6 +10434,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     castle.add(makeCylinder(0.061, 0.076, 2.144, 6, materials.gold, 0, 11.971, keepZ));
     architecture.hangingFlag(castle, 0.575, 12.952, keepZ, materials.cityBannerRed, 1.204);
 
+    // Two shallow limestone treads lead to the painted doors.
+    castle.add(makeBox(3.44,.14,1.86,materials.cityWall,0,.27,-4),
+      makeBox(3.12,.14,1.43,materials.stone,0,.4,-3.8));
     // Step beyond the projecting plinth so its stone never covers the doors.
     const gateZ = keepZ - keepD / 2 - 0.459;
     castle.add(makeBox(2.678, 3.329, 0.612, materials.darkStone, 0, 1.878, gateZ + 0.17));
@@ -10367,9 +10449,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const px = side * 2.229;
       castle.add(makeBox(0.131, 0.157, 0.354, materials.darkLeather, px, 5.791, -2.613));
       architecture.hangingFlag(castle, px, 5.78, -2.777, side < 0 ? materials.blue : materials.cityBannerRed, 1.513);
-      for (const pos of [-1.238, 0.684, 2.61]) {
-        architecture.light(castle, side * 3.588, 4.646, pos, -side * Math.PI / 2, materials.blue, architecture.blue, 1.471);
-      }
+      architecture.light(castle, side*3.588, 4.646, side < 0 ? 1.95 : -1.24,
+        -side*Math.PI/2, materials.blue, architecture.blue, 1.471);
     }
     architecture.disc(castle, 0, 5.348, -2.53, 0.869, materials.cityRoof, 0.151);
     architecture.sun(castle, 0, 5.348, -2.648, 0.794);
@@ -10453,7 +10534,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // ground level 0, so the cobble and carved stones sit on the rendered
     // terrain at the (randomized, possibly elevated) city center.
     const baseY = explorationGroundLocalY(x, z);
-    const plaza = makeBox(24, 0.075, 24, materials.darkStone, x, baseY + 0.04, z);
+    const plaza = makeCylinder(12.6, 12.8, .13, 36, materials.darkStone, x, baseY + .01, z);
     const crossA = makeBox(34, 0.06, 5.2, materials.cityWall, x, baseY + 0.08, z);
     const crossB = makeBox(5.2, 0.06, 34, materials.cityWall, x, baseY + 0.085, z);
     group.add(plaza, crossA, crossB);
@@ -10525,9 +10606,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     group.add(mapTable, mapTop, ...tableLegs);
     addExplorationCollider(...footprint(mapTable, 2.6, 1.175));
 
-    for (let i = 0; i < 6; i += 1) {
-      const angle = (i / 6) * TAU + random() * 0.18;
-      addExplorationRock(group, x + Math.cos(angle) * (16.8 + random() * 1.4), z + Math.sin(angle) * (16.8 + random() * 1.4), random);
+    // Retain the six seeded stone clusters in the outer gardens so that
+    // old saves keep the same world stream, with clear streets in the centre.
+    for (const [u,v] of [[-33,-13],[-32,-10],[-3,31],[1,30],[28,12],[30,10]]) {
+      const angle = random()*TAU;
+      addExplorationRock(group, x+u+Math.cos(angle)*random(), z+v+Math.sin(angle)*random(), random);
     }
   }
 
@@ -10570,12 +10653,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.city = city;
     game.exploration.villages.push(city);
 
-    addCityPavement(group, x, z, 44, 44);
-    addCityPavement(group, x, z - 28, 5, 32);
-    addCityPavement(group, x, z - 43.6, 9.8, 5.4);
-    addCityPavement(group, x - 28, z, 28, 4.2, Math.PI / 2);
-    addCityPavement(group, x + 28, z, 28, 4.2, Math.PI / 2);
-
+    city.grounds = addCityGrounds(group, city);
     addCityWalls(group, x, z, settlement.crownford);
 
     addWayfinderBeacon(group, x, z, random);
@@ -10602,9 +10680,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const cityBenchZ = z + 5.4;
     addPotionBench(group, city, cityBenchX, cityBenchZ, Math.atan2(-(x - cityBenchX), -(z - cityBenchZ)));
 
-    game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x - 9, game.exploration.origin.z + z - 12, random, 9.5, "Marshal Rowan Vale", "cityWrits", "city"));
+    game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x - 9, game.exploration.origin.z + z - 12, random, 5.2, "Marshal Rowan Vale", "cityWrits", "city"));
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x + 25, game.exploration.origin.z + z - 14.5, random, 8.5, "Sister Edda", "citySanctuary", "city"));
-    const mason = createFriendlyNpc(game.exploration.origin.x + x - 23, game.exploration.origin.z + z + 8, random, 9.5, "Mason Vale", null, "city");
+    const mason = createFriendlyNpc(game.exploration.origin.x + x - 23, game.exploration.origin.z + z + 6, random, 3.6, "Mason Vale", null, "city");
     mason.serviceType = "dungeon";
     mason.dungeonId = BELLWATER_DUNGEON_ID;
     game.npcs.push(mason);
@@ -10628,14 +10706,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.arenaCity = city;
     game.exploration.villages.push(city);
 
-    addCityPavement(group, x, z, 52, 38);
-    // Approach sequence: road -> gate plaza -> west gatehouse (at z - 18,
-    // where the Crownford road actually arrives; the old layout ran the road
-    // into a blind wall) -> processional way to the ring mouth.
-    addCityPavement(group, x - 37, z - 18, 10, 12);
-    addCityPavement(group, x - 33, z - 18, 16, 5.4);
-    addCityPavement(group, x - 18.6, z - 8.6, 26, 3.6, Math.atan2(-17.2, 15.9));
-
+    city.grounds = addCityGrounds(group, city);
     addCityWalls(group, x, z, settlement.crownring);
 
     // Arena core. The whole city sits inside the preset flat zone, so one
@@ -10828,10 +10899,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addTrainingDummy(group, x + 19.5, z - 12.5, -0.6, 1);
     addTrainingDummy(group, x + 23, z - 9.8, 0.5, 0.96);
     addBench(group, x + 17.6, z - 8.6, Math.PI / 2 + 0.2);
-    addBarrel(group, x + 25.8, z - 7.6, 0.3, 0.85);
-    addCrateStack(group, x + 25.6, z - 15.6, 0.15, 0.8);
-    addCart(group, x + 22.5, z - 18.9, -1.25, 0.86);
-    const rack = makeDecorGroup(group, x + 26.6, z - 12.2, Math.PI / 2, 1, 1.44, [[.95, .16]]);
+    addBarrel(group, x + 25.4, z - 6.6, 0.3, 0.85);
+    addCrateStack(group, x + 21.8, z - 15.4, 0.15, 0.8);
+    addCart(group, x + 14.5, z - 18.5, -1.25, 0.86);
+    const rack = makeDecorGroup(group, x + 25.1, z - 10.5, Math.PI / 2, 1, 1.44, [[.95, .16]]);
     for (const rx of [-0.8, 0.8]) {
       rack.add(makeBox(0.12, 1.5, 0.12, materials.wood, rx, 0.75, 0));
     }
@@ -10883,8 +10954,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const dx = localX - village.localX, dz = localZ - village.localZ;
       const plan = settlement[village.id];
       if (plan?.halfX) {
-        // A round exclusion zone leaves trees inside square corners. Reserve
-        // the outer walk and the entire paved approach, including its apron.
+        // Allow room for the outer walk and the full approach apron.
         if (Math.abs(dx) < plan.halfX + 9 && Math.abs(dz) < plan.halfZ + 9) return true;
         if (plan.entrance === "west" && Math.abs(dz - plan.offset) < 9 && Math.abs(dx + plan.halfX) < 21) return true;
         if (plan.entrance === "north" && Math.abs(dx) < 10 && Math.abs(dz + plan.halfZ) < 21) return true;
@@ -11438,6 +11508,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addCrownfordCity(group,ford.x,ford.z,random);
     const ring=townSite("crownring",158+random()*7,48+random()*6);
     addCrownringCity(group,ring.x,ring.z,random);
+    const { city, arenaCity } = game.exploration;
+    addCityResidents(city,arenaCity);
+    game.exploration.duties = cityActivities(city.grounds,arenaCity.grounds,getQuest("watchBells"),getQuest("quickstep"));
+    game.exploration.duties.paint(0,0,true);
     if (progression.exploration.townLayout===1) {
       for (const town of game.exploration.villages) {
         if (game.exploration.discovered.has(town.id)) game.exploration.atlas.uncover(town.localX,town.localZ,town.radius+12);
@@ -11588,6 +11662,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       for (const site of game.exploration.delves) stockDelve(site);
     }
     const excludeRoots = [
+      city.grounds.dynamic, arenaCity.grounds.dynamic,
       game.exploration.moonGarden.root,
       ...game.exploration.landmarkRotors,
       ...game.exploration.hoards.map(item => item.art.group),
@@ -19388,7 +19463,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     npc.retarget -= dt;
     const targetDx = npc.group.position.x - npc.target.x;
     const targetDz = npc.group.position.z - npc.target.z;
-    if (npc.retarget <= 0 || targetDx * targetDx + targetDz * targetDz < 0.45 * 0.45) {
+    const arrived = targetDx * targetDx + targetDz * targetDz < .45 ** 2;
+    if (npc.rounds) {
+      if (arrived && npc.retarget > 0) {
+        if (npc.stopYaw != null) applyActorVisualYaw(npc.group,npc.stopYaw,dt);
+        return false;
+      }
+      if (npc.retarget <= 0) {
+        const index = npc.stopIndex || 0;
+        const {x,z,yaw} = npc.rounds[index];
+        npc.stopIndex = (index+1)%npc.rounds.length;
+        npc.stopYaw = yaw;
+        npc.target.set(x,explorationGroundWorldY(x,z),z);
+        npc.retarget = 3 + Math.hypot(npc.target.x-npc.group.position.x,npc.target.z-npc.group.position.z)/1.05;
+      }
+    } else if (npc.retarget <= 0 || arrived) {
       pickWalk(npc.group.position,npc.home,npc.target,npc.homeRadius,walkingGrade);
       npc.retarget = 2 + Math.random() * 3.5;
     }
@@ -19511,6 +19600,38 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function canUpdateWildQuests() {
     return !game.exploration.windRun && game.state === "playing" && questDialog.hidden && benchDialog.hidden && !visit.active
       && !signs.active && !chat.open && completionScreen.hidden && !document.hidden;
+  }
+
+  function updateDuties(dt) {
+    const duties = game.exploration.duties;
+    if (!duties) return;
+    duties.paint(dt,sceneryTime,quietMotion.checked);
+    if (!canUpdateWildQuests()) return;
+    const event = duties.tick(dt,player.position,isPlayerMounted(),!(player.jump?.rise > .05));
+    if (!event) return;
+    if (event.message) {
+      showBanner(event.message,1.8);
+      updateQuestLog();
+      return;
+    }
+    spawnImpact(player.group.position,0xffdc80,10,"boon");
+    playTone(event.note,.82,{gain:.09});
+    if (event.bell) {
+      event.mark.swing = 1;
+      playTone(event.note*2.01,1.2,{gain:.04});
+      updateQuestProgress("watchBells",1);
+      const post = duties.target(getQuest("watchBells"));
+      if (post) showBanner(event.mark.name+" · Next bell at "+post.name.toLowerCase(),2);
+    } else if (event.time) {
+      const save = progression.exploration;
+      const best = !save.quickstepBest || event.time < save.quickstepBest;
+      if (best) save.quickstepBest = event.time;
+      const quest = getQuest("quickstep");
+      if (quest.state === "active") updateQuestProgress(quest.id,quest.target);
+      else if (best) saveProgress();
+      showBanner("Quickstep · "+event.time.toFixed(2)+" s"+(best ? " · Personal best" : "")
+        +(quest.state === "ready" ? " · Return to Orrin" : ""),3);
+    } else updateQuestLog();
   }
 
   function updateWildSites(dt) {
@@ -20964,12 +21085,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateCompass();
       if (game.mode === "exploration") {
         updateDelves(dt);
+        if (player.passage || localPlayerInSharedActivity() || game.exploration.sky?.air)
+          game.exploration.duties?.interrupt();
         if (game.exploration.sky?.air) {
           updateHorse(dt);
           updateTalkPrompt();
         } else if (!player.passage && !localPlayerInSharedActivity()) {
           updateExplorationGoals();
           updateQuestItems(dt);
+          updateDuties(dt);
           gatherTreasure();
           updateHerbNodes(dt);
           for (const bench of game.exploration.potionBenches) {
