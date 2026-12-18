@@ -88,7 +88,8 @@ import { buildDelve } from "./systems/delveArt.js";
 import { indexScenery, shoulderRig, blocksLens } from "./systems/sightlines.js?v=20261216-groves";
 import { cutHorizon } from "./systems/skyline.js?v=20261216-air";
 import { cutFir, meadowTuft, plantVerge } from "./systems/hedgerows.js";
-import { makeInkPass, makeMiniaturist } from "./systems/woodcut.js?v=20261216-air";
+import { makeInkPass, makeMiniaturist } from "./systems/woodcut.js?v=20261218-ink";
+import { createSessionLoad } from "./systems/sessionLoad.js";
 import { makePrintShop } from "./systems/printShop.js";
 import { poseVillager, createCrowd, advanceMount, startVault, advanceVault, ridePosture } from "./systems/valleyMotion.js";
 import { createValleyFolk } from "./systems/valleyFolk.js";
@@ -196,6 +197,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const root = document.getElementById("game");
   const hud = document.getElementById("hud");
   const overlay = document.getElementById("overlay");
+  const loadPanel = document.getElementById("sessionLoad");
+  const sessionLoad = createSessionLoad(loadPanel, overlay);
   const overlayCopy = document.getElementById("overlayCopy");
   const startButton = document.getElementById("startButton");
   const restartButton = document.getElementById("restartButton");
@@ -2475,7 +2478,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     captureExplorationProgress();
-    writeProgressionToStorage();
+    // A failed first render must not overwrite the player's last good save.
+    if (!sessionLoad.active) writeProgressionToStorage();
   }
 
   function applySavedExplorationProgress() {
@@ -21270,6 +21274,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Bound catch-up to avoid skipping telegraphs after a suspended tab.
     const dt = Math.min(clock.getDelta(), 0.1);
     padInput.update(dt);
+    if (sessionLoad.active) {
+      const rendered = sessionLoad.advance(() => drawFrame(dt, frameStartedAt));
+      if (rendered && sessionIsActive() && game.mode === "exploration") writeProgressionToStorage();
+      if (!sessionLoad.active) updateHandheldVisibility();
+      return;
+    }
+    drawFrame(dt, frameStartedAt);
+  }
+
+  function drawFrame(dt, frameStartedAt) {
     // The title screen completely covers the canvas. Avoid drawing the
     // world (and rebuilding its shadows) while the player is in setup.
     if (game.state === "menu") { updateAmbienceAndMusic(); return; }
@@ -21428,7 +21442,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function canUseHandheldControls() {
-    return (!player.passage || player.passage.kind === "arrival") && !signs.active && !visit.active && !handheldIsPortrait() && game.state === "playing" && !atBell() && questDialog.hidden && benchDialog.hidden
+    return !sessionLoad.active && (!player.passage || player.passage.kind === "arrival") && !signs.active && !visit.active && !handheldIsPortrait() && game.state === "playing" && !atBell() && questDialog.hidden && benchDialog.hidden
       && !chat.open && completionScreen.hidden && handheldJournal.hidden;
   }
 
@@ -21719,22 +21733,48 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function beginPlay() {
+    if (sessionLoad.active) return;
     if (handheldIsPortrait()) { syncHandheldOrientation(); return; }
-    handheldInput?.reset();
-    syncPlayerName();
-    if (game.menuPhase === "soloSetup") {
-      if (savedActiveGame() && !confirmReplace.checked) return;
-      closeJourneyTutorial();
-      resetLocalProgression();
-    } else if (online.role && !online.connected) {
+    const phase = game.menuPhase, client = online.client;
+    const fresh = phase === "soloSetup";
+    const trials = phase === "trialSetup";
+    if (fresh && savedActiveGame() && !confirmReplace.checked) return;
+    if (online.role && !online.connected) {
       updateOnlineStatus("Waiting for connection");
       return;
     }
-    game.pausedFromPlay = false;
-    const trials = game.menuPhase === "trialSetup";
+    handheldInput?.reset();
+    clearAttackInput();
+    syncPlayerName();
+    if (fresh) closeJourneyTutorial();
+    // Pointer lock needs the original user gesture, before we yield to paint.
     if (!trials) requestGamePointerLock();
-    resetGame();
-    if (trials) startCrownringArenaActivity();
+    const previous = progression;
+    sessionLoad.start({
+      destination: trials || game.mode !== "exploration" ? "The Crownring" : "Crownford Valley",
+      message: phase === "landing" ? "Resuming your journey…"
+        : online.role === "join" ? "Joining your party…" : "Preparing your journey…",
+      quiet: quietMotion.checked,
+      build() {
+        if (game.menuPhase !== phase || online.client !== client || (online.role && !online.connected) || handheldIsPortrait()) {
+          document.exitPointerLock?.();
+          return false;
+        }
+        if (fresh) resetLocalProgression();
+        game.pausedFromPlay = false;
+        resetGame();
+        if (trials) startCrownringArenaActivity();
+        return true;
+      },
+      failed(error) {
+        console.error("Ironhold session failed", error);
+        progression = previous;
+        game.state = "menu";
+        if (online.role) closeOnlineConnection();
+        returnToLanding();
+        setSessionNote("Could not load the world. Try again or reload the game.");
+      }
+    });
   }
 
   function requestGamePointerLock() {
@@ -21770,6 +21810,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const passage = document.getElementById("passage");
     const keyboard = document.getElementById("padKeyboard");
     function screen() {
+      if (sessionLoad.active) return loadPanel;
       if (keyboard.open) return keyboard;
       if (marketRoot.open) return marketRoot;
       const modal = dialogs.find(dialog => dialog.open);
@@ -21877,7 +21918,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
     padMenu = createGamepadMenu({ back, journal, placePin: placeMapPin, rotate: marketPreview.rotate, station: houses.interact });
     padInput = createGamepadInput({
-      navigator, screen, preference: () => prompts.value, onMenu: padMenu.update, onAction: act, onLook: turnCamera,
+      navigator, screen, preference: () => prompts.value, onAction: act, onLook: turnCamera,
+      onMenu(root, ...args) {
+        if (root !== loadPanel) padMenu.update(root, ...args);
+      },
       onLoss() {
         if (game.state === "playing") openSessionMenu();
       },
@@ -21953,7 +21997,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     window.addEventListener("pointerdown", unlockAudio, { once: true });
     window.addEventListener("keydown", unlockAudio, { once: true });
     window.addEventListener("keydown", event => {
-      if (padMenu.editing) return;
+      if (sessionLoad.active || padMenu.editing) return;
       if (chat.open) {
         // Chat input is focused: let it own the keyboard so typing never
         // moves, attacks, or triggers abilities. The input's own listener
@@ -22425,7 +22469,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       checkpoint: saveProgress,
       guest: () => readSetting(saveKey) ? loadProgression() : null,
       fresh: defaultProgression,
-      canApply: () => game.menuPhase === "landing" && !sessionIsActive() && !roomIsOpen(),
+      canApply: () => !sessionLoad.active && game.menuPhase === "landing" && !sessionIsActive() && !roomIsOpen(),
       apply(save) {
         progression = normalizeProgression(save);
         setPlayerCharacter(savedActiveGame()?.character || "knight", true);

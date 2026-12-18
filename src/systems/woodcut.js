@@ -19,7 +19,9 @@ export function makeInkPass(renderer) {
       void main() { st = uv; gl_Position = vec4(position.xy, 0., 1.); }
     `,
     fragmentShader: `
-      uniform sampler2D dye, relief;
+      // Low-precision depth samples turn a gentle slope into regular steps,
+      // which the contour pass mistakes for silhouettes on mobile GPUs.
+      uniform highp sampler2D dye, relief;
       uniform vec2 pixel, planes;
       uniform vec3 fogColor;
       uniform float fogDensity;

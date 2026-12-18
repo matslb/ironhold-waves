@@ -734,8 +734,40 @@ canvas {
   color: var(--ink);
 }
 
-#overlay.hidden {
+#overlay.hidden, #sessionLoad[hidden] {
   display: none;
+}
+
+#sessionLoad {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: end center;
+  padding: 0 4vw calc(8vh + env(safe-area-inset-bottom));
+  background:
+    linear-gradient(180deg, #05112626 20%, #06132955 48%, #061429ef 84%, #061429),
+    url("../assets/textures/suncrest.jpg") center 42% / cover no-repeat #061429;
+  color: #ffdfa0;
+  text-align: center;
+  text-shadow: 0 2px 8px #030d20;
+  touch-action: none;
+}
+.load-caption { display: grid; justify-items: center; gap: clamp(6px, 1.5vh, 14px); }
+.load-caption strong { font: bold clamp(24px, min(5vw, 7.2vh), 64px)/1.1 Georgia, serif; }
+.load-caption span { color: #fff4d6; font: 650 clamp(13px, 2vh, 19px)/1.35 system-ui, sans-serif; }
+.load-emblem { display: flex; align-items: center; gap: 14px; }
+.load-emblem::before, .load-emblem::after {
+  content: "";
+  height: 1px;
+  width: clamp(70px, 13vw, 210px);
+  background: linear-gradient(90deg, transparent, #efbf6c);
+}
+.load-emblem::after { transform: rotate(180deg); }
+.load-emblem svg { width: clamp(30px, 6.5vh, 60px); fill: none; stroke: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  #sessionLoad:not(.quiet) .load-emblem svg { animation: turn-sun 6s linear infinite; }
+  @keyframes turn-sun { to { transform: rotate(360deg); } }
 }
 
 .start-card {

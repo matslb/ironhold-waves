@@ -197,7 +197,11 @@ test("the standard ink pass applies fog once and restores the direct rendering s
       if (fails) throw new Error("cancel render");
       if (layer === scene) samples.push([!!target,scene.fog.density]);
       else {
-        const {fogColor,fogDensity} = layer.children[0].material.uniforms;
+        const ink = layer.children[0].material;
+        // A lowp depth sampler bands smooth floors on mobile before the
+        // fragment shader can convert depth to camera-space distance.
+        assert.match(ink.fragmentShader, /uniform\s+highp\s+sampler2D\s+[^;]*\brelief\b/);
+        const {fogColor,fogDensity} = ink.uniforms;
         assert.equal(fogColor.value.getHex(THREE.LinearSRGBColorSpace),0x90c3cf);
         samples.push([!!target,fogDensity.value]);
       }

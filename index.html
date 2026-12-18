@@ -37,6 +37,15 @@
 </head>
 <body>
   <div id="game"></div>
+  <section id="sessionLoad" role="status" aria-live="polite" aria-atomic="true" hidden>
+    <div class="load-caption">
+      <div class="load-emblem" aria-hidden="true">
+        <svg viewBox="0 0 64 64"><use href="#sunMark"/></svg>
+      </div>
+      <strong></strong>
+      <span></span>
+    </div>
+  </section>
   <dialog id="valleyMarket" hidden aria-label="Valley Market"></dialog>
   <div id="passage" role="status" hidden>
     <div><span></span><strong></strong></div>
@@ -422,9 +431,11 @@
     <section class="start-card panel">
       <div class="title-ornament" aria-hidden="true">
         <svg viewBox="0 0 64 64">
+          <g id="sunMark">
           <path d="M32 0l5 19 16-8-8 16 19 5-19 5 8 16-16-8-5 19-5-19-16 8 8-16-19-5 19-5-8-16 16 8Z" fill="currentColor" stroke="none"/>
           <circle cx="32" cy="32" r="12" stroke="#0a1c36" stroke-width="3"/>
           <path d="M32 25l4 7-4 7-4-7z" fill="#091c32" stroke="none"/>
+          </g>
         </svg>
       </div>
       <h1>Ironhold</h1>
