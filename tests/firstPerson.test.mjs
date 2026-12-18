@@ -27,6 +27,21 @@ test("switching views preserves the sight line at different screen shapes and he
   }
 });
 
+test("level first-person sight passes through each hero's standing eyes or visor", () => {
+  const camera = new THREE.PerspectiveCamera();
+  const feet = new THREE.Vector3(3, 7, -2);
+  for (const character of ["knight", "wizard", "ranger", "sentinel"]) {
+    const height = character === "knight" ? 2.17 : 2.125;
+    for (const [seat, bob] of [[0, 0], [1.61, .064]]) {
+      const base = feet.clone();
+      base.y += seat + bob;
+      placeEyes(camera, base, 0, 0, bob, character);
+      const sight = new THREE.Vector3(feet.x, feet.y + seat + height, feet.z - 1.5);
+      assert.ok(Math.abs(sight.project(camera).y) < 1e-9, character);
+    }
+  }
+});
+
 test("mounted view cancels saddle bounce and only clears overlapping bodies", () => {
   const camera = new THREE.PerspectiveCamera();
   const feet = new THREE.Vector3(5, 2, -7);

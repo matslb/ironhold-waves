@@ -3,6 +3,10 @@
 import { apparelDefs } from "../content/rpg.js";
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 
+// Neutral heights above the feet, shared by the face meshes and sight line.
+export const EYE_HEIGHT = 2.125;
+export const KNIGHT_VISOR_HEIGHT = 2.17;
+
 const finishes = new WeakMap();
 
 function dye(base, hex) {
@@ -264,7 +268,7 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
       [[0, 0.211], [0.066, 0.066], [0.032, -0.018], [0.042, -0.163], [0, -0.242], [-0.042, -0.163], [-0.032, -0.018], [-0.066, 0.066]], gold), 0, 2.182, -0.39);
     nose.rotation.x = -0.1;
     for (const side of [-1, 1]) {
-      facet(face, materials.fireCore, side * 0.121, 2.17, -0.325, 0.076, 0.018, 0.03);
+      facet(face, materials.fireCore, side * 0.121, KNIGHT_VISOR_HEIGHT, -0.325, 0.076, 0.018, 0.03);
       const vent = makeBox(0.023, 0.102, 0.024, ink, side * 0.127, 2.018, -0.309);
       vent.rotation.set(-0.15, -side * 0.32, side * 0.19);
       face.add(vent);
@@ -316,7 +320,7 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
       }
     }
     for (const side of [-1, 1]) {
-      facet(face, ink, side * 0.106, 2.125, -0.28, 0.047, 0.054, 0.024);
+      facet(face, ink, side * 0.106, EYE_HEIGHT, -0.28, 0.047, 0.054, 0.024);
       facet(face, wizard ? materials.lightningCore : ivory, side * 0.097, 2.137, -0.303, 0.013, 0.014, 0.008);
       const brow = facet(face, hair, side * 0.116, 2.196, -0.267, 0.094, wizard ? 0.036 : 0.019, 0.035);
       brow.rotation.set(0, -side * 0.3, side * 0.15);

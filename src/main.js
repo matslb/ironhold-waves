@@ -20714,7 +20714,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (first) {
       nearView = true;
       const bob = mounted ? (game.exploration.horse.motion?.bob || 0) : 0;
-      placeEyes(camera, player.group.position, game.cameraYaw, firstPersonPitch(), bob);
+      placeEyes(camera, player.group.position, game.cameraYaw, firstPersonPitch(), bob, player.character);
       return;
     }
     // Ease the shoulder, pitch limits and camera boom with the rider.
