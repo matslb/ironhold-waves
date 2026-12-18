@@ -190,7 +190,7 @@ export function createMarketView({ root, preview, select, trade, close }) {
   });
 
   return {
-    open(next) {
+    open(next, category) {
       state = next;
       item = null;
       const categories = [...new Set(state.items.map(entry => entry.category))];
@@ -203,7 +203,8 @@ export function createMarketView({ root, preview, select, trade, close }) {
       }));
       root.hidden = false;
       if (!root.open) root.showModal();
-      choose(categories[0]);
+      stage.prepend(preview);
+      choose(categories.includes(category) ? category : categories[0]);
       stock.querySelector('[aria-pressed="true"]').focus();
     },
     refresh(next) {

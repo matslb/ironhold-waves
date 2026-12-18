@@ -85,7 +85,7 @@ function renderHero(body, page, progress, touch, pad) {
     list.append(entry);
   }
   const gear = disclosure("Gear & perks", equipmentDefs[weaponId].name, gearIcon);
-  gear.append(el("p", "", "Buy weapons in the Market or earn them from quests and chests. Swap gear free in Journal → Gear."));
+  gear.append(el("p", "", "Buy weapons in the Market or earn them from quests and chests. Swap gear free in Journal → Loadout."));
   for (const id of [...kits, ...(progress.apparel || [])]) {
     const def = equipmentDefs[id] || apparelDefs[id];
     const line = el("p");
@@ -127,10 +127,10 @@ function renderControls(body, touch, pad) {
       [pad.LT+" · "+pad.RT, "Change page or category"], ["Right stick", "Scroll or turn market preview"], ["R3", "First / third person"], ["↓", "Party chat"], ["L3", "PvP standings"]]]
   ] : touch ? [
     ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Jump", "Leap over low rocks"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
-    ["Play", [["Hold attack", "Repeat attacks or draw your bow"], ["Drink", "Use a stored potion"], ["World", "Map, quests and gear"], ["Menu", "Settings and kits"], ["Chat", "Message your party"]]]
+    ["Play", [["Hold attack", "Repeat attacks or draw your bow"], ["Drink", "Use a stored potion"], ["Journal", "Map, quests and loadout"], ["Menu", "Settings and kits"], ["Chat", "Message your party"]]]
   ] : [
     ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["V", "First / third person"], ["Z · X", "Turn without the mouse"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["2 · 3", "Change kit · Change mount"], ["1", "Drink a stored potion"]]],
-    ["Play", [["Space", "Jump or climb on a flyer"], ["LMB", "Hold to repeat or draw a bow"], ["RMB · Shift", "Guard or class ability"], ["Q · F · C", "Class skills"], ["Tab · M", "Journal · Map"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["B", "PvP standings"], ["U", "Mute sound"], ["Esc", "Pause or go back"]]]
+    ["Play", [["Space", "Jump or climb on a flyer"], ["LMB", "Hold to repeat or draw a bow"], ["RMB · Shift", "Guard or class ability"], ["Q · F · C", "Class skills"], ["Tab · M", "Journal · Map"], ["1–9", "Switch journal pages"], ["Enter", "Chat with your party"], ["B", "PvP standings"], ["U", "Mute sound"], ["Esc", "Pause or go back"]]]
   ];
   const grid = el("div", "guide-controls");
   for (const [heading, rows] of groups) {
@@ -150,24 +150,24 @@ function renderControls(body, touch, pad) {
 }
 
 function renderWorld(body, rewards, touch, pad) {
-  const journal = pad ? "Press " + pad.View : touch ? "Tap World" : "Press Tab";
+  const journal = pad ? "Press " + pad.View : touch ? "Tap Journal" : "Press Tab";
   const yieldKey = pad ? "Use " + pad.Menu : touch ? "Use Menu" : "Press Y";
   const entries = [
     ["First steps", "Talk to villagers and follow the gold trail.", worldIcon,
       (pad ? "Press " + pad.X : touch ? "Tap Talk" : "Press E") + " near a villager. Choose what to track when you accept. " + journal + " → Quests to switch. Other quests still progress.",
       "Read signposts to reveal roads. Visit beacons to unlock solo travel from safe stops."],
     ["Moonwake Observatory", "Restore the northern sky.", worldIcon,
-      "Mark Moonwake in Places. Dismount at the central dial. Turn mirrors to light each star at once. Prisms split light and paired gold gears turn together.",
+      "Mark Moonwake on the Map. Dismount at the central dial. Turn mirrors to light each star at once. Prisms split light and paired gold gears turn together.",
       "Restore all three constellations to ride the starwhale. Steer through 14 stars for a first-crossing reward. Blue stars widen your reach. Catch all 20 in one flight to unlock the Starwhale mount."],
     ["Mounted combat", "Keep moving to charge your next strike.", actionIcons.slash,
-      journal + " → Gear → Mounts to choose a steed. Use your class skills in the saddle. Aim across your path to strike as you pass. A Ranger spurs the mount instead of rolling.",
+      journal + " → Mounts to choose a steed. Use your class skills in the saddle. Aim across your path to strike as you pass. A Ranger spurs the mount instead of rolling.",
       "Gallop 10 m without slowing. Your next primary attack spends the charge, even on a miss. The first hit gains 20% damage and your mount’s gift, or 45% damage on the Courser.",
       (pad ? "Press " + pad.A : touch ? "Tap Jump" : "Press Space") + " to clear small rocks and spider lunges on foot or on a ground mount. Flyers climb instead."],
     ["Above the clouds", "Three islands, three chimes.", worldIcon,
       "Ride the Skyhatched Drake or Starwhale. "+(pad ? "Hold "+pad.A+" to climb or "+pad.B+" to dive." : touch ? "Hold Rise or Dive." : "Hold Space to climb or Shift to descend.")+" Follow the compass above the clouds. Fly past the island rim to descend to the valley.",
       (pad ? "Hold "+pad.RT : touch ? "Hold Fire" : "Hold left click or J")+" facing a guardian. Dodge when the red ring closes. Drake breath hits harder within 17 m. A Starwhale note deflects one incoming bolt within 6 m. Clear the sky, land inside the golden circle and dismount. Walk to the chime. Each island pays once per player."],
-    ["Deep caverns", "Find four descents in Places → Mark a route.", worldIcon,
-      "Dismount at the glowing arch. Follow the compass to two gold fragments and defeat the guardian. At the last ladder, rescue a familiar and claim crowns and XP. Call one familiar at a time in Gear. Only direct hits can trigger its combat aid.",
+    ["Deep caverns", "Find four descents in Map → Mark a route.", worldIcon,
+      "Dismount at the glowing arch. Follow the compass to two gold fragments and defeat the guardian. At the last ladder, rescue a familiar and claim crowns and XP. Call one familiar at a time in Familiars. Only direct hits can trigger its combat aid.",
       "Green dots mark ladders. The first two lead out at any time. Keep your fragments when you leave or resume at the entrance. Underground hunts pay crowns directly."],
     ["Combat cues", "Dodge red. Strike gold. Flank blue shields.", actionIcons.block,
       "Leave the red area before it fills. A miss or interrupt exposes a gold diamond. The next hit deals 50% extra damage.",
@@ -189,11 +189,11 @@ function renderWorld(body, rewards, touch, pad) {
     ["Valley Market", "Spend crowns in your journal.", actionIcons.slash,
       "Walk or ride near fallen enemies to collect your crowns. Allies who helped get their own drops.",
       "Quests and trials pay directly. Complete treasure sets at beacons and in dungeon side halls for extra crowns.",
-      "Call the Giltwing Moth in Gear → Familiars and follow its golden glow. Only your moth reveals your hidden caches. Each player can collect the full set.",
+      "Call the Giltwing Moth in Familiars and follow its golden glow. Only your moth reveals your hidden caches. Each player can collect the full set.",
       "Your hero needs the listed level to buy a kit or apparel. Each swing or shot can trigger one kit effect. Kits belong to one class. Apparel and outfits are shared."],
     ["Dungeons", "Clear the halls. Find both seals.", actionIcons.slash,
       "Ask Mason Vale in Crownford for directions. Walk in or out at any time. Claim the altar after the last kill for XP and a first-clear boon.",
-      "Read the sealed door for a clue. Each player can loot the hidden cache and equip the find in Gear.",
+      "Read the sealed door for a clue. Each player can loot the hidden cache and equip the find in Attire.",
       "Cleared halls refill with one extra foe and 4 extra altar crowns per dungeon beaten, up to three."]
   ];
   const list = el("div", "guide-list guide-world");

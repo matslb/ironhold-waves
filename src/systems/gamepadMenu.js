@@ -47,7 +47,8 @@ function adjust(el, step) {
 }
 
 function scroll(root, current, delta) {
-  let el = current.closest("#helpPanel") ? document.getElementById("helpBody") : current;
+  let el = root.id === "handheldJournal" ? document.getElementById("journalDetails")
+    : current.closest("#helpPanel") ? document.getElementById("helpBody") : current;
   while (el && root.contains(el)) {
     if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
       const before = el.scrollTop;
@@ -149,7 +150,7 @@ export function createGamepadMenu({ back, placePin, rotate, station }) {
       return;
     }
     const mode = root.dataset.phase || root.dataset.mode;
-    const fromKeyboard = last === editor;
+    const returning = last === editor || (last?.id === "valleyMarket" && root.id === "handheldJournal");
     const changed = last !== root || phase !== mode;
     if (changed) {
       last = root;
@@ -175,7 +176,8 @@ export function createGamepadMenu({ back, placePin, rotate, station }) {
     }
     if (root.id === "visit" && pressed("X")) return station();
     if (root.id === "moonwake" && mode === "flying") return;
-    if (root.id === "valleyMarket" && right.x) rotate(right.x * dt * 4);
+    if (right.x && (root.id === "valleyMarket" || (root.id === "handheldJournal" &&
+        root.querySelector(".gear-stage canvas")?.getClientRects().length))) rotate(right.x * dt * 4);
     let current = document.activeElement;
     const bump = Number(pressed("RB")) - Number(pressed("LB"));
     const page = Number(pressed("RT")) - Number(pressed("LT"));
@@ -188,7 +190,7 @@ export function createGamepadMenu({ back, placePin, rotate, station }) {
 
     const items = [...root.querySelectorAll(targets)].filter(visible);
     if (!items.length) return;
-    if ((changed && !fromKeyboard) || !items.includes(current)) {
+    if ((changed && !returning) || !items.includes(current)) {
       current = preferred(root) || (items.includes(current) ? current : items[0]);
       focus(current);
     }

@@ -13,10 +13,10 @@ import { createRoomConnection } from "./systems/roomConnection.js";
 import { isAcquiredQuest, heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
 import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
 import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
-import { createFieldGuide } from "./systems/fieldGuide.js";
+import { createFieldGuide, guideSkills } from "./systems/fieldGuide.js";
 import { familiars, familiarId, selectedFamiliar, claimBond, assistTarget, seekGold } from "./systems/familiars.js";
 import { createFamiliar, followHero } from "./systems/familiarArt.js";
-import { renderJournalGear } from "./systems/journalGear.js";
+import { heroBoons, renderJournalGear, updateJournalVitals, updateJournalEffects } from "./systems/journalGear.js";
 import { readPurse, marketApparel, marketState, tradeItem, barding, questPay, vaultPay, altarPay, huntPay,
   wavePay, hoards, collectHoard, credit } from "./systems/market.js";
 import { createMarketView } from "./systems/marketView.js";
@@ -2645,7 +2645,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     applyStoredPotion(item);
     saveProgress();
     updateHud();
-    if (!handheldJournal.hidden) showJournalGear();
+    if (!handheldJournal.hidden && heroPage) {
+      updateJournalVitals(heroPage, player);
+      const next = potionSlotButtons.find(button => !button.disabled);
+      (next || document.getElementById("gearTab")).focus({preventScroll:true});
+    }
     return true;
   }
 
@@ -2772,7 +2776,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (!progression.exploration.guidanceSeen) {
       if (padLabels) return padLabels.X + " talk  ·  " + padLabels.View + " journal  ·  " + padLabels.Menu + " for controls";
-      return handheldMode ? "Follow the gold arrow to Sella. Tap World to choose your next stop."
+      return handheldMode ? "Follow the gold arrow to Sella. Tap Journal to choose your next stop."
         : "WASD move  ·  E talk  ·  M map  ·  V view";
     }
     if (player.character === "knight" && !hasAbility("bash")) {
@@ -6170,7 +6174,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (kind==="claim") {
       payCrowns(plan.crowns);
       awardExplorationXp(plan.xp);
-      const call = saved.familiar === plan.id ? " follows you" : " rescued · Call in Gear";
+      const call = saved.familiar === plan.id ? " follows you" : " rescued · Call in Familiars";
       showBanner(familiars[plan.id].name+call+" · +"+fieldXp(plan.xp)+" XP · +"+plan.crowns+" crowns",5);
     } else showBanner(enter ? plan.name+" · Gather both gold fragments and defeat "+plan.boss : "Back in Suncrest Vale",4);
     playSfx(kind === "claim" ? "level" : "cavern");
@@ -6398,14 +6402,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const stat = plan.firstClearBoon;
       const resource = player.maxGuard ? "Guard" : player.character === "wizard" ? "Magica" : player.character === "ranger" ? "Focus" : "Vigor";
       showBanner("+"+fieldXp(plan.clearXp)+" XP"+(boon ? " · +"+stat.health+" HP · +"+(player.maxGuard ? stat.guard : stat.mana)+" "+resource : "")+
-        (nextSite ? " · "+nextSite.name+" in Places" : ""),4);
+        (nextSite ? " · "+nextSite.name+" on the Map" : ""),4);
     } else {
       const reward = claimDelveGear(plan.theme);
       if (!reward) return true;
       payCrowns(vaultPay);
       syncDelve(site);
       const worn = getCharacterProgress().equipment.apparel === plan.theme;
-      showBanner(reward.name+(worn ? " · Worn · "+reward.summary : " · Journal → Gear"),4);
+      showBanner(reward.name+(worn ? " · Worn · "+reward.summary : " · Journal → Attire"),4);
     }
     playSfx("beacon",1);
     spawnImpact(player.group.position,0xffd377,18,"boon");
@@ -8838,13 +8842,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   let journalDirect = false;
   let nearbyMap = true;
 
+  const gearBook = document.getElementById("journalGear");
+  const atlasPanel = document.getElementById("atlas");
+  let heroPage;
+  journalTabs.forEach((tab, i) => {
+    tab.setAttribute("aria-keyshortcuts", String(i + 1));
+    tab.title = tab.textContent.trim() + " · " + (i + 1);
+  });
+
   function turnPage(tab, focus = false) {
+    if (!tab || tab.hidden) return;
+    heroPage = tab.hasAttribute("data-hero-page") ? document.getElementById(tab.getAttribute("aria-controls")) : null;
+    atlasPanel.hidden = !!heroPage;
+    gearBook.hidden = !heroPage;
     for (const button of journalTabs) {
       const selected = tab === button;
       button.setAttribute("aria-selected", String(selected));
       button.tabIndex = selected ? 0 : -1;
       document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
     }
+    if (gearBook.contains(previewCanvas)) marketPreview.close();
+    if (heroPage) showJournalGear();
+    else drawAtlas();
     journalDetails.scrollTop = 0;
     if (focus) {
       playSfx("page",.72);
@@ -8861,7 +8880,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function drawAtlas() {
     const world = game.exploration;
-    if (handheldJournal.hidden || localPlayerInSharedActivity()) return;
+    if (handheldJournal.hidden || atlasPanel.hidden || localPlayerInSharedActivity()) return;
     const contacts = progression.exploration.contacts.map(resident).filter(Boolean)
       .map(npc => ({ name:npc.name, point:npc.group.position }));
     const allies = [...online.remotePlayers.values()].filter(p => p.playing && p.group).map(p => p.group.position);
@@ -8922,7 +8941,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!marketRoot.open) return;
     market.close();
     marketPreview.close();
-    marketButton.focus({preventScroll:true});
+    showJournalGear();
+    const link = marketOrigin && heroPage?.querySelector('[data-market="' + marketOrigin + '"]');
+    (link || marketButton).focus({preventScroll:true});
+    marketOrigin = null;
   }
 
   const market = createMarketView({
@@ -8956,29 +8978,77 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       playSfx(item.owned ? "equip" : "crowns",.98);
       sendOnlineMessage({kind:"state",state:serializePlayerState()});
       updateHud();
-      showJournalGear();
       purseBalance.textContent = purse.balance;
       market.refresh(currentMarket(item.owned ? "Equipped" : "Bought & equipped"));
     }
   });
 
-  function openMarket() {
+  let marketOrigin;
+  function openMarket(category) {
     if (game.state !== "paused" || handheldJournal.hidden) return;
     playSfx("ui",.8);
-    market.open(currentMarket());
+    marketOrigin = category;
+    market.open(currentMarket(), category);
   }
-  marketButton.addEventListener("click", openMarket);
+  marketButton.addEventListener("click", () => openMarket());
+
+  let journalAvailability, journalXp, journalEffectsKey, journalUpdateIn = 0;
+  function gearAvailability() {
+    return [getCharacterLevel(), kitChangeBlocked(), mountChangeReason(), player.health <= 0].join("|");
+  }
+
+  // Room combat continues behind the journal. Refresh counters in place.
+  // Only a new level or a change to swap restrictions needs new controls.
+  function updateRoomJournal(dt) {
+    if (handheldJournal.hidden || marketRoot.open) return;
+    journalUpdateIn -= dt;
+    if (journalUpdateIn > 0) return;
+    journalUpdateIn = .2;
+    if (journalXp !== getCharacterProgress().xp) {
+      updateJournalLevel();
+      updatePotionInventoryUi();
+    }
+    if (!heroPage) return;
+    updateJournalVitals(heroPage, player);
+    if (heroPage.id === "buffsPage") {
+      const active = activeCombatEffects();
+      const key = JSON.stringify(active);
+      if (journalEffectsKey !== key) updateJournalEffects(heroPage, active);
+      journalEffectsKey = key;
+    }
+    if (journalAvailability !== gearAvailability()) {
+      const focused = document.activeElement;
+      const inside = heroPage.contains(focused);
+      const open = heroPage.querySelector("#otherWeapons:not([hidden])");
+      const skills = [...heroPage.querySelectorAll("details[open]")].map(entry => entry.dataset.skill);
+      const buttons = "button, summary";
+      const index = [...heroPage.querySelectorAll(buttons)].indexOf(focused);
+      showJournalGear();
+      if (open) heroPage.querySelector("[aria-controls=otherWeapons]")?.click();
+      for (const skill of skills) heroPage.querySelector('[data-skill="' + skill + '"]').open = true;
+      if (inside) {
+        const target = heroPage.querySelectorAll(buttons)[index];
+        (target && !target.disabled ? target : journalTabs.find(tab => tab.tabIndex === 0)).focus({preventScroll:true});
+      }
+    }
+  }
 
   function showJournalGear() {
-    const root = document.getElementById("journalGear");
+    if (handheldJournal.hidden || !heroPage || marketRoot.open) return;
+    const root = heroPage;
+    journalAvailability = gearAvailability();
+    journalEffectsKey = null;
     const character = player.character;
     const equipped = equippedWeapon();
     const { equipment, unlockedApparel } = getCharacterProgress();
     const apparel = unlockedApparel.map(id => ({ id, ...apparelDefs[id], marketIcon:apparelDefs[id].price ? id : "" }));
     const save = progression.exploration;
-    const outfits = currentMarket().items.filter(item => item.category === "Outfits" && item.owned)
+    const stock = currentMarket().items;
+    const finery = stock.filter(item => ["Armor","Coats"].includes(item.category) && item.equipped)
+      .map(item => ({...item, marketIcon:item.category}));
+    const outfits = stock.filter(item => item.category === "Outfits" && item.owned)
       .map(item => ({...item,marketIcon:item.price ? item.id : "Outfits"}));
-    const companions = caverns.map(({id,name,level,boss}) => {
+    const companions = caverns.filter(plan => familiars[plan.id]).map(({id,name,level,boss}) => {
       const owned = !!selectedFamiliar(save,id);
       return {id,...familiars[id],owned,tracked:route?.label===name,
         detail:owned && id === "glowroot" ? mothClue(save.purse)
@@ -8987,9 +9057,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
     function redraw(id) {
       showJournalGear();
-      root.querySelector('[data-kit="' + id + '"]')?.focus({preventScroll:true});
+      const target = root.querySelector('[data-kit="' + id + '"]');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:"nearest"});
     }
-    const {abilities} = helpClassGuide.find(c => c.character === character);
+    const guide = helpClassGuide.find(c => c.character === character);
+    const { abilities } = guide;
     const costs = abilities.flatMap(({id, touch}) => {
       const key = Object.keys(defaultCombatTuning).find(key => key.startsWith(id) && key.endsWith("Cost"));
       return key ? [{key, label:touch, unlock:abilityUnlockLevel(id)}] : [];
@@ -9000,8 +9073,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const tuning = combatTuningFor(character, { weaponId:id });
       const bonus = upgrade ? (level < upgrade.level ? "Lv " + upgrade.level : "Trained") + " · " + upgrade.summary : "";
       const prices = costs.map(({key, label, unlock}) =>
-        label + " " + tuning[key] + (unlock > level ? " (Lv " + unlock + ")" : "")).join(" · ");
-      return { id, name, summary, affix, detail:[detail, prices, bonus].filter(Boolean).join(" · ") };
+        label + " " + tuning[key] + (unlock > level && !localGodModeEnabled() ? " (Lv " + unlock + ")" : "")).join(" · ");
+      return { id, name, summary, affix, detail:[detail, prices && guide.resource + " costs · " + prices, bonus].filter(Boolean).join(" · ") };
     });
     const perks = getCharacterProgress().perks.map(id => {
       const {name, rank, next, savings} = perkAtLevel(id, level);
@@ -9020,11 +9093,33 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         summary:owned.includes(id) ? mountQuality(id,hasRoadwardenTack()) : hint,
         detail:charge.name + " · " + charge.detail };
     });
+    const skills = guideSkills(guide, {level, unlocked:localGodModeEnabled(), tuning:combatTuningFor()}, handheldMode, padLabels);
+    for (const skill of skills) if (skill.id === "potion") skill.cooldown = player.potionCooldownMax;
+    const effects = activeEffectEntries();
     renderJournalGear(root, {
+      guide, level, skills, finery, pad:!!padLabels,
+      active:effects.filter(entry => entry.group === "active"),
+      bonuses:effects.filter(entry => entry.group === "gear"),
+      boons:effects.filter(entry => entry.group === "boon"),
+      browse:openMarket,
+      preview(id, category) {
+        marketPreview.select({id:category === "Coats" ? save.purse.coat || "saddle" : id, category});
+        return previewCanvas;
+      },
+      go(page, target) {
+        turnPage(document.getElementById(page + "Tab"), true);
+        if (!target) return;
+        const skill = heroPage.querySelector('[data-skill="' + target + '"]');
+        if (skill) skill.open = true;
+        const focus = skill?.querySelector("summary") || heroPage.querySelector('[data-kit="' + (save.purse.skin || "plain") + '"]');
+        focus?.focus({ preventScroll:true });
+        focus?.scrollIntoView({block:"nearest"});
+      },
       stable, activeMount:owned.length ? currentMountId() : "", mountBlocked:mountChangeReason(),
       chooseMount(id) { if (selectMount(id)) redraw(id); },
       next:level < maxLevel ? nextUnlockText(character) : "",
-      character, health:player.health, maxHealth:player.maxHealth, equipped, kits, perks, blocked:kitChangeBlocked(),
+      player, equipped, kits, perks,
+      blocked:kitChangeBlocked() ? "Finish your move before changing gear." : "",
       apparel, worn: equipment.apparel,
       outfits, outfit:save.purse.skin || "plain",
       dress(id) {
@@ -9051,23 +9146,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         redraw(id==="alone" ? companions.find(p=>p.owned).id : id);
       },
-      resource:({knight:"Guard", wizard:"Magica", ranger:"Focus", sentinel:"Vigor"})[character] + "  " +
-        (player.maxGuard ? Math.ceil(player.guard) + " / " + player.maxGuard : Math.ceil(player.mana) + " / " + player.maxMana),
       equip(id) {
         if (!equipKit(character,id)) return;
         redraw(id);
       }
     });
-    const effects = document.getElementById("journalEffects");
-    effects.replaceChildren();
-    const craft = crafts[progression.exploration.ledger.trade];
-    const entries = activeEffectEntries().filter(e => e.label !== equipmentDefs[equipped].name &&
-      e.label !== apparelDefs[equipment.apparel]?.name && !perks.some(perk => perk.name === e.label));
-    if (craft && !localPlayerInSharedActivity()) entries.unshift({label:craft.boon, value:craft.effect});
-    for (const {label, value} of entries) {
-      const effect = document.createElement("p");
-      effect.textContent = label + " · " + value;
-      effects.append(effect);
+    if (root.id === "gearPage") {
+      root.querySelector(".gear-list").append(...journalNodes);
     }
   }
 
@@ -9083,7 +9168,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const activity = localPlayerInSharedActivity();
     const running = world.windRun;
     handheldJournal.classList.toggle("in-activity", activity);
-    for (const tab of journalTabs) tab.hidden = activity && tab.id !== "gearTab";
+    for (const tab of journalTabs) tab.hidden = activity && !tab.hasAttribute("data-hero-page");
     const status = document.getElementById("journalActivity");
     status.hidden = !activity;
     if (activity) {
@@ -9097,7 +9182,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         details.textContent = [trialReadout.textContent, ring.pot && ring.pot + " XP at stake"].filter(Boolean).join(" · ");
         status.append(details);
       }
-      turnPage(document.getElementById("gearTab"));
+      if (!heroPage) turnPage(document.getElementById("gearTab"));
       return;
     }
     const focused = document.activeElement;
@@ -12458,39 +12543,45 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     roomRoster.hidden = !showRoster;
   }
 
+  function activeCombatEffects() {
+    const entries = [];
+    if (player.resolveTimer > 0) {
+      const reduction = Math.round((1 - combatTuningFor("knight").resolveDamageTaken) * 100);
+      entries.push({ group:"active", label: "Warden's Resolve", value: "-" + reduction + "% damage, " + Math.ceil(player.resolveTimer) + "s" });
+    }
+    if (localPlayerInArenaActivity()) {
+      const ring = game.exploration.arenaActivity;
+      for (const id of ring.sigils) {
+        const sigil = sigils[id];
+        const value = id === "ward" && !ring.ward ? "Spent this wave" : sigil.text;
+        entries.push({group:"active", label:sigil.name, value});
+      }
+    }
+    return entries;
+  }
+
   function activeEffectEntries() {
     const entries = [];
     if (localGodModeEnabled()) {
       entries.push({ label: "Local god mode", value: "All kits, mounts, tack, and abilities" });
     }
-    if (player.resolveTimer > 0) {
-      const reduction = Math.round((1 - combatTuningFor("knight").resolveDamageTaken) * 100);
-      entries.push({ label: "Warden's Resolve", value: "-" + reduction + "% damage, " + Math.ceil(player.resolveTimer) + "s" });
-    }
+    entries.push(...activeCombatEffects());
     const kit = equipmentDefs[equippedWeapon()];
     const worn = apparelDefs[getCharacterProgress().equipment.apparel];
-    if (worn) entries.push({ label: worn.name, value: worn.summary });
+    if (worn) entries.push({ group:"gear", label: worn.name, value: worn.summary });
     if (kit && kit.summary && kit.summary !== "Balanced") {
-      entries.push({ label: kit.name, value: kit.summary });
+      entries.push({ group:"gear", label: kit.name, value: kit.summary });
     }
     if (game.mode === "exploration" && progression && progression.exploration) {
-      const boons = progression.exploration.boons || {};
-      const boonParts = [];
-      if (boons.health) {
-        boonParts.push("+" + boons.health + " HP");
-      }
-      if (boons.guard) {
-        boonParts.push("+" + boons.guard + " guard");
-      }
-      if (boons.mana) {
-        boonParts.push("+" + boons.mana + " magica");
-      }
-      if (boonParts.length) {
-        entries.push({ label: "Exploration boons", value: boonParts.join(" ") });
-      }
-      if (progression.exploration.potionCooldownBonus > 0) {
-        entries.push({ label: "Potion drill", value: "-" + progression.exploration.potionCooldownBonus + "s potion cooldown" });
-      }
+      const craft = crafts[progression.exploration.ledger.trade];
+      if (craft && !localPlayerInSharedActivity()) entries.push({group:"boon",label:craft.boon,value:craft.effect});
+      const guide = helpClassGuide.find(c => c.character === player.character);
+      const reduction = player.character === "wizard" ? wizardPotionTier().cooldown - player.potionCooldownMax : 0;
+      entries.push(...heroBoons(guide, progression.exploration.boons || {}, reduction));
+      const roads = game.exploration.roadBonus;
+      if (roads && !localPlayerInSharedActivity()) entries.push({group:"boon", label:"Wind chimes", value:"+" + roads + "% road speed on foot"});
+      const pet = familiars[selectedFamiliar(progression.exploration)];
+      if (pet) entries.push({group:"gear", label:pet.name, value:pet.summary});
       for (const perkId of getCharacterProgress().perks || []) {
         const perk = perkDefs[perkId];
         if (perk) {
@@ -12498,11 +12589,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       }
       const armor = barding[progression.exploration.purse.armor];
-      if (armor) entries.push({ label:armor.name, value:armor.summary });
+      if (armor) entries.push({ group:"gear", label:armor.name, value:armor.summary });
       if (isPlayerMounted()) {
         const mountId = (game.exploration.horse && game.exploration.horse.mountId) || currentMountId();
         entries.push({
-          label: "Mounted: " + mounts[mountId].name,
+          group:"gear", label: "Mounted · " + mounts[mountId].name,
           value: mountQuality(mountId,hasRoadwardenTack())
         });
       }
@@ -19287,7 +19378,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (dx*dx + dz*dz < poi.radius**2) {
         world.discovered.add(poi.id);
         saveProgress();
-        showBanner(poi.name + " · Added to Places");
+        showBanner(poi.name + " · Added to Map");
       }
     }
     const mark = beaconAt(player.position.x - world.origin.x, player.position.z - world.origin.z, 7);
@@ -20626,6 +20717,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         stepCombat(dt);
         if (game.mode === "exploration") updateDelves(dt);
         updateOnline(dt);
+        updateRoomJournal(dt);
         updateEnemyHealthBillboards();
       }
       talkPrompt.hidden = true;
@@ -20894,6 +20986,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     drink.querySelector(".touch-state").textContent = String(count);
   }
 
+  function updateJournalLevel() {
+    const level = getCharacterLevel();
+    document.getElementById("journalLevel").textContent = characterDisplayName(player.character) + " · Level " + level;
+    journalXp = getCharacterProgress().xp;
+    const earned = journalXp - xpForLevel(level);
+    const span = xpForLevel(level + 1) - xpForLevel(level);
+    document.getElementById("handheldProgress").textContent = Number.isFinite(span) ? earned + " / " + span + " XP" : "Max level";
+    document.getElementById("journalFill").style.transform = "scaleX(" + (Number.isFinite(span) ? clamp(earned / span, 0, 1) : 1) + ")";
+  }
+
   function openHandheldJournal() {
     journalDirect = game.state === "playing";
     if (journalDirect) openSessionMenu();
@@ -20901,31 +21003,27 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     closeHelpPanel();
     updateHud();
     updateQuestLog();
-    for (const node of journalNodes) document.getElementById("gearPage").append(node);
-    const level = getCharacterLevel();
-    document.getElementById("journalLevel").textContent = characterDisplayName(player.character) + " · Level " + level;
-    const earned = getCharacterProgress().xp - xpForLevel(level);
-    const span = xpForLevel(level + 1) - xpForLevel(level);
-    document.getElementById("handheldProgress").textContent = Number.isFinite(span) ? earned + " / " + span + " XP" : "Max level";
-    document.getElementById("journalFill").style.transform = xpFill.style.transform;
+    updateJournalLevel();
     handheldJournal.hidden = false;
     playSfx("page");
     purseBalance.textContent = progression.exploration.purse.balance;
     startCard.hidden = true;
     nearbyMap = preferNearbyMap();
-    turnPage(document.getElementById(game.exploration.windRun ? "placesTab" : "questsTab"));
+    heroPage = null;
     refreshDestinations();
+    if (!heroPage) turnPage(document.getElementById(game.exploration.windRun ? "placesTab" : "gearTab"));
     for (const group of document.querySelectorAll("#placesPage details")) {
       group.open = (group.id === "routeList" && group.querySelectorAll("[data-entry]").length <= 3)
         || !!group.querySelector('[aria-pressed="true"]');
     }
-    showJournalGear();
     handheldJournal.focus({preventScroll:true});
   }
 
   function closeHandheldJournal() {
     closeMarket();
     if (handheldJournal.hidden) return;
+    if (gearBook.contains(previewCanvas)) marketPreview.close();
+    heroPage = null;
     for (const { node, parent, next } of journalHomes) parent.insertBefore(node, next?.parentNode === parent ? next : null);
     handheldJournal.hidden = true;
     startCard.hidden = false;
@@ -21064,6 +21162,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       updateCharacterUi();
       updateHandheldHud();
       if (!helpPanel.hidden) fieldGuide.setInput(handheldMode, padLabels);
+      if (!handheldJournal.hidden && heroPage) {
+        // Preserve focus, disclosure state and scroll when the device changes.
+        const guide = helpClassGuide.find(c => c.character === player.character);
+        for (const key of heroPage.querySelectorAll("[data-binding]")) {
+          const i = Number(key.dataset.binding);
+          const ability = guide.abilities[i];
+          key.textContent = padLabels ? padLabels[skillButtons[i]] : handheldMode ? ability.touch : ability.keys;
+        }
+        const hint = heroPage.querySelector(".gear-turn");
+        if (hint) hint.textContent = padLabels ? "Right stick to turn" : "Drag to turn";
+      }
     }
     prompts.addEventListener("change", () => {
       writeSetting("ironhold-controller-prompts", prompts.value);
@@ -21198,7 +21307,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (!handheldJournal.hidden && !event.altKey && !event.ctrlKey && !event.metaKey) {
         if (event.code === "KeyM") {
           event.preventDefault();
-          resumeSession();
+          const map = document.getElementById("placesTab");
+          if (!map.hidden && map.tabIndex !== 0) turnPage(map, true);
+          else resumeSession();
+          return;
+        }
+        if (["PageUp", "PageDown"].includes(event.code)) {
+          event.preventDefault();
+          journalDetails.scrollTop += journalDetails.clientHeight * (event.code === "PageUp" ? -.8 : .8);
           return;
         }
         if (event.code === "Escape" || (event.code === "Tab" && !event.shiftKey && document.activeElement === handheldJournal)) {
@@ -21210,7 +21326,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           }
           return;
         }
-        if (/^Digit[1-4]$/.test(event.code)) {
+        if (/^Digit[1-9]$/.test(event.code)) {
           const tab = journalTabs[Number(event.code.at(-1))-1];
           if (!tab.hidden) turnPage(tab, true);
           return;

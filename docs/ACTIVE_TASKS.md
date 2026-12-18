@@ -32,6 +32,8 @@ Completion rules:
 
 ## Camera and navigation
 
+- [x] The Field Journal opens on Loadout. Skills, Buffs, Mounts, Attire and Familiars have dedicated pages. Checked equipment changes, class effects, controller and touch controls, and live room updates.
+
 - [x] Controller play covers menus, text entry, combat, the journal, interiors and flight. Chrome checks used simulated Xbox and PlayStation pads and two local room clients. See `tests/gamepadInput.test.mjs`.
 - [x] PC controls use WASD and mouse, Q/F/C for class skills and 1/2/3 for potion, kit and mount. M opens the map. How to play shows the active layout.
 - [x] A perfect Moonwake flight unlocks the Starwhale. It and the Skyhatched Drake can climb above the clouds, fight airborne guardians and land at three islands for personal chimes.

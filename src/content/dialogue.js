@@ -589,7 +589,7 @@ export const npcRewardHints = {
     done: "Roadwarden Tack is already fitted. Keep to the marked roads and it will earn its keep."
   },
   "Mason Vale": {
-    text: "Clear Bellwater and claim its altar. Look under Places for the route to Siltwell."
+    text: "Clear Bellwater and claim its altar. Look on the Map for the route to Siltwell."
   },
   "Bellwater Scout": {
     text: "Each traveler must claim the altar after the fight. The sluice wheels open a separate vault."
@@ -993,7 +993,7 @@ function delveReply(query, plan, wantsReward) {
     const next = delves[delves.indexOf(plan) + 1];
     return "Defeat all guardians. Each of you must claim the altar for " + plan.clearXp + " XP. First claim adds "
       + health + " health, " + guard + " Guard and " + mana + " Magica."
-      + (next ? " Check Places for " + next.name + "." : "");
+      + (next ? " Check the Map for " + next.name + "." : "");
   }
   if (/\b(fall|lose|die|death)\b/.test(query)) {
     return "Fall and you wake in a churchyard. You keep your gear but lose progress toward the next level.";

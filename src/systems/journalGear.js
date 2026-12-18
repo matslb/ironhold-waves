@@ -1,3 +1,5 @@
+import { actionIcons } from "../content/help.js?v=20261216-duel";
+import { abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, trainingFor } from "../content/rpg.js?v=20261216-duel";
 import { runDistance } from "./mountedCombat.js";
 import { marketIcon } from "./marketView.js";
 import { kitColors } from "../content/marketKits.js";
@@ -58,124 +60,314 @@ function engraving(id) {
   return icon;
 }
 
-export function renderJournalGear(root, options) {
-  const { next, character, health, maxHealth, resource, kits, equipped, apparel = [], worn, perks, blocked, equip, companions, companion, call, outfits, outfit, dress } = options;
+// Use one page per tab. Only the selected page is built, and changing an
+// item refreshes that page without sending focus back to the tab strip.
+function button(className, text, choose) {
+  const b = element("button", className, text);
+  b.type = "button";
+  if (choose) b.addEventListener("click", choose);
+  return b;
+}
+
+function heading(parent, title, link, action) {
+  const row = element("div", "gear-heading");
+  row.append(element("h3", "", title));
+  if (link) row.append(button("gear-link", link + " ›", action));
+  parent.append(row);
+  return row.lastElementChild;
+}
+
+function note(parent, text) {
+  if (text) parent.append(element("p", "gear-note", text));
+}
+
+function iconFor(item) {
+  const mark = item.affix || item.marketIcon;
+  const icon = mark ? marketIcon(mark) : engraving(item.id);
+  const color = item.affix ? kitColors[item.affix] : item.color;
+  if (color) icon.style.stroke = "#" + color.toString(16).padStart(6, "0");
+  return icon;
+}
+
+function itemButton(item, active, action, select, blocked) {
+  const row = button("gear-kit");
+  row.dataset.kit = item.id;
+  row.setAttribute("aria-pressed", String(active));
+  // Selected rows remain focusable after a swap, including with a controller.
+  if (active) row.setAttribute("aria-disabled", "true");
+  else if (blocked || item.disabled) row.disabled = true;
+  else row.addEventListener("click", () => select(item.id));
+  const copy = element("span", "gear-copy");
+  copy.append(element("strong", "", item.name), element("span", "", item.summary));
+  if (item.detail) copy.append(element("small", "", item.detail));
+  const label = !active && blocked && !item.disabled ? "Unavailable" : action;
+  row.append(iconFor(item), copy, element("span", "gear-action", label));
+  return row;
+}
+
+// A save contains boons for all classes. Only report the ones this hero
+// receives, including the actual Draught reduction after its cooldown floor.
+export function heroBoons(guide, boons, draughtReduction = 0) {
+  const reserve = guide.character === "knight" ? boons.guard : boons.mana;
+  const stats = [boons.health && "+" + boons.health + " HP", reserve && "+" + reserve + " " + guide.resource].filter(Boolean);
+  const entries = [];
+  if (stats.length) entries.push({group:"boon", label:"Exploration boons", value:stats.join(" · ")});
+  if (guide.character === "wizard" && draughtReduction > 0) {
+    entries.push({group:"boon", label:"Potion drill", value:"−" + draughtReduction + " s Draught cooldown"});
+  }
+  return entries;
+}
+
+export function journalVitals(player) {
+  const down = player.character === "wizard" || player.character === "ranger";
+  const resource = player.maxGuard ? player.guard : player.mana;
+  return [[Math.ceil(player.health), player.maxHealth],
+    [down ? Math.floor(resource) : Math.ceil(resource), player.maxGuard || player.maxMana]];
+}
+
+export function updateJournalVitals(root, player) {
+  const stats = root.querySelector(".gear-stats");
+  if (!stats) return;
+  const values = journalVitals(player);
+  stats.querySelectorAll("b").forEach((label, index) => {
+    const [amount, max] = values[index];
+    const value = Math.max(0, amount);
+    const text = value + " / " + max;
+    if (label.textContent === text) return;
+    label.textContent = text;
+    label.parentElement.nextElementSibling.style.setProperty("--fill", Math.min(100, value / max * 100) + "%");
+  });
+}
+
+function profile(panel, {guide, level, player}) {
   const hero = element("header", "gear-hero");
-  const portrait = element("span", "crest");
-  portrait.dataset.hero = character;
-  portrait.setAttribute("aria-hidden", "true");
-  const hp = Math.max(0, Math.ceil(health));
-  const life = element("span", "gear-life");
-  life.style.setProperty("--remaining", Math.min(100, hp / maxHealth * 100) + "%");
-  hero.append(portrait, element("strong", "gear-class", character[0].toUpperCase() + character.slice(1)),
-    element("span", "gear-hp", hp + " / " + maxHealth + " HP"), life,
-    element("span", "gear-held", resource));
-  if (root.dataset.section === "Mounts") root.replaceChildren();
-  else root.replaceChildren(hero);
-  if (next && root.dataset.section !== "Mounts") root.append(element("p", "gear-reason", "Next · " + next));
+  const portrait = element("span", "gear-portrait");
+  portrait.dataset.hero = guide.character;
+  const stats = element("div", "gear-stats");
+  stats.append(element("small", "", "Level " + level), element("strong", "", guide.name));
+  for (const name of ["Health", guide.resource]) {
+    const line = element("span", "", name);
+    line.append(element("b", ""));
+    stats.append(line, element("i", ""));
+  }
+  hero.append(portrait, stats);
+  panel.append(hero);
+  updateJournalVitals(hero, player);
+}
 
-  const controls = element("div","gear-sections");
-  controls.setAttribute("role","group");
-  controls.setAttribute("aria-label","Gear sections");
-  root.append(controls);
-  function section(label, count) {
-    const button = element("button","secondary",label);
-    if (count) button.append(element("span","gear-count"," · " + count));
-    button.type = "button";
-    button.dataset.section = label;
-    button.setAttribute("aria-pressed",String((root.dataset.section || "Loadout") === label));
-    button.addEventListener("click",()=>{
-      root.dataset.section = label;
-      renderJournalGear(root, options);
-      root.querySelector('[data-section="' + label + '"]').focus({preventScroll:true});
-      root.closest("#journalDetails")?.scrollTo(0,0);
+function slot(panel, label, item, fallback, open) {
+  const link = button("gear-slot", "", open);
+  const text = element("span", "", label);
+  text.append(element("strong", "", item?.name || fallback));
+  link.append(item ? iconFor(item) : engraving({Mount:"horse", Familiar:"glowroot", Apparel:"tide"}[label]), text);
+  panel.append(link);
+  return link;
+}
+
+function skillIcon(id) {
+  const mark = element("span", "gear-sigil");
+  mark.innerHTML = actionIcons[id]; // Authored SVG shared with the action dock.
+  return mark;
+}
+
+function loadout(left, right, data) {
+  const { apparel, worn, outfits, outfit, stable, activeMount, companions, companion,
+    next, kits, equipped, blocked, equip, go, browse, skills } = data;
+  profile(left, data);
+  note(left, next && "Next · " + next);
+  const find = (list, id) => list.find(item => item.id === id);
+  slot(left, "Apparel", find(apparel, worn), "No apparel", () => go("attire"));
+  slot(left, "Outfit", find(outfits, outfit), "House colors", () => go("attire", "outfits"));
+  slot(left, "Mount", find(stable, activeMount), "Find a mount", () => go("mounts"));
+  slot(left, "Familiar", find(companions, companion), "Traveling alone", () => go("familiars"));
+
+  heading(right, "Equipped weapon", "Browse market", () => browse("Kits")).dataset.market = "Kits";
+  const alternatives = kits.filter(item => item.id !== equipped);
+  const current = itemButton(find(kits, equipped), true, alternatives.length ? "Change" : "Equipped");
+  right.append(current);
+  if (alternatives.length) {
+    const list = element("div", "gear-alternatives");
+    list.id = "otherWeapons";
+    list.hidden = true;
+    current.removeAttribute("aria-disabled");
+    current.removeAttribute("aria-pressed");
+    current.setAttribute("aria-controls", list.id);
+    current.setAttribute("aria-expanded", "false");
+    current.addEventListener("click", () => {
+      list.hidden = !list.hidden;
+      current.setAttribute("aria-expanded", String(!list.hidden));
+      current.lastElementChild.textContent = list.hidden ? "Change" : "Close";
     });
-    controls.append(button);
+    for (const item of alternatives) list.append(itemButton(item, false, "Equip", equip, blocked));
+    right.append(list);
   }
-  section("Loadout");
-  section("Outfits");
-  const { stable, activeMount, mountBlocked, chooseMount } = options;
-  section("Mounts",stable.filter(m=>!m.disabled).length+"/"+stable.length);
-  section("Familiars",companions.filter(c=>c.owned).length+"/"+companions.length);
-  const mountsOpen = root.dataset.section === "Mounts";
-  if (blocked && !mountsOpen) {
-    const reason = typeof blocked === "string" ? blocked : "Finish your move before changing gear.";
-    root.append(element("p", "gear-reason", reason));
+  note(right, blocked || (!alternatives.length ? "Earn weapons from quests and chests or buy them at the Market." : ""));
+  heading(right, "Skill bar", "View skills", () => go("skills"));
+  const bar = element("div", "gear-bar");
+  for (const [index, skill] of skills.entries()) {
+    const key = button("gear-shortcut", "", () => go("skills", skill.id));
+    key.title = abilityDisplayNames[skill.id];
+    key.classList.toggle("is-locked", skill.locked);
+    key.append(skillIcon(skill.id), element("strong", "", data.guide.abilities[index].touch), element("span", "", skill.locked ? "Lv " + abilityUnlockLevels[skill.id] : skill.control));
+    if (!skill.locked) key.lastElementChild.dataset.binding = index;
+    bar.append(key);
   }
-  function itemButton(kit, active, action, select = equip) {
-    const row = element("button", "gear-kit");
-    row.type = "button";
-    row.dataset.kit = kit.id;
-    row.setAttribute("aria-pressed", String(active));
-    // Keep the new selection focusable after the journal redraws.
-    if (active) row.setAttribute("aria-disabled", "true");
-    else if ((mountsOpen ? mountBlocked : blocked) || kit.disabled) row.disabled = true;
-    else row.addEventListener("click", () => select(kit.id));
+  right.append(bar);
+  note(right, data.guide.lesson);
+}
 
-    const icon = kit.affix ? marketIcon(kit.affix) : kit.marketIcon ? marketIcon(kit.marketIcon) : engraving(kit.id);
-    if (kit.color) icon.style.stroke = "#" + kit.color.toString(16).padStart(6,"0");
-    if (kit.affix) icon.style.stroke = "#" + kitColors[kit.affix].toString(16).padStart(6, "0");
-    row.append(icon, element("strong", "gear-name", kit.name),
-      element("span", "gear-action", action),
-      element("span", "gear-effect", kit.summary));
-    if (kit.detail) row.append(element("span", "gear-detail", kit.detail));
-    return row;
+function training(left, right, data) {
+  const { guide, skills, level } = data;
+  profile(left, data);
+  heading(left, guide.combo);
+  note(left, guide.lesson);
+  heading(left, "Class training");
+  for (const step of trainingFor(guide.character)) {
+    const row = element("div", "gear-training");
+    row.classList.toggle("learned", level >= step.level);
+    row.append(element("strong", "", "Lv " + step.level), element("span", "", step.name));
+    left.append(row);
   }
-  if (mountsOpen) {
-    const note = mountBlocked || ("Gallop " + runDistance + " m to charge your next primary attack.");
-    root.append(element("p","gear-reason",note));
-    const list = element("div","gear-kits");
-    for (const mount of stable) {
-      const active = activeMount === mount.id;
-      const action = active ? "Active" : mount.disabled ? "Locked" : "Select";
-      list.append(itemButton(mount,active,action,chooseMount));
+  heading(right, guide.name + " skills");
+  for (const [index, {id, hint, control, locked, cost, cooldown}] of skills.entries()) {
+    const entry = element("details", "gear-skill");
+    entry.dataset.skill = id;
+    entry.classList.toggle("is-locked", locked);
+    const summary = element("summary", "");
+    const copy = element("span", "gear-copy");
+    const title = element("strong", "", abilityDisplayNames[id]);
+    if (locked) title.append(element("em", "", "Level " + abilityUnlockLevels[id]));
+    copy.append(title, element("span", "", hint));
+    const stats = [cost && cost + " " + guide.resource, cooldown && Number(cooldown.toFixed(2)) + " s cooldown"].filter(Boolean);
+    if (stats.length) copy.append(element("small", "", stats.join(" · ")));
+    summary.append(skillIcon(id), copy, element("kbd", "", control));
+    summary.lastElementChild.dataset.binding = index;
+    entry.append(summary);
+    note(entry, abilityDescriptions[id]);
+    right.append(entry);
+  }
+}
+
+function effect(parent, label, detail) {
+  const row = element("div", "gear-effect");
+  row.append(element("strong", "", label), element("span", "", detail));
+  parent.append(row);
+}
+
+export function updateJournalEffects(root, active) {
+  const list = root.querySelector(".gear-active");
+  list.replaceChildren();
+  if (!active.length) note(list, "No temporary effects active.");
+  for (const entry of active) effect(list, entry.label, entry.value);
+}
+
+function buffs(left, right, data) {
+  profile(left, data);
+  heading(left, "Active effects");
+  const live = element("div", "gear-active");
+  left.append(live);
+  updateJournalEffects(left, data.active);
+  heading(right, "Equipment bonuses", "Loadout", () => data.go("gear"));
+  for (const entry of data.bonuses) effect(right, entry.label, entry.value);
+  if (!data.bonuses.length) note(right, "Equip weapons or apparel with bonuses to see their effects here.");
+  heading(right, "Perks & boons");
+  for (const perk of data.perks) effect(right, perk.name + " · Rank " + perk.rank, perk.summary);
+  for (const entry of data.boons) effect(right, entry.label, entry.value);
+  if (!data.perks.length && !data.boons.length) note(right, "Finish quests and clear dungeons to earn lasting bonuses.");
+}
+
+// The Market lends its existing canvas, cached models and rotation controls.
+// It takes the canvas back when opened, so only one preview is ever drawn.
+function showcase(left, data, item, category) {
+  const stage = element("div", "gear-stage");
+  const canvas = data.preview(item.id, category);
+  canvas.setAttribute("aria-label", item.name + " preview");
+  stage.append(canvas, element("span", "gear-turn", data.pad ? "Right stick to turn" : "Drag to turn"));
+  left.append(stage);
+}
+
+function attire(left, right, data) {
+  const { apparel, worn, outfits, outfit, blocked, equip, dress, browse } = data;
+  const current = outfits.find(o => o.id === outfit);
+  const bonus = apparel.find(a => a.id === worn);
+  showcase(left, data, current, "Outfits");
+  function jump(item, category) {
+    const target = item ? right.querySelector('[data-kit="' + item.id + '"]') : right.querySelector('[data-market="' + category + '"]');
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:"nearest"});
+  }
+  slot(left, "Apparel", bonus, "No apparel", () => jump(bonus, "Apparel"));
+  slot(left, "Outfit", current, "", () => jump(current, "Outfits"));
+  heading(right, "Apparel", "Browse apparel", () => browse("Apparel")).dataset.market = "Apparel";
+  note(right, blocked || (apparel.length
+    ? "Wear one piece per hero for its bonus."
+    : "Find bonus gear in dungeon chests or buy it at the Market."));
+  for (const item of apparel) {
+    const active = item.id === worn;
+    right.append(itemButton(item, active, active ? "Worn" : "Wear", equip, blocked));
+  }
+  heading(right, "Outfits", "Browse outfits", () => browse("Outfits")).dataset.market = "Outfits";
+  note(right, "Colors are shared by all heroes and leave stats unchanged.");
+  for (const item of outfits) {
+    const active = item.id === outfit;
+    right.append(itemButton(item, active, active ? "Worn" : "Wear", dress, blocked));
+  }
+}
+
+function mounts(left, right, data) {
+  const { stable, activeMount, mountBlocked, chooseMount, finery, browse } = data;
+  const owned = stable.filter(m => !m.disabled);
+  const current = owned.find(m => m.id === activeMount);
+  if (current) {
+    showcase(left, data, current, "Coats");
+    heading(left, current.name);
+    note(left, current.summary);
+    for (const gear of finery) {
+      slot(left, gear.category === "Armor" ? "Mount armor" : "Coat", gear, "", () => browse(gear.category)).dataset.market = gear.category;
     }
-    root.append(list);
-    return;
+  } else {
+    const banner = element("div", "gear-emblem");
+    banner.append(engraving("horse"));
+    left.append(banner);
+    heading(left, "Your first mount");
+    note(left, "Visit Rowan in East Meadow and complete his quest to earn a horse.");
   }
-  if (root.dataset.section === "Familiars") {
-    const note = companions.every(c=>c.owned)
-      ? "All four rescued. One familiar can travel with you at a time."
-      : "Gather both fragments and defeat the guardian. Rescue your familiar at the last ladder.";
-    root.append(element("p","gear-reason",note));
-    const list = element("div","gear-kits");
-    for (const pet of companions) {
-      const active = companion === pet.id;
-      const action = active ? "Following" : pet.owned ? "Call" : pet.tracked ? "Clear route" : "Route";
-      list.append(itemButton(pet,active,action,call));
-    }
-    if (companion) list.append(itemButton({id:"alone",name:"Travel alone",summary:"Your familiar will wait for your call."},false,"Dismiss",call));
-    root.append(list);
-    return;
+  heading(right, "Mounts · " + owned.length + " / " + stable.length);
+  note(right, mountBlocked || "Gallop " + runDistance + " m to charge a strike.");
+  for (const item of [...owned, ...stable.filter(m => m.disabled)]) {
+    const active = item.id === activeMount;
+    const action = active ? "Active" : item.disabled ? "Locked" : "Select";
+    right.append(itemButton(item, active, action, chooseMount, mountBlocked));
   }
-  if (root.dataset.section === "Outfits") {
-    root.append(element("p","gear-reason","Preview and buy colors in the Market. Your outfit is shared across classes."));
-    const list = element("div","gear-kits gear-wear");
-    for (const item of outfits) {
-      const active = outfit === item.id;
-      list.append(itemButton(item,active,active ? "Worn" : "Wear",dress));
-    }
-    root.append(list);
-    return;
+}
+
+function familiars(left, right, data) {
+  const { companions, companion, call, blocked } = data;
+  const current = companions.find(c => c.id === companion);
+  const banner = element("div", "gear-emblem");
+  banner.append(iconFor(current || {id:"glowroot"}));
+  left.append(banner);
+  heading(left, current?.name || "Traveling alone");
+  note(left, current ? current.summary : "Gather both fragments in a cavern, defeat its guardian and rescue a familiar at the last ladder.");
+  if (current) {
+    const dismiss = button("secondary", "Dismiss familiar", () => call("alone"));
+    dismiss.disabled = !!blocked;
+    left.append(dismiss);
   }
-  function choices(items, selected, label, on, off) {
-    const list = element("div", items === apparel ? "gear-kits gear-wear" : "gear-kits");
-    list.setAttribute("role", "group");
-    list.setAttribute("aria-label", label);
-    if (apparel.length) root.append(element("h3", "gear-heading", label));
-    for (const item of items) {
-      const active = item.id === selected;
-      list.append(itemButton(item, active, active ? on : off));
-    }
-    root.append(list);
+  heading(right, "Familiars · " + companions.filter(c => c.owned).length + " / " + companions.length);
+  note(right, blocked || "One familiar can follow you at a time.");
+  for (const pet of companions) {
+    const active = companion === pet.id;
+    const action = active ? "Following" : pet.owned ? "Call" : pet.tracked ? "Clear route" : pet.disabled ? "Locked" : "Route";
+    right.append(itemButton(pet, active, action, call, blocked));
   }
-  if (apparel.length) choices(apparel, worn, "Apparel", "Worn", "Wear");
-  choices(kits, equipped, "Weapons", "Equipped", "Equip");
-  if (perks.length) {
-    const effects = element("dl", "gear-perks");
-    for (const perk of perks) {
-      effects.append(element("dt", "gear-name", perk.name + " " + perk.rank), element("dd", "gear-effect", perk.summary));
-    }
-    root.append(element("h3", "gear-heading", "Perks"), effects);
-  }
+}
+
+const pages = { gearPage:loadout, skillsPage:training, buffsPage:buffs, mountsPage:mounts, attirePage:attire, familiarsPage:familiars };
+
+export function renderJournalGear(root, data) {
+  const left = element("div", "gear-profile");
+  const right = element("div", "gear-list");
+  pages[root.id](left, right, data);
+  root.replaceChildren(left, right);
 }
