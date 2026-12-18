@@ -9031,7 +9031,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function turnPage(tab, focus = false) {
     if (!tab || tab.hidden) return;
-    if (tab.id !== "placesTab") handheldJournal.classList.remove("map-focus");
     heroPage = tab.hasAttribute("data-hero-page") ? document.getElementById(tab.getAttribute("aria-controls")) : null;
     atlasPanel.hidden = !!heroPage;
     gearBook.hidden = !heroPage;
@@ -9372,7 +9371,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const save = progression.exploration;
     const activity = localPlayerInSharedActivity();
     const running = world.windRun;
-    setUiHidden(document.getElementById("mapInstruction"), !!running);
     handheldJournal.classList.toggle("in-activity", activity);
     for (const tab of journalTabs) tab.hidden = activity && !tab.hasAttribute("data-hero-page");
     const status = document.getElementById("journalActivity");
@@ -9995,7 +9993,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ctx.clearRect(0, 0, size, size);
     // Cache all world-aligned layers together, including the dungeon and allies.
     const site = local && currentDelve();
-    minimapPanel.classList.toggle("inside-vault",!!site || !!cave);
     const zoom = local ? game.exploration.radius / (cave ? 42 : site ? 33 : compact ? 86 : 64) : 1;
     const focus = site ? site.bounds : local ? player.position : origin;
     const project = point => ({
@@ -12983,13 +12980,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       resumeSession();
       endCrownringArenaActivity("yield");
     },
-    journal(tab) {
-      if (tab === "placesTab") openJournalMap();
-      else {
-        openHandheldJournal();
-        turnPage(document.getElementById(tab), true);
-      }
-    },
+    journal: openHandheldJournal,
     scores: openPvpBoard, help: openHelpPanel
   });
 
@@ -21611,17 +21602,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     setUiHidden(touchControls, !controls);
     setUiHidden(handheldToolbar, game.state !== "playing" || handheldIsPortrait());
     setUiHidden(handheldChatButton, !online.connected || !controls);
-    const air = game.exploration.sky?.air;
-    const chart = air ? "sky" : minimapPanel.classList.contains("inside-vault") ? "floor" : "world";
-    const hideMap = !controls || minimapPanel.hidden || !!padLabels;
-    setUiHidden(handheldMapButton, hideMap);
-    if (handheldMapButton.dataset.chart !== chart || (hideMap && hud.classList.contains("map-expanded"))) {
-      handheldMapButton.dataset.chart = chart;
-      hud.classList.remove("map-expanded");
-      if (chart === "world") handheldMapButton.removeAttribute("aria-expanded");
-      else handheldMapButton.setAttribute("aria-expanded", "false");
-      handheldMapButton.setAttribute("aria-label", chart === "world" ? "Open map" : chart === "sky" ? "Sky chart" : "Floor plan");
-    }
+    setUiHidden(handheldMapButton, !controls || minimapPanel.hidden || !!padLabels);
     setUiHidden(touchInteractButton, !controls || talkPrompt.hidden);
   }
 
@@ -21677,7 +21658,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     document.getElementById("journalFill").style.transform = "scaleX(" + (Number.isFinite(span) ? clamp(earned / span, 0, 1) : 1) + ")";
   }
 
-  function openHandheldJournal() {
+  function openHandheldJournal(tabId) {
     journalDirect = game.state === "playing";
     if (journalDirect) openSessionMenu();
     if (game.state !== "paused") return;
@@ -21691,20 +21672,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     nearbyMap = preferNearbyMap();
     heroPage = null;
     refreshDestinations();
-    if (!heroPage) turnPage(document.getElementById(game.exploration.windRun ? "placesTab" : "gearTab"));
+    const requested = journalTabs.find(tab => tab.id === tabId && !tab.hidden);
+    if (requested) turnPage(requested);
+    else if (!heroPage) turnPage(document.getElementById(game.exploration.windRun ? "placesTab" : "gearTab"));
     for (const group of document.querySelectorAll("#placesPage details")) {
       group.open = (group.id === "routeList" && group.querySelectorAll("[data-entry]").length <= 3)
         || !!group.querySelector('[aria-pressed="true"]');
     }
-    handheldJournal.focus({preventScroll:true});
-  }
-
-  function openJournalMap() {
-    openHandheldJournal();
-    if (handheldJournal.hidden) return;
-    const focused = handheldMode && !padLabels;
-    handheldJournal.classList.toggle("map-focus", focused);
-    turnPage(document.getElementById("placesTab"), !focused);
+    (requested || handheldJournal).focus({preventScroll:true});
   }
 
   function closeHandheldJournal() {
@@ -21713,7 +21688,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     heroPage = null;
     for (const { node, parent, next } of journalHomes) parent.insertBefore(node, next?.parentNode === parent ? next : null);
     handheldJournal.hidden = true;
-    handheldJournal.classList.remove("map-focus");
     startCard.hidden = false;
     updateRoomRoster();
   }
@@ -21852,8 +21826,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     function journal(map) {
       const tab = document.getElementById("placesTab");
       if (handheldJournal.hidden) {
-        openHandheldJournal();
-        if (map && !handheldJournal.hidden && tab.tabIndex !== 0) turnPage(tab, true);
+        openHandheldJournal(map ? "placesTab" : undefined);
       } else if (map && !tab.hidden && tab.tabIndex !== 0) {
         turnPage(tab, true);
       } else {
@@ -21888,7 +21861,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     function updatePrompts(active) {
       padLabels = active ? layout : null;
       document.documentElement.classList.toggle("gamepad", active);
-      if (active) handheldJournal.classList.remove("map-focus");
       if (questDialog.open && !questChoice) setPromptText(document.getElementById("dialogueHint"), conversationHint());
       if (chat.open) chatInput.placeholder = chatPlaceholder();
       const shortcut = document.getElementById("mapShortcut");
@@ -22095,8 +22067,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (["Tab","KeyM"].includes(event.code) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
           && game.state === "playing" && completionScreen.hidden) {
         event.preventDefault();
-        openHandheldJournal();
-        if (event.code === "KeyM" && !journalTabs[1].hidden) turnPage(journalTabs[1], true);
+        openHandheldJournal(event.code === "KeyM" ? "placesTab" : undefined);
         return;
       }
       if (isNetworkDebugToggleKey(event)) {
@@ -22130,8 +22101,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (game.state === "paused" && pauseMenu.atHome && !event.ctrlKey && !event.metaKey && !event.altKey) {
         if (event.code === "KeyB" && pvpBoardAvailable()) openPvpBoard();
         if (event.code === "KeyM" && !localPlayerInArenaActivity()) {
-          openHandheldJournal();
-          turnPage(document.getElementById("placesTab"), true);
+          openHandheldJournal("placesTab");
         }
       }
       if (game.state !== "playing") {
@@ -22312,15 +22282,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     document.getElementById("handheldMenuButton").addEventListener("click", openSessionMenu);
     handheldMapButton.addEventListener("click", () => {
       if (!canUseHandheldControls() || minimapPanel.hidden) return;
-      if (handheldMapButton.dataset.chart !== "world") {
-        const expanded = hud.classList.toggle("map-expanded");
-        handheldMapButton.setAttribute("aria-expanded", String(expanded));
-        return;
-      }
-      openJournalMap();
+      openHandheldJournal("placesTab");
     });
     handheldChatButton.addEventListener("click", openChatInput);
-    document.getElementById("handheldJournalButton").addEventListener("click", openHandheldJournal);
+    document.getElementById("handheldJournalButton").addEventListener("click", () => openHandheldJournal());
     document.getElementById("handheldJournalBack").addEventListener("click", () => {
       closeHandheldJournal();
       resumeButton.focus({preventScroll:true});

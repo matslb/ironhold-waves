@@ -342,8 +342,8 @@
       <button id="handheldChatButton" type="button" aria-label="Party chat" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H10l-5 4v-4H3zM7 9h10M7 13h6"/></svg>
       </button>
-      <button id="handheldMapButton" type="button" aria-label="Open map" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10V5h5m4 0h5v5m0 4v5h-5m-4 0H5v-5"/><path d="M5 10h5V5m4 0v5h5m0 4h-5v5m-4 0v-5H5"/></svg>
+      <button id="handheldMapButton" type="button" aria-label="Open map in Field Journal" aria-controls="handheldJournal" aria-haspopup="dialog" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>
       </button>
     </div>
     <div id="touchControls" hidden aria-label="Touch controls">
@@ -703,7 +703,6 @@
             <button class="secondary" type="button" id="mapScale"></button>
           </div>
           <div id="journalCompass">
-            <span id="mapInstruction">Tap a shop to track it or place a pin</span>
             <canvas width="880" height="880" id="journalMap" tabindex="-1" aria-label="Map of the valley. Select a shop to track a merchant or select a point to place a marker."></canvas>
             <span id="padMarker" hidden></span>
             <span class="pad-pin"><b data-pad="A"></b> Place marker</span>
@@ -774,7 +773,7 @@
         <article>
           <img src="assets/textures/tutorial-journal.jpg" width="544" height="306" loading="lazy" alt="The Field Journal showing the valley map and Quests page">
           <h3>Find your way</h3>
-          <p><span class="tutorial-pad">Press <kbd data-pad="View"></kbd></span><span class="tutorial-desktop">Press <kbd>Tab</kbd></span><span class="tutorial-touch">Open <strong>Menu → Field journal</strong></span> for your loadout, skills and map. Choose Quests to track a task.<span class="tutorial-touch"> Tap the minimap for a closer look.</span></p>
+          <p><span class="tutorial-pad">Press <kbd data-pad="View"></kbd></span><span class="tutorial-desktop">Press <kbd>Tab</kbd></span><span class="tutorial-touch">Open <strong>Menu → Field journal</strong></span> for your loadout, skills and map. Choose Quests to track a task.<span class="tutorial-touch"> Tap the minimap to open the Map page directly.</span></p>
         </article>
       </div>
       <footer class="tutorial-actions">

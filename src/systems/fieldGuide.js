@@ -131,7 +131,7 @@ function renderControls(body, touch, pad) {
       [pad.LT+" · "+pad.RT, "Change page or category"], ["Right stick", "Scroll or turn market preview"], ["R3", "First / third person"], ["↓", "Party chat"], ["L3", "PvP standings"]]]
   ] : touch ? [
     ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Jump", "Leap over low rocks"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
-    ["Play", [["Hold attack", "Repeat attacks or draw your bow"], ["Drink", "Use a stored potion"], ["Minimap", "Open the map or enlarge the local view"], ["Menu", "Field journal, settings and scores"], ["Chat", "Message your party"]]]
+    ["Play", [["Hold attack", "Repeat attacks or draw your bow"], ["Drink", "Use a stored potion"], ["Minimap", "Open the Map page in the Field Journal"], ["Menu", "Field journal, settings and scores"], ["Chat", "Message your party"]]]
   ] : [
     ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["V", "First / third person"], ["Z · X", "Turn without the mouse"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["2 · 3", "Change kit · Change mount"], ["1", "Drink a stored potion"]]],
     ["Play", [["Space", "Jump or climb on a flyer"], ["LMB", "Hold to repeat or draw a bow"], ["RMB · Shift", "Guard or class ability"], ["Q · F · C", "Class skills"], ["Tab · M", "Journal · Map"], ["1–9", "Switch journal pages"], ["Enter", "Chat with your party"], ["B", "PvP standings"], ["U", "Mute sound"], ["Esc", "Pause or go back"]]]

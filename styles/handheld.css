@@ -21,9 +21,6 @@
   --last: calc(var(--next) + var(--key) + var(--gap));
   --ink-blue: linear-gradient(150deg, #112f4ce8, #06152ce8);
 }
-.handheld #hud.map-expanded {
-  --dial: min(224px, 28vw, 100dvh - var(--top) - var(--bottom) - var(--last) - 8px);
-}
 .handheld .rightbox, .handheld .action-dock, .handheld .kit-panel, .handheld .talk-prompt,
 .handheld .potion-inventory, .handheld .room-roster, .handheld .wave-pill,
 .handheld .map-key, .handheld #daylightReadout { display: none; }
@@ -213,8 +210,6 @@
   border-radius: 50%;
   padding: 2px;
 }
-.handheld #handheldMapButton[aria-expanded="true"] path:first-child,
-.handheld #handheldMapButton:not([aria-expanded="true"]) path:last-child { display: none; }
 .handheld .above-clouds #hud:not(:has(.sky-chart:not([hidden]))) #handheldMapButton { display: none; }
 
 /* Buttons have fixed slots. A swipe on any unused slot passes through
@@ -351,43 +346,3 @@
   text-transform: none;
   overflow-wrap: anywhere;
 }
-
-
-/* The direct map shortcut uses the journal's live map, scale selector,
-   route and travel list. Give the chart the full height of the device. */
-#mapInstruction { display: none; }
-.handheld:not(.gamepad) #handheldJournal.map-focus {
-  width: min(100%, 1100px);
-  height: min(100%, 730px);
-  padding: clamp(8px, 2.5vh, 20px);
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 46%);
-  grid-template-rows: auto auto auto minmax(0, 1fr);
-  gap: clamp(6px, 2vh, 14px) 14px;
-}
-.handheld:not(.gamepad) .map-focus :is(#handheldJournalBody, #atlas) { display: contents; }
-.handheld:not(.gamepad) .map-focus :is(#journalTabs, .book-mark, .journal-xp, #journalPurse, .journal-head h2) {
-  display: none !important;
-}
-.map-focus .journal-head { justify-content: space-between; }
-.map-focus .journal-head button { flex: 1; }
-.map-focus .journal-head button, #handheldJournal.map-focus :is(#clearRoute, #mapScale) { min-height: 44px; }
-.map-focus .map-controls { border-top: 1px solid #efd08445; padding-top: 6px; }
-.map-focus #surveyReadout { color: #ffe4ad; font-size: clamp(15px, 2.5vw, 22px); }
-.map-focus #journalCompass {
-  grid-area: 1 / 1 / -1 / 2;
-  height: auto;
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-.map-focus #journalMap { width: min(100cqw, 100cqh - 18px); }
-.map-focus #mapInstruction {
-  display: block;
-  grid-row: 2;
-  font-size: clamp(11px, 1.5vw, 14px);
-  color: #c5e1ec;
-}
-.map-focus .journal-leaf { grid-template-rows: minmax(0, 1fr); }
-.map-focus #journalDetails { overflow-y: auto; }
-.map-focus #placesPage summary { font-size: 15px; }
-.map-focus #journalHint { font-size: clamp(12px, 1.6vw, 15px); }
-.map-focus .route-strip { gap: 5px; }
-.map-focus .route-strip svg { display: none; }
