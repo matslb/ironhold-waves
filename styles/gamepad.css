@@ -1,0 +1,106 @@
+/* Keep the cursor on the actual control, including inside scrolling sheets. */
+.gamepad body :is(button, input, select, summary, #journalMap, #pvpHistory):focus {
+  outline: 3px solid #ffe184 !important;
+  outline-offset: -3px !important;
+  box-shadow: inset 0 0 0 5px #092035, 0 0 12px #ffcf6066 !important;
+  scroll-margin: 5px;
+}
+.gamepad body input:is([type=checkbox], [type=range]):focus {
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 5px #092035 !important;
+}
+.pad-guide, .tutorial-pad { display: none; }
+.gamepad .tutorial-desktop, .gamepad.handheld .tutorial-touch,
+.gamepad #touchControls, .gamepad #handheldToolbar, .gamepad .shortcut,
+.gamepad :is(#dialogueTopics, #signDialog, #visitExit, #sigilCards) kbd,
+.gamepad .ask-chip-key { display: none !important; }
+.gamepad .pad-guide {
+  display: block;
+  color: var(--brass);
+  font: 600 clamp(11px,1.5vw,14px)/1.5 system-ui,sans-serif;
+  margin: 5px auto;
+}
+.gamepad span.tutorial-pad { display: inline; }
+.gamepad p.tutorial-pad { display: block; }
+.gamepad.handheld .talk-prompt:not([hidden]) { display: flex; bottom: 68px; }
+.gamepad.handheld .action-dock:not([hidden]) { display: flex; bottom: 6px; }
+.gamepad #signRoutes button { grid-template-columns: 0 1fr auto; }
+.gamepad #signRoutes strong { grid-column: 2; }
+.gamepad #visit footer b { display: none; }
+.gamepad #visit footer button { grid-template-columns: 1fr; }
+.gamepad #visit footer span { grid-column: 1; }
+.gamepad .market-turn { font-size: 0; }
+#controllerPrompts { padding: 5px 7px; color: var(--paper); background: #0b2032; border: 1px solid #a9814e; }
+.gamepad [data-pad] { color: var(--paper); font-weight: 800; }
+.gamepad .market-turn::after { content: "Right stick to turn"; font-size: 12px; }
+.gamepad #journalCompass { overflow: hidden; }
+.gamepad #journalCompass > * { grid-area: 1 / 1; }
+#padMarker {
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 1;
+}
+#padMarker::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 3px solid #ffed9c;
+  outline: 2px solid #141e2a;
+  box-shadow: inset 0 0 0 2px #141e2a;
+  transform: rotate(45deg);
+}
+.gamepad #journalCompass:has(#journalMap:focus)::after {
+  content: attr(data-pin);
+  grid-area: 1 / 1;
+  align-self: end;
+  padding: 4px 10px;
+  pointer-events: none;
+  background: #061a2c;
+  color: var(--paper);
+  font-size: 13px;
+  z-index: 2;
+}
+.gamepad #journalCompass:has(#padMarker:not([hidden]))::after { content: attr(data-aim); }
+#padKeyboard {
+  width: min(660px, 95vw);
+  max-height: 96dvh;
+  padding: clamp(10px, 3vh, 24px);
+  border: 1px solid var(--brass);
+  background: var(--folio);
+  color: var(--paper);
+  box-shadow: var(--edge);
+  text-align: center;
+}
+#padKeyboard::backdrop { background: #020f23c7; }
+#padKeyboard.numbers { width: min(310px, 95vw); }
+#padKeyboard h2 { font: 600 clamp(18px, 4vh, 26px) Georgia,serif; margin: 0; }
+#padKeyboard output {
+  display: block;
+  margin: 1.5vh 0;
+  padding: 6px;
+  height: 2.3em;
+  font: 600 19px/1.5 system-ui,sans-serif;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  overflow-y: auto;
+  background: #07182a;
+}
+#padKeyboard output::after { content: "▏"; color: var(--brass); }
+.pad-keys { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 5px; }
+.numbers .pad-keys { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.pad-keys button {
+  font: 600 16px system-ui,sans-serif;
+  text-transform: none;
+  color: var(--ink);
+  border: 1px solid #a9814e;
+  padding: 0;
+  min-height: clamp(29px, 9vh, 48px);
+  background: #183650;
+}
+#padKeyboard:not(.numbers) button:nth-last-child(-n+5) { grid-column: span 2; }
+.pad-keys button:focus { background: #216166; }
+.pad-keys button:last-child { background: #964231; }
+#padKeyboard p { margin: 1.5vh 0 0; color: var(--paper); font-size: 13px; }

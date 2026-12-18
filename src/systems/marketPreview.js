@@ -159,5 +159,10 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, mak
     model = target = pixels = image = null;
   }
 
-  return { select, close };
+  function rotate(delta) {
+    if (!model || drag) return;
+    spin.rotation.y += delta;
+    schedule();
+  }
+  return { select, close, rotate };
 }

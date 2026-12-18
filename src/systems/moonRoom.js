@@ -171,7 +171,7 @@ export function createMoonwake({progress, save, award, leave, tone, print, keys,
       progress().record===stars.length ? "Starwhale mount earned. " : "Catch all 20 in one flight to unlock the Starwhale mount. ";
     port.querySelector("p").textContent=prize+(result?.first ? "+35 crowns · +105 XP. " :
       progress().record<flightGoal ? "14 stars earns 35 crowns and 105 XP. " : "")+
-      "Drag or use WASD or arrows. Blue stars widen your reach for 6s. Best "+progress().record+"/"+stars.length+".";
+      "Use the left stick, drag or use WASD or arrows. Blue stars widen your reach for 6s. Best "+progress().record+"/"+stars.length+".";
     action("launch").textContent=finished?"Fly again":"Take flight";
     action("launch").focus({preventScroll:true});
     run=newFlight();
@@ -241,7 +241,7 @@ export function createMoonwake({progress, save, award, leave, tone, print, keys,
     }
     return true;
   }
-  function tick(dt, aspect, quiet) {
+  function tick(dt, aspect, quiet, stick, pad) {
     if(mode==="chart" && done) {
       arrival+=dt;
       if(arrival>=0) screen("release");
@@ -254,8 +254,8 @@ export function createMoonwake({progress, save, award, leave, tone, print, keys,
     if(!voyage) return;
     if(mode==="flying"){
       const down=(a,b)=>Number(keys.has(a)||keys.has(b));
-      const dx=down("KeyD","ArrowRight")-down("KeyA","ArrowLeft");
-      const dy=down("KeyW","ArrowUp")-down("KeyS","ArrowDown");
+      const dx=stick?.x || down("KeyD","ArrowRight")-down("KeyA","ArrowLeft");
+      const dy=-stick?.z || down("KeyW","ArrowUp")-down("KeyS","ArrowDown");
       if(!drag) {
         if(dx) input.x=run.x+dx*8*dt;
         if(dy) input.y=run.y+dy*6*dt;
@@ -267,7 +267,7 @@ export function createMoonwake({progress, save, award, leave, tone, print, keys,
         tone(result.hit ? 392*2**(Math.min(12,run.chain)/12) : 171,.48,{gain:.055});
       }
       score.textContent="✦ "+run.score+" / "+stars.length+"   ·   "+Math.ceil(flightLength-run.time)+"s";
-      guide.textContent=run.time<3.5?"Drag or use arrows to steer into the ring":run.time<until?message:
+      guide.textContent=run.time<3.5?(pad?"Left stick to steer into the ring · "+pad.B+" to land":"Drag or use arrows to steer into the ring"):run.time<until?message:
         run.tide>0?"Wide tide · "+Math.ceil(run.tide)+"s":"";
       track.style.width=100*run.time/flightLength+"%";
       if(run.time>=flightLength) harbor(true);

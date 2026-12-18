@@ -1,0 +1,163 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { controllerLabels, keyboardActions, padActions, skillButtons } from "../src/core/controls.js";
+import { createGamepadInput } from "../src/systems/gamepadInput.js";
+import { neighbor } from "../src/systems/gamepadMenu.js";
+
+function setup() {
+  const actions = [], released = [], cancelled = [], menus = [], looks = [], modes = [];
+  const pad = { connected:true, mapping:"standard", id:"Xbox", axes:[0,0,0,0], buttons:[] };
+  const navigator = { getGamepads: () => [null, pad] };
+  let root = null, losses = 0;
+  const input = createGamepadInput({
+    navigator, screen: () => root, onMode: (active, id) => modes.push(active && controllerLabels(id).name),
+    onCancel: held => cancelled.push([...held]), onRelease: action => released.push(action),
+    onAction(action) {
+      actions.push(action);
+      if (action === "Menu") root = { id:"overlay", dataset:{phase:"pause"} };
+      return !!root;
+    },
+    onLoss() { losses++; }, onLook: (yaw, pitch) => looks.push({yaw, pitch}),
+    onMenu: (el, pressed, step) => menus.push({id:el.id, confirm:pressed("A"), step})
+  });
+  function frame(buttons = [], dt = 1/60) {
+    pad.buttons = Array.from({length:17}, (_,i) => ({pressed:buttons.includes(i)}));
+    input.update(dt);
+  }
+  return { pad, navigator, frame, input, actions, released, cancelled, looks, menus, modes,
+    get losses() { return losses; }, screen(el) { root = el; } };
+}
+
+test("PlayStation names, USB IDs and overrides label the same physical controls as Xbox", () => {
+  const sony = controllerLabels("Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)");
+  assert.equal(sony.View,"Share");
+  assert.equal(controllerLabels("054c-0ce6-Wireless Controller").View,"Create");
+  assert.equal(controllerLabels("DualSense Wireless Controller").View,"Create");
+  assert.equal(controllerLabels("Sony DUALSHOCK 4 Wireless Controller").A,"✕");
+  assert.equal(controllerLabels("Xbox Wireless Controller").Menu,"Menu");
+  assert.equal(controllerLabels("Generic","ps5").X,"□");
+  assert.equal(controllerLabels("DualSense","xbox").Y,"Y");
+  assert.deepEqual(skillButtons.map(b=>padActions[b]), ["attack","secondary","special","utility","payoff"]);
+  assert.deepEqual(skillButtons.map(b=>sony[b]), ["R2","L2","R1","○","L1"]);
+});
+
+test("keyboard combat and gear controls are accessible from WASD", () => {
+  assert.deepEqual(["ShiftLeft","KeyQ","KeyF","KeyC","Space","KeyE","KeyR","Digit1","Digit2","Digit3"]
+    .map(key => keyboardActions[key]), ["secondary","special","utility","payoff","rise","interact","ride","drink","kit","mount"]);
+});
+
+test("a resting or unavailable pad cannot take focus, real activity selects the prompt set", () => {
+  const f = setup();
+  f.pad.axes = [.1,-.1,0,.12];
+  f.frame();
+  assert.deepEqual(f.modes,[]);
+  f.frame([7]);
+  f.pad.id = "DualSense";
+  f.frame([6]);
+  assert.deepEqual(f.modes,["Xbox","PlayStation"]);
+  assert.deepEqual(f.cancelled,[["attack"]]);
+  f.navigator.getGamepads = () => { throw new Error("Blocked by the embedding page"); };
+  f.frame();
+  f.frame();
+  assert.equal(f.losses,1);
+  assert.equal(f.input.held("secondary"),false);
+});
+
+test("analog speed, diagonal limit and frame-based look allow moving and aiming together", () => {
+  const f = setup();
+  f.pad.axes = [.59,0,1,0];
+  f.frame([], .05);
+  assert.ok(Math.abs(f.input.move.x-.5)<.001);
+  f.pad.axes = [1,-1,1,0];
+  f.frame([], .1);
+  assert.ok(Math.abs(Math.hypot(f.input.move.x,f.input.move.z)-1)<.001);
+  assert.equal(f.looks[1].yaw,2*f.looks[0].yaw);
+  f.input.suspend();
+  f.frame([7]);
+  assert.deepEqual(f.input.move,{x:0,z:0});
+  assert.deepEqual(f.actions,[]);
+});
+
+test("triggers and bumpers stay held for guard, repeat attacks and all three draw types", () => {
+  const f = setup();
+  for (const [button, action] of [[6,"secondary"],[7,"attack"],[4,"payoff"],[5,"special"]]) {
+    f.frame([button]);
+    f.frame([button]);
+    assert.equal(f.input.held(action),true);
+    f.frame();
+    assert.equal(f.input.held(action),false);
+  }
+  assert.deepEqual(f.actions,["secondary","attack","payoff","special"]);
+  assert.deepEqual(f.released,f.actions);
+});
+
+test("menu, disconnect and focus loss cancel a held shot without releasing it", () => {
+  const f = setup();
+  f.frame([7]);
+  f.frame([7,9]);
+  f.frame([7,0]);
+  assert.deepEqual(f.actions,["attack","Menu"]);
+  assert.deepEqual(f.cancelled,[["attack"]]);
+  assert.ok(f.menus[0].confirm);
+  f.screen(null);
+  f.frame([7,0]);
+  assert.equal(f.input.held("attack"),false);
+  assert.equal(f.input.held("rise"),false);
+  f.frame();
+  f.frame([7]);
+  f.input.suspend();
+  f.input.resume();
+  f.frame([7]);
+  assert.equal(f.input.held("attack"),false);
+  f.frame();
+  f.frame([6]);
+  f.input.disconnected(1);
+  assert.deepEqual(f.cancelled,[["attack"],["attack"],["secondary"]]);
+  assert.deepEqual(f.released,[]);
+  assert.equal(f.losses,1);
+});
+
+test("resuming accepts a fresh stick immediately and ignores one held through the menu", () => {
+  for (const held of [true, false]) {
+    const f = setup();
+    f.screen({id:"overlay", dataset:{phase:"pause"}});
+    if (held) f.pad.axes = [0,1,1,0];
+    f.frame([0]);
+    f.screen(null);
+    f.pad.axes = [0,1,1,0];
+    f.frame();
+    f.frame();
+    assert.equal(f.input.move.z, held ? 0 : 1);
+    assert.equal(f.looks.length, held ? 0 : 2);
+    f.pad.axes = [0,0,0,0];
+    f.frame();
+    f.pad.axes = [0,1,1,0];
+    f.frame();
+    assert.equal(f.input.move.z, 1);
+    assert.ok(f.looks.at(-1).yaw > 0);
+  }
+});
+
+test("menus repeat directions only, and indoor steering never moves the outdoor player", () => {
+  const f = setup();
+  f.screen({id:"overlay",dataset:{phase:"landing"}});
+  for (let i=0;i<5;i++) f.frame([13,0], .1);
+  assert.deepEqual(f.menus.map(m=>m.step),["Down",null,null,null,"Down"]);
+  assert.equal(f.menus.filter(m=>m.confirm).length,1);
+  f.screen({id:"visit",dataset:{}});
+  f.frame();
+  f.pad.axes = [0,1,0,0];
+  f.frame();
+  assert.equal(f.input.indoor.z,1);
+  assert.equal(f.input.move.z,0);
+  assert.equal(f.menus.at(-1).step,null);
+  assert.deepEqual(f.actions,[]);
+});
+
+test("directional focus follows rows and columns, with document order at the edge", () => {
+  const box = (left,top) => ({getBoundingClientRect:()=>({left,top,width:100,height:40})});
+  const items = [box(0,0),box(120,0),box(0,60),box(120,60)];
+  assert.equal(neighbor(items,items[0],"Right"),items[1]);
+  assert.equal(neighbor(items,items[0],"Down"),items[2]);
+  assert.equal(neighbor(items,items[3],"Right"),items[0]);
+});

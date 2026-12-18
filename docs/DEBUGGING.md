@@ -24,7 +24,7 @@
 - Guest play restores `ironholdProgressV3` from local storage. The saved position uses local coordinates. Use a fresh browser profile for destructive save checks.
 - Error hooking before clicking Resume: `window.__errs = []; window.addEventListener('error', e => __errs.push(e.message));` plus wrapping `console.error`. Init failures log `"Ironhold init failed"`.
 - Screenshot workflow: screenshot after every navigation/teleport; the scene is dark in swamp/night — judge geometry by silhouettes and shadows.
-- rAF throttling gotcha: in a background/IDE browser tab, `requestAnimationFrame` is throttled or suspended, and `tick()` clamps `dt` to 0.034s. Anything time-based (camera turn via Q/E, walking via WASD, FPS measurements) crawls or stalls — FPS numbers from a backgrounded tab are meaningless, and "hold key for N ms" automation does almost nothing. Screenshots force a frame, which is often the only reason the sim advances at all.
+- rAF throttling gotcha: in a background/IDE browser tab, `requestAnimationFrame` is throttled or suspended, and `tick()` clamps `dt` to 0.1s. Anything time-based (camera turn via Z/X, walking via WASD, FPS measurements) crawls or stalls — FPS numbers from a backgrounded tab are meaningless, and "hold key for N ms" automation does almost nothing. Screenshots force a frame, which is often the only reason the sim advances at all.
 - Synthetic input works: the game reads `event.code` from `window` keydown/keyup, so `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))` moves the player — but see the throttling gotcha. The game pauses on window blur/visibility-hidden (`pauseForControlLoss`), though the IDE browser tab doesn't seem to trigger it.
 
 ## Online rooms

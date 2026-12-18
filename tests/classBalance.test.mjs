@@ -32,7 +32,7 @@ function setup(character = "knight", level = 1) {
     advanceDraw, beginDraw, shotPower, canUseHandheldControls: () => true,
     holdingBow: () => false, remoteDuration: { arrow:.34, pierce:.52, heartseeker:.7 },
     advanceTechnique, commitPrimary, recoverResource, techniqueFor, contactBeat,
-    keys: new Set(), handheldInput: null, online: { localId: "test" }, clock: { elapsedTime: 0 },
+    keys: new Set(), handheldInput: null, padInput: null, padLabels: null, online: { localId: "test" }, clock: { elapsedTime: 0 },
     playerAimPitch: () => 0, movementInputX: () => 0, movementInputZ: () => 0,
     hasSigil: () => false, localPlayerInSharedActivity: () => false, arenaRadius: 45,
     tmpVec: new Vector3(), tmpVec2: new Vector3(), lerp: MathUtils.lerp, clamp: MathUtils.clamp,

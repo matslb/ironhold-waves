@@ -99,14 +99,14 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     const target=air.target || site.foes.find(f=>site.active && f.hp>0) || site.plan;
     return {target,name:target.name,meters:Math.round(distance(air,target))};
   }
-  function hud(visible,handheld,horse) {
+  function hud(visible,handheld,horse,pad) {
     const shown=visible && !!air;
     document.body.classList.toggle("sky-rider",shown);
     document.body.classList.toggle("sky-walk",shown && !!air?.foot);
     if (panel.hidden===shown) panel.hidden=!shown;
     if (!shown) return;
-    const up=handheld?"Rise":"Space", down=handheld?"Dive":"Shift";
-    const fire=handheld?"Fire":"LMB or J", ride=handheld?"Tap Ride":"R";
+    const up=pad?pad.A:handheld?"Rise":"Space", down=pad?pad.B:handheld?"Dive":"Shift";
+    const fire=pad?pad.RT:handheld?"Fire":"LMB or J", ride=pad?pad.Y:handheld?"Tap Ride":"R";
     let title=mounts[horse.mountId].name, detail=up+" to climb · "+down+" to descend";
     if (air) {
       const site=destination(), plan=site.plan, d=distance(air,plan);
@@ -128,7 +128,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
           detail=air.target ? "Hold "+fire+" · "+(horse.mountId === "starwhale" ? "Song turns aside a bolt"
             : range<=17 ? "Fierce breath +40%" : "Stronger within 17 m") : "Close in · Dodge with "+up+" / "+down;
         } else if (air.deck && chimes().includes(air.deck.id)) detail="Chime claimed · Fly past the rim";
-        else if (air.deck) detail=handheld?"Tap Dismount":"R to dismount";
+        else if (air.deck) detail=pad?pad.Y+" to dismount":handheld?"Tap Dismount":"R to dismount";
         else if (site.clear && d<plan.radius-2 && !chimes().includes(plan.id)) detail=down+" to land · "+plan.y+" m";
         else if (d<plan.radius+7 && !chimes().includes(plan.id)) detail="Aim for the golden circle";
         else detail="Deck "+plan.y+" m · "+chimes().length+"/3 chimes";

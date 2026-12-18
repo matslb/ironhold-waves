@@ -168,6 +168,9 @@ import { disposeProjectileResources } from "./systems/projectileResources.js";
 import { buildStaticWorldBatches } from "./systems/staticWorldBatch.js";
 import { createArmGripSolver } from "./systems/characterGrip.js";
 import { contactBeat, poseHero, settleRoll } from "./systems/heroMotion.js";
+import { controllerLabels, keyboardActions, skillButtons } from "./core/controls.js";
+import { createGamepadInput } from "./systems/gamepadInput.js";
+import { createGamepadMenu } from "./systems/gamepadMenu.js";
 import { createHandheldInput, detectHandheldInput } from "./systems/handheldInput.js";
 
 (() => {
@@ -299,11 +302,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const orientationHelp = document.getElementById("orientationHelp");
   const fullscreenButtons = [...document.querySelectorAll("[data-fullscreen-toggle]")];
   const fullscreenHint = document.getElementById("fullscreenHint");
-  const handheldMenuButtons = ["Journal", "Kit", "Mount", "Yield"].map(name => document.getElementById("handheld" + name + "Button"));
+  const handheldMenuButtons = ["Journal", "Kit", "Mount"].map(name => document.getElementById("handheld" + name + "Button"));
   const journalNodes = [potionInventory, roomRoster];
   const journalHomes = journalNodes.map(node => ({ node, parent: node.parentNode, next: node.nextSibling }));
   let handheldMode = detectHandheldInput(window, navigator);
   let handheldInput = null;
+  let padInput, padMenu;
+  let padLabels = null;
   document.documentElement.classList.toggle("handheld", handheldMode);
 
   if (!THREE) {
@@ -1703,7 +1708,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     else progress.equipment.weapon = id;
     playSfx("equip");
     showBanner(wearable ? "Wearing " + apparelDefs[id].name
-      : "Kit: " + equipmentDefs[id].name + (handheldMode ? " - Menu to swap" : " - G to swap"), 2.2);
+      : "Kit: " + equipmentDefs[id].name + (padLabels ? " - D-pad left to swap" : handheldMode ? " - Menu to swap" : " - 2 to swap"), 2.2);
     applyProgressionStats(false);
     if (!wearable) refreshLocalWeaponModel();
     saveProgress();
@@ -2762,11 +2767,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function explorationGuidanceText() {
     const level = getCharacterLevel();
     if (localGodModeEnabled()) {
-      return "Local god mode enabled: all kits, mounts, tack, and abilities are available for testing. Press G for kits and M for mounts.";
+      if (padLabels) return "Sandbox · D-pad left for kits, right for mounts";
+      return "Local god mode enabled: all kits, mounts, tack, and abilities are available for testing. Press 2 for kits and 3 for mounts.";
     }
     if (!progression.exploration.guidanceSeen) {
+      if (padLabels) return padLabels.X + " talk  ·  " + padLabels.View + " journal  ·  " + padLabels.Menu + " for controls";
       return handheldMode ? "Follow the gold arrow to Sella. Tap World to choose your next stop."
-        : "WASD move  ·  E talk  ·  Tab map  ·  P view";
+        : "WASD move  ·  E talk  ·  M map  ·  V view";
     }
     if (player.character === "knight" && !hasAbility("bash")) {
       return "Level " + level + " knight. " + nextUnlockText() + ".";
@@ -3066,7 +3073,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.cameraYaw = 0;
     game.cameraPitch = CAMERA_PITCH_DEFAULT;
     playSfx("arenaStart", 1);
-    showBanner(handheldMode ? "Crownring opened - Menu to yield" : "Crownring opened - press Y to yield", 3);
+    showBanner(padLabels ? "Crownring opened - " + padLabels.Menu + " to yield" : handheldMode ? "Crownring opened - Menu to yield" : "Crownring opened - press Y to yield", 3);
     updateHud();
   }
 
@@ -6929,7 +6936,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       playSfx("gather", 0.85);
       if (!progression.exploration.herbHintSeen) {
         progression.exploration.herbHintSeen = true;
-        showBanner("Valley herbs " + herbCount() + "/" + HERB_POUCH_CAP + " - every village well has a potion bench" + (handheldMode ? " (tap Brew)" : " (E to brew)"), 3.6);
+        showBanner("Valley herbs " + herbCount() + "/" + HERB_POUCH_CAP + " - every village well has a potion bench" + (padLabels ? " (" + padLabels.X + " to brew)" : handheldMode ? " (tap Brew)" : " (E to brew)"), 3.6);
       } else {
         showBanner("Valley herb " + herbCount() + "/" + HERB_POUCH_CAP, 1.4);
       }
@@ -7207,7 +7214,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.position.copy(horse.position);
     player.velocity.multiplyScalar(0.2);
     showBanner(mounts[horse.mountId].airSpeed
-      ? (handheldMode ? "Hold Rise" : "Hold Space")+" to fly above the clouds"
+      ? (padLabels ? "Hold " + padLabels.A : handheldMode ? "Hold Rise" : "Hold Space")+" to fly above the clouds"
       : "Mounted: " + activeMountDisplayName());
     return true;
   }
@@ -7623,14 +7630,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const air=game.exploration.sky?.air;
     if (air) {
       game.activeNpc=null;
-      talkKey.textContent="R";
+      talkKey.textContent=padLabels?.Y || "R";
       talkAction.textContent=air.foot ? "Ride" : "Dismount";
       talkTarget.textContent="";
       talkPrompt.hidden=!air.foot && !game.exploration.sky.sites.some(s=>s.plan===air.deck && s.clear);
       return;
     }
-    if (handheldMode && game.exploration.horse?.firstRide && nearObservatory() && nearestHorse()) {
+    if ((handheldMode || padLabels) && game.exploration.horse?.firstRide && nearObservatory() && nearestHorse()) {
       game.activeNpc=null;
+      talkKey.textContent=padLabels?.Y || "R";
       talkAction.textContent="Ride";
       talkTarget.textContent="Starwhale";
       talkPrompt.hidden=false;
@@ -7639,7 +7647,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const start=nearStart();
     if (start) {
       game.activeNpc=null;
-      talkKey.textContent="E";
+      talkKey.textContent=padLabels?.X || "E";
       talkAction.textContent="Race";
       talkTarget.textContent=start.name+" · ★ "+start.gold+"s";
       talkPrompt.hidden=false;
@@ -7648,7 +7656,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const sign = signs.near();
     if (sign) {
       game.activeNpc = null;
-      talkKey.textContent = "E";
+      talkKey.textContent = padLabels?.X || "E";
       talkAction.textContent = "Read";
       talkTarget.textContent = "Road sign";
       talkPrompt.hidden = false;
@@ -7656,7 +7664,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (isPlayerMounted()) {
       game.activeNpc = null;
-      talkKey.textContent = "R";
+      talkKey.textContent = padLabels?.Y || "R";
       talkAction.textContent = "Dismount";
       talkTarget.textContent = activeMountDisplayName();
       talkPrompt.hidden = false;
@@ -7664,7 +7672,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (nearObservatory()) {
       game.activeNpc = null;
-      talkKey.textContent = "E";
+      talkKey.textContent = padLabels?.X || "E";
       talkAction.textContent = "Read stars";
       talkTarget.textContent = "Moonwake";
       talkPrompt.hidden = false;
@@ -7673,7 +7681,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const action = delveAction();
     if (action) {
       game.activeNpc = null;
-      talkKey.textContent = "E";
+      talkKey.textContent = padLabels?.X || "E";
       talkAction.textContent = action.action;
       talkTarget.textContent = action.label;
       talkPrompt.hidden = false;
@@ -7683,7 +7691,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const door = atDoor(doors, player.position);
     if (door) {
       game.activeNpc = null;
-      talkKey.textContent = "E";
+      talkKey.textContent = padLabels?.X || "E";
       talkAction.textContent = "Enter";
       talkTarget.textContent = door.name;
       talkPrompt.hidden = false;
@@ -7703,7 +7711,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const npc = nearestNpc();
     game.activeNpc = npc;
     if (npc) {
-      talkKey.textContent = "E";
+      talkKey.textContent = padLabels?.X || "E";
       const quest = npc.questId && getQuest(npc.questId);
       const prompt = quest?.state === "ready" ? "Claim reward"
         : quest?.state === "available" && questPrerequisiteMet(quest) ? "New quest"
@@ -7716,7 +7724,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const bench = nearestPotionBench();
     if (bench) {
-      talkKey.textContent = "E";
+      talkKey.textContent = padLabels?.X || "E";
       talkAction.textContent = "Brew";
       talkTarget.textContent = "Potion Bench";
       talkPrompt.hidden = false;
@@ -7724,7 +7732,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const task = game.exploration.wildQuests?.prompt(player.position);
     if (task && !game.exploration.windRun) {
-      talkKey.textContent = "E";
+      talkKey.textContent = padLabels?.X || "E";
       talkAction.textContent = task;
       talkTarget.textContent = "";
       talkPrompt.hidden = false;
@@ -7732,7 +7740,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const horse = nearestHorse();
     if (horse) {
-      talkKey.textContent = "R";
+      talkKey.textContent = padLabels?.Y || "R";
       talkAction.textContent = "Ride";
       talkTarget.textContent = activeMountDisplayName();
       talkPrompt.hidden = false;
@@ -8296,22 +8304,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return true;
   }
 
-  // Bench interact registers its own listener (instead of a branch inside the
-  // main input handler) so it stays decoupled from the ability-key handler.
-  // Guards keep it from double-firing: it only runs when no dialog consumed
-  // the press and no NPC outranks the bench for the E key.
-  window.addEventListener("keydown", event => {
-    if (event.code !== "KeyE" || event.repeat || event.defaultPrevented) return;
-    if (chat.open || game.mode !== "exploration" || game.state !== "playing") return;
-    if (!questDialog.hidden || !benchDialog.hidden || isPlayerMounted()) return;
-    if (game.exploration.sky?.air || visit.active || signs.active || signs.near() || atDoor(game.exploration.doors,player.position) || nearestNpc()) return;
-    const bench = nearestPotionBench();
-    if (bench) {
-      event.preventDefault();
-      openBenchDialog(bench);
-    }
-  });
-
   function npcOffersCrownringService(npc) {
     return !!npc && npc.serviceType === "crownring";
   }
@@ -8368,6 +8360,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return false;
   }
 
+  function conversationHint() {
+    return padLabels ? padLabels.A + "  Choose     ·     " + padLabels.B + "  Back" : conversationPage.page ? "Esc  Back" : "1–4  Choose     ·     Enter  Confirm     ·     Esc  Leave";
+  }
+
   function refreshQuestDialog() {
     if (questChoice) return;
     const npc = game.dialogNpc;
@@ -8380,12 +8376,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const { page, notice, response } = conversationPage;
     const profile = villagerLeads[npc.name];
     const view = conversationOptions(npc, quest, service);
-    view.touch = handheldMode;
+    view.touch = handheldMode && !padLabels;
     view.name = npc.name;
     view.role = profile.role;
     view.submenu = !!page;
     view.asking = page === "ask";
-    view.hint = page ? "Esc  Back" : "1–4  Choose     ·     Enter  Confirm     ·     Esc  Leave";
+    view.hint = conversationHint();
     if (!page) {
       view.nearby = nearbyInteraction(npc);
       if (job || notice) {
@@ -8465,7 +8461,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       : quest.type === "wild" ? quest.body : quest.objective + " · " + quest.progress + "/" + quest.target;
     conversation.render({
       choice: true, role: "Quest added", name: quest.title, line: task,
-      reward: "Switch in " + (handheldMode ? "World" : "Tab") + " → Quests",
+      reward: "Switch in Field Journal → Quests",
       heading: "Set your compass",
       rows: [
         { id: "trackNew", title: "Track new quest", action: () => finishQuestChoice(true) },
@@ -8504,7 +8500,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateQuestLog();
     updateQuestMarkers();
     const mount = ["horse", "skyDrake", "duneCourser"].includes(quest.id);
-    const next = droppedPotion ? "Pick up your potion beside you." : mount ? "Your mount is ready. " + (handheldMode ? "Tap Ride to mount." : "Press R to mount.")
+    const next = droppedPotion ? "Pick up your potion beside you." : mount ? "Your mount is ready. " + (padLabels ? "Press " + padLabels.Y + " to mount." : handheldMode ? "Tap Ride to mount." : "Press R to mount.")
       : quest.id === "raiders" || quest.id === "cityWrits" ? "Check your kit and training here." : villagerLeads[npc.name].greeting;
     showConversationPage("", next);
     maybeCelebrateAllQuestsComplete();
@@ -9948,7 +9944,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
             active: "Look where the rock holds the sun - wind shadows on far shelves, not just my spire ring. Warm eggs sit the length of the peaks, and so do the drakes that watch them.",
             ready: "All five, still warm, carried down from half the mountain. You climbed like mountain-born. The gray one already turns its head when you walk past.",
             readyStatus: "Clutch warming",
-            done: "The drake answers to your shadow now. Press M if you would rather keep your horse under saddle some days - it will not take offense.",
+            done: "The drake answers to your shadow now. Choose your horse in the journal whenever you miss the saddle.",
             doneStatus: "Brunna's hatchling rides with you."
           }
         }
@@ -9975,7 +9971,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
             active: "Follow the dune line between the well-stones and watch for a pale gleam against the sand. Drink sparingly, keep moving, and mind the webs.",
             ready: "Every cache home and not one burst skin. You walk the dunes like you were born under them. The dun courser is yours - she already paces when you pass the pen.",
             readyStatus: "Caches recovered",
-            done: "She knows every well between here and the cisterns. Press M when you would rather have her long legs than your horse's saddle.",
+            done: "She knows every well between here and the cisterns. Choose her in the journal when you need those long legs.",
             doneStatus: "Saffa's courser runs with you."
           }
         }
@@ -12311,7 +12307,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const [i, { id, keys, touch }] of abilities.entries()) {
       const svg = actionIcons[id];
       const cooldown = i ? '<span class="cooldown-fill"></span><span class="cooldown-time"></span>' : "";
-      icons[i].innerHTML = abilityMarkup(svg, keys) + cooldown;
+      icons[i].innerHTML = abilityMarkup(svg, padLabels ? padLabels[skillButtons[i]] : keys) + cooldown;
       const button = touchButtons.find(button => button.dataset.touchAction === slots[i]);
       button.innerHTML = svg + '<span class="touch-label">' + touch + '</span><span class="touch-state"></span>' + cooldown;
     }
@@ -12417,7 +12413,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     startCard.hidden = true;
     helpPanel.hidden = false;
     const saved = game.menuPhase === "landing" && savedActiveGame();
-    fieldGuide.open(saved?.character || player.character, handheldMode);
+    fieldGuide.open(saved?.character || player.character, handheldMode, padLabels);
     playSfx("ui", 0.8);
   }
 
@@ -13301,6 +13297,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     refreshChatFade();
   }
 
+  function chatPlaceholder() {
+    return padLabels ? padLabels.A + " to type a party message" : handheldMode ? "Message your party" : "Message your party - Enter to send, Esc to cancel";
+  }
+
   function openChatInput() {
     if (!chatAvailable() || chat.open || !chatForm || !chatInput) {
       return;
@@ -13312,7 +13312,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     chat.panelShown = true;
     chatForm.hidden = false;
     chatInput.value = "";
-    chatInput.placeholder = handheldMode ? "Message your party" : "Message your party - Enter to send, Esc to cancel";
+    chatInput.placeholder = chatPlaceholder();
     // Drop any held movement/attack so typing never leaks into gameplay.
     player.draw = null;
     keys.clear();
@@ -13327,7 +13327,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     };
     // Mobile Safari opens the software keyboard only while the tap still
     // owns user activation. Desktop can keep its deferred focus behavior.
-    if (handheldMode) focusChat();
+    if (handheldMode || padLabels) focusChat();
     else window.setTimeout(focusChat, 0);
   }
 
@@ -17364,7 +17364,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.potionCooldown = Math.max(0, player.potionCooldown - dt);
       player.blocking = false;
     } else {
-      const wantsBlock = !game.exploration?.sky?.air && !game.exploration?.horse?.vault && !player.stunTime && (player.blockHeld || keys.has("KeyK") || handheldInput?.state.secondaryHeld);
+      const guardHeld = player.blockHeld || keys.has("MouseSecondary") || keys.has("KeyK") ||
+        keys.has("ShiftLeft") || keys.has("ShiftRight") || handheldInput?.state.secondaryHeld || padInput?.held("secondary");
+      const wantsBlock = !game.exploration?.sky?.air && !game.exploration?.horse?.vault && !player.stunTime && guardHeld;
       player.blocking = wantsBlock && player.guard > 2 && !player.attacking;
       if (player.blocking) player.yaw = game.cameraYaw;
       else player.parryWindow = 0;
@@ -17427,9 +17429,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const {sky,horse,windRun}=game.exploration;
       if (sky && !currentCave()) {
         const control=canMove && !windRun && canUseHandheldControls();
-        const rise=keys.has("Space") || handheldInput?.held("rise");
-        const dive=keys.has("ShiftLeft") || keys.has("ShiftRight") || handheldInput?.held("dive");
-        const fire=keys.has("MousePrimary") || keys.has("KeyI") || keys.has("KeyJ") || handheldInput?.held("fire");
+        const rise=keys.has("Space") || handheldInput?.held("rise") || padInput.held("rise");
+        const dive=keys.has("ShiftLeft") || keys.has("ShiftRight") || handheldInput?.held("dive") || (sky.air && padInput.held("utility"));
+        const fire=keys.has("MousePrimary") || keys.has("KeyI") || keys.has("KeyJ") || handheldInput?.held("fire") || padInput.held("attack");
         const flying = !!sky.air;
         const free = flying || !(player.attacking || player.draw || player.blocking || player.rollTimer > 0);
         sky.move(dt,horse,control && free ? Number(!!rise)-Number(!!dive) : 0,flying && control && fire,game.cameraYaw);
@@ -17578,8 +17580,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   const bowButton = { arrow: "attack", pierce: "special", heartseeker: "payoff" };
   function holdingBow(kind) {
-    if (handheldInput?.held(bowButton[kind])) return true;
-    if (kind === "pierce") return keys.has("KeyJ") || keys.has("MouseMiddle");
+    if (handheldInput?.held(bowButton[kind]) || padInput.held(bowButton[kind])) return true;
+    if (kind === "pierce") return keys.has("KeyQ") || keys.has("KeyJ") || keys.has("MouseMiddle");
     if (kind === "heartseeker") return keys.has("KeyC");
     return keys.has("MousePrimary") || keys.has("KeyI");
   }
@@ -19998,8 +20000,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
   function updateCamera(dt) {
     if (!game.pointerActive && !player.passage) {
-      if (keys.has("KeyQ")) game.cameraYaw += dt * 1.8;
-      if (keys.has("KeyE")) game.cameraYaw -= dt * 1.8;
+      if (keys.has("KeyZ")) game.cameraYaw += dt * 1.8;
+      if (keys.has("KeyX")) game.cameraYaw -= dt * 1.8;
     }
     const mounted = isPlayerMounted();
     const first = firstPersonActive();
@@ -20339,7 +20341,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (online.pvpBoard.winner) status = "Round over";
         else if (!online.pvpBoard.round) status = "Waiting for host";
       }
-      const label = roomCombatModes[mode].label + " · " + status + (pvpBoardAvailable() && !handheldMode ? " · B for scores" : "");
+      const scores = padLabels ? " · L3 for scores" : handheldMode ? "" : " · B for scores";
+      const label = roomCombatModes[mode].label + " · " + status + (pvpBoardAvailable() ? scores : "");
       roomCombatHud.dataset.protected = String(protectedHere);
       if (roomCombatHud.textContent !== label) roomCombatHud.textContent = label;
     }
@@ -20540,6 +20543,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Use bounded substeps to keep attacks responsive at low frame rates.
     // Bound catch-up to avoid skipping telegraphs after a suspended tab.
     const dt = Math.min(clock.getDelta(), 0.1);
+    padInput.update(dt);
     // The title screen completely covers the canvas. Avoid drawing the
     // world (and rebuilding its shadows) while the player is in setup.
     if (game.state === "menu") { updateAmbienceAndMusic(); return; }
@@ -20635,7 +20639,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const sky=game.exploration.sky;
     if (sky) {
-      sky.hud(game.mode==="exploration" && !localPlayerInSharedActivity() && canUseHandheldControls(),handheldMode,game.exploration.horse);
+      sky.hud(game.mode==="exploration" && !localPlayerInSharedActivity() && canUseHandheldControls(),handheldMode,game.exploration.horse,padLabels);
       if (sky.air) sky.render(sceneryTime,dt,camera);
     }
     updateLights(dt, sceneryTime);
@@ -20643,7 +20647,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (signs.active && localPlayerInSharedActivity()) signs.close(false);
     if (visit.active && localPlayerInSharedActivity()) leaveInterior(false);
     if (visit.active) {
-      visit.tick(dt, camera.aspect, quietMotion.checked);
+      visit.tick(dt, camera.aspect, quietMotion.checked, padLabels ? padInput.indoor : null, padLabels);
       return;
     }
     const renderStartedAt = frameStartedAt ? performance.now() : 0;
@@ -20690,12 +20694,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function movementInputX() {
     return clamp((keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0)
-      - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) + (handheldInput?.state.x || 0), -1, 1);
+      - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) + (handheldInput?.state.x || 0) + padInput.move.x, -1, 1);
   }
 
   function movementInputZ() {
     return clamp((keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0)
-      - (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) + (handheldInput?.state.z || 0), -1, 1);
+      - (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) + (handheldInput?.state.z || 0) + padInput.move.z, -1, 1);
   }
 
   function enableHandheldMode() {
@@ -20788,9 +20792,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     syncFullscreenButtons();
   }
 
-  function performHandheldAction(action) {
+  function performPlayerAction(action) {
     if (!canUseHandheldControls()) return;
-    if (action === "rise") jumpOrClimb();
+    if (action === "kit") cycleEquippedWeapon();
+    else if (action === "mount") cycleActiveMount();
+    else if (action === "ride") toggleHorseMount();
+    else if (action === "rise") jumpOrClimb();
     else if (action === "attack") startAttack();
     else if (action === "secondary") startSecondaryAbility();
     else if (action === "special") {
@@ -20802,11 +20809,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     else if (action === "payoff") startPayoffAbility();
     else if (action === "drink") handlePotionHotkey();
     else if (action === "interact") {
+      if (localPlayerInSharedActivity()) return;
       if (game.exploration.sky?.air || (game.exploration.horse?.firstRide && nearObservatory() && nearestHorse())) {
         toggleHorseMount();
         return;
       }
-      const start=nearStart();
+      const start = nearStart();
       if (start) { startTrail(start); return; }
       const sign = signs.near();
       if (sign) signs.read(sign);
@@ -20840,6 +20848,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateHandheldHud() {
+    setUiHidden(document.getElementById("handheldYieldButton"),
+      !(handheldMode || padLabels) || game.state !== "paused" || !localPlayerInArenaActivity());
     if (!handheldMode) return;
     updateHandheldVisibility();
     const horse = game.exploration.horse;
@@ -20857,7 +20867,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const button of handheldMenuButtons) setUiHidden(button, !paused);
     setUiHidden(document.getElementById("handheldKitButton"), !paused || availableEquipmentForCharacter(player.character).length < 2);
     setUiHidden(document.getElementById("handheldMountButton"), !paused || ownedMountIds().length < 2);
-    setUiHidden(document.getElementById("handheldYieldButton"), !paused || !localPlayerInSharedActivity());
     const icons = { attack: attackIcon, secondary: blockIcon, special: potionIcon, utility: utilityIcon, payoff: payoffIcon };
     for (const button of touchButtons) {
       const source = icons[button.dataset.touchAction];
@@ -20958,7 +20967,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function requestGamePointerLock() {
-    if (signs.active || visit.active || handheldMode || atBell() || !document.body.requestPointerLock) {
+    if (padLabels || signs.active || visit.active || handheldMode || atBell() || !document.body.requestPointerLock) {
       return;
     }
     try {
@@ -20971,7 +20980,136 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  function placeMapPin(u, v) {
+    if (handheldJournal.hidden || localPlayerInSharedActivity() || game.exploration.windRun) return false;
+    const point = journalMapPin(u, v, game.exploration, player.position, nearbyMap);
+    if (point) chooseRoute({ point, label: "Map marker" });
+    return !!point;
+  }
+
+  function setupGamepad() {
+    const dialogs = [...document.querySelectorAll("dialog:not(#padKeyboard)")];
+    const house = document.getElementById("visit"), stars = document.getElementById("moonwake");
+    const passage = document.getElementById("passage");
+    const keyboard = document.getElementById("padKeyboard");
+    function screen() {
+      if (keyboard.open) return keyboard;
+      const modal = dialogs.find(dialog => dialog.open);
+      if (modal) return modal;
+      if (!helpPanel.hidden) return helpPanel;
+      if (!journeyTutorial.hidden) return journeyTutorial;
+      if (!handheldJournal.hidden) return handheldJournal;
+      if (game.state !== "playing") return overlay;
+      if (chat.open) return chatForm;
+      if (!benchDialog.hidden) return benchDialog;
+      if (!completionScreen.hidden) return completionScreen;
+      if (visit.active) return visit === houses ? house : stars;
+      if (atBell()) return bell;
+      if (!canUseHandheldControls()) return passage;
+      return null;
+    }
+
+    function back(root, menu) {
+      if (menu && root === journeyTutorial) return beginPlay();
+      if (menu && root === overlay && !startButton.hidden) return startButton.click();
+      if (root.tagName === "DIALOG") {
+        if (root.dispatchEvent(new Event("cancel", { cancelable:true }))) root.close();
+      } else if (root === chatForm) closeChatInput();
+      else if (root === completionScreen) dismissCompletionScreen();
+      else if (root === benchDialog) closeBenchDialog();
+      else if (root === helpPanel) closeHelpPanel();
+      else if (root === journeyTutorial) closeJourneyTutorial();
+      else if (root === handheldJournal) {
+        if (journalDirect || menu) resumeSession();
+        else closeHandheldJournal();
+      } else if (root === stars) stars.querySelector('[data-action="leave"]').click();
+      else if (root === house) leaveInterior();
+      else if (game.state === "playing") openSessionMenu();
+      else if (game.state === "paused") resumeSession();
+      else if (game.state === "menu" && game.menuPhase !== "landing") backToSessionLanding();
+    }
+
+    function act(action) {
+      if (!canUseHandheldControls()) return false;
+      if (player.passage) finishPassage();
+      if (action === "Menu") openSessionMenu();
+      else if (action === "View") openHandheldJournal();
+      else if (action === "Down") openChatInput();
+      else if (action === "L3") openPvpBoard();
+      else if (action === "view") changePerspective(!firstPersonMode.checked);
+      else if (!game.exploration.sky?.air || action !== "utility") performPlayerAction(action);
+      return !!screen();
+    }
+
+    const prompts = document.getElementById("controllerPrompts");
+    prompts.value = readSetting("ironhold-controller-prompts") || "auto";
+    let controllerId = "";
+    function updatePrompts(active) {
+      padLabels = active ? controllerLabels(controllerId, prompts.value) : null;
+      document.documentElement.classList.toggle("gamepad", active);
+      prompts.options[0].textContent = active ? "Auto · " + controllerLabels(controllerId).name : "Auto";
+      if (padLabels) {
+        for (const node of document.querySelectorAll("[data-pad]")) node.textContent = padLabels[node.dataset.pad];
+        const compass = journalMap.parentElement;
+        compass.dataset.pin = padLabels.A + "  Place marker";
+        compass.dataset.aim = "Left stick Aim · " + padLabels.A + " Mark · " + padLabels.B + " Cancel";
+      }
+      if (questDialog.open && !questChoice) document.getElementById("dialogueHint").textContent = conversationHint();
+      if (chat.open) chatInput.placeholder = chatPlaceholder();
+      document.querySelector(".map-key").textContent = (padLabels?.View || "Tab") + " · Field journal";
+      document.querySelector(".potion-inventory-head strong").textContent = active ? "↑" : "1";
+      document.getElementById("benchDialogHint").textContent = active
+        ? "D-pad Choose · " + padLabels.A + " Brew · " + padLabels.B + " Leave"
+        : "W/S select · Enter brew · Esc close";
+      updateCharacterUi();
+      updateHandheldHud();
+      if (!helpPanel.hidden) fieldGuide.setInput(handheldMode, padLabels);
+    }
+    prompts.addEventListener("change", () => {
+      writeSetting("ironhold-controller-prompts", prompts.value);
+      if (padLabels) updatePrompts(true);
+    });
+    padMenu = createGamepadMenu({ back, placePin: placeMapPin, rotate: marketPreview.rotate, station: houses.interact });
+    padInput = createGamepadInput({
+      navigator, screen, onMenu: padMenu.update, onAction: act, onLook: turnCamera,
+      onLoss() {
+        if (game.state === "playing") openSessionMenu();
+      },
+      onRelease(action) {
+        if (action === "secondary") releaseGuard();
+      },
+      onCancel(held) {
+        if (held.has("secondary")) releaseGuard();
+        if (player.draw && held.has(bowButton[player.draw.kind])) player.draw = null;
+      },
+      onMode(active, id) {
+        controllerId = id || "";
+        updatePrompts(active);
+        if (active) {
+          unlockAudio();
+          if (document.pointerLockElement) document.exitPointerLock();
+        } else padMenu.reset();
+      }
+    });
+    benchOptions.addEventListener("focusin", event => {
+      if (padLabels) updateBenchSelection(benchOptionButtons().indexOf(event.target));
+    });
+    window.addEventListener("gamepaddisconnected", event => padInput.disconnected(event.gamepad.index));
+    function usePhysicalInput() {
+      if (padLabels && !keyboard.open) padInput.deactivate();
+    }
+    window.addEventListener("pointerdown", usePhysicalInput, true);
+    window.addEventListener("keydown", usePhysicalInput, true);
+    window.addEventListener("focus", padInput.resume);
+    window.addEventListener("blur", padInput.suspend);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) padInput.suspend();
+      else if (document.hasFocus()) padInput.resume();
+    });
+  }
+
   function setupInput() {
+    setupGamepad();
     handheldInput = createHandheldInput({
       window, stick: document.getElementById("touchStick"), thumb: document.getElementById("touchStickThumb"),
       lookSurface: renderer.domElement, buttons: document.querySelectorAll("[data-touch-action]"),
@@ -20980,7 +21118,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         turnCamera(dx * 0.006, dy * 0.004);
         if (dx || dy) document.getElementById("touchLookHint").hidden = true;
       },
-      onAction: performHandheldAction, onSecondaryRelease: releaseGuard,
+      onAction: performPlayerAction, onSecondaryRelease: releaseGuard,
       canAimWith: action => !!player.draw && action === bowButton[player.draw.kind],
       onCancel: action => {
         if (player.draw && action === bowButton[player.draw.kind]) player.draw = null;
@@ -21009,6 +21147,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     window.addEventListener("pointerdown", unlockAudio, { once: true });
     window.addEventListener("keydown", unlockAudio, { once: true });
     window.addEventListener("keydown", event => {
+      if (padMenu.editing) return;
       if (chat.open) {
         // Chat input is focused: let it own the keyboard so typing never
         // moves, attacks, or triggers abilities. The input's own listener
@@ -21026,7 +21165,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (event.defaultPrevented || signs.key(event) || visit.key(event)) return;
       if (game.state === "playing" && player.passage) {
         if (player.passage.kind === "arrival") finishPassage();
-        else if (!["Escape", "KeyV"].includes(event.code)) {
+        else if (!["Escape", "KeyU"].includes(event.code)) {
           event.preventDefault();
           return;
         }
@@ -21035,7 +21174,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         conversation.handleKey(event);
         return;
       }
-      if (event.code === "KeyV" && (game.state === "playing" || game.state === "paused")
+      if (event.code === "KeyU" && (game.state === "playing" || game.state === "paused")
           && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         if (!event.repeat) setAudioMuted(!audio.muted);
@@ -21057,6 +21196,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         return;
       }
       if (!handheldJournal.hidden && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (event.code === "KeyM") {
+          event.preventDefault();
+          resumeSession();
+          return;
+        }
         if (event.code === "Escape" || (event.code === "Tab" && !event.shiftKey && document.activeElement === handheldJournal)) {
           event.preventDefault();
           if (journalDirect || event.code === "Tab") resumeSession();
@@ -21090,10 +21234,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         return;
       }
-      if (event.code === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+      if (["Tab","KeyM"].includes(event.code) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
           && game.state === "playing" && completionScreen.hidden) {
         event.preventDefault();
         openHandheldJournal();
+        if (event.code === "KeyM" && !journalTabs[1].hidden) turnPage(journalTabs[1], true);
         return;
       }
       if (isNetworkDebugToggleKey(event)) {
@@ -21133,7 +21278,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         openPvpBoard();
         return;
       }
-      if (event.code === "KeyP" && completionScreen.hidden
+      if (["KeyV","KeyP"].includes(event.code) && completionScreen.hidden
           && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         changePerspective(!firstPersonMode.checked);
@@ -21151,95 +21296,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         endCrownringArenaActivity("yield");
         return;
       }
-      if (event.code === "KeyG" && game.mode === "exploration" && game.state === "playing" && questDialog.hidden) {
-        event.preventDefault();
-        cycleEquippedWeapon();
-        return;
-      }
-      if (event.code === "KeyM" && !event.repeat && game.mode === "exploration" && game.state === "playing" && questDialog.hidden) {
-        event.preventDefault();
-        cycleActiveMount();
-        return;
-      }
-      if (event.code === "KeyR" && !event.repeat && game.mode === "exploration" && game.state === "playing" && questDialog.hidden) {
-        if (toggleHorseMount()) {
-          event.preventDefault();
-          return;
-        }
-      }
-      if (event.code === "KeyE" && game.mode === "exploration" && !localPlayerInSharedActivity() && game.state === "playing" && questDialog.hidden) {
-        if (game.exploration.sky?.air) { keys.add(event.code); return; }
-        const start=nearStart();
-        if (start && !event.repeat) { event.preventDefault(); startTrail(start); return; }
-        const sign = signs.near();
-        if (sign) { event.preventDefault(); signs.read(sign); return; }
-        if (isPlayerMounted()) return;
-        if (nearObservatory()) {
-          event.preventDefault();
-          if (!event.repeat) enterInterior(observatory);
-          return;
-        }
-        if (!event.repeat && useDelveAction()) { event.preventDefault(); return; }
-        const door = atDoor(game.exploration.doors,player.position);
-        if (door) { event.preventDefault(); enterInterior(door); return; }
-        const npc = nearestNpc();
-        if (npc) {
-          event.preventDefault();
-          openNpcDialog(npc);
-          return;
-        }
-        if (!event.repeat && !nearestPotionBench() && useWildSite()) {
-          event.preventDefault();
-          return;
-        }
-      }
+      if (event.ctrlKey || event.metaKey || event.altKey || !canUseHandheldControls()) return;
       keys.add(event.code);
-      if (event.code === "Space") {
-        event.preventDefault();
-        if (!event.repeat) jumpOrClimb();
-      }
-      if (event.code === "KeyI") {
-        event.preventDefault();
-        startAttack();
-      }
-      if (event.code === "KeyJ") {
-        event.preventDefault();
-        if (player.character === "knight") {
-          startKnightBash();
-        } else if (player.character === "ranger") {
-          startRangerPierce();
-        } else if (player.character === "sentinel") {
-          startSentinelMoulinet();
-        } else {
-          startAttack();
-        }
-      }
-      if (event.code === "KeyF") {
-        event.preventDefault();
-        startUtilityAbility();
-      }
-      if (event.code === "KeyC") {
-        event.preventDefault();
-        startPayoffAbility();
-      }
-      if (event.code === "KeyK") {
-        event.preventDefault();
-        startSecondaryAbility();
-      }
-      if (event.code === "KeyH") {
-        event.preventDefault();
-        handlePotionHotkey();
-      }
-      if (event.code === "KeyL") {
-        event.preventDefault();
-        dropWizardHealthPotion();
-      }
+      const action = keyboardActions[event.code];
+      if (!action) return;
+      event.preventDefault();
+      if (event.code === "KeyJ" && player.character === "wizard") startAttack();
+      else if (event.code === "KeyL") dropWizardHealthPotion();
+      else performPlayerAction(action);
     });
 
     window.addEventListener("keyup", event => {
       roomKeys.delete(event.code);
       keys.delete(event.code);
-      if (event.code === "KeyK") {
+      if (keyboardActions[event.code] === "secondary") {
         releaseGuard();
       }
     });
@@ -21254,20 +21324,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         startAttack();
       }
       if (event.button === 2) {
+        keys.add("MouseSecondary");
         startSecondaryAbility();
       }
       if (event.button === 1) {
         keys.add("MouseMiddle");
         event.preventDefault();
-        if (player.character === "knight") {
-          startKnightBash();
-        } else if (player.character === "ranger") {
-          startRangerPierce();
-        } else if (player.character === "sentinel") {
-          startSentinelMoulinet();
-        } else {
-          dropWizardHealthPotion();
-        }
+        performPlayerAction("special");
       }
     });
 
@@ -21275,6 +21338,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (event.button === 0) keys.delete("MousePrimary");
       if (event.button === 1) keys.delete("MouseMiddle");
       if (event.button === 2) {
+        keys.delete("MouseSecondary");
         releaseGuard();
       }
     });
@@ -21298,7 +21362,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       });
       chatInput.addEventListener("blur", event => {
-        if (chat.open && !chatForm.contains(event.relatedTarget)) {
+        if (chat.open && !padMenu.editing && !chatForm.contains(event.relatedTarget)) {
           closeChatInput(true);
         }
       });
@@ -21310,7 +21374,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
 
     window.addEventListener("mousemove", event => {
-      if (chat.open || atBell()) return;
+      if (chat.open || atBell() || padLabels) return;
       if (document.pointerLockElement === document.body) {
         turnCamera(event.movementX * 0.0026, event.movementY * 0.0022);
       }
@@ -21319,7 +21383,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     document.addEventListener("pointerlockchange", () => {
       const wasPointerActive = game.pointerActive;
       game.pointerActive = document.pointerLockElement === document.body;
-      if (!signs.active && !visit.active && !handheldMode && !game.pointerActive && questDialog.hidden && benchDialog.hidden && !atBell() && game.state === "playing" && (wasPointerActive || game.startedOnce)) {
+      if (!signs.active && !visit.active && !handheldMode && !padLabels && !game.pointerActive && questDialog.hidden && benchDialog.hidden && !atBell() && game.state === "playing" && (wasPointerActive || game.startedOnce)) {
         pauseForControlLoss();
       }
     });
@@ -21369,11 +21433,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       drawAtlas();
     });
     journalMap.addEventListener("click", event => {
-      if (handheldJournal.hidden || localPlayerInSharedActivity() || game.exploration.windRun) return;
       const rect = journalMap.getBoundingClientRect();
-      const point = journalMapPin((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height,
-        game.exploration, player.position, nearbyMap);
-      if (point) chooseRoute({ point, label: "Map marker" });
+      placeMapPin((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
     });
     document.getElementById("handheldMenuButton").addEventListener("click", openSessionMenu);
     document.getElementById("handheldWorldButton").addEventListener("click", openHandheldJournal);

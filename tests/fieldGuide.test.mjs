@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { actionIcons, helpClassGuide } from "../src/content/help.js";
 import { abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, defaultCombatTuning } from "../src/content/rpg.js";
+import { controllerLabels } from "../src/core/controls.js";
 import { guideSkills } from "../src/systems/fieldGuide.js";
 
 test("hero guides match the five action slots and cover every skill once", () => {
@@ -32,7 +33,9 @@ test("hero pages use the viewed hero’s unlocks, discounted costs and input mod
   assert.deepEqual(spells.filter(s => s.locked).map(s => s.id), ["stormcrown"]);
   assert.equal(spells[1].cost, 15);
   const arrows = guideSkills(ranger, progress, false);
-  assert.equal(arrows[1].control, "RMB / K");
+  assert.deepEqual(arrows.map(s => s.control), ["LMB","RMB / Shift","Q / MMB","F","C"]);
+  assert.deepEqual(guideSkills(ranger, progress, false, controllerLabels("Xbox")).map(s => s.control), ["RT","LT","RB","B","LB"]);
+  assert.deepEqual(guideSkills(ranger, progress, true, controllerLabels("DualSense")).map(s => s.control), ["R2","L2","R1","○","L1"]);
   assert.deepEqual(arrows.filter(s => s.locked).map(s => s.id), ["heartseeker"]);
   assert.ok(guideSkills(wizard, { ...progress, level: 1, unlocked: true }, true).every(s => !s.locked));
 });

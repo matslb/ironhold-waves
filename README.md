@@ -8,6 +8,8 @@ The valley now moves through daylight, golden dusk, moonlit nights, and morning 
 
 Scenery is spatially batched, shadows follow the player, and combat effects have bounded or explicitly released GPU resources. Press `-` during play for FPS, frame CPU time, draw calls, geometry buffers, and network counters. See [performance notes](docs/PERFORMANCE.md) for measurements and tuning limits.
 
+Press a controller button to play. Use the left stick to move, the right stick to aim and the D-pad to navigate menus. Xbox and PlayStation prompts switch automatically. If the browser misidentifies your controller, change **Controller prompts** in the pause menu. **How to play → Controls** shows the current layout.
+
 Phones and tablets use a left thumbstick, swipes on the world to look/aim, and labeled combat buttons. Hold the primary attack to repeat or hold Guard as a knight. Use the nearby interaction button to talk, read signs, enter houses, brew or ride. World opens the map, quests, gear, and potion pouch; Menu offers help, kit/mount changes, audio, and activity yield. Phone and tablet play supports landscape. Rotating upright pauses the game and shows a rotate prompt. Touch devices use a smaller rendering and shadow budget.
 
 Choose Install on the title screen in supported browsers. On iPhone or iPad, use Safari’s Share → Add to Home Screen. Open the app online once to download the game for offline solo play and Crownring. Multiplayer requires a connection.

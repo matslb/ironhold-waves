@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="styles/moonwake.css">
   <link rel="stylesheet" href="styles/skyFlight.css">
   <link rel="stylesheet" href="styles/pvp.css">
+  <link rel="stylesheet" href="styles/gamepad.css">
 </head>
 <body>
   <div id="game"></div>
@@ -95,7 +96,7 @@
       </section>
       <section aria-labelledby="pvpHistoryHeading">
         <h3 id="pvpHistoryHeading">Event log</h3>
-        <ol id="pvpHistory"></ol>
+        <ol id="pvpHistory" tabindex="-1"></ol>
         <p id="pvpEmptyHistory" class="pvp-empty" hidden>No PvP events yet.</p>
       </section>
     </div>
@@ -217,7 +218,7 @@
     <section class="potion-inventory panel" id="potionInventory" hidden aria-label="Stored potions">
       <div class="potion-inventory-head">
         <span>Potions</span>
-        <strong>H</strong>
+        <strong>1</strong>
       </div>
       <div class="potion-slots" id="potionSlots"></div>
       <div class="herb-readout" id="herbReadout" hidden>
@@ -285,15 +286,15 @@
     <div class="action-dock" aria-hidden="true">
       <div class="action" id="attackIcon">
         <svg viewBox="0 0 32 32"><path d="M22 4l6 6M18 8l6 6M4 28l6-2 15-15-4-4L6 22zM6 22l4 4"/></svg>
-        <span class="keybind">LMB / I</span>
+        <span class="keybind">LMB</span>
       </div>
       <div class="action" id="blockIcon">
         <svg viewBox="0 0 32 32"><path d="M16 3l10 4v7c0 7-4 12-10 15C10 26 6 21 6 14V7z"/><path d="M16 7v17"/></svg>
-        <span class="keybind">RMB / K</span>
+        <span class="keybind">RMB / Shift</span>
       </div>
       <div class="action" id="potionIcon" hidden>
         <svg viewBox="0 0 32 32"><path d="M12 3h8M14 3v7l-5 8a7 7 0 0 0 6 11h2a7 7 0 0 0 6-11l-5-8V3"/><path d="M10 21h12"/></svg>
-        <span class="keybind">MMB / H</span>
+        <span class="keybind">Q / MMB</span>
       </div>
       <div class="action" id="utilityIcon">
         <svg viewBox="0 0 32 32"><path d="M16 8l8 3v6c0 5.5-3 9.5-8 12-5-2.5-8-6.5-8-12v-6z"/><path d="M16 2v3.5M7.5 4.5L10 7.2M24.5 4.5L22 7.2"/></svg>
@@ -404,6 +405,7 @@
         </svg>
       </div>
       <h1>Ironhold</h1>
+      <div class="pad-guide">D-pad Move · <b data-pad="A"></b> Choose · <b data-pad="B"></b> Back · <b data-pad="LB"></b> / <b data-pad="RB"></b> Cycle · R stick Scroll</div>
       <p id="overlayCopy" role="status">Preparing the valley…</p>
       <div class="session-select" id="sessionSelect" aria-label="Session action" hidden>
         <button class="session-card" id="resumeGameButton" type="button" hidden>
@@ -502,9 +504,17 @@
           <label>Voices <input id="voiceVolume" type="range" min="0" max="100" step="5" value="80"></label>
         </fieldset>
         <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
-        <label class="perspective-option"><input type="checkbox" id="firstPersonMode" aria-keyshortcuts="P"> <span>First person<span class="shortcut"> · P</span></span></label>
+        <label class="perspective-option"><input type="checkbox" id="firstPersonMode" aria-keyshortcuts="V P"> <span>First person<span class="shortcut"> · V</span></span></label>
         <label><input type="checkbox" id="economyMode"> Performance mode</label>
         <label><input type="checkbox" id="quietMotion"> Reduce motion</label>
+        <label>Controller prompts
+          <select id="controllerPrompts">
+            <option value="auto">Auto</option>
+            <option value="xbox">Xbox</option>
+            <option value="ps4">PlayStation 4</option>
+            <option value="ps5">PlayStation 5</option>
+          </select>
+        </label>
       </div>
       <p id="fullscreenHint" class="fullscreen-hint" hidden role="status"></p>
       <div class="button-row">
@@ -549,7 +559,8 @@
             <button class="secondary" type="button" id="mapScale"></button>
           </div>
           <div id="journalCompass">
-            <canvas width="880" height="880" id="journalMap" aria-label="Map of the surveyed valley. Select a point to place a marker."></canvas>
+            <canvas width="880" height="880" id="journalMap" tabindex="-1" aria-label="Map of the surveyed valley. Select a point to place a marker."></canvas>
+            <span id="padMarker" hidden></span>
           </div>
           <div class="route-strip">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L20 21L12 17L4 21Z" fill="currentColor"/></svg>
@@ -606,18 +617,19 @@
         <article>
           <img src="assets/textures/tutorial-valley.jpg" width="544" height="306" loading="lazy" alt="A knight on the road outside the Homestead">
           <h3>Move and fight</h3>
-          <p class="tutorial-desktop"><kbd>WASD</kbd> to move, mouse to look. Click to attack. <kbd>Space</kbd> to jump.</p>
+          <p class="tutorial-pad">Left stick to move, right to aim. <kbd data-pad="RT"></kbd> to attack, <kbd data-pad="LT"></kbd> for a class ability. <kbd data-pad="A"></kbd> to jump.</p>
+          <p class="tutorial-desktop"><kbd>WASD</kbd> to move, mouse to look. Left click to attack, right click for a class ability. <kbd>Space</kbd> to jump.</p>
           <p class="tutorial-touch">Left stick to move. Swipe to look. Tap Jump or attack.</p>
         </article>
         <article>
           <img src="assets/textures/tutorial-sella.jpg" width="544" height="306" loading="lazy" alt="The New Quest prompt beside Sella">
           <h3>Meet Sella</h3>
-          <p>Follow the gold marker to Sella. <span class="tutorial-desktop">Press <kbd>E</kbd> for your first quest.</span><span class="tutorial-touch">Tap <strong>New quest</strong>.</span></p>
+          <p>Follow the gold marker to Sella. <span class="tutorial-pad">Press <kbd data-pad="X"></kbd> for your first quest.</span><span class="tutorial-desktop">Press <kbd>E</kbd> for your first quest.</span><span class="tutorial-touch">Tap <strong>New quest</strong>.</span></p>
         </article>
         <article>
           <img src="assets/textures/tutorial-journal.jpg" width="544" height="306" loading="lazy" alt="The Field Journal showing the valley map and Quests page">
           <h3>Find your way</h3>
-          <p><span class="tutorial-desktop">Press <kbd>Tab</kbd></span><span class="tutorial-touch">Tap <strong>World</strong></span> for the Field Journal. Check the map and track quests.</p>
+          <p><span class="tutorial-pad">Press <kbd data-pad="View"></kbd></span><span class="tutorial-desktop">Press <kbd>Tab</kbd></span><span class="tutorial-touch">Tap <strong>World</strong></span> for the Field Journal. Check the map and track quests.</p>
         </article>
       </div>
       <footer class="tutorial-actions">
@@ -636,6 +648,12 @@
     </section>
   </div>
 
+  <dialog id="padKeyboard" aria-labelledby="padField">
+    <h2 id="padField"></h2>
+    <output></output>
+    <div class="pad-keys"></div>
+    <p><b data-pad="A"></b> Select · <b data-pad="X"></b> Erase · <b data-pad="B"></b> Cancel · <b data-pad="Menu"></b> Done</p>
+  </dialog>
   <script type="module" src="src/main.js?v=20261216-rooms"></script>
 </body>
 </html>

@@ -8,9 +8,9 @@ export const helpClassGuide = [
     tagline: "Parry just before impact, then strike for a riposte.",
     lesson: "Block just before impact. Strike back within 1.6 seconds for 225% damage.",
     abilities: [
-      { id: "slash", keys: "LMB / I", touch: "Strike", hint: "Cut through foes in front." },
-      { id: "block", keys: "RMB / K", touch: "Guard", hint: "Hold to block. Time it to parry." },
-      { id: "bash", keys: "MMB / J", touch: "Bash", hint: "Break a guard or interrupt a swing." },
+      { id: "slash", keys: "LMB", touch: "Strike", hint: "Cut through foes in front." },
+      { id: "block", keys: "RMB / Shift", touch: "Guard", hint: "Hold to block. Time it to parry." },
+      { id: "bash", keys: "Q / MMB", touch: "Bash", hint: "Break a guard or interrupt a swing." },
       { id: "resolve", keys: "F", touch: "Resolve", hint: "Take less damage and regain Guard." },
       { id: "sweep", keys: "C", touch: "Sweep", hint: "Stagger a crowd in a wide arc." }
     ]
@@ -20,9 +20,9 @@ export const helpClassGuide = [
     tagline: "Mark once. Switch targets or Burst up close for +30.",
     lesson: "Mark once. Burst up close for +30 damage. Flank raised shields.",
     abilities: [
-      { id: "lightning", keys: "LMB / I", touch: "Bolt", hint: "Mark a foe and recover 8 Magica." },
-      { id: "burst", keys: "RMB / K", touch: "Burst", hint: "Detonate marks and scatter foes." },
-      { id: "potion", keys: "MMB / L", touch: "Draught", hint: "Drop a potion for you or an ally." },
+      { id: "lightning", keys: "LMB", touch: "Bolt", hint: "Mark a foe and recover 8 Magica." },
+      { id: "burst", keys: "RMB / Shift", touch: "Burst", hint: "Detonate marks and scatter foes." },
+      { id: "potion", keys: "Q / MMB", touch: "Draught", hint: "Drop a potion for you or an ally." },
       { id: "frostbind", keys: "F", touch: "Frost", hint: "Freeze a line of foes and break shields." },
       { id: "stormcrown", keys: "C", touch: "Storm", hint: "Detonate marks through shields." }
     ]
@@ -32,9 +32,9 @@ export const helpClassGuide = [
     tagline: "Hold to draw. Stand still for gold. Release to fire.",
     lesson: "Stop to finish the draw. A gold Quick Shot hits hardest and costs no Focus.",
     abilities: [
-      { id: "arrow", keys: "LMB / I", touch: "Shoot", hint: "Tap for speed. Hold any arrow for power." },
-      { id: "roll", keys: "RMB / K", touch: "Roll", hint: "Dodge in the direction you move." },
-      { id: "pierce", keys: "MMB / J", touch: "Flame", hint: "Burn every foe in a line." },
+      { id: "arrow", keys: "LMB", touch: "Shoot", hint: "Tap for speed. Hold any arrow for power." },
+      { id: "roll", keys: "RMB / Shift", touch: "Roll", hint: "Dodge in the direction you move." },
+      { id: "pierce", keys: "Q / MMB", touch: "Flame", hint: "Burn every foe in a line." },
       { id: "parting", keys: "F", touch: "Retreat", hint: "Push enemies away and leap back." },
       { id: "heartseeker", keys: "C", touch: "Seeker", hint: "Stagger one target with a heavy shot." }
     ]
@@ -44,9 +44,9 @@ export const helpClassGuide = [
     tagline: "Shove, then thrust from 2.65 m or farther for +65%.",
     lesson: "Push foes back. Thrust from at least 2.65 m for +65% damage and 6 Vigor.",
     abilities: [
-      { id: "thrust", keys: "LMB / I", touch: "Thrust", hint: "Strike in a line at no cost." },
-      { id: "shove", keys: "RMB / K", touch: "Shove", hint: "Stagger nearby foes and make space." },
-      { id: "moulinet", keys: "MMB / J", touch: "Moulinet", hint: "Sweep all around you." },
+      { id: "thrust", keys: "LMB", touch: "Thrust", hint: "Strike in a line at no cost." },
+      { id: "shove", keys: "RMB / Shift", touch: "Shove", hint: "Stagger nearby foes and make space." },
+      { id: "moulinet", keys: "Q / MMB", touch: "Moulinet", hint: "Sweep all around you." },
       { id: "hook", keys: "F", touch: "Hook", hint: "Pull the nearest foe toward you." },
       { id: "skewer", keys: "C", touch: "Skewer", hint: "Lunge through a group." }
     ]

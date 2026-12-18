@@ -32,11 +32,13 @@ Completion rules:
 
 ## Camera and navigation
 
+- [x] Controller play covers menus, text entry, combat, the journal, interiors and flight. Chrome checks used simulated Xbox and PlayStation pads and two local room clients. See `tests/gamepadInput.test.mjs`.
+- [x] PC controls use WASD and mouse, Q/F/C for class skills and 1/2/3 for potion, kit and mount. M opens the map. How to play shows the active layout.
 - [x] A perfect Moonwake flight unlocks the Starwhale. It and the Skyhatched Drake can climb above the clouds, fight airborne guardians and land at three islands for personal chimes.
 - [x] Mark Moonwake Observatory in Places, restore three constellations and ride the starwhale. Chart progress, records and first-time rewards belong to each player.
 - [x] Players choose what to track after accepting or discovering a quest and can switch in the journal. Verified both choices, touch controls, background progress and offline resume in Chrome.
 - [x] The larger minimap turns with the view and keeps compass labels upright. Checked valley and vault bearings in Chrome and touch layouts down to 568×320.
-- [x] Switch views with P, the handheld toolbar or the pause menu. The device remembers the choice. Checked all four classes, riding, revival and offline resume in Chrome. Touch emulation covered simultaneous movement and aim, riding and layouts down to 568×320. Guest combat tests cover aim across views.
+- [x] Switch views with V or P, the handheld toolbar or the pause menu. The device remembers the choice. Checked all four classes, riding, revival and offline resume in Chrome. Touch emulation covered simultaneous movement and aim, riding and layouts down to 568×320. Guest combat tests cover aim across views.
 
 ## Dungeon roads and the Valley Market
 
@@ -201,7 +203,7 @@ Acceptance:
 
 Status: `[x] Done`
 
-- Pause to adjust master, effects, ambience and music independently. The title button and V toggle mute. The browser remembers all settings.
+- Pause to adjust master, effects, ambience and music independently. The title button and U toggle mute. The browser remembers all settings.
 - Regional melodies share a palette of seven synthesized instruments. Transitions sustain a common pitch, delay short boundary crossings and lower music under dialogue and important cues.
 - Wind, water and distant crowds use three filtered noise loops with changing levels. Keep them quiet under footsteps and combat tells. The instrument bank caps simultaneous scheduled voices at 64, including at most 38 active score voices.
 - Chrome checks covered the start screen, journey, night, bell and Blood Oath. Separate renders sampled every theme and measured the mix across transitions.

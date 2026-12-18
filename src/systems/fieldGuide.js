@@ -1,3 +1,4 @@
+import { skillButtons } from "../core/controls.js";
 import { actionIcons, helpClassGuide, helpSourceLabels } from "../content/help.js?v=20261216-duel";
 import { trainingFor, perkAtLevel, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, apparelDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
 import { FOLLOW_GAIN, FOLLOW_TIME } from "./combat.js";
@@ -46,16 +47,16 @@ function disclosure(title, hint, svg) {
   return details;
 }
 
-export function guideSkills(page, { level, unlocked, tuning }, touch) {
+export function guideSkills(page, { level, unlocked, tuning }, touch, pad) {
   const resourceKey = page.resource === "Magica" ? "Mana" : page.resource;
-  return page.abilities.map(({ id, hint, keys, touch: label }) => ({
-    id, hint, control: touch ? label : keys,
+  return page.abilities.map(({ id, hint, keys, touch: label }, i) => ({
+    id, hint, control: pad ? pad[skillButtons[i]] : touch ? label : keys,
     locked: !unlocked && level < abilityUnlockLevels[id],
     cost: tuning[id + resourceKey + "Cost"], cooldown: tuning[id + "Cooldown"]
   }));
 }
 
-function renderHero(body, page, progress, touch) {
+function renderHero(body, page, progress, touch, pad) {
   const { character, name, combo, lesson, abilities, resource } = page;
   const { level, weaponId, kits, perks } = progress;
   const layout = el("div", "guide-hero");
@@ -66,7 +67,7 @@ function renderHero(body, page, progress, touch) {
   intro.append(print, el("h4", "", combo), el("p", "", lesson));
 
   const list = el("div", "guide-list");
-  for (const { id, hint, control, locked, cost, cooldown } of guideSkills(page, progress, touch)) {
+  for (const { id, hint, control, locked, cost, cooldown } of guideSkills(page, progress, touch, pad)) {
     const entry = disclosure(abilityDisplayNames[id], hint, actionIcons[id]);
     const summary = entry.firstChild;
     if (locked) {
@@ -79,7 +80,7 @@ function renderHero(body, page, progress, touch) {
     summary.append(binding(control));
     entry.append(el("p", "", abilityDescriptions[id]));
     const stats = [cost && cost + " " + resource, cooldown && cooldown + " s cooldown"].filter(Boolean);
-    if (id === "lightning" && !touch) stats.push("J also casts Bolt");
+    if (id === "lightning" && !touch && !pad) stats.push("J also casts Bolt");
     if (stats.length) entry.append(el("p", "guide-stat", stats.join("  ·  ")));
     list.append(entry);
   }
@@ -116,13 +117,20 @@ function renderHero(body, page, progress, touch) {
   body.append(layout);
 }
 
-function renderControls(body, touch) {
-  const groups = touch ? [
+function renderControls(body, touch, pad) {
+  const groups = pad ? [
+    ["In the valley", [["Left stick", "Move or steer"], ["Right stick", "Look and aim"], [pad.A, "Jump or climb"],
+      [pad.X, "Talk, use or enter"], [pad.Y, "Ride or dismount"], [pad.RT, "Attack or fire in flight"],
+      [pad.LT, "Guard or class ability"], [[pad.RB,pad.B,pad.LB].join(" · "), "Class skills · " + pad.B + " dives in flight"], ["↑", "Drink a stored potion"], ["← · →", "Change kit · Change mount"]]],
+    ["Menus & rooms", [[pad.Menu, "Pause or resume"], [pad.View, "Field Journal"], [pad.A+" · "+pad.B, "Choose · Back"],
+      ["D-pad", "Navigate or adjust"], [pad.LB+" · "+pad.RB, "Previous or next control"],
+      [pad.LT+" · "+pad.RT, "Change page or category"], ["Right stick", "Scroll or turn market preview"], ["R3", "First / third person"], ["↓", "Party chat"], ["L3", "PvP standings"]]]
+  ] : touch ? [
     ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Jump", "Leap over low rocks"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
     ["Play", [["Hold attack", "Repeat attacks or draw your bow"], ["Drink", "Use a stored potion"], ["World", "Map, quests and gear"], ["Menu", "Settings and kits"], ["Chat", "Message your party"]]]
   ] : [
-    ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["P", "First / third person"], ["Q / E", "Turn with the cursor free"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["M", "Change mount"], ["G", "Change kit"]]],
-    ["Play", [["Space", "Jump or climb on a flyer"], ["I", "Hold to repeat or draw a bow"], ["H", "Drink a stored potion"], ["Tab", "Map, quests and gear"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["V", "Mute sound"], ["Esc", "Pause or go back"]]]
+    ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["V", "First / third person"], ["Z · X", "Turn without the mouse"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["2 · 3", "Change kit · Change mount"], ["1", "Drink a stored potion"]]],
+    ["Play", [["Space", "Jump or climb on a flyer"], ["LMB", "Hold to repeat or draw a bow"], ["RMB · Shift", "Guard or class ability"], ["Q · F · C", "Class skills"], ["Tab · M", "Journal · Map"], ["1–4", "Switch journal pages"], ["Enter", "Chat with your party"], ["B", "PvP standings"], ["U", "Mute sound"], ["Esc", "Pause or go back"]]]
   ];
   const grid = el("div", "guide-controls");
   for (const [heading, rows] of groups) {
@@ -135,17 +143,18 @@ function renderControls(body, touch) {
     }
     grid.append(col);
   }
-  body.append(grid, el("p", "guide-note", touch
-    ? "Play in landscape. Rangers can drag a held shot to aim, then lift to fire."
+  body.append(grid, el("p", "guide-note", pad
+    ? "Select the map with " + pad.A + ", aim with the left stick and press " + pad.A + " to mark it. Hold a bow shot to draw, release to fire."
+    : touch ? "Play in landscape. Rangers can drag a held shot to aim, then lift to fire."
     : "Click the game to aim with the mouse. Rangers hold to draw and release to shoot."));
 }
 
-function renderWorld(body, rewards, touch) {
-  const journal = touch ? "Tap World" : "Press Tab";
-  const yieldKey = touch ? "Use Menu" : "Press Y";
+function renderWorld(body, rewards, touch, pad) {
+  const journal = pad ? "Press " + pad.View : touch ? "Tap World" : "Press Tab";
+  const yieldKey = pad ? "Use " + pad.Menu : touch ? "Use Menu" : "Press Y";
   const entries = [
     ["First steps", "Talk to villagers and follow the gold trail.", worldIcon,
-      (touch ? "Tap Talk" : "Press E") + " near a villager. Choose what to track when you accept. " + journal + " → Quests to switch. Other quests still progress.",
+      (pad ? "Press " + pad.X : touch ? "Tap Talk" : "Press E") + " near a villager. Choose what to track when you accept. " + journal + " → Quests to switch. Other quests still progress.",
       "Read signposts to reveal roads. Visit beacons to unlock solo travel from safe stops."],
     ["Moonwake Observatory", "Restore the northern sky.", worldIcon,
       "Mark Moonwake in Places. Dismount at the central dial. Turn mirrors to light each star at once. Prisms split light and paired gold gears turn together.",
@@ -153,10 +162,10 @@ function renderWorld(body, rewards, touch) {
     ["Mounted combat", "Keep moving to charge your next strike.", actionIcons.slash,
       journal + " → Gear → Mounts to choose a steed. Use your class skills in the saddle. Aim across your path to strike as you pass. A Ranger spurs the mount instead of rolling.",
       "Gallop 10 m without slowing. Your next primary attack spends the charge, even on a miss. The first hit gains 20% damage and your mount’s gift, or 45% damage on the Courser.",
-      (touch ? "Tap Jump" : "Press Space") + " to clear small rocks and spider lunges on foot or on a ground mount. Flyers climb instead."],
+      (pad ? "Press " + pad.A : touch ? "Tap Jump" : "Press Space") + " to clear small rocks and spider lunges on foot or on a ground mount. Flyers climb instead."],
     ["Above the clouds", "Three islands, three chimes.", worldIcon,
-      "Ride the Skyhatched Drake or Starwhale. "+(touch ? "Hold Rise or Dive." : "Hold Space to climb or Shift to descend.")+" Follow the compass above the clouds. Fly past the island rim to descend to the valley.",
-      (touch ? "Hold Fire" : "Hold left click or J")+" facing a guardian. Dodge when the red ring closes. Drake breath hits harder within 17 m. A Starwhale note deflects one incoming bolt within 6 m. Clear the sky, land inside the golden circle and dismount. Walk to the chime. Each island pays once per player."],
+      "Ride the Skyhatched Drake or Starwhale. "+(pad ? "Hold "+pad.A+" to climb or "+pad.B+" to dive." : touch ? "Hold Rise or Dive." : "Hold Space to climb or Shift to descend.")+" Follow the compass above the clouds. Fly past the island rim to descend to the valley.",
+      (pad ? "Hold "+pad.RT : touch ? "Hold Fire" : "Hold left click or J")+" facing a guardian. Dodge when the red ring closes. Drake breath hits harder within 17 m. A Starwhale note deflects one incoming bolt within 6 m. Clear the sky, land inside the golden circle and dismount. Walk to the chime. Each island pays once per player."],
     ["Deep caverns", "Find four descents in Places → Mark a route.", worldIcon,
       "Dismount at the glowing arch. Follow the compass to two gold fragments and defeat the guardian. At the last ladder, rescue a familiar and claim crowns and XP. Call one familiar at a time in Gear. Only direct hits can trigger its combat aid.",
       "Green dots mark ladders. The first two lead out at any time. Keep your fragments when you leave or resume at the entrance. Underground hunts pay crowns directly."],
@@ -207,7 +216,7 @@ function renderWorld(body, rewards, touch) {
 
 export function createFieldGuide({ tabs, body, hero, rewards }) {
   const pages = [...helpClassGuide, { name: "Controls", icon: controlsIcon }, { name: "World", icon: worldIcon }];
-  let touch;
+  let touch, pad;
   function show(index) {
     const page = pages[index];
     const tab = tabs.children[index];
@@ -217,9 +226,9 @@ export function createFieldGuide({ tabs, body, hero, rewards }) {
     }
     body.setAttribute("aria-labelledby", tab.id);
     body.replaceChildren();
-    if (page.character) renderHero(body, page, hero(page.character), touch);
-    else if (page.name === "Controls") renderControls(body, touch);
-    else renderWorld(body, rewards(), touch);
+    if (page.character) renderHero(body, page, hero(page.character), touch, pad);
+    else if (page.name === "Controls") renderControls(body, touch, pad);
+    else renderWorld(body, rewards(), touch, pad);
     body.scrollTop = 0;
     tab.focus({ preventScroll: true });
   }
@@ -241,7 +250,13 @@ export function createFieldGuide({ tabs, body, hero, rewards }) {
     tabs.append(button);
   }
   return {
-    open(character, handheld) {
+    setInput(handheld, buttons) {
+      touch = handheld;
+      pad = buttons;
+      show([...tabs.children].findIndex(b => b.tabIndex === 0));
+    },
+    open(character, handheld, buttons) {
+      pad = buttons;
       touch = handheld;
       show(Math.max(0, pages.findIndex(page => page.character === character)));
     }

@@ -92,6 +92,11 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
     messageTime=0;
     target = { x:stations[i], z:-1.22, action:i };
   }
+  function interact() {
+    const i=nearest();
+    if (i>=0) use(i);
+    else if (position.z>2.45 && Math.abs(position.x)<1.85) leave();
+  }
   function key(event) {
     if (!room) return false;
     if (event.code==="Tab") {
@@ -107,11 +112,8 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
     if (event.repeat) return true;
     if (event.code==="Escape") leave();
     else if (event.code==="Digit1" || event.code==="Digit2") walkTo(+event.code.at(-1)-1);
-    else if (event.code==="KeyE" || event.code==="Enter") {
-      const i=nearest();
-      if (i>=0) use(i);
-      else if (position.z>2.45 && Math.abs(position.x)<1.85) leave();
-    } else keys.add(event.code);
+    else if (event.code==="KeyE" || event.code==="Enter") interact();
+    else keys.add(event.code);
     return true;
   }
   function point(event) {
@@ -127,7 +129,7 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
   actions.forEach((button,i)=>button.addEventListener("click",()=>walkTo(i)));
   document.getElementById("visitExit").addEventListener("click",leave);
   ui.addEventListener("click",point);
-  function tick(dt,aspect,quiet) {
+  function tick(dt,aspect,quiet,stick,pad) {
     if (!room) return;
     time += quiet ? 0 : dt;
     beat = Math.max(0,beat-dt);
@@ -135,12 +137,13 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
     const down=(a,b)=>Number(keys.has(a)||keys.has(b));
     let dx=down("KeyD","ArrowRight")-down("KeyA","ArrowLeft");
     let dz=down("KeyS","ArrowDown")-down("KeyW","ArrowUp");
+    if (stick?.x || stick?.z) { dx=stick.x; dz=stick.z; }
     if (dx||dz) { target=null; messageTime=0; }
     if (target) {
       dx=target.x-position.x;
       dz=target.z-position.z;
     }
-    const distance=Math.hypot(dx,dz), step=Math.min(dt*6.65,distance);
+    const distance=Math.hypot(dx,dz), step=Math.min(dt*6.65*(target ? 1 : Math.min(1,distance)),distance);
     const x=position.x, z=position.z;
     if (distance>.001) {
       angle=Math.atan2(-dx,-dz);
@@ -156,7 +159,8 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
     actions.forEach((button,k)=>button.classList.toggle("close",i===k));
     if (messageTime<=0) {
       const cue = target?.action!==undefined ? "Walking to "+(target.action ? "map press" : crafts[door.trade].bench)
-        : i>=0 ? "E · "+actions[i].querySelector("strong").textContent
+        : i>=0 ? (pad ? pad.X+" · " : "E · ")+actions[i].querySelector("strong").textContent
+        : pad ? "Left stick to walk · D-pad and "+pad.A+" for stations · "+pad.B+" to leave"
         : "Walk or tap to move · 1 or 2 to use a station";
       if (status.textContent!==cue) status.textContent=cue;
     }
@@ -175,5 +179,5 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
       body.rotation.y=yaw;
     }
   }
-  return { open, close, key, tick, get active(){return !!room;} };
+  return { open, close, key, interact, tick, get active(){return !!room;} };
 }
