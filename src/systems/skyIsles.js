@@ -102,38 +102,112 @@ export const wardens = {
   eye:{name:"Tempest Eye", health:405, power:22, period:2.2, speed:23, radius:7, lift:16}
 };
 
+const attacks={
+  kite:[
+    {name:"Sun dive",cross:7,lift:4,lanes:[0]},
+    {name:"Crosswind",cross:18,lift:10,lanes:[0],curve:true}
+  ],
+  ray:[
+    {name:"Gale fan",cross:16,lift:15,lanes:[0,-1,1]},
+    {name:"Split current",cross:16,lift:7,lanes:[-1,1]}
+  ],
+  eye:[
+    {name:"Storm fan",cross:10,lift:8,lanes:[0,-1,1,-2,2]},
+    {name:"Storm column",cross:10,lift:23,lanes:[0,-1,1,-2,2],vertical:true}
+  ]
+};
+const nextAttack=f=>attacks[f.type][f.volley%2];
+
 export function islandWatch(plan) {
-  const foes=plan.pack ? hatch(plan) : plan.guards.map((type,i)=>({
-    type, ...wardens[type], hp:wardens[type].health, phase:i*TAU/plan.guards.length,
-    wait:1.27+i*.64, flash:0, x:plan.x, y:plan.y+10, z:plan.z
-  }));
-  return {plan,foes,trial:plan.pack ? null : newTrial(plan),harvested:false,clear:false,active:false,clock:0,shots:[],reset:0};
+  const foes=plan.pack ? hatch(plan) : plan.guards.map((type,i)=>{
+    const spec=wardens[type], phase=i*TAU/plan.guards.length;
+    return {type,...spec,hp:spec.health,phase,
+      wait:1.27+i*.64,flash:0,volley:0,attack:attacks[type][0].name,
+      x:plan.x+spec.radius*Math.sin(phase),z:plan.z+spec.radius*Math.cos(phase),
+      y:plan.y+spec.lift,vx:0,vy:0,vz:0,bank:0,dive:0};
+  });
+  return {plan,foes,trial:plan.pack ? null : newTrial(plan),harvested:false,clear:false,
+    active:false,clock:0,nextAttack:0,tracking:false,shots:[],reset:0};
 }
 
-function guardPath(foe, plan, t) {
-  const kite=foe.type==="kite", eye=foe.type==="eye";
-  const angle=foe.phase+t*(eye ? .32 : kite ? .83 : -.48);
-  const wing=foe.radius + Math.sin(t*1.43+foe.phase)*3;
-  foe.x=plan.x+Math.sin(angle)*wing;
-  foe.z=plan.z+Math.cos(angle)*wing;
-  foe.y=plan.y+foe.lift+Math.sin(t*1.7+foe.phase)*(kite ? 3.4 : 2.4);
+// Commit to a passing lane when the warning starts. The rider can break
+// away from this run, or fly inside it to interrupt with close Drake fire.
+function attackRun(f,plan,air) {
+  const kite=f.type==="kite", eye=f.type==="eye", alternate=f.volley%2;
+  const bearing=Math.atan2(air.x-f.x,air.z-f.z);
+  const dx=Math.sin(bearing), dz=Math.cos(bearing);
+  const side=(alternate ? -1 : 1)*(f.phase<Math.PI ? 1 : -1);
+  const standOff=kite ? 9 : eye ? 16 : 13;
+  const approach=clamp(distance(air,f)-standOff,-8,kite ? 17 : eye ? 7 : 11);
+  const move=nextAttack(f);
+  const cross=side*move.cross;
+  return {x:f.x+dx*approach+dz*cross, z:f.z+dz*approach-dx*cross, y:plan.y+move.lift};
+}
+
+function guardPath(f,plan,air,t,dt) {
+  const kite=f.type==="kite", eye=f.type==="eye";
+  const angle=f.phase+t*(eye ? .86 : kite ? .92 : -.65);
+  const radius=f.radius+2.5*Math.sin(t*1.6+f.phase);
+  if (f.wait<=.8) f.run ??= attackRun(f,plan,air);
+  else f.run=null;
+  // Resume orbit gradually so the guardian carries momentum past the rider.
+  const dx=(f.run?.x ?? plan.x+radius*Math.sin(angle))-f.x;
+  const dz=(f.run?.z ?? plan.z+radius*Math.cos(angle))-f.z;
+  const high=kite ? f.volley%2 ? 9 : 17 : f.lift;
+  const dy=(f.run?.y ?? plan.y+high+2.5*Math.sin(t*2+f.phase))-f.y;
+  const speed=kite ? 26 : eye ? 18 : 22;
+  const steer=Math.min(f.run ? 3.4 : 2.5,speed/Math.max(.1,Math.hypot(dx,dy,dz)));
+  const blend=1-Math.exp(-7*dt);
+  f.vx+=(dx*steer-f.vx)*blend;
+  f.vy+=(dy*steer-f.vy)*blend;
+  f.vz+=(dz*steer-f.vz)*blend;
+  f.x+=f.vx*dt;
+  f.z+=f.vz*dt;
+  f.y=clamp(f.y+f.vy*dt,plan.y+3.8,ceiling-2);
+
+  const bearing=Math.atan2(air.x-f.x,air.z-f.z);
+  const face=eye || f.wait<=.62;
+  const heading=face ? bearing : Math.atan2(f.vx,f.vz);
+  f.heading ??= heading;
+  const turn=Math.atan2(Math.sin(heading-f.heading),Math.cos(heading-f.heading));
+  f.heading+=turn*blend;
+  f.bank+=(clamp(-turn*.72,-.68,.68)-f.bank)*blend;
+  const pitch=eye ? Math.atan2(f.y-air.y-2,distance(air,f))
+    : Math.atan2(-f.vy,Math.max(7,Math.hypot(f.vx,f.vz)));
+  f.dive+=(clamp(pitch,-.88,.88)-f.dive)*blend;
 }
 
 function volley(foe,air,shots) {
   const dx=air.x-foe.x, dz=air.z-foe.z, dy=air.y+2-foe.y;
-  const speed=foe.speed/Math.max(1,Math.hypot(dx,dy,dz));
-  foe.volley=(foe.volley||0)+1;
-  const vertical=foe.type==="eye" && foe.volley%2===0;
-  const spread=foe.type==="kite" ? [0] : foe.type==="ray" ? [0,-.26,.26] : [0,-.19,.19,-.38,.38];
-  for (const a of spread) {
-    const side=vertical?0:a, tilt=vertical?a:0;
-    const horizontal=Math.max(.001,Math.hypot(dx,dz));
-    const ratio=(Math.cos(tilt)-dy/horizontal*Math.sin(tilt))*speed;
-    shots.push({type:foe.type,x:foe.x,y:foe.y,z:foe.z,life:3.3,power:foe.power,
-      vx:(dx*Math.cos(side)-dz*Math.sin(side))*ratio,
-      vy:(dy*Math.cos(tilt)+horizontal*Math.sin(tilt))*speed,
-      vz:(dz*Math.cos(side)+dx*Math.sin(side))*ratio});
+  const d=Math.hypot(dx,dy,dz), horizontal=Math.hypot(dx,dz);
+  const yaw=Math.atan2(dx,dz), elevation=Math.atan2(dy,horizontal);
+  const {vertical,curve,lanes}=nextAttack(foe);
+  // Fixed world spacing leaves a safe centre between the ray's split bolts.
+  const spread=Math.atan2(foe.type==="eye" ? 4.2 : 5.4,Math.max(7,d));
+  const speed=Math.min(foe.speed,Math.max(6,d*1.9));
+  for (const lane of lanes) {
+    // Rotate toward a perpendicular axis instead of changing yaw alone:
+    // a level fan must retain its gaps above or below the rider as well.
+    const turn=lane*spread, side=vertical ? 0 : Math.sin(turn);
+    const pitch=elevation+(vertical ? turn : 0);
+    const forward=vertical ? 1 : Math.cos(turn);
+    const flat=forward*Math.cos(pitch);
+    const shot={type:foe.type,x:foe.x,y:foe.y,z:foe.z,life:3.3,power:foe.power,
+      vx:speed*(Math.sin(yaw)*flat+Math.cos(yaw)*side),
+      vy:speed*forward*Math.sin(pitch),
+      vz:speed*(Math.cos(yaw)*flat-Math.sin(yaw)*side)};
+    // Crosswind bows to one side, returning to the original firing line
+    // at the rider's release point. No shot tracks subsequent movement.
+    if (curve && d>7) {
+      const time=d/speed, drift=(foe.phase<Math.PI ? 1 : -1)*Math.min(10,18/time);
+      const x=drift*Math.cos(yaw),z=-drift*Math.sin(yaw);
+      shot.vx+=x;
+      shot.vz+=z;
+      shot.wind={time,ax:-2*x/time,az:-2*z/time};
+    }
+    shots.push(shot);
   }
+  foe.volley++;
 }
 
 // Choose by bearing in the camera frame, with close-range assistance.
@@ -159,6 +233,12 @@ export function fight(site,air,dt,yaw,fire,whale,events) {
       shots.length=0;
       site.active=false;
       site.reset=60;
+      // Leaving during a warning cancels that run. Re-entering always
+      // gives the rider a fresh warning before the next volley.
+      if (!plan.pack) for (const foe of foes) {
+        foe.wait=Math.max(foe.wait,1);
+        foe.run=null;
+      }
     }
     if (site.reset>0 && (site.reset-=dt)<=0) Object.assign(site,islandWatch(plan));
     return;
@@ -174,12 +254,18 @@ export function fight(site,air,dt,yaw,fire,whale,events) {
   }
   for (const foe of foes) {
     if (!foe.hp) continue;
-    guardPath(foe,plan,site.clock);
+    guardPath(foe,plan,air,site.clock,dt);
     foe.flash=Math.max(0,foe.flash-dt);
-    if (foe.wait>.8 && foe.wait-dt<=.8) events.warn?.(foe);
+    if (foe.wait>.8 && foe.wait-dt<=.8) {
+      // The flight HUD can telegraph one incoming attack. Let the others
+      // circle until that guardian fires, falls, or is interrupted.
+      if (foes.some(other=>other!==foe && other.hp && other.wait<=.8)) continue;
+      events.warn?.(foe);
+    }
     if ((foe.wait-=dt)<=0) {
       volley(foe,air,shots);
       events.volley?.(foe);
+      foe.attack=nextAttack(foe).name;
       foe.wait=foe.period;
     }
   }
@@ -226,6 +312,12 @@ export function fight(site,air,dt,yaw,fire,whale,events) {
   for (let i=shots.length-1;i>=0;i--) {
     const s=shots[i];
     s.x+=s.vx*dt; s.y+=s.vy*dt; s.z+=s.vz*dt;
+    if (s.wind) {
+      const h=Math.min(s.wind.time,dt), dx=s.wind.ax*h, dz=s.wind.az*h;
+      s.x+=dx*(dt-h*.5); s.z+=dz*(dt-h*.5);
+      s.vx+=dx; s.vz+=dz;
+      if ((s.wind.time-=h)<=0) s.wind=null;
+    }
     const hit=Math.hypot(air.x-s.x,air.z-s.z,air.y+2-s.y)<(air.evade>0 ? 4.2 : 1.85);
     if (hit || (s.life-=dt)<=0) shots.splice(i,1);
     if (hit && air.evade>0) {

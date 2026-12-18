@@ -25,6 +25,11 @@ html:not(.handheld) .sky-rider.above-clouds #hud .talk-prompt {visibility:hidden
   color:#fff7d2; text-shadow:0 2px 3px #130e32,1px -1px 2px #130e32,-1px -1px 2px #130e32;
 }
 .sky-effects .power {color:#69fff0; font-size:clamp(20px,3vh,34px);}
+#flightHud.incoming:not([hidden]) {
+  background:linear-gradient(110deg,#762c21f5,#4b1721f5);
+  border-color:#ffad73;
+}
+#flightHud.incoming strong {color:#ffebba;}
 #flightHud.locked::after {
   content:""; position:absolute; left:5px; right:5px; height:3px; bottom:0;
   background:#78ffea; box-shadow:0 0 6px #64dbff; border-radius:2px;

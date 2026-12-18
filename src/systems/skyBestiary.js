@@ -66,6 +66,41 @@ function mount(parent,w,x=0,y=0,z=0,glow=false) {
   return node;
 }
 
+const unit=x=>Math.max(0,Math.min(1,x));
+function ease(start,end,t) {
+  const p=unit((t-start)/(end-start));
+  return p*p*(3-2*p);
+}
+
+// Keep the support foot planted even as the shoulder rolls or a knee folds.
+// The sole is measured in the limb's original, unrotated frame.
+function plant(leg,sole,lift=0) {
+  leg.updateMatrix();
+  const e=leg.matrix.elements;
+  leg.position.y=lift-e[1]*sole[0]-e[5]*sole[1]-e[9]*sole[2];
+}
+
+// Weapon contacts, movement and attack beats come from the simulation.
+// Keep the pose state per rig, never on the shared combat record.
+function footing(state,b,t,load) {
+  const dt=Math.max(0,t-state.lastTime);
+  const moving=b.mode==="patrol" || b.mode==="hunt";
+  const speed=b.motion ?? (b.stride!==state.step ? 1 : 0);
+  state.gait+=((moving ? unit(speed) : 0)-state.gait)*Math.min(1,dt*12);
+  state.lastTime=t;
+  state.step=b.stride || 0;
+  state.forward=(b.forward ?? 1)*state.gait;
+  state.side=(b.lateral || 0)*state.gait;
+  state.load=b.mode==="windup" ? load : 0;
+  state.travel=unit(b.airtime || 0);
+  const recover=b.mode==="rest" ? 1-unit(b.timer/(b.recovery || .87)) : 1;
+  const settle=1-ease(.12,.96,recover);
+  state.stun=b.stagger ? settle : 0;
+  state.landing=b.stagger ? 0 : settle;
+  state.impact=1-ease(0,.31,recover);
+  state.rebound=sin(PI*unit(recover/.42));
+}
+
 const flame=0xff672b;
 function cinderhorn(root) {
   const red=0x9b3531, mahogany=0x562337, ember=0xff9634;
@@ -109,21 +144,61 @@ function cinderhorn(root) {
       limb.taper([0,-.62,bend],[0,-1.17,.01],.178,.147,black);
       limb.post([0,-1.09,-.051],.194,.189,.095,ember);
       for(const sign of sides) limb.oval([sign*.102,-1.19,.069],.12,.139,.286,ink,black,6);
-      legs.push({node:mount(root,limb,s*.52,1.33,front ? .68 : -.94),sign:s*(front?1:-1)});
+      legs.push({node:mount(root,limb,s*.52,1.33,front ? .68 : -.94),s,front,sole:[0,-1.33,.069]});
     }
   }
   const body=mount(root,coat), skull=mount(body,head,0,.49,1.08);
   mount(skull,eyes,0,0,0,true);
-  return (b,t,load,step,walking)=>{
-    const rush=b.mode==="rush", brace=rush?1:load;
-    body.position.y=1.39+.075*cos(2*step)+.027*sin(3*t)-brace*.15;
-    skull.rotation.x=.045*sin(3*t)+.57*brace;
-    body.rotation.x=brace*.16;
-    for(const {node,sign} of legs) {
-      const phase=sign*sin(step)*walking;
-      node.rotation.x=phase*(rush ? .54 : .31);
-      node.position.y=1.33+.16*Math.max(0,sign*cos(step))*walking;
+  return (b,t,p)=>{
+    const {load,step,gait,forward,side,stun,impact,rebound,landing,hit,travel}=p;
+    const rush=b.mode==="rush";
+    const brace=ease(0,.67,load);
+    const shove=ease(.71,1,load);
+    const gallop=travel*(b.transport || 0)*19;
+    const bound=rush ? sin(gallop) : 0;
+    const skid=landing*(1-rebound);
+    const dip=rush ? 1 : brace+skid;
+    // Scrape a forehoof twice, load the hindquarters, drive the horns forward.
+    const scrape=sin(4*PI*ease(.04,.84,load));
+    body.position.set(.11*side+.06*sin(step)*gait,
+      1.39+.085*cos(2*step)*gait+.027*sin(3*t)+.14*bound-.18*dip-.24*stun,
+      -.29*brace+.46*shove+(rush ? .17 : .21*impact));
+    body.rotation.set(.18*dip+.09*forward-.24*rebound-.19*hit,.15*side,-.2*side+.16*stun);
+    skull.rotation.set(.045*sin(3*t)+.55*dip-.59*rebound+.37*stun-.31*hit,
+      -.13*side+.12*scrape+.24*stun*sin(13*t),.06*bound+.15*stun);
+    for(const {node,s,front,sole} of legs) {
+      const phase=step+(front ? 0 : PI)+(s>0 ? PI : 0);
+      const paw=front && s===1 ? scrape : 0;
+      const swing=rush ? gallop+(front ? 0 : PI)+s*.34 : phase;
+      const reach=sin(swing);
+      const up=Math.max(0,cos(swing));
+      node.rotation.x=rush ? -.77*reach : -.51*forward*reach
+        -.37*paw+(front ? -.35 : .22)*(brace+impact);
+      node.rotation.z=.46*side*reach+s*.13*(brace+landing+stun);
+      const lift=up*up*(rush ? .29 : .2*gait)+.28*Math.max(0,paw);
+      plant(node,sole,lift);
     }
+  };
+}
+
+// Both leg segments share one draw call. Solve the hinged knee above the
+// hip-to-toe line and map the original three joints onto that triangle.
+function spiderLeg(node,knee,foot) {
+  const joint=new T.Vector3(...knee), end=new T.Vector3(...foot);
+  const thigh=joint.lengthSq(), shin=end.distanceToSquared(joint);
+  const normal=new T.Vector3().crossVectors(joint,end).normalize();
+  const bind=new T.Matrix4().makeBasis(joint,end,normal).invert();
+  node.matrixAutoUpdate=false;
+  return (hip,x,lift,z)=>{
+    end.set(x,lift-hip,z);
+    const length=end.length(), along=(thigh-shin+length*length)/(2*length);
+    const bend=Math.sqrt(Math.max(0,thigh-along*along));
+    joint.set(0,1,0).addScaledVector(end,-end.y/(length*length)).setLength(bend);
+    joint.addScaledVector(end,along/length);
+    normal.crossVectors(joint,end).normalize();
+    node.position.y=hip;
+    node.matrix.makeBasis(joint,end,normal).multiply(bind).setPosition(node.position);
+    node.matrixWorldNeedsUpdate=true;
   };
 }
 
@@ -159,18 +234,43 @@ function silkspike(root) {
       limb.taper(mix([0,0,0],knee,.51),mix([0,0,0],knee,.61),.15,.15,amethyst);
       limb.taper(mix(knee,foot,.27),mix(knee,foot,.36),.156,.123,venom);
       limb.taper(knee,[knee[0]*1.21,knee[1]+.45,knee[2]],.113,0,shell);
-      parts.push({node:mount(root,limb,s*.47,.857,f*.39+.18),sign:s,k:i%2?-s:s});
+      const plant=spiderLeg(mount(root,limb,s*.47,.857,f*.39+.18),knee,foot);
+      parts.push({plant,sign:s,k:i%2?-s:s,f,x:foot[0],z:foot[2]});
     }
   }
   const head=mount(root,b), back=mount(head,abdomen);
   mount(head,eyes,0,0,0,true);
-  return (_,t,load,step,walking)=>{
-    head.position.y=.875+.033*cos(step*2)+.036*sin(t*3)-.17*load;
-    head.rotation.x=-load*.41;
-    back.rotation.x=load*.82+.048*cos(t*3);
-    for(const {node,sign,k} of parts) {
-      node.rotation.y=.149*k*sign*sin(step)*walking;
-      node.position.y=.857+.177*Math.max(0,k*cos(step))*walking;
+  return (b,t,p)=>{
+    const {load,step,gait,forward,side,travel,stun,impact,landing,hit}=p;
+    const vault=b.mode==="leap", spit=b.mode==="spit";
+    const draw=spit ? 1-ease(0,.38,travel) : b.move==="spit" ? ease(0,.84,load) : 0;
+    const crouch=vault ? 1-ease(0,.19,travel) : b.move==="vault" ? ease(0,.91,load) : 0;
+    const tuck=vault ? sin(PI*travel) : 0;
+    const splash=b.move==="vault" ? landing : 0;
+    const stretch=vault ? ease(.46,.88,travel) : splash;
+    const snap=spit ? sin(PI*unit(travel/.41)) : 0;
+    const crush=.33*crouch+.29*splash+.22*stun;
+    const sway=.095*sin(step)*gait+.11*side-.18*stun;
+    head.position.set(sway,.875+.066*cos(step*2)*gait+.036*sin(t*3)-crush+.14*draw,
+      -.19*draw+.3*snap+.18*stretch-.18*hit);
+    head.rotation.set(-.5*draw+.49*snap+.32*tuck*(travel*2-1)-.23*crouch-.23*splash-.18*stun,
+      .24*side+.11*sin(step)*gait,-.16*side-.16*hit);
+    back.rotation.x=.74*draw+.048*cos(t*3)+.27*crouch+.47*tuck-.45*snap;
+    back.scale.setScalar(1+.14*draw-.13*snap);
+    for (const {plant,sign,k,f,x,z} of parts) {
+      // Two offset wave gaits sweep the contact points across the ground.
+      // Both radial extension and yaw change, so sidesteps don't skid.
+      const phase=step+f*.27+(k<0 ? PI : 0);
+      const arc=sin(phase);
+      const front=f>0;
+      const reach=(front ? .76 : -.32)*tuck;
+      const spread=.38*crouch+.4*splash-.57*tuck+.21*stun;
+      const dx=x+sign*spread+.51*side*arc;
+      const dz=z+reach+.57*forward*arc;
+      const lift=Math.max(0,cos(phase))*.324*gait+.52*tuck
+        +(front ? .38*f*draw : 0);
+      const hip=.857-crush+.11*draw+.065*impact;
+      plant(hip,dx,lift,dz);
     }
   };
 }
@@ -213,29 +313,46 @@ function rimeback(root) {
     leg.oval([0,-.64,.17],.417,.452,.45,slate,basalt);
     leg.oval([0,-1.08,.237],.521,.277,.603,ink,black);
     for(let i=-1;i<=1;i++) leg.taper([i*.253,-1.08,.63],[i*.25,-1.25,1.04],.154,0,ice);
-    limbs.push({s,arm:mount(root,arm,s*1.25,2.76,0),leg:mount(root,leg,s*.6,1.36,0)});
+    limbs.push({s,arm:mount(root,arm,s*1.25,2.76,0),leg:mount(root,leg,s*.6,1.36,0),sole:[0,-1.36,.237]});
   }
   const chest=mount(root,torso);
   mount(chest,lights,0,0,0,true);
-  return (b,t,load,step,walking)=>{
-    const slam=b.mode==="rest" ? Math.min(1,Math.max(0,(b.timer-.49)/.38)) : 0;
-    chest.position.y=2.13+.07*cos(2*step)+.04*sin(t*2.5)-load*.19-slam*.51;
-    chest.rotation.x=.42*slam-.14*load;
-    chest.rotation.y=.17*sin(step)*walking;
-    for(const {s,arm,leg} of limbs) {
-      leg.rotation.x=.29*s*sin(step)*walking;
-      leg.position.y=1.36+.21*Math.max(0,s*cos(step))*walking;
-      arm.position.y=chest.position.y+.55;
-      const wind=load<.85 ? load/.85 : (1-load)/.15;
-      arm.rotation.x=-2.42*wind+.27*s*sin(step)*walking-.14*slam;
-      arm.rotation.z=.21*s*load;
+  return (b,t,p)=>{
+    const {load,step,gait,forward,side,travel,landing,stun,rebound,hit}=p;
+    const stomp=b.move==="stomp", leap=b.mode==="leap";
+    const brace=ease(0,.72,load);
+    const knee=stomp ? brace*(1-ease(.78,1,load)) : 0;
+    const curl=leap ? sin(PI*travel) : 0;
+    const ready=leap ? 1-ease(0,.29,travel) : stomp ? knee : brace;
+    const strike=leap ? ease(.65,1,travel) : stomp ? ease(.78,1,load) : 0;
+    const crush=stun+.78*landing+.18*rebound+strike*.78;
+    const wind=stomp ? knee : leap ? 1-strike : brace;
+    // Shift the centre of mass over the planted leg for a stomp. For a
+    // jumping smash, lift both fists and drive them down just before contact.
+    const shift=-.39*knee+.15*side+.112*sin(step)*gait;
+    const height=2.13+.117*cos(2*step)*gait+.04*sin(t*2.5)-.35*ready-.47*crush;
+    chest.position.set(shift,height,.27*(strike+landing)-.19*hit);
+    chest.rotation.set(.42*crush-.21*wind+.11*forward-.28*hit,
+      .28*sin(step)*gait-.48*knee+.21*side,.22*knee-.19*side+.22*stun);
+    for(const {s,arm,leg,sole} of limbs) {
+      const phase=step+(s<0 ? PI : 0), reach=sin(phase);
+      const up=Math.max(0,cos(phase));
+      const raised=s>0 ? knee : 0;
+      leg.rotation.x=-.48*forward*reach-.76*raised+.57*curl;
+      leg.rotation.z=.42*side*reach+s*(.24*crush+.13*ready);
+      plant(leg,sole,.32*up*up*gait+.75*raised+.32*curl);
+      const pull=stomp ? wind*(s>0 ? 1.55 : .49) : wind*(2.83+.12*s);
+      arm.position.set(s*1.25+shift,height+.55+.15*wind,
+        .37*reach*forward+.46*(strike+landing)+s*.35*knee);
+      arm.rotation.x=.49*reach*forward-pull-.28*(strike+landing)+.16*stun;
+      arm.rotation.z=s*(.28*wind+.2*crush+.09)+.21*side+.41*hit;
     }
   };
 }
 
 function sunKite(root) {
   const crimson=0xb22937, amber=0xf7802c, mantle=0x712340;
-  const body=sculpt(), eyes=sculpt(), wings=[], tail=sculpt();
+  const body=sculpt(), eyes=sculpt(), wings=[], tail=sculpt(), claws=sculpt();
   body.loft([[-2.12,0,.11,0,0],[-1.57,0,0,.36,.38],[-.4,0,.05,1,.84],[.31,0,.02,1.05,.97],
     [1.21,0,.21,.61,.567],[1.63,0,.31,0,0]],crimson,amber,12);
   body.oval([0,.46,1.33],.649,.62,.632,bone,gold,12);
@@ -250,8 +367,8 @@ function sunKite(root) {
       body.taper([s*.29,.838-i*.199,1.22],[s*(.572+.146*i),1.32-i*.273,.218],.208,0,i%2?gold:bone);
       body.blade([s*.38,.08-i*.18,1.3],[s*(.849-.142*i),-.39-i*.12,.42],[.18,.11,0],gold,bone);
     }
-    body.taper([s*.32,-.42,-.15],[s*.48,-.88,-.67],.22,.115,gold);
-    for (let i=-1;i<=1;i++) body.taper([s*.48,-.88,-.67],[s*.48+.11*i,-1.19,-.45],.074,0,ink);
+    claws.taper([s*.32,0,0],[s*.48,-.46,-.52],.22,.115,gold);
+    for (let i=-1;i<=1;i++) claws.taper([s*.48,-.46,-.52],[s*.48+.11*i,-.77,-.3],.074,0,ink);
     for(let i=0;i<4;i++) {
       const x=s*(.32+i*.42);
       tail.blade([0,0,.11],[x,.27,-2.3-i*.38],[.46,0,.082*s],i%2?mantle:crimson,i>1?gold:flame);
@@ -279,14 +396,24 @@ function sunKite(root) {
   }
   mount(root,body);mount(root,eyes,0,0,0,true);
   const fan=mount(root,tail,0,.059,-1.24);
-  return (_,t,load)=>{
-    const beat=t*5.7;
-    root.rotation.z=sin(t*1.29)*.133;
-    fan.rotation.x=.135*sin(beat-.62)+load*.44;
+  const feet=mount(root,claws,0,-.42,-.15);
+  return (b,t,p)=>{
+    const {load,kick,burst,hit}=p;
+    const beat=t*5.7, bank=b.bank || 0;
+    const fold=ease(0,.62,load)*(1-ease(.74,1,load));
+    const flare=ease(.74,1,load)+kick;
+    const open=1-fold-flare*.78;
+    const sweep=b.volley%2 ? .41 : .82;
+    // Pull the primaries tight for a dive. The talons spear forward just
+    // as the wings flare, then a hard downstroke pulls the bird clear.
+    feet.rotation.x=-1.6*flare-.23*sin(beat-.21)*open+.35*fold;
+    fan.rotation.set(.17*sin(beat-.62)+.37*fold-.41*burst,.56*bank,.18*hit);
+    fan.scale.x=1-.48*fold+.41*flare;
     for(const {s,elbow,wrist} of wings) {
-      elbow.rotation.z=s*(.63*sin(beat)+load*.218);
-      wrist.rotation.z=s*(.43*sin(beat-.81)-.212);
-      wrist.rotation.y=s*(.18*cos(beat)+load*.27);
+      const stroke=.63*sin(beat+.17*s*bank)*open+.72*flare-1.14*burst;
+      elbow.rotation.set(.16*cos(beat)*open+.23*fold,s*(.36*fold+.07*hit),s*(stroke+.24*fold)-.23*bank);
+      wrist.rotation.z=s*(.51*sin(beat-.81)*open-.19-.48*fold-.26*flare+.37*burst);
+      wrist.rotation.y=s*(.19*cos(beat)*open+sweep*fold-.23*burst)+.27*bank;
     }
   };
 }
@@ -339,13 +466,24 @@ function galeRay(root) {
     position.setUsage(T.DynamicDrawUsage);
     return {position,rest:position.array.slice()};
   });
-  return (_,t,load)=>{
+  return (b,t,p)=>{
+    const {load,kick,burst,hit}=p;
+    const bank=b.bank || 0, gather=ease(0,.69,load)*(1-ease(.8,1,load));
+    const snap=ease(.8,1,load)+kick;
+    // Curl both lobes into a cup, then flatten the membrane and send a
+    // wave down the barb. Split current coils the fins in opposite directions.
     for(const {position,rest} of fins) {
       for(let i=0;i<rest.length;i+=3) {
-        const x=Math.abs(rest[i]), z=rest[i+2];
+        const x=Math.abs(rest[i]), s=rest[i]<0 ? -1 : 1, z=rest[i+2];
         const span=Math.max(0,x-.9), tail=Math.max(0,-z-2.1);
-        position.array[i+1]=rest[i+1]+span*(.382*sin(3*t-.46*x+.41*z)+.16*load)+tail*.11*sin(t*3+z);
-        position.array[i]=rest[i]+tail*.27*sin(t*2.16+.76*z);
+        const flow=sin(3.65*t-.49*x+.41*z+s*bank*.32);
+        const fold=gather*(b.volley%2 ? s : 1);
+        const wave=.41*flow*(1-.79*gather-.8*snap)+.114*span*fold-.41*burst;
+        const flick=tail ? sin(t*3+z) : 0;
+        const curl=tail ? .22*flick+.51*sin(t*4+.88*z)*snap : 0;
+        position.array[i]=rest[i]-s*span*(.42*wave*wave+.16*gather)+tail*(curl+.42*bank);
+        position.array[i+1]=rest[i+1]+span*(wave+.08*s*bank)+tail*(.17*flick+.42*gather-.26*burst);
+        position.array[i+2]=z-span*(.39*gather+.12*hit)+tail*.27*curl*curl;
       }
       position.needsUpdate=true;
     }
@@ -386,12 +524,23 @@ function tempestEye(root) {
     }
     hoops.push(mount(root,ring));
   }
-  return (_,t,load)=>{
-    slit.scale.x=1.06+.105*sin(2*t)-.513*load;
-    iris.material.color.setScalar(1+load);
-    for(const [j,ring] of hoops.entries()) {
-      const sign=j?1:-1, angle=t*sign*(.81+j*.32);
-      ring.rotation.set(sign*(.5+.51*sin(angle))*(1-load),.89*cos(angle)*(1-load),angle);
+  return (b,t,p)=>{
+    const {load,kick,burst,hit}=p;
+    const focus=ease(.08,.92,load)+kick;
+    // The slit lines up with the incoming fan or column. Hold its direction
+    // through release, then turn a quarter revolution while the rings reopen.
+    const turn=(b.volley || 0)-kick;
+    slit.rotation.z=PI*.5*(turn+1);
+    slit.scale.set(1.04+.105*sin(2*t)-.63*focus+.49*burst,.97+.18*focus-.19*hit,1);
+    iris.material.color.setScalar(1+1.27*focus+1.36*burst);
+    iris.rotation.z=-t*.53-PI*focus;
+    for(let j=0;j<hoops.length;j++) {
+      const ring=hoops[j], sign=j?1:-1, angle=t*sign*(.81+j*.32);
+      const open=1-focus+.41*burst;
+      ring.position.z=sign*(.94*focus-1.31*burst);
+      ring.rotation.set(sign*(.53+.53*sin(angle))*open,.96*cos(angle)*open+.28*hit,
+        angle+sign*(1.72*focus-1.1*burst));
+      ring.scale.setScalar(1-.13*focus+.22*burst);
     }
   };
 }
@@ -402,16 +551,24 @@ export function beast(type) {
   const pose=spirits[type](root);
   const shell=[];
   root.traverse(node=>{if(node.material?.isMeshStandardMaterial) shell.push(node.material);});
-  let stride=0, walking=0, lastTime=0;
+  const ground=type==="ram" || type==="spindle" || type==="brute";
+  const state={step:0,gait:0,lastTime:0,kick:0,burst:0};
   return {root,animate(foe,t,charge) {
     const hit=foe.flash>0 ? Math.min(1,foe.flash*11) : 0;
-    // If movement stops mid-stride, bring all the feet back to the ground.
-    if (foe.stride!==undefined && stride!==foe.stride) walking=1;
-    else walking=Math.max(0,walking-Math.max(0,t-lastTime)*8);
-    lastTime=t;
-    stride=foe.stride || 0;
-    pose(foe,t+(foe.phase || 0),charge,stride,walking);
-    root.position.z=-.21*hit;
+    state.hit=hit;
+    if (ground) footing(state,foe,t,charge);
+    else {
+      // Breaking a guard resets its cooldown without firing a volley.
+      if (foe.wait>state.wait || state.wait===undefined) state.fired=foe.volley!==state.volley;
+      state.volley=foe.volley;
+      state.wait=foe.wait;
+      const after=state.fired && foe.volley && foe.period ? unit((foe.period-foe.wait)/.5) : 1;
+      state.load=charge;
+      state.kick=1-ease(0,1,after);
+      state.burst=sin(PI*unit(after/.66));
+    }
+    pose(foe,t+(foe.phase || 0),state);
+    root.position.z=-.21*hit-.58*state.burst;
     const chill=foe.slow ? .29 : 0;
     const burn=foe.burning ? .19+.09*sin(t*12) : 0;
     const mark=foe.marked ? .12+.05*sin(t*6) : 0;

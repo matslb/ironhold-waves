@@ -1,7 +1,7 @@
 import { Vector3 } from "../vendor/three-0.160.0.module.min.js";
 import { resolveStrike, tickEnemyCombat } from "./combat.js";
 import { resolveKitStrike, tickKitStatus } from "./kitCombat.js";
-import { keepOnDeck } from "./skyWilds.js";
+import { attacking, keepOnDeck, recover } from "./skyWilds.js";
 
 // The beasts live in island coordinates. Present only this landing's bodies
 // to the normal aiming, sweep, projectile and kit rules, never to the valley
@@ -46,15 +46,10 @@ export function islandCombat(site,origin,events) {
     if (reward.affix==="void") push=0;
     stun=Math.max(stun,reward.stun);
     if (stun>0) {
-      if (b.mode==="windup" || b.mode==="rush") {
-        reward.label ||= "Interrupt";
-        enemy.openTime=1;
-      }
-      b.mode="rest";
-      b.timer=Math.max(b.timer,Math.min(1.6,stun));
-      b.wait=Math.max(b.wait,b.timer+.25);
+      if (attacking(b)) reward.label ||= "Interrupt";
+      recover(b,Math.max(b.mode==="rest" ? b.timer : 0,Math.min(1.6,stun)));
     }
-    if (b.mode!=="windup" && b.mode!=="rush") enemy.velocity.addScaledVector(direction,push);
+    if (!attacking(b)) enemy.velocity.addScaledVector(direction,push);
     if (attack.action==="pierce") world.ignite(enemy,attack.tuning);
     hit(enemy,reward.damage,reward);
     if (arc) hit(arc,10);
@@ -77,11 +72,16 @@ export function islandCombat(site,origin,events) {
       b.slow=enemy.chill>0;
       b.burning=!!enemy.burn && !enemy.dead;
       b.marked=enemy.sparkTime>0;
-      b.x+=enemy.velocity.x*dt;
-      b.z+=enemy.velocity.z*dt;
-      enemy.velocity.multiplyScalar(Math.exp(-6*dt));
-      keepOnDeck(b,plan,2.5);
-      enemy.position.set(b.x,b.y,b.z).add(origin);
+      b.open=enemy.openTime>0;
+      // A committed attack keeps its painted destination until interrupted.
+      if (attacking(b)) enemy.velocity.set(0,0,0);
+      else {
+        b.x+=enemy.velocity.x*dt;
+        b.z+=enemy.velocity.z*dt;
+        enemy.velocity.multiplyScalar(Math.exp(-6*dt));
+        keepOnDeck(b,plan,2.5);
+      }
+      enemy.position.set(b.x,b.y+b.lift,b.z).add(origin);
     }
   }
   update(0);

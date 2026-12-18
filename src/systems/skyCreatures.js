@@ -13,13 +13,21 @@ function healthBar(root,width,y) {
   bar.position.y=y;
   fill.position.z=.013;
   root.add(bar);
+  const point=new T.Vector3(),inverse=new T.Quaternion();
   return (foe,air,cam,show=true)=>{
-    bar.visible=show;
-    if (!show) return;
+    // A flanking beast may pass between the follow camera and hero.
+    // Keep its meter from obscuring the attack coming from the far side.
+    const depth=-bar.getWorldPosition(point).sub(cam.position)
+      .applyQuaternion(inverse.copy(cam.quaternion).invert()).z;
+    bar.visible=show && depth>1.5;
+    if (!bar.visible) return;
+    bar.scale.setScalar(Math.min(1,depth*.31/width));
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion);
     fill.scale.x=foe.hp/foe.health;
     fill.position.x=width*(fill.scale.x-1)*.5;
-    fill.material.color.setHex(air.target===foe ? 0xffd565 : 0xff7259);
+    // A bright gold rim closes as soon as the recovery bonus is spent.
+    bar.material.color.setHex(foe.open ? 0xffbd41 : ink);
+    fill.material.color.setHex(foe.open ? 0xfffadd : air.target===foe ? 0xffd565 : 0xff7259);
   };
 }
 
@@ -47,38 +55,94 @@ function strikeZone(root,ram) {
   outline.position.z=.014;
   zone.add(outline,cursor);
   root.add(zone);
-  return (foe,charge)=>{
-    zone.visible=foe.mode==="windup";
+  return foe=>{
+    const winding=foe.mode==="windup";
+    zone.visible=winding || foe.mode==="leap" || foe.mode==="rush" || foe.mode==="spit";
     if (!zone.visible) return;
-    const range=ram ? 14.07 : foe.radius;
-    zone.position.set(0,.23,ram ? range*.5 : distance(foe,foe.aim));
+    const left=winding ? foe.timer+foe.transport : foe.timer;
+    const charge=clamp(1-left/(foe.windup+foe.transport));
+    const dx=foe.aim.x-foe.x,dz=foe.aim.z-foe.z;
+    const along=dx*Math.sin(foe.heading)+dz*Math.cos(foe.heading);
+    const across=dx*Math.cos(foe.heading)-dz*Math.sin(foe.heading);
+    const range=ram ? Math.max(.4,along) : foe.radius;
+    zone.position.set(across,.23-foe.lift,ram ? along*.5 : along);
     zone.scale.set(ram ? 2*foe.radius : range,range,1);
-    zone.material.opacity=.14+.16*charge;
-    cursor.material.color.setHex(charge>.72 ? 0xffed83 : amber);
+    zone.material.opacity=.12+.19*charge;
+    cursor.material.color.setHex(left<.28 ? 0xfff790 : amber);
     if(ram) cursor.position.y=.49-charge*.98;
     else cursor.scale.setScalar(.12+.88*charge);
   };
 }
 
+// Venom follows the same clock and fixed landing point as its warning.
+// The arc and taper make a lob distinguishable from the spider itself.
+function venom(root) {
+  const batch=workshop();
+  batch.stone([0,0,0],.32,.4,.32,0xc1ff56,10);
+  for(let i=0;i<6;i++) {
+    const x=.25*Math.cos(i*2.4),z=.25*Math.sin(i*2.4);
+    batch.stone([x,-.21,z],.106,.32,.105,i%2 ? 0xf5ffa3 : 0x74db35);
+    batch.stone([x,-.84-i*.14,z],.065,.16,.065,0xe0ff72);
+  }
+  const orb=batch.mesh(true);
+  root.add(orb);
+  const up=new T.Vector3(0,1,0),v=new T.Vector3();
+  return foe=>{
+    orb.visible=foe.mode==="spit";
+    if (!orb.visible) return;
+    const u=foe.airtime,d=distance(foe,foe.aim);
+    const apex=1.24+d*.16, muzzle=Math.min(d,1.23);
+    orb.position.set(0,1.22*(1-u)+4*apex*u*(1-u)+.14,muzzle+(d-muzzle)*u);
+    v.set(0,4*apex*(1-2*u)-1.22,d-muzzle).normalize();
+    orb.quaternion.setFromUnitVectors(up,v);
+  };
+}
+
+// A short trail of embers behind the hooves makes a committed sprint
+// readable from the side even when the ram runs out of the frame.
+function embers(root) {
+  const sparks=workshop();
+  for (let i=0;i<16;i++) {
+    const x=(i%2?1:-1)*(.57+.36*Math.sin(i));
+    const z=-1.05-i*.29;
+    sparks.stone([x,.21+.27*(1+Math.sin(i*3)),z],.062,.078,.2,i%3 ? 0xff8032 : 0xffdf6e);
+  }
+  const dust=sparks.mesh(true);
+  root.add(dust);
+  return (foe,t)=>{
+    dust.visible=foe.mode==="rush";
+    if (!dust.visible) return;
+    dust.scale.z=Math.min(1,foe.airtime*foe.length*.32);
+    dust.position.y=.09*Math.sin(t*25);
+  };
+}
+
 export function prowler(type) {
   const root=new T.Group(), model=beast(type), ram=type==="ram", spider=type==="spindle";
-  const meter=healthBar(root,ram?2.71:spider?2.41:3.27,ram?3.51:spider?3.14:5.04);
+  const meter=healthBar(root,ram?2.71:spider?2.41:3.27,ram?3.51:spider?3.85:5.7);
   const warn=strikeZone(root,ram);
+  const motion=spider ? venom(root) : ram ? embers(root) : null;
   const shadow=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({
     color:ink,transparent:true,opacity:.31,depthWrite:false
   }));
   shadow.rotation.x=-Math.PI/2;
-  shadow.position.y=.067;
-  shadow.scale.set(ram?1.02:spider?1.53:1.76,ram?1.79:1.56,1);
   root.add(model.root,shadow);
   function animate(foe,t,air,cam) {
     root.visible=foe.hp>0;
     if(!root.visible) return;
-    root.position.set(foe.x,foe.y,foe.z);
+    // Use deck coordinates for the shadow and the warning. Only the body
+    // and health bar rise during a leap. As the attacker moves the painted
+    // circle stays on the exact landing point locked in at windup.
+    const lift=foe.lift || 0;
+    root.position.set(foe.x,foe.y+lift,foe.z);
     root.rotation.y=foe.heading;
+    shadow.position.y=.065-lift;
+    shadow.scale.set((ram?1.02:spider?1.53:1.76)/(1+.18*lift),(ram?1.79:1.56)/(1+.18*lift),1);
+    shadow.material.opacity=.31/(1+.4*lift);
     const load=foe.mode==="windup" ? clamp(1-foe.timer/foe.windup) : 0;
     model.animate(foe,t,load);
-    warn(foe,load);
+    motion?.(foe,t);
+    warn(foe);
     meter(foe,air,cam,air.foot || distance(foe,air)<22);
   }
   return {root,animate};
@@ -87,11 +151,21 @@ export function prowler(type) {
 export function sentinel(type) {
   const root=new T.Group(), model=beast(type), eye=type==="eye";
   const meter=healthBar(root,eye?5:4,eye?6.3:3.65);
-  const warning=new T.Mesh(new T.TorusGeometry(1,.063,5,42),new T.MeshBasicMaterial({color:red}));
-  const lock=workshop(), radius=eye?5.7:3.49;
+  const arcs=workshop(),lock=workshop(), radius=eye?5.7:3.49;
+  // Brackets contract on the volley, leaving the wing and eye poses visible.
+  const point=(theta,r)=>[Math.sin(theta)*r,Math.cos(theta)*r,0];
+  for(let i=0;i<4;i++) {
+    const mid=i*Math.PI/2;
+    for (let j=-5;j<5;j++) {
+      const a=mid+j*.116,b=a+.116;
+      const width=.018+.066*(1-Math.abs(j+.5)/5);
+      arcs.quad(point(a,1),point(b,1),point(b,1-width),point(a,1-width),0xffffff);
+    }
+    arcs.face(point(mid-.086,.94),point(mid+.086,.94),point(mid,.81),0xffffff);
+  }
+  const warning=arcs.mesh(true);
   for(let i=0;i<4;i++){
     const a=(i+.5)*Math.PI/2;
-    const point=(theta,r)=>[Math.sin(theta)*r,Math.cos(theta)*r,0];
     lock.face(point(a-.083,radius),point(a+.083,radius),point(a,radius-.72),0x74fff0);
   }
   const sight=lock.mesh(true);
@@ -100,10 +174,11 @@ export function sentinel(type) {
     root.visible=foe.hp>0;
     if (!root.visible) return;
     root.position.set(foe.x,foe.y,foe.z);
-    root.rotation.y=Math.atan2(air.x-foe.x,air.z-foe.z);
+    root.rotation.y=foe.heading ?? Math.atan2(air.x-foe.x,air.z-foe.z);
     const load=clamp(1-foe.wait/.8);
     const pitch=Math.atan2(foe.y-air.y-2,distance(foe,air));
-    model.root.rotation.x=pitch*(eye ? .9 : .28+.41*load);
+    model.root.rotation.x=foe.dive ?? pitch*(eye ? .9 : .28+.41*load);
+    model.root.rotation.z=foe.bank || 0;
     model.animate(foe,t,load);
     meter(foe,air,cam);
     sight.visible=air.target===foe;

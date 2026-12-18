@@ -3,8 +3,20 @@ import { Vector3 } from "../vendor/three-0.160.0.module.min.js";
 import { cloudLine, distance } from "./skyIsles.js";
 import { skyChart } from "./skyChart.js";
 import { trialHint } from "./skyTrials.js";
+import { attacking } from "./skyWilds.js";
 
-function instructions(air,site,claimed,whale,handheld,pad) {
+// Show the attack's source, even when it is outside the camera frustum.
+// Keep the bearing stable as the creature leaps or charges past the hero.
+function warning(b,air,yaw) {
+  const x=(b.startX ?? b.x)-air.x,z=(b.startZ ?? b.z)-air.z;
+  const forward=-x*Math.sin(yaw)-z*Math.cos(yaw);
+  const side=x*Math.cos(yaw)-z*Math.sin(yaw);
+  if (Math.hypot(x,z)<.6 || forward>Math.abs(side)*1.3) return b.attack;
+  if (forward<-Math.abs(side)) return b.attack+" · Behind";
+  return b.attack+(side>0 ? " · Right" : " · Left");
+}
+
+function instructions(air,site,claimed,whale,handheld,pad,yaw) {
   const up=pad?pad.A:handheld?"Rise":"Space", down=pad?pad.B:handheld?"Dive":"Shift";
   const fire=pad?pad.RT:handheld?"Fire":"J / LMB", ride=pad?pad.Y:handheld?"Ride":"R";
   const p=site.plan, d=distance(air,p), got=claimed.includes(p.id);
@@ -14,13 +26,13 @@ function instructions(air,site,claimed,whale,handheld,pad) {
   if (p.pack && (air.foot || air.deck)) {
     if (!air.foot) return [p.name,(handheld&&!pad?"Tap Dismount":ride+" to explore")+" · "+(site.clear?"Safe spring":"Wild beasts")];
     if (site.clear) return [p.name,site.harvested?ride+" to fly again":"Enter the spring to heal"];
-    const danger=site.foes.find(b=>b.hp && b.mode==="windup");
+    const danger=site.foes.find(b=>b.hp && attacking(b));
     const count=site.foes.filter(b=>b.hp).length;
-    const title=danger ? danger.name+" · Incoming!" : (air.target?.name || p.name)+" · "+count+" left";
+    const title=danger ? warning(danger,air,yaw) : (air.target?.name || p.name)+" · "+count+" left";
     // The touch button itself shows the remaining dodge cooldown.
     if (handheld && !pad) return [title,"",!!danger];
     const dodge=air.dodge ? "Dodge "+air.dodge.toFixed(1)+" s" : (pad?.A || "Space")+" to dodge";
-    return [title,dodge+" · "+ride+" to ride"];
+    return [title,dodge+" · "+ride+" to ride",!!danger];
   }
   if (air.foot) return got?[p.relic+" found",ride+" to fly again"]:trialHint(site.trial);
   if (site.active && !site.clear && !p.pack) {
@@ -32,8 +44,11 @@ function instructions(air,site,claimed,whale,handheld,pad) {
     const approach=Math.abs(height)>18 ? (height>0?"Climb ":"Dive ")+Math.abs(height)+" m" : "Face the arrow";
     const title=air.target ? foe.name+" · "+foe.hp+" HP" : count+" guarding · "+approach;
     if (danger) {
-      const vertical=danger.type==="eye" && danger.volley%2===1;
-      return [title,vertical?"Vertical volley · Strafe!":air.dodge>0?"Volley · Change height":"Double-tap "+up+" / "+down+" to dodge"];
+      const split=danger.type==="ray" && danger.volley%2===1;
+      const column=danger.type==="eye" && danger.volley%2===1;
+      const tip=split ? "Stay in the gap" : column ? "Strafe sideways" : danger.type==="kite" ?
+        "Break left or right" : "Climb or dive";
+      return [warning(danger,air,yaw),tip,true];
     }
     if (!air.target) return [title,"Close in · Hold "+fire];
     const perk=air.combo===3?"Power shot":whale?"Song parries":range<=17?"Hot breath":"Close to 17 m";
@@ -90,14 +105,14 @@ export function flightPanel() {
     document.body.classList.toggle("sky-hunt",wild);
     if (hud.hidden===shown) hud.hidden=layer.hidden=!shown;
   }
-  function update(visible,handheld,horse,pad,air,site,chimes) {
+  function update(visible,handheld,horse,pad,air,site,chimes,yaw=0) {
     const shown=visible && !!air, foot=shown && air.foot;
     mode(shown,foot,!!(foot && site.plan.pack && !site.clear));
     if (!shown) {
       if (air) air.press=air.buffer=0;
       return;
     }
-    const [heading,tip,incoming]=instructions(air,site,chimes,horse.mountId==="starwhale",handheld,pad);
+    const [heading,tip,incoming]=instructions(air,site,chimes,horse.mountId==="starwhale",handheld,pad,yaw);
     hud.classList.toggle("incoming",!!incoming);
     const height=Math.round(air.y)+" m";
     if (altitude.textContent!==height) altitude.textContent=height;

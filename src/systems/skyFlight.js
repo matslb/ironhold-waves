@@ -36,21 +36,34 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
       at("guardBreak",foe,.74);
     },
     warn(foe) {
-      at(foe.windup ? "boneRattle" : "bowDraw",foe,.48);
-      sound(foe.type==="eye"?155:247,.37,{type:"triangle",endFrequency:494,gain:.023});
+      if (foe.move) {
+        const cue=foe.type==="brute" ? "frostCall" : foe.type==="ram" ? "rootCharge" : "hiss";
+        at(cue,foe,.61);
+      } else {
+        at(foe.type==="ray"?"wispHum":"bowDraw",foe,.48);
+        sound(foe.type==="eye"?155:247,.37,{type:"triangle",endFrequency:494,gain:.023});
+      }
+    },
+    launch(foe) {
+      const spit=foe.mode==="spit";
+      const cue=spit?"spit":foe.type==="ram"?"sweep":foe.type==="brute"?"mireSwing":"spiderLunge";
+      at(cue,foe,.65);
+      if (!spit) impact({...foe,y:foe.y+.12},8,foe.type==="brute"?0x94deff:0xffc75b);
     },
     volley(foe) {
       at(foe.type==="eye" ? "lightning" : "burst",foe,.65);
       art.burst(foe,0xff7184,3);
     },
     strike(foe) {
-      const point=foe.type==="ram" ? foe : {...foe.aim,y:foe.y+.32};
-      at(foe.type==="brute" ? "mireSlam" : foe.type==="ram" ? "bash" : "venomImpact",point,.85);
-      impact(point,17,0xff7752);
-      art.burst(point,0xff8045,foe.radius,true);
+      const ram=foe.type==="ram", heavy=foe.type==="brute";
+      const point={...(ram ? foe : foe.aim),y:foe.y+.28};
+      const tint=heavy ? 0x9aeaff : ram ? 0xff8045 : 0xbaff5e;
+      at(heavy?"mireSlam":ram?"bash":"venomImpact",point,.85);
+      impact(point,heavy?26:15,tint);
+      art.burst(point,tint,foe.radius,true);
     },
     hit(beast,amount,reward) {
-      const point={...beast,y:beast.y+(beast.type==="brute"?2.1:1.2)};
+      const point={...beast,y:beast.y+beast.lift+(beast.type==="brute"?2.1:1.2)};
       const kill=beast.hp<=0;
       if (kill && air.target===beast) air.target=null;
       weaponHit(point,kill,reward);
@@ -224,7 +237,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
       sound(330,.38,{gain:.04});
     } else {
       horse.position.copy(player.position);
-      for (const beast of site.foes) beast.slow=beast.burning=beast.marked=false;
+      for (const beast of site.foes) beast.slow=beast.burning=beast.marked=beast.open=false;
       if (site.trial) site.trial.touching=-1;
       sound(440,.4,{gain:.04});
     }
@@ -253,7 +266,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     return {target,name,meters:Math.round(distance(air,target))};
   }
   function hud(visible,handheld,horse,pad) {
-    panel.update(visible,handheld,horse,pad,air,air && destination(),chimes());
+    panel.update(visible,handheld,horse,pad,air,air && destination(),chimes(),yaw);
   }
   function render(t,dt,camera,horse) {
     document.body.classList.toggle("above-clouds",!!air && air.y>=cloudLine);
