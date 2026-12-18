@@ -1,7 +1,8 @@
+import { validPvpDefeat } from "../core/pvpLedger.js";
 import { createPeerLink } from "./peerLink.js";
 
 const guestKinds = new Set(["hello", "state", "action", "chat", "ping", "dropPotion", "potionPickup",
-  "arenaStartRequest", "arenaLeaveRequest", "arenaDefeated", "delveSeal"]);
+  "arenaStartRequest", "arenaLeaveRequest", "arenaDefeated", "delveSeal", "pvpDefeat"]);
 function validSeal(message) {
   return typeof message.site === "string" && message.site.length < 48 && (message.index === 0 || message.index === 1);
 }
@@ -138,13 +139,18 @@ export function createRoomConnection({
     if (host) {
       // Sender identity is the authenticated seat, never a field in a
       // guest's packet. Replayed actions get the same checks as live ones.
-      if (!guestKinds.has(message.kind) || (message.kind === "delveSeal" && !validSeal(message))) return;
+      if (!guestKinds.has(message.kind) || (message.kind === "delveSeal" && !validSeal(message))
+          || (message.kind === "pvpDefeat" && !validPvpDefeat(message))) return;
       message.id = peer.id;
       if (message.state) message.state.id = peer.id;
       if (message.kind === "hello" && !message.state) return;
       if (message.recent) {
         message.recent = Array.isArray(message.recent)
-          ? message.recent.slice(0, 24).filter(e => e?.kind === "delveSeal" ? validSeal(e) : e?.kind === "action" && validState(e.state))
+          ? message.recent.slice(0, 24).filter(e => {
+            if (e?.kind === "delveSeal") return validSeal(e);
+            if (e?.kind === "pvpDefeat") return validPvpDefeat(e);
+            return e?.kind === "action" && validState(e.state);
+          })
           : [];
       }
     } else {

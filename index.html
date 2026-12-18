@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="styles/saveMenu.css">
   <link rel="stylesheet" href="styles/moonwake.css">
   <link rel="stylesheet" href="styles/skyFlight.css">
+  <link rel="stylesheet" href="styles/pvp.css">
 </head>
 <body>
   <div id="game"></div>
@@ -69,6 +70,36 @@
     </footer>
   </section>
   <section id="moonwake" aria-label="Moonwake Observatory" hidden></section>
+  <dialog id="pvpStandings" aria-labelledby="pvpHeading">
+    <header class="pvp-header">
+      <div>
+        <h2 id="pvpHeading">PvP standings</h2>
+        <p id="pvpRound"></p>
+      </div>
+      <div class="pvp-actions">
+        <button id="pvpRematch" type="button" hidden>Start next round</button>
+        <button id="pvpClose" class="secondary" type="button" autofocus>Close</button>
+      </div>
+    </header>
+    <div class="pvp-content">
+      <section aria-label="Leaderboard">
+        <table>
+          <thead><tr><th scope="col">#</th><th scope="col">Player</th>
+            <th scope="col" title="Knockouts" aria-label="Knockouts">KO</th>
+            <th scope="col" title="Assists" aria-label="Assists">A</th>
+            <th scope="col" title="Deaths" aria-label="Deaths">D</th>
+            <th scope="col">Streak</th><th id="pvpWinsHeading" scope="col">Wins</th></tr></thead>
+          <tbody id="pvpRows"></tbody>
+        </table>
+        <p id="pvpEmptyStandings" class="pvp-empty" hidden>Standings appear when players enter the valley.</p>
+      </section>
+      <section aria-labelledby="pvpHistoryHeading">
+        <h3 id="pvpHistoryHeading">Event log</h3>
+        <ol id="pvpHistory"></ol>
+        <p id="pvpEmptyHistory" class="pvp-empty" hidden>No PvP events yet.</p>
+      </section>
+    </div>
+  </dialog>
   <div id="hud">
     <div id="crownGain" role="status" hidden></div>
     <div id="doorHint" hidden></div>
@@ -109,6 +140,8 @@
         </section>
       </section>
     </div>
+
+    <ol id="pvpFeed" aria-label="Recent PvP events" aria-live="polite" hidden></ol>
 
     <div class="reticle">
       <span class="bow-sight" aria-hidden="true"></span>
@@ -278,6 +311,7 @@
       <button id="handheldWorldButton" type="button" aria-label="Map, quests and gear">World</button>
       <button id="handheldViewButton" type="button">1st person</button>
       <button id="handheldChatButton" type="button" hidden>Chat</button>
+      <button id="handheldPvpButton" type="button" aria-label="PvP standings" hidden>Scores</button>
       <button id="handheldFullscreenButton" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
       <button id="handheldMenuButton" type="button" aria-label="Pause and session menu">Menu</button>
     </div>
@@ -421,6 +455,16 @@
             <strong id="roomCombatLabel" hidden></strong>
           </div>
           <span id="roomCombatDetail"></span>
+          <div id="pvpLimitRow" hidden>
+            <label for="pvpLimitSelect">Win condition</label>
+            <select id="pvpLimitSelect">
+              <option value="0">Open play</option>
+              <option value="5">First to 5 knockouts</option>
+              <option value="10">First to 10 knockouts</option>
+            </select>
+            <strong id="pvpLimitLabel" hidden></strong>
+          </div>
+          <button id="pvpStandingsButton" class="secondary" type="button" aria-keyshortcuts="B" hidden>PvP standings</button>
         </div>
         <span class="online-status" id="onlineStatus" role="status">Choose start or join</span>
       </div>

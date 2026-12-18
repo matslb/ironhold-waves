@@ -34,7 +34,7 @@ function run(activity = "") {
     player, progression, game: { exploration: world, mode: "exploration", state: "playing", quests: [] },
     passageDuration, quietMotion: { checked: false }, keys: new Set(), handheldInput: null, chat: {},
     characterDisplayName: () => "Wizard", passage: { show: kind => labels.push(kind), close:noop, paint:noop },
-    resetTechnique: noop, closeBenchDialog: noop, parkHorseNear: noop, clearPlayerProjectiles: noop,
+    resetPvpLife: noop, resetTechnique: noop, closeBenchDialog: noop, parkHorseNear: noop, clearPlayerProjectiles: noop,
     localPlayerInArenaActivity: () => activity === "arena",
     currentCave: () => activity === "cave" && {plan:{id:"amber"}}, currentDelve: () => activity === "dungeon" && {plan:{id:"well"}},
     localPlayerInSharedActivity: () => !!activity, crownfordInfirmaryPosition: () => "arena",

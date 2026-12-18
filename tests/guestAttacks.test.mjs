@@ -11,6 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
+import { validPvpLife } from "../src/core/pvpLedger.js";
 import * as roomCombat from "../src/systems/roomCombat.js";
 import { roomEvents } from "../src/systems/roomEvents.js";
 import * as mountedCombat from "../src/systems/mountedCombat.js";
@@ -83,7 +84,7 @@ function peer(id, character, queue, trial, handheldMode = false) {
     familiarId, familiars, selectedFamiliar, assistTarget, progression:{exploration:{dungeonClears:{}}},
     wallBetween: (a,b) => game.wallBetween?.(a,b) || false,
     caveAt, alertPatrol, helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
-    ...roomCombat, settlement: {}, simulationActive: () => true,
+    ...roomCombat, validPvpLife, settlement: {}, simulationActive: () => true,
     handlePlayerDamageMessage: hit => notices.push(hit),
     ...rpg, ...combat, ...mountedCombat, readJump, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
     clock: { elapsedTime: 1 }, scene: new THREE.Group(), brush: { burst: noop, scatter: noop }, up: v(0,1,0),

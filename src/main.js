@@ -3,6 +3,8 @@ import { partyArrival, placePartyMember } from "./systems/partyArrival.js";
 import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
 import { followSample } from "./systems/netMotion.js";
 import { roomEvents } from "./systems/roomEvents.js";
+import { createPvpLedger, validPvpLife, PVP_ASSIST_LIMIT } from "./core/pvpLedger.js";
+import { createPvpView } from "./systems/pvpView.js";
 import { roomCombatModes, receivedRoomCombat, roomCombatProtected, roomContactDamage,
   roomHealthAfterHit, cylinderContact } from "./systems/roomCombat.js";
 import { setupSaveMenu } from "./systems/saveMenu.js";
@@ -236,6 +238,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const roomCombatLabel = document.getElementById("roomCombatLabel");
   const roomCombatDetail = document.getElementById("roomCombatDetail");
   const roomCombatHud = document.getElementById("roomCombatHud");
+  const pvpLimitRow = document.getElementById("pvpLimitRow");
+  const pvpLimitSelect = document.getElementById("pvpLimitSelect");
+  const pvpLimitLabel = document.getElementById("pvpLimitLabel");
+  const pvpStandingsButton = document.getElementById("pvpStandingsButton");
+  const handheldPvpButton = document.getElementById("handheldPvpButton");
   const joinButton = document.getElementById("joinButton");
   const retryRoomButton = document.getElementById("retryRoomButton");
   const playerNameInput = document.getElementById("playerNameInput");
@@ -1226,6 +1233,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     lastRoomMode: "exploration",
     roomPhase: "lobby",
     combatRules: ["coop", 0],
+    pvpLedger: null,
+    pvpBoard: null,
+    pvpLife: "",
+    pvpHits: [],
     hostId: "",
     sendTimer: 0,
     worldSendTimer: 0,
@@ -1240,6 +1251,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     absentSince: new Map(),
     kickedIds: new Set()
   };
+
+  let resumeFromPvpBoard = false;
+  const pvpView = createPvpView(document, { close: closePvpBoard, rematch: startNextPvpRound });
 
   // Clamp visual prediction separately from the measured network delay.
   const REMOTE_LAG_COMP_MAX = 0.35;        // clamp for host-side lag-comp window (s)
@@ -12521,6 +12535,54 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     buffsPanel.hidden = entries.length === 0;
   }
 
+  function pvpBoardAvailable() {
+    return online.connected && online.combatRules[0] === "pvp" && !!online.pvpBoard;
+  }
+
+  function openPvpBoard() {
+    if (!pvpBoardAvailable() || pvpView.open || handheldIsPortrait()) return;
+    resumeFromPvpBoard = game.state === "playing";
+    if (resumeFromPvpBoard) openSessionMenu();
+    pvpView.show();
+  }
+
+  function closePvpBoard() {
+    pvpView.hide();
+    const resume = resumeFromPvpBoard;
+    resumeFromPvpBoard = false;
+    if (resume && online.connected) resumeSession();
+  }
+
+  function startNextPvpRound() {
+    if (pvpBoardAvailable() && online.role === "host" && online.pvpBoard.winner
+        && online.pvpLedger.startRound()) publishPvpBoard();
+  }
+
+  function receivePvpBoard(board) {
+    const previous = online.pvpBoard;
+    if (!Number.isSafeInteger(board.version) || board.version <= (previous?.version || 0)
+        || !Array.isArray(board.standings) || !Array.isArray(board.history)) return;
+    online.pvpBoard = board;
+    pvpView.render(board, online.localId, online.role === "host", sessionIsActive() ? previous?.version : null);
+    updateSessionMenu();
+  }
+
+  function publishPvpBoard() {
+    const board = online.pvpLedger.snapshot();
+    receivePvpBoard(board);
+    sendOnlineMessage({ kind: "pvpBoard", pvpBoard: board });
+  }
+
+  function changePvpLimit() {
+    if (online.role !== "host" || !pvpBoardAvailable() || game.menuPhase !== "hostSetup" || sessionIsActive()) return;
+    if (online.pvpLedger.configure(Number(pvpLimitSelect.value))) publishPvpBoard();
+  }
+
+  function resetPvpLife() {
+    online.pvpLife = globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2);
+    online.pvpHits = [];
+  }
+
   function updateRoomCombatMenu(hostPhase, joinReady, pausePhase) {
     const mode = roomCombatModes[online.combatRules[0]];
     const canEdit = hostPhase && online.connected && online.role === "host" && !sessionIsActive();
@@ -12530,6 +12592,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     roomCombatLabel.hidden = canEdit;
     roomCombatLabel.textContent = mode.label;
     roomCombatDetail.textContent = mode.detail;
+    const scores = pvpBoardAvailable();
+    pvpLimitRow.hidden = !scores;
+    pvpLimitSelect.hidden = !canEdit;
+    pvpLimitSelect.value = String(online.pvpBoard?.limit ?? 0);
+    pvpLimitLabel.hidden = canEdit;
+    pvpLimitLabel.textContent = pvpLimitSelect.selectedOptions[0]?.textContent || "";
+    pvpStandingsButton.hidden = !scores;
   }
 
   function changeRoomCombat() {
@@ -12537,7 +12606,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (online.role !== "host" || !online.connected || game.menuPhase !== "hostSetup"
         || sessionIsActive() || !Object.hasOwn(roomCombatModes, mode) || online.combatRules[0] === mode) return;
     online.combatRules = [mode, online.combatRules[1] + 1];
-    sendOnlineMessage({ kind: "roomCombat" });
+    if (mode === "pvp") {
+      for (const [id, remote] of online.remotePlayers) {
+        if (remote.playing && remote.pvpLife) online.pvpLedger.track(id, remote.nameTag.text);
+      }
+      publishPvpBoard();
+    } else {
+      pvpView.clearFeed();
+      sendOnlineMessage({ kind: "roomCombat" });
+    }
     updateSessionMenu();
   }
 
@@ -12840,6 +12917,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         online.absentSince.set(id, clock.elapsedTime);
       }
     }
+    if (online.role === "host" && online.pvpLedger?.leave(id) && online.combatRules[0] === "pvp") publishPvpBoard();
     updateRoomRoster();
   }
 
@@ -12905,6 +12983,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.role = null;
     online.hostId = "";
     online.combatRules = ["coop", 0];
+    online.pvpLedger = online.pvpBoard = null;
+    online.pvpHits = [];
+    online.pvpLife = "";
+    closePvpBoard();
+    pvpView.clearFeed();
     roomCombatHud.hidden = true;
     online.worldSendTimer = online.pingTimer = online.sendTimer = 0;
     online.lastWorldSeq = 0;
@@ -12944,7 +13027,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.topic = "coop/" + code;
     online.hostId = host ? online.localId : "";
     online.roomPhase = "lobby";
-    if (host) online.kickedIds.clear();
+    if (host) {
+      online.kickedIds.clear();
+      online.pvpLedger = createPvpLedger();
+    }
     updateOnlineStatus(host ? "Opening room…" : "Joining room…");
     online.events = roomEvents(handleOnlineMessage);
     online.client = createRoomConnection({
@@ -13004,6 +13090,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       playing: game.state === "playing" || game.state === "paused",
       worldWire: 1,
       roomCombat: 1,
+      pvpLife: online.pvpLife || undefined,
       jump: player.jump ? netRound(player.jump.elapsed,3) : undefined,
       drawing: player.draw?.kind,
       tension: player.draw ? netRound(player.draw.power, 3) : undefined,
@@ -13493,7 +13580,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Coalesce the two high-frequency streams. Reserve capacity on the
     // relay for actions, damage, chat and acknowledgements.
     const frame = packed ? { packed, state: serializePlayerState() } : { world };
-    sendOnlineMessage({ kind: "world", seq: ++online.worldSeq, ...frame });
+    const seq = ++online.worldSeq;
+    // Infrequent full copies recover a missed event packet without putting
+    // the standings and history into every movement frame.
+    const pvpBoard = online.pvpBoard && online.combatRules[0] === "pvp" && seq % 20 === 1 ? online.pvpBoard : undefined;
+    sendOnlineMessage({ kind: "world", seq, ...frame, pvpBoard });
     online.worldSendTimer = online.client.direct ? .05 : .12;
     if (packed) online.sendTimer = .2;
   }
@@ -14101,6 +14192,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       rule = online.combatRules[0];
       if (rule === "coop" || contact.revision !== online.combatRules[1]
           || !roomCombatant(online.localId)) return;
+      if (contact.id && (rule !== "pvp" || contact.life !== online.pvpLife
+          || (online.pvpBoard && (contact.round !== online.pvpBoard.round || online.pvpBoard.winner)))) return;
       attacker = online.remotePlayers.get(contact.attacker);
     }
     // A delayed hit from the previous wave must not consume a fresh ward.
@@ -14117,9 +14210,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const ward = activity?.ward;
     const { x, z } = player.position;
     const health = player.health;
-    const opponent = contact ? attacker?.nameTag?.text || "Another player" : "";
+    const pvpHits = online.pvpHits;
+    const opponent = contact ? online.pvpBoard?.standings.find(p => p.id === contact.attacker)?.name
+      || attacker?.nameTag?.text || "Another player" : "";
     applyPlayerDamage(message.damage || 0, message.guardDamage || 0, direction, message.extraPush || 0,
       message.stun, false, rule && { mode: rule, opponent });
+    if (contact?.id && player.health < health) {
+      if (player.health <= 0) {
+        const result = { kind: "pvpDefeat", hit: contact.id, assists: pvpHits.slice() };
+        if (online.role === "host") {
+          if (online.pvpLedger.confirm(online.localId, result)) publishPvpBoard();
+        } else {
+          sendOnlineMessage(result);
+        }
+      } else {
+        pvpHits.push(contact.id);
+        if (pvpHits.length > PVP_ASSIST_LIMIT) pvpHits.shift();
+      }
+    }
     if (contact && player.health > 0 && player.health < health && player.guard === guard && !player.stunTime) {
       showDefense(opponent + " · −" + Math.ceil(health - player.health) + " HP");
     }
@@ -14272,6 +14380,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       online.combatRules = message.combatRules;
       updateSessionMenu();
     }
+    if (online.role === "join" && online.combatRules?.[0] === "pvp" && message.pvpBoard
+        && message.id === online.hostId) receivePvpBoard(message.pvpBoard);
+    if (message.kind === "pvpDefeat") {
+      if (online.role === "host" && online.combatRules[0] === "pvp"
+          && online.pvpLedger?.confirm(message.id, message)) publishPvpBoard();
+      return;
+    }
     if (message.kind !== "world" && online.role === "join" && message.roomPhase && message.id === online.hostId
         && online.roomPhase !== sanitizeRoomPhase(message.roomPhase)) {
       online.roomPhase = sanitizeRoomPhase(message.roomPhase);
@@ -14395,6 +14510,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (message.kind === "state" && message.defense) showRemoteDefense(message.id, message.defense);
       if (online.role === "host") {
         maybeQueueArenaLateParticipant(message.id, message.state);
+        if (online.combatRules?.[0] === "pvp" && message.state.playing && validPvpLife(message.state.pvpLife)
+            && online.pvpLedger?.track(message.id, sanitizePlayerName(message.state.name))) publishPvpBoard();
       }
       if (online.role === "join" && message.kind === "welcome") {
         updateOnlineStatus("Joined room");
@@ -14403,7 +14520,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (message.kind === "hello" && online.role === "host") {
       updateOnlineStatus("Player joined");
-      sendOnlineMessage({ kind: "welcome", targetId: message.id, state: serializePlayerState() });
+      const pvpBoard = online.combatRules[0] === "pvp" ? online.pvpBoard : undefined;
+      sendOnlineMessage({ kind: "welcome", targetId: message.id, state: serializePlayerState(), pvpBoard });
       if (message.state?.playing) sendWorldSnapshot(true);
     }
     if (message.kind === "state" && !message.state) {
@@ -14636,6 +14754,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     remote.group.visible = remote.playing;
     remote.worldWire = state.worldWire;
     remote.roomCombat = state.roomCombat === 1;
+    remote.pvpLife = validPvpLife(state.pvpLife) ? state.pvpLife : "";
     if (remote.lastSeen && state.health < remote.health) remote.hurtTimer = .42;
     remote.blocking = !!state.guarding;
     remote.motion.parry = clamp(numberOrZero(state.parryPose), 0, .28);
@@ -15124,6 +15243,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!target) return null;
     const remote = online.remotePlayers.get(id);
     if (target.local ? isPlayerMounted() : !remote?.roomCombat || remote.mounted) return null;
+    if (online.combatRules[0] === "pvp" && online.pvpBoard) {
+      if (!online.pvpBoard.round || online.pvpBoard.winner
+          || (online.role === "host" && !target.local && !remote.pvpLife)) return null;
+    }
     return roomCombatProtected(game.exploration, target.position, settlement) ? null : target;
   }
 
@@ -15134,10 +15257,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function applyRoomCombatContact(target, attack, rawDamage, direction, push, stun) {
     const [mode, revision] = online.combatRules;
+    const ledger = mode === "pvp" ? online.pvpLedger : null;
+    const life = target.local ? online.pvpLife : online.remotePlayers.get(target.id)?.pvpLife;
+    const scored = ledger?.issue(attack.sourceId, target.id, life, abilityDisplayName(attack.action));
+    if (ledger && !scored) return;
     const damage = roomContactDamage(mode, attack, rawDamage);
     const hit = {
       kind: "playerDamage", targetId: target.id,
-      playerCombat: { revision, attacker: attack.sourceId },
+      playerCombat: { revision, attacker: attack.sourceId, ...scored },
       damage, guardDamage: Math.min(24, damage),
       dx: direction.x, dz: direction.z,
       extraPush: mode === "pvp" ? clamp(push * .07, -.4, .45) : 0,
@@ -16496,6 +16623,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function resetGame() {
     player.jump = null;
+    resetPvpLife();
     finishPassage();
     if (!isJoinedClient()) {
       dayClock.reset();
@@ -16590,6 +16718,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else {
         showBanner("Syncing room", 2.2);
       }
+    }
+    if (online.role === "host" && online.combatRules[0] === "pvp" && online.pvpLedger?.startRound()) {
+      online.pvpLedger.track(online.localId, player.name);
+      publishPvpBoard();
     }
     sendOnlineMessage({ kind: "state", state: serializePlayerState() });
     sendWorldSnapshot(true);
@@ -18195,6 +18327,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     shot.attack = { ...attack, launch: { x: origin.x, z: origin.z } };
     shot.roomCombat = online.role === "host" && online.combatRules[0] !== "coop"
       && !!roomCombatant(attack.sourceId);
+    shot.pvpRound = online.pvpBoard?.round;
     game.playerProjectiles.push(tagActiveCombatActor(shot));
   }
 
@@ -18398,7 +18531,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
 
       if (consumed) continue;
-      if (projectile.roomCombat && hitRoomCombatWithShot(projectile, fromX, fromY, fromZ)) {
+      if (projectile.roomCombat && projectile.pvpRound === online.pvpBoard?.round
+          && hitRoomCombatWithShot(projectile, fromX, fromY, fromZ)) {
         removeProjectile(projectile);
         game.playerProjectiles.splice(i, 1);
         continue;
@@ -19544,6 +19678,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function handlePlayerDefeat(contact = null) {
     if (player.passage) return;
+    resetPvpLife();
     resetTechnique(player);
     keys.clear();
     handheldInput?.reset();
@@ -20199,7 +20334,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     roomCombatHud.hidden = !online.connected || mode === "coop";
     if (!roomCombatHud.hidden) {
       const protectedHere = !roomCombatant(online.localId);
-      const label = roomCombatModes[mode].label + (protectedHere ? " · Protected" : " · Active");
+      let status = protectedHere ? "Protected" : "Active";
+      if (pvpBoardAvailable()) {
+        if (online.pvpBoard.winner) status = "Round over";
+        else if (!online.pvpBoard.round) status = "Waiting for host";
+      }
+      const label = roomCombatModes[mode].label + " · " + status + (pvpBoardAvailable() && !handheldMode ? " · B for scores" : "");
       roomCombatHud.dataset.protected = String(protectedHere);
       if (roomCombatHud.textContent !== label) roomCombatHud.textContent = label;
     }
@@ -20695,6 +20835,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     setUiHidden(handheldToolbar, game.state !== "playing" || handheldIsPortrait());
     setUiHidden(handheldViewButton, !controls || !!player.passage);
     setUiHidden(handheldChatButton, !online.connected);
+    setUiHidden(handheldPvpButton, !pvpBoardAvailable());
     setUiHidden(touchInteractButton, !controls || talkPrompt.hidden);
   }
 
@@ -20846,6 +20987,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     });
     roomCombatSelect.addEventListener("change", changeRoomCombat);
+    pvpLimitSelect.addEventListener("change", changePvpLimit);
+    pvpStandingsButton.addEventListener("click", openPvpBoard);
+    handheldPvpButton.addEventListener("click", openPvpBoard);
     syncHandheldViewport();
     syncHandheldOrientation();
     syncFullscreenButtons();
@@ -20878,7 +21022,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         return;
       }
-      if (marketRoot.open) return;
+      if (marketRoot.open || pvpView.open) return;
       if (event.defaultPrevented || signs.key(event) || visit.key(event)) return;
       if (game.state === "playing" && player.passage) {
         if (player.passage.kind === "arrival") finishPassage();
@@ -20981,6 +21125,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         return;
       }
       if (game.state !== "playing") {
+        return;
+      }
+      if (event.code === "KeyB" && pvpBoardAvailable() && completionScreen.hidden
+          && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        openPvpBoard();
         return;
       }
       if (event.code === "KeyP" && completionScreen.hidden

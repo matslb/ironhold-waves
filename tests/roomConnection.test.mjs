@@ -425,3 +425,22 @@ test("a late world still arrives after a newer pose, but cannot rewind a newer w
   frame(29, "state");
   assert.deepEqual(guest.messages.slice(before).map(m => m.seq), [32, 31]);
 });
+
+test("guest knockout reports are seat-bound, bounded and recoverable without accepting guest standings", async t => {
+  const { play } = setup(t);
+  const { host, guest } = await play();
+  const valid = { kind: "pvpDefeat", hit: 3, assists: [1, 2], id: "host" };
+  const invalid = { ...valid, assists: Array.from({ length: 25 }, (_, i) => i + 1) };
+  const standings = { kind: "pvpBoard", pvpBoard: { version: 500 } };
+  const before = host.messages.length;
+  guest.publish(invalid);
+  guest.publish(standings);
+  await settle();
+  assert.equal(host.messages.length, before);
+  guest.publish(valid);
+  await settle();
+  assert.deepEqual(host.messages.at(-1), { ...valid, id: "guest" });
+  guest.publish({ kind: "state", state: {}, recent: [invalid, standings, valid] });
+  await settle();
+  assert.deepEqual(host.messages.at(-1).recent, [valid]);
+});
