@@ -83,20 +83,20 @@ test("terrain height and lobby positions do not divert a telegraphed attack", ()
 
 test("a fresh ranged hit survives the leash and abandonment clears all effects", () => {
   const f = peer(), foe = { position: vector(42), velocity: vector(), health: 10, maxHealth: 80,
-    hitGrace: .5, openTime: .4, sparkTime: 2, burnTicksLeft: 3, burnTickIn: .45, burnSourceId: "guest" };
+    hitGrace: .5, openTime: .4, sparkTime: 2, quarry: 4, burnTicksLeft: 3, burnTickIn: .45, burnSourceId: "guest" };
   assert.equal(f.maybeResetAbandonedEnemyCombat(foe), false);
   assert.equal(foe.health, 10);
   foe.hitGrace = 0;
   assert.equal(f.maybeResetAbandonedEnemyCombat(foe), true);
   assert.equal(foe.health, 80);
-  for (const key of ["openTime", "sparkTime", "burnTicksLeft", "burnTickIn", "burnSourceId"]) assert.ok(!foe[key], key);
+  for (const key of ["openTime", "sparkTime", "quarry", "burnTicksLeft", "burnTickIn", "burnSourceId"]) assert.ok(!foe[key], key);
 });
 
 test("guests predict temporary cues during stun and clear absent fields on a fresh snapshot", () => {
   const f = peer(), remote = {};
   const enemy = { type: "dragon", position: vector(), state: "fire", attackHitDone: true, volleyCount: 2,
     followUp: { id: "host", time: 2.5, actor: f.player },
-    openTime: .52, sparkTime: 3.5, hitGrace: 5, targetId: "guest", stunned: .3, attackDuration: 1.18,
+    openTime: .52, sparkTime: 3.5, quarry: 4, hitGrace: 5, targetId: "guest", stunned: .3, attackDuration: 1.18,
     attackTimer: .83, burnTicksLeft: 2, burnTickIn: .54, burnTickInterval: .8, burnTickDamage: 6, burnSourceId: "host" };
   const snapshot = data => JSON.parse(JSON.stringify(f.serializeEnemyState(data)));
   f.applyEnemySnapshot(remote, snapshot(enemy));
@@ -107,9 +107,10 @@ test("guests predict temporary cues during stun and clear absent fields on a fre
   assert.equal(remote.attackTimer, .83);
   assert.equal(remote.openTime, .4);
   assert.equal(remote.sparkTime, 3.38);
+  assert.equal(remote.quarry, 3.88);
   assert.deepEqual(remote.followUp, { id: "host", time: 2.38 });
   f.applyEnemySnapshot(remote, snapshot({ position: vector(), state: "entering", entering: true, entryDelay: .27 }));
-  assert.equal(remote.burnTicksLeft + remote.openTime + remote.sparkTime, 0);
+  assert.equal(remote.burnTicksLeft + remote.openTime + remote.sparkTime + remote.quarry, 0);
   assert.equal(remote.followUp, null);
   assert.equal(remote.targetId, "");
   assert.equal(remote.entryDelay, .27);

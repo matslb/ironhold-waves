@@ -26,6 +26,15 @@ export const apparelDefs = {
   gorget: { level:14, price:155, name:"Bellfounder’s Gorget", summary:"+14 maximum Guard, Magica, Focus or Vigor", reserve:14 },
   pinions: { level:20, price:180, name:"Gryphon Pinions", summary:"+5 max HP, +6% resource recovery", health:5, regen:1.06 },
   bracers: { level:25, price:210, name: "Copper Bracers", summary: "+12% resource recovery", regen: 1.12 },
+  medic: { level:32, price:305, name:"Field Surgeon’s Cape", summary:"+35% small potion healing, +6 HP", healing:1.35, health:6, cloth:0x177c65 },
+  herald: { level:37, price:390, name:"Courier’s Cape", summary:"+7% speed, +6 reserve", speed:1.07, reserve:6, cloth:0xc94338 },
+  carillon: { level:42, price:480, name:"Chimekeeper’s Cape", summary:"+16% recovery, +6 reserve", regen:1.16, reserve:6, cloth:0x543192 },
+  bastion: { level:47, price:575, name:"High Guard Cape", summary:"+26 HP, −3% speed", health:26, speed:.97, cloth:0x324469 },
+  mint: { name:"Regent’s Pennant", summary:"+16 HP, +8 reserve", health:16, reserve:8, cloth:0xa56226 },
+  orchard: { name:"Thornsilk", summary:"+20% small potion healing, +10% recovery", healing:1.2, regen:1.1, cloth:0x93264a },
+  furnace: { name:"Blown Glass Mantle", summary:"+24 reserve, +5% speed", reserve:24, speed:1.05, cloth:0xdd4920 },
+  keel: { name:"Tideweave", summary:"+14 HP, +12% recovery", health:14, regen:1.12, cloth:0x096976 },
+  zenith: { name:"Starfall Mantle", summary:"+18 reserve, +12% recovery, +5% speed", reserve:18, regen:1.12, speed:1.05, cloth:0x40309c },
   tide: { name: "Tideguard Mantle", summary: "+8 max HP", health: 8 },
   sun: { name: "Dune Boots", summary: "+6% speed on foot", speed: 1.06 }
 };
@@ -581,6 +590,55 @@ const training = {
   ]
 };
 
+// Veteran ranks alternate technique practice, market stock and fieldcraft.
+// Additive changes preserve weapon differences, including the starter kits.
+const veteran = {
+  knight: [
+    ["Slash +2", {slashDamageBonus:2}], ["Bash +5", {bashDamageMin:5}],
+    ["Resolve +0.5s", {resolveDuration:.5}], ["Sweep −0.5s cooldown", {sweepCooldown:-.5}],
+    ["Bash +0.12 push", {bashKnockback:.12}], ["Slash +2", {slashDamageBonus:2}],
+    ["Sweep +6", {sweepDamageMin:6}], ["Resolve −1s cooldown", {resolveCooldown:-1}],
+    ["Slash +0.15 m", {slashRange:.15}], ["Bash +5", {bashDamageMin:5}],
+    ["Sweep +0.25s stun", {sweepStun:.25}], ["Slash +2", {slashDamageBonus:2}],
+    ["Sweep +10 · +0.4 m", {sweepDamageMin:10,sweepRange:.4}]
+  ],
+  wizard: [
+    ["Bolt +2", {lightningDamageBonus:2}], ["Burst +4", {burstDamageMin:4}],
+    ["Draught +8 HP", {wizardPotionHealT3:8}], ["Storm −1s cooldown", {stormcrownCooldown:-1}],
+    ["Frostbind +5", {frostbindDamageMin:5}], ["Bolt +2", {lightningDamageBonus:2}],
+    ["Storm +7", {stormcrownDamageMin:7}], ["Draught splash +6", {wizardPotionSplashHeal:6}],
+    ["Frostbind +0.3s", {frostbindStun:.3}], ["Burst +5", {burstDamageMin:5}],
+    ["Draught +0.5 m", {wizardPotionRadiusT3:.5}], ["Bolt +2", {lightningDamageBonus:2}],
+    ["Storm +10 · +1 m", {stormcrownDamageMin:10,stormcrownRadius:1}]
+  ],
+  ranger: [
+    ["Arrow +2", {arrowDamageBonus:2}], ["Flaming Arrow +5", {pierceDamageMin:5}],
+    ["Parting Shot −0.5s cooldown", {partingCooldown:-.5}], ["Heartseeker +6", {heartseekerDamageMin:6}],
+    ["Arrow speed +2 m/s", {arrowSpeed:2}], ["Arrow +2", {arrowDamageBonus:2}],
+    ["Parting Shot +6", {partingDamageMin:6}], ["Burn +1 per tick", {pierceBurnTickDamage:1}],
+    ["Arrow flight +0.2s", {arrowLife:.2}], ["Flaming Arrow +5", {pierceDamageMin:5}],
+    ["Heartseeker −0.25s cooldown", {heartseekerCooldown:-.25}], ["Arrow +2", {arrowDamageBonus:2}],
+    ["Heartseeker +12", {heartseekerDamageMin:12}]
+  ],
+  sentinel: [
+    ["Thrust +2", {thrustDamageBonus:2}], ["Shove +4", {shoveDamageMin:4}],
+    ["Pull +0.25s stun", {hookStun:.25}], ["Skewer −1s cooldown", {skewerCooldown:-1}],
+    ["Moulinet +0.25 m", {moulinetRadius:.25}], ["Thrust +2", {thrustDamageBonus:2}],
+    ["Skewer +7", {skewerDamageMin:7}], ["Pull −0.5s cooldown", {hookCooldown:-.5}],
+    ["Thrust +0.2 m", {thrustRange:.2}], ["Moulinet +5", {moulinetDamageMin:5}],
+    ["Shove +0.2s stun", {shoveStun:.2}], ["Thrust +2", {thrustDamageBonus:2}],
+    ["Skewer +12 · +1 m", {skewerDamageMin:12,skewerRange:1}]
+  ]
+};
+for (const [hero, ranks] of Object.entries(veteran)) {
+  const levels=[31,33,34,35,36,38,39,40,41,43,44,48,50];
+  training[hero].push(...ranks.map(([name,bonus],i)=>[levels[i],name,bonus]),
+    [45,"Field endurance · +6 HP",{kitHealthBonus:6}],
+    [46,"Deep reserves · +8",{[hero==="knight" ? "kitGuardBonus" : "kitManaBonus"]:8}],
+    [49,"Quickstep · +2% speed",{kitMoveSpeedMul:.02}]);
+  training[hero].sort((a,b)=>a[0]-b[0]);
+}
+
 export function trainingFor(character) {
   const steps = training[character].map(([level, name]) => ({level, name}));
   if (character === "wizard") {
@@ -614,7 +672,7 @@ export function trainedTuning(kit, perks, level) {
   return tuning;
 }
 
-export const maxLevel = 30;
+export const maxLevel = 50;
 
 // Keep the first five thresholds, then grow each new level by 12 XP.
 // Thresholds never exceed the former curve, so saved XP keeps its value.

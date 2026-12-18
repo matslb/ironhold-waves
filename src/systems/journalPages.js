@@ -1,3 +1,5 @@
+import { frontiers } from "./frontiers.js";
+import { raidRoles } from "../content/raids.js";
 import { islands } from "./skyIsles.js";
 import { observatory } from "./moonwake.js";
 import { familiars } from "./familiars.js";
@@ -115,10 +117,25 @@ export function renderPlaces({world, places, save, player, route, select, follow
     }
   }
   for (const town of places.towns) road(list, town, found(town) ? "Visited" : "Charted road");
+  if (world.wildSites) {
+    line(list,"p","Frontier quests · Visit the first marker to begin");
+    for (const job of frontiers) {
+      const point=world.wildSites[job.id]?.[0];
+      const state=save.quests?.[job.id]?.state;
+      if (point && (!state || state==="available")) road(list,{id:job.id,name:job.title,point},
+        job.giver+" · Lv "+job.level+" · "+job.objective);
+    }
+  }
+  if (places.dungeons.some(p=>p.cave)) {
+    line(list,"p","Descent · Gather at the ladder. Walk on to set the party size. Solo is welcome.");
+    line(list,"p",Object.values(raidRoles).join(" "));
+    if (places.dungeons.some(p=>p.cave && save.dungeonClears[p.id]))
+      line(list,"p","Veteran runs · Clear the cave first. Bring heroes at or above its level and at least level 30. It scales to the lowest hero level. The guardian pays that many extra crowns.");
+  }
   for (const poi of places.dungeons) {
     if (poi.cave) {
-      const status = save.dungeonClears[poi.id] ? "Cleared" : "Cavern";
-      road(list,{id:poi.id,name:poi.name,point:recovery(poi.id)},status+" · Lv "+poi.cave.level+" · "+poi.cave.depth+" m · "+familiars[poi.id].name);
+      const status = save.dungeonClears[poi.id] ? "Cleared" : poi.cave.raid ? "Raid" : "Cavern";
+      road(list,{id:poi.id,name:poi.name,point:recovery(poi.id)},status+" · Lv "+poi.cave.level+" · "+poi.cave.depth+" m · "+(familiars[poi.id]?.name || poi.cave.boss));
       continue;
     }
     const site = world.delves.find(entry => entry.plan.id === poi.id);

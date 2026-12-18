@@ -1,3 +1,4 @@
+import { frontiers, frontierJobs, gatesQuest } from "./frontiers.js";
 export const stagTrails = [
   {
     id: "stag", title: "The Silver Stag", giver: "Silver hoofprints",
@@ -34,7 +35,7 @@ export const wildQuestDefs = [
     objective: "Light the river lanterns", target: 3,
     reward: "Full healing", rewardXp: 55
   },
-  ...stagTrails
+  ...stagTrails, ...frontiers, gatesQuest
 ];
 
 const order = [0, 2, 1];
@@ -48,8 +49,9 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // Only state and progress belong in a save. Rebuild the route from the last
 // solid checkpoint, never from a half-spent ember or a half-read print.
 export function createWildQuests(sites, quests) {
+  const frontier=frontierJobs(sites,quests);
   const jobs = wildQuestDefs
-    .filter(def => sites?.[def.id]?.length >= def.target + (def.id === "lanterns" ? 1 : 0))
+    .filter(def => !def.stations && sites?.[def.id]?.length >= def.target + (def.id === "lanterns" ? 1 : 0))
     .map(def => quests.find(q => q.id === def.id)).filter(Boolean);
   const lanterns = jobs.find(q => q.id === "lanterns");
   // Derive the next leg from completed jobs, including old saves that
@@ -68,6 +70,8 @@ export function createWildQuests(sites, quests) {
   let ember = 0, quiet = 0, anchor, actions = {};
 
   function target(quest) {
+    const next=frontier.target(quest);
+    if (next) return next;
     if (quest?.state !== "active" || !sites?.[quest.id]) return null;
     if (quest.id === "chimes") return sites.chimes[order[quest.progress]];
     if (quest.id === "lanterns") return sites.lanterns[quest.progress + (ember > 0 ? 1 : 0)];
@@ -76,6 +80,8 @@ export function createWildQuests(sites, quests) {
   }
 
   function hint(quest) {
+    const lead=frontier.hint(quest);
+    if (lead) return lead;
     if (quest?.state !== "active" || !sites?.[quest.id]) return "";
     if (actions.mounted) return quest === stag ? "Dismount by the prints" : "Dismount at the marker";
     if (quest.id === "chimes") {
@@ -144,6 +150,8 @@ export function createWildQuests(sites, quests) {
   }
 
   function prompt(position, context = actions) {
+    const action=frontier.prompt(position);
+    if (action) return action;
     if (context.mounted) return "";
     const site = nearby(position, reach);
     if (!site) return "";
@@ -158,6 +166,8 @@ export function createWildQuests(sites, quests) {
 
   function interact(position, context = actions) {
     actions = context;
+    const task=frontier.interact(position);
+    if (task) return task;
     const site = nearby(position, reach);
     if (!site || context.mounted) return;
     const found = site.quest.state === "available" && discover(site);
@@ -169,6 +179,8 @@ export function createWildQuests(sites, quests) {
 
   function update(dt, position, context = {}) {
     actions = context;
+    const task=frontier.update(dt,position,context);
+    if (task) return task;
     if (ember > 0) {
       const previous = ember;
       ember = context.mounted ? 0 : Math.max(0, ember - dt);
@@ -209,7 +221,7 @@ export function createWildQuests(sites, quests) {
   }
 
   return {
-    update, prompt, interact, target, hint,
+    update, prompt, interact, target, hint, recordGates:frontier.recordGates,
     get trail() { return stag; },
     startTrail() {
       if (stag?.state === "available") discover({quest:stag,point:sites[stag.id][0]});

@@ -1,8 +1,21 @@
 // The valley terrain continues underneath the entrance. Sink the shell into
 // the hillside and follow the actual surface with the approach and tunnel floor.
 export function carveEntrance(plan, ground, art, random) {
-  const {rock, floor, glow, accent, mist, id}=plan;
+  const {rock, floor, glow, accent, mist}=plan;
   const {tri,face,spire}=art;
+  const id=plan.music || plan.id;
+  if (plan.raid) {
+    // A high, forked standard distinguishes a raid mouth from a rescue.
+    for (const side of [-1,1]) {
+      const x=side*3.6;
+      spire(x,2,0,.26,.17,6.7,0xb98242);
+      spire(x,8.7,0,.34,0,1.2,glow,true);
+      for (let j=0;j<3;j++) {
+        spire(x,7.8-j*.6,0,.29,.26,.22,accent,true);
+        tri([x,8-j*.6,0],[x+side*(2.1-j*.39),7.6-j*.6,0],[x,7.4-j*.6,0],j===1 ? glow : floor,j===1);
+      }
+    }
+  }
   const frost=id==="blackice", grove=id==="glowroot";
   const cap=grove ? 0x75b654 : frost ? 0xe2faff : id==="amber" ? 0xe58b50 : 0x54938b;
   const rim=grove ? 0x708977 : frost ? 0x827eaf : id==="amber" ? 0xb95331 : 0x58708a;

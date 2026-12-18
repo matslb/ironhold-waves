@@ -1,4 +1,4 @@
-import { caverns } from "../src/systems/caverns.js";
+import { caverns, raidSites } from "../src/systems/caverns.js";
 import { dressCaveEnemy } from "../src/systems/cavernArt.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +21,7 @@ const factory = functions.map(name => {
 const shared = new Proxy({}, {get:() => new THREE.MeshStandardMaterial()});
 const terrain = (x,z) => x*.1 + z*.074;
 const context = {
-  caverns, dressCaveEnemy, enemyMove, THREE, ENEMY_SPEED_MULTIPLIER, foeArt:createBestiary(THREE,shared),
+  caverns, raidSites, dressCaveEnemy, enemyMove, THREE, ENEMY_SPEED_MULTIPLIER, foeArt:createBestiary(THREE,shared),
   scene:new THREE.Scene(), game:{enemies:[]}, online:{}, clock:{elapsedTime:0}, playPositionalSfx(){},
   REMOTE_TELEGRAPH_STATES:new Set(["attack","spit"]), explorationGroundWorldY:terrain,
   assignEnemyId(foe,id) { foe.netId = id || foe.type; }

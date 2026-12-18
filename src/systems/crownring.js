@@ -65,8 +65,8 @@ export function encounter(wave, risk, partySize, seed) {
     return { type, vanguard, entrance: side + [4, 8, 0, 12][lane % 4], delay: lane * 1.1 + index * 0.3 };
   });
   // The enemy factories stop at wave 12. Continue increasing pressure
-  // through wave 30 without changing attack warnings or the actor cap.
-  const late = Math.min(18, Math.max(0, wave - 12));
+  // through wave 50 without changing attack warnings or the actor cap.
+  const late = Math.min(38, Math.max(0, wave - 12));
   return {
     title, hint, enemies,
     roster: Array.from(counts, ([label, count]) => label + (count > 1 ? " ×" + count : "")).join("  ·  "),
@@ -77,7 +77,7 @@ export function encounter(wave, risk, partySize, seed) {
 }
 
 export function payout(wave, risk, flawless) {
-  const xp = 18 + Math.min(62, wave * 8);
+  const xp = 18 + Math.min(62, wave * 8) + 3*Math.min(38, Math.max(0,wave-12));
   return { xp, bonus: (risk ? Math.ceil(xp / 2) : 0) + (flawless ? 10 : 0) };
 }
 

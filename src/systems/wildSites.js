@@ -1,3 +1,4 @@
+import { frontiers } from "./frontiers.js";
 import { antlers } from "./antlers.js";
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 import { channel, rivers, waterline } from "./watershed.js";
@@ -78,7 +79,18 @@ export function wildSitePoints({ ground, blocked }) {
     paths[id]=points;
   }
   if (!paths.stag && chimes.length<3 && lanterns.includes(undefined)) return null;
-  return { tree, chimes:chimes.length===3 ? chimes : [],
+  const stations={};
+  for (const def of frontiers) {
+    stations[def.id]=[];
+    for (const [x,z] of def.stations) {
+      const point=place(x,z,(u,v)=>Math.hypot(u,v)<443 &&
+        occupied.every(p=>(p.x-u)**2+(p.z-v)**2>11**2),null,5200);
+      if (!point) break;
+      occupied.push(point);
+      stations[def.id].push(point);
+    }
+  }
+  return { ...stations, tree, chimes:chimes.length===3 ? chimes : [],
     lanterns:lanterns.includes(undefined) ? [] : lanterns, ...paths };
 }
 
@@ -333,7 +345,40 @@ export function buildWildSites(group, { ground, blocked }) {
     route={id,marker,prints,animal:hart(local[id],ground,carve)};
   }
   const paths=Object.keys(trailAnchors).filter(id=>local[id]);
-  const all = [local.tree,...local.chimes,...local.lanterns,...paths.flatMap(id=>local[id])].filter(Boolean);
+  const stations=frontiers.flatMap(def=>local[def.id].map((p,i)=>{
+    const model=carve(p,(oval,rod,band,cut)=>{
+      band(-.65,1.4,.94,ink,1.25);
+      band(.29,1.25,.09,brass);
+      band(.38,1.15,.15,bronze,1.06);
+      for (const side of [-1,1]) {
+        rod([side*.98,.45,0],[side*1.25,3.6,0],.16,bark,.1);
+        oval(side*1.25,3.78,0,.24,.52,.24,brass,0,0,cut);
+      }
+      if (def.id==="graft") {
+        band(.42,.38,2,bark,.23);
+        for (let j=0;j<7;j++) oval(Math.sin(j*2.4)*.69,2.1+j*.28,Math.cos(j*2.4)*.58,.93,.51,.94,j%2 ? jade : 0x457941,j*.4);
+      } else if (def.id==="vigil") {
+        rod([-1.2,3.3,0],[1.2,3.3,0],.12,bark);
+        band(1.55,.98,1.44,brass,.38);
+        band(1.4,1.05,.2,bronze);
+        oval(0,1.24,0,.23,.28,.23,brass);
+      } else if (def.id==="prism") {
+        band(.4,.28,1.2,bronze);
+        oval(0,2.1,0,1.12,1.12,.22,brass);
+        oval(0,2.1,0,.93,.93,.29,ice);
+      } else if (def.id==="relay") {
+        band(.4,.34,1.7,bark,.25);
+        rod([-.96,2,0],[.96,2,0],.32,brass);
+        oval(0,2,-.31,.67,.34,.09,cream);
+      }
+    });
+    const light=carve(p,(oval,rod,band,cut)=>{
+      for (let j=0;j<=i;j++) oval((j-i/2)*.58,def.id==="vaults" ? 2.36 : 4.48,0,.28,.65,.28,def.color,0,0,cut);
+      band(.54,.98,.06,def.color);
+    },true);
+    return {p,model,light,id:def.id,i};
+  }));
+  const all = [...stations.map(s=>s.p),local.tree,...local.chimes,...local.lanterns,...paths.flatMap(id=>local[id])].filter(Boolean);
   // Keep later woodland scatter off the connecting trail as well as the
   // stations. Footprints should lead through a clearing, never into a trunk.
   for (const path of [[new V(-7,0,37),...local.lanterns],...paths.map(id=>local[id])]) {
@@ -351,7 +396,7 @@ export function buildWildSites(group, { ground, blocked }) {
   }
 
   // Counts are lit bells, lit lanterns including the source, and reached tracks.
-  function update(time, { chimes=0, lanterns=0, stag=0, trail="stag" }={}, reduced=false) {
+  function update(time, { chimes=0, lanterns=0, stag=0, trail="stag", progress={}, player }={}, reduced=false) {
     const t = reduced ? 0 : time;
     for (let i=0;i<bells.length;i++) {
       const { bell,clapper,lit } = bells[i];
@@ -367,6 +412,18 @@ export function buildWildSites(group, { ground, blocked }) {
       boat.visible = i<lanterns;
       boat.rotation.z = .07*Math.sin(t*1.3+i);
     }
+    for (const {p,model,light,id,i} of stations) {
+      // A distant watchpost is outside even the daylight fog. Keep the
+      // scene and shadow passes limited to the region currently in view.
+      const near=player && (p.x+group.position.x-player.x)**2+(p.z+group.position.z-player.z)**2<120**2;
+      if (!near) {
+        if (model.parent) root.remove(model,light);
+        continue;
+      }
+      if (!model.parent) root.add(model,light);
+      light.visible=!(progress[id]>i);
+      light.position.y=local[id][i].y+.05*Math.sin(t*2+i);
+    }
     showTrail(trail);
     if (!route) return;
     const {prints,animal}=route;
@@ -380,7 +437,12 @@ export function buildWildSites(group, { ground, blocked }) {
 
   update(0);
   return {
-    root, reserved, update, dispose,
+    root, reserved, update,
+    dispose() {
+      for (const {model,light} of stations) if (!model.parent) root.add(model,light);
+      dispose();
+    },
+    ...Object.fromEntries(frontiers.map(({id})=>[id,world(local[id])])),
     chimes: world(local.chimes), lanterns: world(local.lanterns),
     ...Object.fromEntries(paths.map(id=>[id,world(local[id])]))
   };

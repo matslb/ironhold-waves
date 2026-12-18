@@ -1,3 +1,4 @@
+import { frontiers } from "./systems/frontiers.js";
 import { createVoicePlayer, thanks, trialInvitation, needsHorse } from "./systems/npcVoices.js";
 import { partyArrival, placePartyMember } from "./systems/partyArrival.js";
 import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
@@ -71,7 +72,9 @@ import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, 
 import { createMinimap } from "./systems/minimap.js";
 import { EYE_HEIGHT, RETICLE_NDC_Y, SHOULDER_FOV, SIGHT_OFFSET, placeEyes, setPerspective } from "./systems/firstPerson.js";
 import { createFirstPersonHands } from "./systems/firstPersonHands.js";
-import { caverns, caveLanding, caveSection, caveAt, cavePoint, insideCave, caveObstructed, constrainCave, caveObjective, drawCaveMap } from "./systems/caverns.js";
+import { raidRoles } from "./content/raids.js";
+import { veteranLevel, beginDescent, resetDescent, tuneCaveFoe, raidStrike, stepRaid, raidText, raidSnapshot, readRaid } from "./systems/raids.js";
+import { caverns, raidSites, caveLanding, caveSection, caveAt, cavePoint, insideCave, caveObstructed, constrainCave, caveObjective, drawCaveMap } from "./systems/caverns.js";
 import { caveMouth, caveInterior, disposeCave, dressCaveEnemy } from "./systems/cavernArt.js";
 import { drawDelveMap, inTreasury, rematchRank, delves, gradeDelves, reservedForDelve, delveObstructed, touchSeal, tickSeal } from "./systems/delves.js";
 import { buildDelve } from "./systems/delveArt.js";
@@ -722,7 +725,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       !enemy.dead && !enemy.activityId && horizontalDistanceSq(enemy.position,player.position) < 18*18);
     let id;
     if (menu) id = "overture";
-    else if (cave) id = cave.plan.id;
+    else if (cave) id = cave.plan.music || cave.plan.id;
     else if (vault) id = vault.plan.theme === "sun" ? "cistern" : vault.plan.theme === "frost" ? fieldTheme("mountain",true) : "underworks";
     else if (arena) id = atBell() ? "vigil" : world.arenaActivity.oath ? "oath" : "crownring";
     else id = night && !danger ? "blueHour" : fieldTheme(biome, danger);
@@ -6007,7 +6010,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function addCaveMouths(group) {
     const world = game.exploration;
-    for (const plan of caverns) {
+    for (const plan of raidSites) {
       const pad=caveLanding(plan,explorationGroundLocalY,
         (x,z)=>Math.hypot(x,z)>world.radius-9 || isExplorationBlocked(x,z) || overlapsRoad(x,z,5.4),
         (x,z,r)=>clearFooting(x+world.origin.x,z+world.origin.z,r));
@@ -6038,27 +6041,40 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return game.mode === "exploration" && caveAt(game.exploration,player.position);
   }
 
-  function stockCave(site) {
-    const {plan} = site;
-    const random = seededRandom(game.exploration.seed+plan.id);
-    for (const spawn of plan.spawns) {
-      const {x,z} = cavePoint(site,spawn);
-      const enemy = createEnemyOfType(spawn.type,x,z,1+plan.index);
-      enemy.delveId = plan.id;
-      enemy.delveRoom = site;
-      const guardian = spawn.type===plan.guardian;
-      if (guardian) {
-        enemy.scale *= 1.32;
-        enemy.group.scale.setScalar(enemy.scale);
-        enemy.radius *= 1.32;
-      }
-      dressCaveEnemy(enemy,plan);
-      enemy.health = enemy.maxHealth = Math.round(enemy.maxHealth*(guardian ? 2.2+plan.index*.32 : 1+plan.index*.08));
-      if (plan.index===2) enemy.damageMul=(enemy.damageMul || 1)*1.12;
-      seedExplorationEnemy(enemy,new THREE.Vector3(x,0,z),random,guardian ? 19 : 13,1.5);
+  function addCaveFoe(site,spawn) {
+    const {plan}=site;
+    const {x,z}=cavePoint(site,spawn);
+    const enemy=createEnemyOfType(spawn.type,x,z,Math.min(5,1+plan.index));
+    enemy.delveId=plan.id;
+    enemy.delveRoom=site;
+    enemy.room=spawn.room;
+    const guardian=spawn.type===plan.guardian;
+    if (guardian) {
+      enemy.scale*=1.32;
+      enemy.group.scale.setScalar(enemy.scale);
+      enemy.radius*=1.32;
     }
-    site.stocked=true;
-    site.vacant=0;
+    dressCaveEnemy(enemy,plan);
+    seedExplorationEnemy(enemy,new THREE.Vector3(x,0,z),site.random,guardian ? 19 : 13,1.5);
+    tuneCaveFoe(enemy,site,guardian);
+  }
+
+  function stockCave(site,party) {
+    const members=party.map(t=>t.local
+      ? {level:getCharacterLevel(),cleared:progression.exploration.dungeonClears[site.plan.id] && site.plan.id}
+      : online.remotePlayers.get(t.id));
+    beginDescent(site,game.exploration.seed,party.length,veteranLevel(site.plan,members));
+    const {plan}=site;
+    site.random=seededRandom(game.exploration.seed+plan.id);
+    for (const spawn of plan.spawns) {
+      if (!plan.raid || spawn.type!==plan.guardian) addCaveFoe(site,spawn);
+    }
+  }
+
+  function raidBlast(target,fraction) {
+    const damage=Math.ceil(target.maxHealth*fraction);
+    applyCombatTargetDamage(target,damage,damage,new THREE.Vector3(0,0,1),0,.15);
+    spawnImpact(target.position,0xff805e,18);
   }
 
   function caveGuardian(site) {
@@ -6070,31 +6086,35 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const targets=host ? combatTargets() : [];
     for (const site of world.caves) {
       if (host) {
-        const occupied=targets.some(t=>caveAt(world,t.position)===site);
-        if (occupied && !site.stocked) stockCave(site);
-        site.vacant=occupied ? 0 : site.vacant+dt;
-        if (site.stocked && site.vacant>90) {
+        const party=targets.filter(t=>caveAt(world,t.position)===site);
+        if (!site.stocked && party.some(t=>site.z-t.position.z>=12)) stockCave(site,party);
+        site.vacant=party.length ? 0 : site.vacant+dt;
+        if (site.stocked && site.vacant>(site.run?.complete ? 5 : 90)) {
           for (const e of game.enemies) if (e.delveId===site.plan.id) {
             scene.remove(e.group);
             e.dead=true;
           }
-          site.stocked=false;
+          resetDescent(site);
+        } else if (site.stocked && party.length) {
+          const foes=game.enemies.filter(e=>!e.dead && e.delveRoom===site);
+          stepRaid(site,dt,party,foes,spawn=>addCaveFoe(site,spawn),raidBlast);
         }
       }
-      if (site!==here) {
+      if (site!==here || site.artPlan!==site.plan) {
         if (site.art) {
           site.rescue?.group.removeFromParent();
           site.rescue = null;
           disposeCave(site.art.root);
           site.art=null;
         }
-        continue;
+        if (site!==here) continue;
       }
       if (!site.art) {
+        site.artPlan=site.plan;
         site.art=caveInterior(site.plan);
         site.art.root.position.set(site.plan.offset,0,0);
         game.explorationGroup.add(site.art.root);
-        if (!progression.exploration.dungeonClears[site.plan.id]) {
+        if (!site.plan.raid && !progression.exploration.dungeonClears[site.plan.id]) {
           const {plan}=site, rope=plan.ropes[2];
           site.rescue=createFamiliar(plan.id);
           const guest=site.rescue.group;
@@ -6104,6 +6124,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           site.art.root.add(guest);
         }
       }
+      const spring=site.run?.spring;
+      if (spring && player.health>0 && horizontalDistanceSq(player.position,spring)<36) {
+        player.health=Math.min(player.maxHealth,player.health+dt*player.maxHealth*.04);
+      }
+      if (site.run?.cast && site.lastTrial!==site.run.cast.kind) {
+        playSfx("rune");
+        showBanner(site.plan.boss+" · "+raidText(site,caveGuardian(site)).split(" · ")[0],1.65);
+      }
+      site.lastTrial=site.run?.cast?.kind;
       site.rescue?.animate(quietMotion.checked ? 0 : sceneryTime,0,0,0);
       site.art.update(player.position,site,quietMotion.checked ? 0 : sceneryTime);
       if (!site.warned && site.z-player.position.z>site.plan.end-27) {
@@ -6117,18 +6146,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const site=currentCave();
     if (!site) {
       const mouth=game.exploration.caves.find(c=>horizontalDistanceSq(player.position,c.entry)<3.6**2);
-      return mouth && {site:mouth,kind:"descend",action:"Descend",label:mouth.plan.name+" · Lv "+mouth.plan.level};
+      return mouth && {site:mouth,kind:"descend",action:mouth.plan.raid ? "Enter raid" : "Descend",label:mouth.plan.name+" · Lv "+mouth.plan.level};
     }
     const {plan,mask}=site;
     const near=p=>canReachDelvePoint(player.position,cavePoint(site,p),3.4);
     const index=plan.relics.findIndex((p,i)=>!(mask & (1<<i)) && near(p));
+    if (index>=0 && plan.raid) {
+      const guards=site.run?.guards[index];
+      return {site,index,kind:"attune",action:"Inspect",
+        label:guards ? "Guards left · "+guards : "Stand by the "+plan.relic};
+    }
     if (index>=0) return {site,index,kind:"relic",action:"Gather",label:plan.relic};
     const rope=plan.ropes.findIndex(near);
     if (rope<0) return null;
     if (rope===2 && !progression.exploration.dungeonClears[plan.id]) {
-      const ready=mask===3 && site.stocked && !caveGuardian(site);
+      const ready=mask===3 && site.run?.complete;
       return {site,kind:ready ? "claim" : "sealed",action:ready ? "Claim & climb" : "Inspect",
-        label:ready ? "Rescue "+familiars[plan.id].name : "Sealed ascent"};
+        label:ready ? (plan.raid ? apparelDefs[plan.id].name : "Rescue "+familiars[plan.id].name) : "Sealed ascent"};
     }
     return {site,kind:"ascend",action:"Climb",label:"Return to the valley"};
   }
@@ -6136,6 +6170,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function useCaveAction({site,kind,index}) {
     const {plan}=site;
     const saved=progression.exploration;
+    if (kind==="attune") {
+      showBanner("Clear this patrol, then stand beside the gold stone for 1.5s");
+      return true;
+    }
     if (kind==="relic") {
       site.mask |= 1<<index;
       saved.caveFinds[plan.id]=site.mask;
@@ -6146,7 +6184,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return true;
     }
     if (kind==="sealed") {
-      showBanner(site.mask!==3 ? "Gather both gold fragments · Follow the compass" : "Defeat "+plan.boss);
+      showBanner(site.mask!==3 ? (plan.raid ? "Attune both gold stones" : "Gather both gold fragments · Follow the compass") : "Defeat "+plan.boss);
       return true;
     }
     const enter=kind==="descend";
@@ -6155,7 +6193,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       showBanner("Finish your current action first");
       return true;
     }
-    if (kind==="claim" && !claimBond(saved,site,caveGuardian(site))) return true;
+    if (kind==="claim") {
+      if (!site.run?.complete || site.mask!==3 || saved.dungeonClears[plan.id]) return true;
+      if (plan.raid) {
+        claimDelveGear(plan.id);
+        saved.dungeonClears[plan.id]=true;
+      } else if (!claimBond(saved,site,caveGuardian(site))) return true;
+    }
     if (enter) {
       site.warned=false;
       game.exploration.discovered.add(plan.id);
@@ -6175,8 +6219,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       payCrowns(plan.crowns);
       awardExplorationXp(plan.xp);
       const call = saved.familiar === plan.id ? " follows you" : " rescued · Call in Familiars";
-      showBanner(familiars[plan.id].name+call+" · +"+fieldXp(plan.xp)+" XP · +"+plan.crowns+" crowns",5);
-    } else showBanner(enter ? plan.name+" · Gather both gold fragments and defeat "+plan.boss : "Back in Suncrest Vale",4);
+      showBanner((plan.raid ? apparelDefs[plan.id].name+" · Unlocked in Attire" : familiars[plan.id].name+call)+" · +"+fieldXp(plan.xp)+" XP · +"+plan.crowns+" crowns",5);
+    } else showBanner(enter ? (plan.raid ? "Clear patrols and stand on both gold stones. " : "Gather two gold fragments. ")+raidRoles[player.character]
+      : "Back in Suncrest Vale",6);
+    if (plan.raid && (enter || kind==="claim")) {
+      const event=game.exploration.wildQuests.recordGates(game.exploration.caves,saved.dungeonClears,true);
+      if (event?.completed) wildFeedback(event);
+    }
     playSfx(kind === "claim" ? "level" : "cavern");
     saveProgress();
     updateHud();
@@ -7668,6 +7717,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (isPlayerMounted()) {
       game.activeNpc = null;
+      const delivery=game.exploration.wildQuests?.prompt(player.position);
+      if (delivery && !game.exploration.windRun) {
+        talkKey.textContent=padLabels?.X || "E";
+        talkAction.textContent=delivery;
+        talkTarget.textContent="";
+        talkPrompt.hidden=false;
+        return;
+      }
       talkKey.textContent = padLabels?.Y || "R";
       talkAction.textContent = "Dismount";
       talkTarget.textContent = activeMountDisplayName();
@@ -9041,7 +9098,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const character = player.character;
     const equipped = equippedWeapon();
     const { equipment, unlockedApparel } = getCharacterProgress();
-    const apparel = unlockedApparel.map(id => ({ id, ...apparelDefs[id], marketIcon:apparelDefs[id].price ? id : "" }));
+    const apparel = unlockedApparel.map(id => ({ id, ...apparelDefs[id], marketIcon:apparelDefs[id].price || apparelDefs[id].cloth ? id : "" }));
     const save = progression.exploration;
     const stock = currentMarket().items;
     const finery = stock.filter(item => ["Armor","Coats"].includes(item.category) && item.equipped)
@@ -9323,6 +9380,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function questLocationHint(quest) {
+    if (quest.type==="wild" && !isStagTrail(quest.id)) return game.exploration.wildQuests?.hint(quest);
     if (isStagTrail(quest.id)) return quest.giver+" · On foot";
     if (quest.state === "ready") {
       return "return to " + quest.giver;
@@ -10898,6 +10956,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const danger = distance / radius;
     const tier = enemy.delveRoom?.plan.tier ?? (danger < .25 ? 1 : danger < .5 ? 2 : 3);
     scaleValleyEnemy(enemy, tier, enemy.delveRoom?.rank);
+    if (!enemy.delveRoom && distance>260) {
+      // Recompute from the home on each respawn, never from scaled stats.
+      const veteran=clamp((distance-260)/160,0,1);
+      enemy.maxHealth=enemy.health=Math.round(enemy.maxHealth*(1+veteran*.58));
+      enemy.damageMul*=1+veteran*.18;
+      enemy.xpMul*=1+veteran*.9;
+    }
     if (tier === 1) return;
     const dread = tier === 3;
     enemy.vanguard = enemy.type === "barbarian";
@@ -11472,6 +11537,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       autumn, autumnTip
     });
     addCaveMouths(group);
+    game.exploration.wildQuests.recordGates(game.exploration.caves,progression.exploration.dungeonClears);
     game.exploration.woodland = woodland(group,game.exploration,{
       ...woodlot, height:explorationGroundLocalY, region:biomeAt, blocked:isExplorationBlocked,
       collider:addExplorationCollider, distance:distanceToRoadSegment
@@ -11486,6 +11552,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // the seeded stream, after all scenery and items have been placed.
     if (canSimulateSharedWorld()) {
       populateValleyEnemies(random);
+      populateFrontiers();
       for (const site of game.exploration.delves) stockDelve(site);
     }
     const excludeRoots = [
@@ -11534,6 +11601,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateQuestMarkers();
     updateQuestLog();
     game.exploration.surveyReady = true;
+  }
+
+  function populateFrontiers() {
+    const {wildSites,seed,origin,wilds}=game.exploration;
+    const random=seededRandom(seed+"frontiers");
+    for (const {id,guards,level} of frontiers) {
+      for (const [i,point] of (wildSites?.[id] || []).entries()) {
+        // Keep patrols off settlements, roads and the exact quest station.
+        for (let j=0;j<120;j++) {
+          const angle=j*2.4, radius=8+j*.07;
+          const x=point.x+Math.cos(angle)*radius, z=point.z+Math.sin(angle)*radius;
+          if (isExplorationBlocked(x-origin.x,z-origin.z) || !wildsPatrolClear(x-origin.x,z-origin.z,2)
+              || !clearFooting(x,z,1.7) || wilds.seedPoints.some(p=>(x-p.x)**2+(z-p.z)**2<10**2)) continue;
+          const foe=createEnemyOfType(guards[i%guards.length],x,z,Math.floor(level/8));
+          seedExplorationEnemy(foe,new THREE.Vector3(x,0,z),random,14,2);
+          break;
+        }
+      }
+    }
   }
 
   function populateValleyEnemies(random) {
@@ -13179,8 +13265,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function serializePlayerState() {
     const horse = game.mode === "exploration" ? game.exploration.horse : null;
+    const cave=game.mode==="exploration" && caveAt(game.exploration,player.position);
     return {
       id: online.localId,
+      clearedCave:cave && progression.exploration.dungeonClears[cave.plan.id] ? cave.plan.id : undefined,
       mode: game.mode,
       playing: game.state === "playing" || game.state === "paused",
       worldWire: 1,
@@ -13594,6 +13682,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       entryDelay: enemy.entryDelay > 0 ? netRound(enemy.entryDelay, 3) : undefined,
       openTime: enemy.openTime > 0 ? netRound(enemy.openTime, 3) : undefined,
       sparkTime: enemy.sparkTime > 0 ? netRound(enemy.sparkTime, 3) : undefined,
+      quarry: enemy.quarry > 0 ? netRound(enemy.quarry, 3) : undefined,
       followUp: enemy.followUp ? { id: enemy.followUp.id, time: netRound(enemy.followUp.time) } : undefined,
       hitGrace: enemy.hitGrace > 0 ? netRound(enemy.hitGrace, 3) : undefined,
       targetId: attacking ? enemy.targetId : undefined,
@@ -13658,6 +13747,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       kills: game.kills,
       nextWaveIn: game.nextWaveIn,
       arenaActivity: serializeArenaActivityState(),
+      raids: raidSnapshot(game.exploration.caves),
       caves: game.exploration.caves.filter(s=>s.stocked).map(s=>s.plan.id),
       delves: Object.fromEntries(game.exploration.delves.map(s =>
         [s.plan.id,[s.mask,Math.ceil(s.seconds),s.remaining,s.cycle,s.rank]])),
@@ -13778,6 +13868,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.entryDelay = state.entryDelay || 0;
     enemy.openTime = state.openTime || 0;
     enemy.sparkTime = state.sparkTime || 0;
+    enemy.quarry = state.quarry || 0;
     enemy.followUp = state.followUp ? { ...state.followUp } : null;
     enemy.hitGrace = state.hitGrace || 0;
     enemy.targetId = state.targetId || "";
@@ -13796,7 +13887,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.vanguard = !!state.vanguard;
     enemy.delveId = state.delveId || "";
     if (enemy.delveId && !enemy.mantle) {
-      const cave=caverns.find(plan=>plan.id===enemy.delveId);
+      const cave=raidSites.find(plan=>plan.id===enemy.delveId);
       if (cave) dressCaveEnemy(enemy,cave);
     }
     enemy.activityType = state.activityType || "";
@@ -14010,7 +14101,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.nextWaveIn = world.nextWaveIn ?? 0;
     applyArenaActivitySnapshot(world.arenaActivity);
     applyDelveSnapshot(world.delves);
-    for (const site of game.exploration.caves) site.stocked=Array.isArray(world.caves) && world.caves.includes(site.plan.id);
+    for (const site of game.exploration.caves) {
+      readRaid(site,world.raids?.[site.plan.id]);
+      if (!world.raids) site.stocked=Array.isArray(world.caves) && world.caves.includes(site.plan.id);
+    }
 
     const existing = new Map(game.enemies.map(enemy => [enemy.netId, enemy]));
     for (const state of world.enemies) {
@@ -14044,6 +14138,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function advanceRemoteAttack(enemy, dt) {
     // Opportunities and the gate queue run in real time, even during stun.
     if (enemy.entryDelay > 0) enemy.entryDelay = Math.max(0, enemy.entryDelay - dt);
+    if (enemy.quarry > 0) enemy.quarry = Math.max(0, enemy.quarry - dt);
     tickEnemyCombat(enemy, dt);
     if (enemy.combos) tickKitStatus(enemy, dt);
     if (enemy.stunned > 0) {
@@ -14388,10 +14483,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return progress;
   }
 
-  function grantExplorationKill(xp, progress, assist, x, z) {
+  function grantExplorationKill(xp, progress, assist, x, z, bonus=0) {
     // Surface drops persist on the map. Bank underground kills immediately
     // because the save resumes outside the entrance.
-    if (caveAt(game.exploration,{x,z})) payCrowns(huntPay(xp));
+    if (caveAt(game.exploration,{x,z})) payCrowns(huntPay(xp)+bonus);
     else game.exploration.crownDrops.add(x, z, huntPay(xp));
     awardExplorationXp(xp);
     if (assist) showDefense("Assist  ·  +" + fieldXp(xp) + " XP");
@@ -14403,19 +14498,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const progress = explorationProgressForEnemy(enemy);
     const claimId = enemy.netId + "/" + Date.now();
     const x = netRound(enemy.position.x), z = netRound(enemy.position.z);
+    const partyKill=enemy.delveRoom?.run && enemy.type===enemy.delveRoom.plan.guardian;
+    const bonus=partyKill ? enemy.delveRoom.run.veteran : 0;
     const grant = targetId => {
       const assist = targetId !== sourceId;
-      if (targetId === online.localId) grantExplorationKill(xp, progress, assist, x, z);
-      else sendOnlineMessage({ kind: "enemyReward", targetId, claimId, xp, progress, assist, x, z });
+      if (targetId === online.localId) grantExplorationKill(xp, progress, assist, x, z, bonus);
+      else sendOnlineMessage({ kind: "enemyReward", targetId, claimId, xp, progress, assist, x, z, bonus:bonus || undefined });
     };
     grant(sourceId);
     // Leave the finisher's reward intact. An assist lasts ten seconds and
     // reaches a fully drawn Heartseeker even on uneven terrain.
-    if (online.role === "host" && online.connected && enemy.recentHits) {
+    if (online.role === "host" && online.connected && (enemy.recentHits || partyKill)) {
       for (const target of combatTargets()) {
         if (target.id === sourceId) continue;
         const actor = target.local ? player : online.remotePlayers.get(target.id);
-        const lastHit = enemy.recentHits.get(actor);
+        if (partyKill && horizontalDistanceSq(enemy.position,target.position)<=32**2) {
+          grant(target.id);
+          continue;
+        }
+        const lastHit = enemy.recentHits?.get(actor);
         if (lastHit !== undefined && clock.elapsedTime - lastHit <= 10
             && horizontalDistanceSq(enemy.position, target.position) <= 80 * 80) {
           grant(target.id);
@@ -14440,7 +14541,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     // A host running the older build has no drop coordinates.
     const point = message.x === undefined && message.z === undefined ? player.position : message;
-    grantExplorationKill(message.xp, message.progress, message.assist === true, point.x, point.z);
+    grantExplorationKill(message.xp, message.progress, message.assist === true, point.x, point.z,
+      Number.isInteger(message.bonus) && message.bonus>=30 && message.bonus<=maxLevel ? message.bonus : 0);
   }
 
   function handleOnlineMessage(message, bytes = 0) {
@@ -14874,6 +14976,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       remote.iframeExpiresAt = clock.elapsedTime + clamp(numberOrZero(state.iframe), 0, DODGE_IFRAME_SECONDS);
     }
     remote.viewDelay = clamp(numberOrZero(state.viewDelay), 0, REMOTE_LAG_COMP_MAX);
+    remote.cleared = state.clearedCave || "";
     remote.level = clamp(Math.floor(numberOrZero(state.level) || 1), 1, maxLevel);
     if (remote.nameTag) {
       updateNameTag(remote.nameTag, state.name || "Player", remote.health, remote.maxHealth);
@@ -15454,6 +15557,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.lastSwing = null;
     enemy.openTime = 0;
     enemy.sparkTime = 0;
+    enemy.quarry = 0;
     enemy.burnTicksLeft = 0;
     enemy.burnTickIn = 0;
     enemy.burnTickInterval = 0;
@@ -18832,6 +18936,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (reward.affix === "gale") push += 9;
       if (reward.affix === "void") push = 0;
     }
+    if (reward && enemy.delveRoom?.run && !covered && !reward.guarded && attack.technique!=="spent") {
+      stun=Math.max(stun,raidStrike(enemy,attack.action,reward));
+    }
     const appliedDamage = reward ? reward.damage : damage;
     if (!assist && enemy.exploration && appliedDamage > 0 && enemy.health === enemy.maxHealth && !(enemy.hitGrace > 0)) {
       alertPatrol(enemy, game.enemies, wallBetween);
@@ -19264,11 +19371,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const { wildSites, wildQuests } = game.exploration;
     if (!wildSites || !wildQuests) return;
     if (canUpdateWildQuests()) {
+      const bell=wildQuests.target(getQuest("vigil"));
       wildFeedback(wildQuests.update(dt, player.position, {
-        mounted: isPlayerMounted(), attacking: player.attacking, rolling: player.rollTimer > 0
+        mounted: isPlayerMounted(), attacking: player.attacking, rolling: player.rollTimer > 0,
+        yaw:game.cameraYaw,rise:player.jump?.rise || 0,
+        threat:bell && horizontalDistanceSq(bell,player.position)<16 &&
+          game.enemies.some(e=>!e.dead && horizontalDistanceSq(e.position,bell)<144)
       }));
     }
     wildSites.update(clock.elapsedTime, {
+      player:player.position,
+      progress:Object.fromEntries(frontiers.map(({id})=>[id,getQuest(id).progress])),
       chimes: getQuest("chimes").progress,
       lanterns: getQuest("lanterns").progress + 1,
       trail: wildQuests.trail?.id ?? null,
@@ -20477,8 +20590,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const cave=currentCave();
     trialReadout.hidden = !localPlayerInArenaActivity() && !inside && !cave;
     if (cave) {
-      const depth = Math.round(-12-caveSection(cave.plan,cave.z-player.position.z).y);
-      trialReadout.textContent = depth+" m down · "+(cave.mask===3 ? 2 : cave.mask ? 1 : 0)+"/2 · "+(cave.stocked && !caveGuardian(cave) ? "Ascent" : cave.plan.boss);
+      trialReadout.textContent = raidText(cave,caveGuardian(cave));
     } else if (inside) {
       const foes = inside.remaining ? inside.remaining+(inside.remaining === 1 ? " foe" : " foes") : inside.paid ? "Cleared" : "Claim altar";
       const secret = inside.mask === 3 ? hasDelveGear(inside.plan.theme) ? "Cache found" : "Vault open"
@@ -20929,7 +21041,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (start) { startTrail(start); return; }
       const sign = signs.near();
       if (sign) signs.read(sign);
-      else if (isPlayerMounted()) toggleHorseMount();
+      else if (isPlayerMounted()) { if (!useWildSite()) toggleHorseMount(); }
       else {
         const door = atDoor(game.exploration.doors,player.position);
         if (nearObservatory()) { enterInterior(observatory); return; }

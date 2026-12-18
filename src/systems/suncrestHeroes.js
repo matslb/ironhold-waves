@@ -529,7 +529,7 @@ export function sculptHero(root, character, palette, { materials, cachedPrimitiv
     if (hoodShell) hoodShell.color.setHex(style?.lining ?? hood.color.getHex());
 
     const id = motion.apparelId;
-    drape.geometry = mantleCut(id === "tide" ? 0x087fa9 : style?.lining ?? spec.lining, edge);
+    drape.geometry = mantleCut(id === "tide" ? 0x087fa9 : apparelDefs[id]?.cloth ?? style?.lining ?? spec.lining, apparelDefs[id]?.cloth ? 0xffcd68 : edge);
     for (const { shank, cuff, toe } of boots) {
       if (id === "sun") cuff.material = gold;
       else if (!knight && !sentinel) cuff.material = hide;

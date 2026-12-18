@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { barding, hoards, credit, readPurse, collectHoard, marketState, tradeItem, questPay, wavePay, altarPay, vaultPay } from "../src/systems/market.js";
 
-const ready = { hasMount:true, level:30, apparel:"", busy:false };
+const ready = { hasMount:true, level:maxLevel, apparel:"", busy:false };
 
 test("old saves receive completed quest pay once and invalid purchases can't equip", () => {
   const quests = { a:{state:"done"}, b:{state:"ready"} };
@@ -69,7 +69,7 @@ test("market checks ownership, mount, timing and price before spending, then swi
     assert.equal(purse.balance,0);
     assert.equal(tradeItem(purse,item.id,{...ready,apparel:item.id}),null);
   }
-  assert.equal(purse.owned.length,15 + Object.keys(barding).length);
+  assert.equal(purse.owned.length,19 + Object.keys(barding).length);
   assert.ok(tradeItem(purse,"unarmored",ready));
   assert.ok(tradeItem(purse,"plate",ready));
   assert.ok(tradeItem(purse,"pine",ready));
@@ -81,7 +81,7 @@ test("market checks ownership, mount, timing and price before spending, then swi
   assert.equal(tradeItem(saved,"constructor",ready),null);
 });
 
-test("ten-wave runs fund the first kit, then leave meaningful spending choices through level 30", () => {
+test("ten-wave runs fund the first kit, then leave meaningful spending choices through level 50", () => {
   const purse = readPurse();
   const stock = marketState(purse,{...ready,character:"knight"}).items;
   const kits = stock.filter(item => item.category === "Kits");
@@ -91,7 +91,7 @@ test("ten-wave runs fund the first kit, then leave meaningful spending choices t
   }
   let xp = 0;
   for (let run = 1; xp < xpForLevel(maxLevel); run++) {
-    assert.ok(run <= 14);
+    assert.ok(run <= 32);
     for (let wave = 1; wave <= 10; wave++) {
       xp += payout(wave,false,false).xp;
       credit(purse,wavePay(wave,false,false));
@@ -104,7 +104,7 @@ test("ten-wave runs fund the first kit, then leave meaningful spending choices t
   }
   const total = items => items.reduce((sum, item) => sum + item.price, 0);
   assert.ok(purse.balance > total(apparel) + kits[0].price + kits.at(-1).price);
-  assert.ok(purse.balance < total(kits));
+  assert.ok(purse.balance < total(kits) + total(apparel));
 });
 
 test("a purchase level never blocks re-equipping an old kit or shared apparel", () => {
@@ -115,9 +115,9 @@ test("a purchase level never blocks re-equipping an old kit or shared apparel", 
   assert.equal(purse.balance,0);
 });
 
-test("market apparel reaches level 25 and cannot be bought one level early", () => {
+test("market apparel reaches level 47 and cannot be bought one level early", () => {
   const offers = marketState(readPurse(), ready).items.filter(item => item.category === "Apparel");
-  assert.equal(Math.max(...offers.map(item => item.level)), 25);
+  assert.equal(Math.max(...offers.map(item => item.level)), 47);
   for (const {id, level, price} of offers) {
     const purse = readPurse({balance:price});
     const early = {...ready, level:level - 1};

@@ -1,3 +1,4 @@
+import { deepGates } from "../content/raids.js";
 // Each descent has a separate horizontal strip beyond the valley. This keeps
 // sight, projectiles and co-op actors isolated without switching the room.
 const plans = [
@@ -45,26 +46,76 @@ function profile(plan, d) {
   // Level chamber floors, steeper connecting ramps. The side galleries
   // alternate banks, with a column splitting each approach in two.
   const drop = (i + ease(clamp((part-.12)/.76,0,1))) / plan.packs.length;
-  const width = 5.4 + room*(10+Math.sin(Math.round(t)*1.8+plan.depth)*2.2) + Math.sin(d*.41)*.6;
+  const width = 5.4 + (plan.widen || 0)*room + room*(10+Math.sin(Math.round(t)*1.8+plan.depth)*2.2) + Math.sin(d*.41)*.6;
   const pocket = (Math.round(t)%2 ? 1 : -1) * room * 3;
   return {x:x+pocket, width, y:-12-plan.depth*drop, height:10+room*8+Math.sin(d*.24)};
 }
 
-export const caverns = plans.map((plan,index) => {
-  const {stations} = plan;
-  const end = stations.at(-1);
-  const length = end + 16;
-  const sections = Array.from({length:length/2+1}, (_,i)=>profile(plan, i*2));
-  const at = (d,dx=0) => ({x:sections[d/2].x+dx,d});
-  const columns = plan.packs.slice(0,-1).map((_,i)=>({...at(stations[i+1]),r:2.4+((i+index)%3)*.46}));
-  const relics = [at(stations[1],-10),at(stations.at(-2),10)];
-  const ropes = [at(6,-3),at(stations[Math.floor(plan.packs.length/2)],-9),at(end+10)];
-  const spawns = plan.packs.flatMap((pack,i) => pack.map((type,j) => ({
-    ...at(stations[i+1], type===plan.guardian ? 0 : (j%2 ? -7 : 7) * (i%2 ? -1 : 1)), type
-  })));
-  return {...plan, index, offset:800+index*160, sections, end, length, columns, relics, ropes, spawns,
-    xp:90+index*45, crowns:24+index*12};
-});
+export const layouts = ["Galleries","Causeway","Switchbacks"];
+const routes = [...plans, ...deepGates.map((plan,i)=>({
+  ...plan, raid:true, tier:3, xp:360+90*i, crowns:88+22*i
+}))];
+
+// Build from the authored route each time. Only a few integers cross the
+// wire. The first 12 metres always match while the party assembles.
+export function caveLayout(index, size=1, variant=0) {
+  const base=routes[index];
+  const extra=size-1;
+  const stations=[...base.stations], bends=[...base.bends], packs=base.packs.map(p=>p.slice());
+  const escort=base.escort || [...new Set(packs.flat().filter(type=>type!==base.guardian))];
+  // More players open intermediate halls. Alternate guard and ranged waves.
+  for (let i=0;i<Math.min(3,extra);i++) {
+    const j=2+2*i;
+    const gap=variant===1 ? 46 : 58;
+    for (let k=j;k<stations.length;k++) stations[k]+=gap;
+    stations.splice(j,0,stations[j-1]+gap);
+    bends.splice(j,0,Math.round((bends[j-1]+bends[j])/2));
+    packs.splice(j-1,0,[escort[i%escort.length],escort[(i+1)%escort.length]]);
+  }
+  for (let i=1;i<stations.length;i++) {
+    if (variant===1) {
+      bends[i]=Math.round(10*Math.sin(i*1.55));
+      stations[i]+=i*4;
+    } else if (variant===2) {
+      bends[i]=(i%2 ? -1 : 1)*(10+(i%3)*2);
+      stations[i]+=i%2 ? 4 : 0;
+    }
+  }
+  const plan={...base,stations,bends,packs,variant,size,widen:extra*1.2+(variant===1 ? 3 : 0)};
+  const end=stations.at(-1), length=end+16;
+  const sections=Array.from({length:length/2+1}, (_,i)=>{
+    const section=profile(plan,i*2);
+    if (i>=12 || (!variant && size===1)) return section;
+    const entry=profile(base,i*2), blend=ease(clamp((i-6)/6,0,1));
+    for (const key of Object.keys(section)) section[key]=entry[key]+(section[key]-entry[key])*blend;
+    return section;
+  });
+  const at=(d,dx=0)=>({x:sections[d/2].x+dx,d});
+  const columns=packs.slice(0,-1).flatMap((_,i)=>{
+    const d=stations[i+1];
+    if (variant===1) return [-1,1].map(side=>({...at(d,side*5.5),r:1.85}));
+    if (variant===2 && i%2) return [];
+    return [{...at(d),r:2.4+((i+index)%3)*.46}];
+  });
+  const bank=variant===2 ? -1 : 1;
+  const relics=[at(stations[1],-10*bank),at(stations.at(-2),10*bank)];
+  const ropes=[at(6,-3),at(stations[Math.floor(packs.length/2)],variant===1 ? 0 : -9),at(end+10)];
+  const spawns=packs.flatMap((pack,i)=>{
+    const wave=pack.slice();
+    if (i<packs.length-1 && (i+index)%3<Math.min(extra,3)) wave.push(escort[i%escort.length]);
+    if (i<packs.length-1 && extra>=4 && i%4<=extra-4) wave.push(escort[(i+1)%escort.length]);
+    return wave.map((type,j)=>{
+      const side=(j%2 ? -1 : 1)*(i%2 ? -1 : 1);
+      const dx=type===base.guardian ? 0 : side*(variant===1 ? 10 : 7);
+      return {...at(stations[i+1]+(j>=2 ? 6 : 0),dx),type,room:i+1};
+    });
+  });
+  return {...plan,index,offset:800+index*160,sections,end,length,columns,relics,ropes,spawns,
+    xp:base.xp ?? 90+index*45, crowns:base.crowns ?? 24+index*12};
+}
+
+export const raidSites=routes.map((_,index)=>caveLayout(index));
+export const caverns=raidSites.filter(plan=>!plan.raid);
 
 // Search the same spiral on every client without advancing the world seed.
 // Prefer an opening facing the valley and a clear, gently sloping approach.

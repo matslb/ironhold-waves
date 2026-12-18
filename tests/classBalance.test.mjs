@@ -425,7 +425,7 @@ test("all perk ranks improve every hero without making any kit's skills free or 
 test("a fall takes a bounded share of current progress and never costs a level", () => {
   const game = setup();
   Object.assign(game.game, {mode:"exploration", exploration:{}});
-  for (const [level, earned, lost] of [[1,0,0], [2,1,1], [5,100,25], [20,300,60], [30,500,0]]) {
+  for (const [level, earned, lost] of [[1,0,0], [2,1,1], [5,100,25], [20,300,60], [30,100,25], [49,500,60], [50,500,0]]) {
     const progress = game.getCharacterProgress();
     progress.xp = xpForLevel(level) + earned;
     assert.equal(game.applyDeathLevelPenalty()?.lost || 0, lost);

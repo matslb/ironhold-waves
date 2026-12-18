@@ -66,7 +66,7 @@ test("an oath only increases the portion at risk, flawless adds a personal ten",
   assert.deepEqual(payout(1, false, false), {xp: 26, bonus: 0});
   assert.deepEqual(payout(1, true, true), {xp: 26, bonus: 23});
   assert.deepEqual(payout(2, true, false), {xp: 34, bonus: 17});
-  assert.deepEqual(payout(100, true, false), {xp: 80, bonus: 40});
+  assert.deepEqual(payout(100, true, false), {xp: 194, bonus: 97});
 });
 
 test("each lookout has a reachable road endpoint within discovery range and outside its base", () => {
@@ -129,10 +129,10 @@ test("Crownring adds covering fire and keeps scaling after the factory cap", () 
     assert.ok(plan.enemies.some(e => e.type === "banditArcher"));
     assert.ok(encounter(wave, false, 3, 42).health > plan.health);
   }
-  for (let wave = 13; wave <= 30; wave++) {
+  for (let wave = 13; wave <= 50; wave++) {
     assert.ok(solo(wave).health > solo(wave-1).health);
     assert.ok(solo(wave).damage > solo(wave-1).damage);
   }
-  assert.equal(solo(31).health, solo(30).health);
-  assert.equal(solo(31).damage, solo(30).damage);
+  assert.equal(solo(51).health, solo(50).health);
+  assert.equal(solo(51).damage, solo(50).damage);
 });
