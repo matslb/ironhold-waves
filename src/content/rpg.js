@@ -64,6 +64,7 @@ export const equipmentDefs = {
     name: "Roadwarden Blade",
     summary: "Long reach · More Guard per hit",
     tuning: {
+      slashDamageBonus: 1,
       slashRange: 3.08,
       guardOnSlashHit: 7
     }
@@ -74,7 +75,7 @@ export const equipmentDefs = {
     summary: "Heavy hits · No Guard on slash",
     tuning: {
       slashRange: 2.52,
-      slashDamageBonus: 3,
+      slashDamageBonus: 2,
       slashKnockback: 0.62,
       guardOnSlashHit: 0,
       bashDamageMin: 21,
@@ -88,7 +89,8 @@ export const equipmentDefs = {
     name: "Briarfall Hookblade",
     summary: "Faster movement · Stronger Bash",
     tuning: {
-      slashRange: 2.63,
+      slashDamageBonus: 3,
+      slashRange: 2.85,
       slashKnockback: 0.54,
       bashDamageMin: 20,
       bashKnockback: 1.08,
@@ -108,8 +110,9 @@ export const equipmentDefs = {
   wizard_wayfinder_focus: {
     character: "wizard",
     name: "Wayfinder Focus",
-    summary: "More range · Faster Magica regen",
+    summary: "Longer bolt range · Faster Magica recovery",
     tuning: {
+      lightningDamageBonus: 1,
       lightningLife: 2.86,
       kitManaRegenMul: 1.06
     }
@@ -119,17 +122,17 @@ export const equipmentDefs = {
     name: "Briar Focus",
     summary: "Stronger Burst · Costlier bolts",
     tuning: {
+      lightningDamageBonus: 3,
       lightningManaCost: 20,
       burstManaCost: 22,
-      burstDamageMin: 19
+      burstDamageMin: 22
     }
   },
   ranger_ash_bow: {
     character: "ranger",
     name: "Ash Bow",
-    summary: "Faster movement and arrows",
+    summary: "Faster movement · Cheaper Parting Shot",
     tuning: {
-      arrowSpeed: 31,
       partingFocusCost: 16,
       kitMoveSpeedMul: 1.05
     }
@@ -137,8 +140,11 @@ export const equipmentDefs = {
   ranger_roadwarden_bow: {
     character: "ranger",
     name: "Roadwarden Bow",
-    summary: "More Focus · Faster Parting Shot",
+    summary: "Stronger, faster arrows · More Focus",
+    detail: "Shorter Parting Shot cooldown",
     tuning: {
+      arrowDamageBonus: 1,
+      arrowSpeed: 32,
       partingCooldown: 4.5,
       kitManaBonus: 6
     }
@@ -158,9 +164,11 @@ export const equipmentDefs = {
   ranger_briarstring_bow: {
     character: "ranger",
     name: "Briarstring Bow",
-    summary: "Cheaper rolls and fire arrows",
+    summary: "Longer shots · Cheaper rolls and fire arrows",
     tuning: {
+      arrowDamageBonus: 3,
       arrowLife: 2,
+      pierceDamageMin: 34,
       pierceFocusCost: 29,
       rollFocusCost: 20
     }
@@ -178,18 +186,23 @@ export const equipmentDefs = {
   sentinel_roadwarden_glaive: {
     character: "sentinel",
     name: "Roadwarden Glaive",
-    summary: "Faster, cheaper Moulinet · Shorter thrust",
+    summary: "Longer thrust · +6 Vigor · Quicker Moulinet",
     tuning: {
+      kitManaBonus: 6,
       moulinetVigorCost: 22,
       moulinetCooldown: 1.05,
-      thrustRange: 3.25
+      thrustDamageBonus: 1,
+      thrustRange: 3.8
     }
   },
   sentinel_briarfall_bill: {
     character: "sentinel",
     name: "Briarfall Bill",
-    summary: "Faster, cheaper Pull · Costlier Shove",
+    summary: "Longer Shove stun · Faster Pull · Costlier Shove",
     tuning: {
+      thrustDamageBonus: 3,
+      skewerDamageMin: 58,
+      shoveStun: 0.8,
       hookVigorCost: 19,
       hookCooldown: 5.5,
       shoveVigorCost: 17
@@ -198,9 +211,9 @@ export const equipmentDefs = {
   sentinel_crownring_partisan: {
     character: "sentinel",
     name: "Crownring Partisan",
-    summary: "Long reach · Costlier Shove",
+    summary: "Longer, stronger thrusts · Costlier Shove",
     tuning: {
-      thrustDamageBonus: 1,
+      thrustDamageBonus: 2,
       thrustRange: 4,
       shoveVigorCost: 19,
       skewerDamageMin: 56,
@@ -211,33 +224,33 @@ export const equipmentDefs = {
   [frostKits.knight]: {
     character: "knight",
     name: "Rimeguard Falchion",
-    summary: "+4 Guard per hit · Faster Resolve · −2 slash",
-    tuning: { guardOnSlashHit: 10, resolveCooldown: 11, slashDamageBonus: -2 }
+    summary: "+4 Guard per hit · Faster Resolve",
+    tuning: { guardOnSlashHit: 10, resolveCooldown: 11, slashDamageBonus: 4 }
   },
   [frostKits.wizard]: {
     character: "wizard",
     name: "Rimeglass Staff",
     summary: "+8 Magica · Faster Frostbind · Costlier bolts",
-    tuning: { frostbindCooldown: 3.5, frostbindManaCost: 25, lightningManaCost: 19, kitManaBonus: 8 }
+    tuning: { lightningDamageBonus: 4, frostbindCooldown: 3.5, frostbindManaCost: 20, lightningManaCost: 19, kitManaBonus: 8 }
   },
   [frostKits.ranger]: {
     character: "ranger",
     name: "Snowfin Bow",
-    summary: "Cheaper rolls · Faster Seeker · Slower arrows",
-    tuning: { rollFocusCost: 16, heartseekerCooldown: 3, arrowSpeed: 23 }
+    summary: "Fast arrows · Cheaper rolls · Faster Heartseeker",
+    tuning: { arrowDamageBonus: 4, arrowSpeed: 34, pierceDamageMin: 35, rollFocusCost: 16, heartseekerCooldown: 3 }
   },
   [frostKits.sentinel]: {
     character: "sentinel",
     name: "Glacier Trident",
     summary: "Stronger Shove · Costlier Moulinet",
-    tuning: { shoveDamageMin: 16, shoveVelocity: 9, moulinetVigorCost: 28 }
+    tuning: { thrustDamageBonus: 4, skewerDamageMin: 60, shoveDamageMin: 16, shoveStun: 0.75, shoveVelocity: 9, moulinetVigorCost: 28 }
   },
   wizard_stormcall_rod: {
     character: "wizard",
     name: "Stormcall Rod",
     summary: "Heavy bolts · Weak homing",
     tuning: {
-      lightningDamageBonus: 3,
+      lightningDamageBonus: 2,
       lightningManaCost: 20,
       lightningTurnRate: 0.32,
       stormcrownDamageMin: 46,
@@ -344,6 +357,7 @@ export const defaultCombatTuning = {
   lightningDamageBonus: 0,
   lightningTurnRate: 0.7,
   lightningLife: 2.45,
+  lightningSpeed: 12.8,
   burstManaCost: wizardBurstManaCost,
   burstDamageMin: 16,
   burstDamageSpread: 5,
@@ -351,7 +365,7 @@ export const defaultCombatTuning = {
   arrowDamageMin: 15,
   arrowDamageSpread: 5,
   arrowDamageBonus: 0,
-  arrowSpeed: 26,
+  arrowSpeed: 31,
   arrowLife: 1.5,
   pierceFocusCost: rangerPierceFocusCost,
   pierceDamageMin: 30,
@@ -413,7 +427,7 @@ export const defaultCombatTuning = {
   stormcrownDamageSpread: 7,
   partingFocusCost: 22,
   partingCooldown: 5,
-  partingDamageMin: 14,
+  partingDamageMin: 24,
   partingDamageSpread: 5,
   heartseekerFocusCost: 38,
   heartseekerCooldown: 4,
@@ -498,13 +512,13 @@ export const abilityDescriptions = {
   sweep: "Face the group before swinging. The cut pushes enemies back and interrupts attacks.",
   lightning: "Marks last 3.5 seconds. Repeat bolts deal half damage without refreshing the mark or refunding Magica.",
   burst: "Detonate one or more marks to regain 12 Magica. Raised shields block the stun and protect existing marks.",
-  potion: "Anyone wounded can pick it up. At full health, let it settle and store it in an empty slot.",
+  potion: "Fully heals other players. Your own healing scales with level. At full health, let it settle to store it.",
   frostbind: "Line up foes behind a shield. The bolt pierces the group and holds them in place.",
   stormcrown: "Use it when a shield rises over a mark. The storm breaks the guard and hits a wider circle than Burst.",
   arrow: "Hold to draw, release to fire. Longer pulls hit harder. Stand still for a free shot at gold.",
   roll: "Evade hits for 0.32 seconds. Stop after rolling to finish a full draw.",
-  pierce: "Line up the pack before firing. Each target takes three extra hits from the flames.",
-  parting: "Use it when a foe closes in. Stop on landing to finish a full draw.",
+  pierce: "Stand still and draw fully for extra impact damage. The arrow pierces and burns every foe in its path.",
+  parting: "Hit every foe in front of you within 2.5 m as you leap back. Stop on landing to finish a full draw.",
   heartseeker: "Stop a dangerous windup from range. This fast arrow hits one target.",
   thrust: "Line up several foes. Long hits restore Vigor once per thrust.",
   shove: "Interrupt a swing to expose a gold diamond. Follow with a long thrust.",
@@ -513,34 +527,47 @@ export const abilityDescriptions = {
   skewer: "Line up a group before charging. The lunge staggers every foe it hits."
 };
 
-// A quest or chest grants the weapon to the party. Only the trained
-// portion depends on the wielder's level. Values add to the base kit.
-function trainKits(kits, level, bonuses) {
+// A weapon's level describes its place in progression. Any owned weapon can
+// be equipped. Its rating rises when training activates the combat bonuses.
+export function weaponLevel(kit, heroLevel) {
+  if (kit.upgrade && heroLevel >= kit.upgrade.level) return kit.upgrade.level;
+  return kit.baseLevel ?? kit.level ?? 1;
+}
+
+function trainKits(kits, baseLevel, level, bonuses) {
   for (const [hero, id] of Object.entries(kits)) {
     const [summary, changes] = bonuses[hero];
+    equipmentDefs[id].baseLevel = baseLevel;
     equipmentDefs[id].upgrade = { level, summary, changes };
   }
 }
 
-trainKits(questGear.raiders.kits, 5, {
+// Torren's first reward builds on the entire starter kit. Later rewards
+// specialize in burst damage, mobility and control respectively.
+for (const [hero, id] of Object.entries(questGear.raiders.kits)) {
+  const starter = equipmentDefs[defaultWeaponByCharacter[hero]];
+  equipmentDefs[id].tuning = { ...starter.tuning, ...equipmentDefs[id].tuning };
+}
+
+trainKits(questGear.raiders.kits, 3, 5, {
   knight: ["+2 Guard per slash · +6 max Guard", {guardOnSlashHit:2, kitGuardBonus:6}],
-  wizard: ["−1 bolt cost · +8% base recovery", {lightningManaCost:-1, kitManaRegenMul:.08}],
+  wizard: ["−1 Magica per bolt · +8% base recovery", {lightningManaCost:-1, kitManaRegenMul:.08}],
   ranger: ["+6 Focus · −1s Parting Shot", {kitManaBonus:6, partingCooldown:-1}],
-  sentinel: ["−3 Moulinet cost · −0.15s cooldown", {moulinetVigorCost:-3, moulinetCooldown:-.15}]
+  sentinel: ["−3 Vigor per Moulinet · −0.15s cooldown", {moulinetVigorCost:-3, moulinetCooldown:-.15}]
 });
-trainKits(questGear.briarStalkers.kits, 13, {
+trainKits(questGear.crownringTrial.kits, 7, 13, {
+  knight: ["+1 Slash · +7 Bash damage", {slashDamageBonus:1, bashDamageMin:7}],
+  wizard: ["+1 bolt · +8 Storm damage", {lightningDamageBonus:1, stormcrownDamageMin:8}],
+  ranger: ["+1 arrow · +7 Flaming Arrow damage", {arrowDamageBonus:1, pierceDamageMin:7}],
+  sentinel: ["+1 Thrust · +8 Skewer damage", {thrustDamageBonus:1, skewerDamageMin:8}]
+});
+trainKits(questGear.briarStalkers.kits, 15, 20, {
   knight: ["+4 Bash damage · +2% speed", {bashDamageMin:4, kitMoveSpeedMul:.02}],
   wizard: ["−2 Burst cost · +6 HP", {burstManaCost:-2, kitHealthBonus:6}],
   ranger: ["−2 Roll & Flaming Arrow cost · +8% recovery", {rollFocusCost:-2, pierceFocusCost:-2, kitManaRegenMul:.08}],
-  sentinel: ["−3 Pull cost · −1s cooldown", {hookVigorCost:-3, hookCooldown:-1}]
+  sentinel: ["−3 Vigor per Pull · −1s cooldown", {hookVigorCost:-3, hookCooldown:-1}]
 });
-trainKits(questGear.crownringTrial.kits, 20, {
-  knight: ["+2 Slash · +5 Bash damage", {slashDamageBonus:2, bashDamageMin:5}],
-  wizard: ["+2 bolt · +6 Storm damage", {lightningDamageBonus:2, stormcrownDamageMin:6}],
-  ranger: ["+2 arrow · +5 Flaming Arrow damage", {arrowDamageBonus:2, pierceDamageMin:5}],
-  sentinel: ["+2 Thrust · +6 Skewer damage", {thrustDamageBonus:2, skewerDamageMin:6}]
-});
-trainKits(frostKits, 26, {
+trainKits(frostKits, 21, 26, {
   knight: ["+1s Resolve · +8 Guard", {resolveDuration:1, kitGuardBonus:8}],
   wizard: ["+0.5s Frostbind stun · +8 Magica", {frostbindStun:.5, kitManaBonus:8}],
   ranger: ["+6 Heartseeker damage · +8 Focus", {heartseekerDamageMin:6, kitManaBonus:8}],

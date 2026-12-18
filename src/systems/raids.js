@@ -1,3 +1,4 @@
+import { setEnemyHealth } from "./difficulty.js";
 import { hashString } from "../core/math.js";
 import { caveLayout, cavePoint, layouts, raidSites } from "./caverns.js";
 
@@ -42,6 +43,7 @@ export function tuneCaveFoe(enemy,site,guardian) {
   const health=guardian ? (plan.raid ? 3.2+growth*1.55 : 2.2+plan.index*.32)
     : 1+Math.min(3,plan.index)*.08+growth*.34;
   const rise=Math.max(0,run.veteran-plan.level);
+  enemy.level=plan.level+rise;
   enemy.soloHealth=Math.round(enemy.maxHealth*health+rise*(guardian ? 20 : 3));
   enemy.maxHealth=enemy.health=Math.round(enemy.soloHealth*(guardian ? bossScale(run.size) : 1));
   enemy.damageMul=(enemy.damageMul || 1)*(plan.index===2 ? 1.12 : 1+growth*.24)+rise*.027;
@@ -164,18 +166,15 @@ export function stepRaid(site,dt,party,foes,spawn,blast) {
     }
     return;
   }
-  const max=Math.round(boss.soloHealth*bossScale(run.size));
-  if (max!==boss.maxHealth) {
-    boss.health=Math.max(1,boss.health*max/boss.maxHealth);
-    boss.maxHealth=max;
-  }
+  const base=Math.round(boss.soloHealth*bossScale(run.size));
+  if (base!==(boss.baseMaxHealth ?? boss.maxHealth)) setEnemyHealth(boss,{base});
   const near=party.filter(t=>distance(t.position,boss.position)<26);
   if (!near.length) {
     run.cast=null;
     run.delay=2;
     return;
   }
-  const fraction=boss.health/max;
+  const fraction=boss.health/boss.maxHealth;
   if (run.phase<2 && fraction<=(run.phase===0 ? .68 : .34)) {
     run.phase++;
     run.delay=0;

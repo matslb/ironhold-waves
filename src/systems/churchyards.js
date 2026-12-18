@@ -101,6 +101,9 @@ const cube = new THREE.BoxGeometry().toNonIndexed().attributes.position;
 const gem = new THREE.OctahedronGeometry().attributes.position;
 const roof = new THREE.ConeGeometry(1,1,6).toNonIndexed().attributes.position;
 
+const sideWall = 5, rearWall = -4.45, gate = 4.3;
+const pathEdge = 1.38, edgingWidth = .29;
+
 // Bake all the stonework and flowers into a single draw. The lantern panes
 // use a second unlit draw, so they keep their warmth through dusk.
 function buildPlot(site, ground, collider, materials) {
@@ -148,7 +151,7 @@ function buildPlot(site, ground, collider, materials) {
   for (let i=0;i<count;i++) {
     const v = -4+(i+.5)*step;
     flags(0,v,2.35,step-.038,i%3 ? 0xb79c79 : 0xc5ae90);
-    for (const side of [-1,1]) flags(side*1.38,v,.29,step-.055,i%2 ? ash : stone);
+    for (const side of [-1,1]) flags(side*pathEdge,v,edgingWidth,step-.055,i%2 ? ash : stone);
   }
 
   function lantern(u,y,v) {
@@ -190,15 +193,15 @@ function buildPlot(site, ground, collider, materials) {
     solid(u,v,.74,.42);
   }
 
-  const gate = 4.3, foot = Math.max(height(-2.48,gate),height(2.48,gate),height(0,gate));
+  const foot = Math.max(height(-2.48,gate),height(2.48,gate),height(0,gate));
   for (const s of [-1,1]) {
     // Short individual coping stones follow changes in the terrain.
     for (let i=0;i<9;i++) {
-      const v = i-4, y = height(s*5,v);
-      box(s*5,y-.08,v,.53,1.42,1.04,ash);
-      box(s*5,y+.63,v,.72,.2,1.04,i%2 ? stone : ivory);
+      const v = i-4, y = height(s*sideWall,v);
+      box(s*sideWall,y-.08,v,.53,1.42,1.04,ash);
+      box(s*sideWall,y+.63,v,.72,.2,1.04,i%2 ? stone : ivory);
     }
-    solid(s*5,0,.32,4.55);
+    solid(s*sideWall,0,.32,4.55);
     for (let i=0;i<3;i++) {
       const u = s*(3.22+i*.78), y = height(u,gate);
       box(u,y,gate,.81,1.6,.62,ash);
@@ -216,20 +219,20 @@ function buildPlot(site, ground, collider, materials) {
       lantern(u,foot+1.7,gate+side*.77);
     }
     lantern(s*3.92,height(s*3.92,-4.39)+.84,-4.39);
-    const rear = height(s*5,-4.45);
-    box(s*5,rear+.87,-4.45,.39,2.08,.39,0x5b4635);
+    const rear = height(s*sideWall,rearWall);
+    box(s*sideWall,rear+.87,rearWall,.39,2.08,.39,0x5b4635);
     for (let i=0;i<3;i++) {
       const r = .94-i*.17;
-      stamp(roof,s*5,rear+2.7+i*1.09,-4.45,r,2.16,r,[0x285858,0x347061,0x509367][i]);
+      stamp(roof,s*sideWall,rear+2.7+i*1.09,rearWall,r,2.16,r,[0x285858,0x347061,0x509367][i]);
     }
     // Keep the rear entrance open. A wall across the aisle would fill
     // the lower part of the revival camera's view of the hero.
     for (let i=3;i<=4;i++) {
-      const x = s*i*1.04, y = height(x,-4.45);
-      box(x,y,-4.45,1.09,1.58,.56,ash);
-      box(x,y+.82,-4.45,1.1,.22,.71,stone);
+      const x = s*i*1.04, y = height(x,rearWall);
+      box(x,y,rearWall,1.09,1.58,.56,ash);
+      box(x,y+.82,rearWall,1.1,.22,.71,stone);
     }
-    solid(s*3.64,-4.45,1.1,.35);
+    solid(s*3.64,rearWall,1.1,.35);
   }
   // Radial stone arch with a sun seal facing both road and courtyard.
   for (let i=0;i<15;i++) {
@@ -279,6 +282,19 @@ export function buildChurchyards(group, { world, ground, blocked, collider }) {
     return nearest;
   }
 
+  // The scenery buffer extends beyond the walls. Only the yard itself and
+  // its paved walk to the road shelter a traveller from new encounters.
+  function contains(x,z) {
+    for (const site of sites) {
+      const dx = x-site.x, dz = z-site.z;
+      const v = dx*site.fx + dz*site.fz;
+      if (v < rearWall || v > site.depth) continue;
+      const u = Math.abs(dx*site.fz - dz*site.fx);
+      if (u <= (v <= gate ? sideWall : pathEdge + edgingWidth/2)) return true;
+    }
+    return false;
+  }
+
   function reserved(x,z,radius=8.5) {
     for (const site of sites) {
       const dx = x-site.x, dz = z-site.z;
@@ -303,5 +319,5 @@ export function buildChurchyards(group, { world, ground, blocked, collider }) {
   }
 
   update(world.spawn);
-  return { root, sites, find, reserved, update, dispose };
+  return { root, sites, find, contains, reserved, update, dispose };
 }

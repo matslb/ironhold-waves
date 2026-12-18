@@ -1,3 +1,4 @@
+import { ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME } from "../config/gameplay.js";
 import { charts, stars } from "./moonwake.js";
 import { stagTrails } from "./wildQuests.js";
 
@@ -30,12 +31,20 @@ export function mountUnlocked(save,id) {
   return !!save[id+"Unlocked"];
 }
 
+const fittedSpeed = 11.2;
+const speedBonus = Math.round((fittedSpeed / mounts.horse.speed - 1) * 100);
+export const roadwardenTack = {
+  id: ROADWARDEN_TACK_ID, name: ROADWARDEN_TACK_NAME,
+  summary: "+" + speedBonus + "% horse speed",
+  detail: mounts.horse.speed + " → " + fittedSpeed + " m/s"
+};
+
 export function mountQuality(id,tack) {
-  return (id==="horse" && tack ? "+8% speed · " : "") + mounts[id].quality;
+  return (id==="horse" && tack ? "+" + speedBonus + "% speed · " : "") + mounts[id].quality;
 }
 
 export function rideSpeed(id,tack,terrain) {
   const mount=mounts[id];
-  const speed=id==="horse" && tack ? 11.2 : mount.speed;
+  const speed=id==="horse" && tack ? fittedSpeed : mount.speed;
   return mount.bonus && terrain===mount.terrain ? speed*(1+mount.bonus) : speed;
 }

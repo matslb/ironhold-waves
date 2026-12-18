@@ -1,3 +1,4 @@
+import { createDifficulty } from "../src/systems/difficulty.js";
 import {barding} from "../src/systems/market.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,7 @@ import { PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY } from "../src/config/gameplay.js"
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const names = [
   "assignFireballId", "upsertFireballSnapshot", "createFireballVisual", "fireballVariantStyle", "serializeFireballState",
-  "combatKey", "combatTargets", "combatTargetById", "arenaListIncludes", "nearestCombatTarget", "horizontalDistanceSq",
+  "combatKey", "combatTargets", "combatTargetById", "arenaListIncludes", "canPursueTarget", "nearestCombatTarget", "horizontalDistanceSq",
   "enemyCombatResetRadius", "enemyHasNearbyLivingCombatTarget", "enemyIsCombatEngaged",
   "resetAbandonedEnemyCombat", "maybeResetAbandonedEnemyCombat", "serializeEnemyState", "netRound",
   "applyEnemySnapshot", "advanceRemoteAttack", "applyCombatTargetDamage", "handlePlayerDamageMessage",
@@ -37,8 +38,9 @@ function peer(id = "host", inRing = false) {
   const online = { localId: id, hostId: "host", role: id === "host" ? "host" : "join", kickedIds: new Set(),
     combatRules: ["coop", 0], remotePlayers: new Map(id === "host" ? [["guest", guest]] : []) };
   const questDialog = { hidden: true };
+  const difficulty = createDifficulty(online, "hard", {render:noop, save:noop, publish:noop});
   const env = {
-    roomHealthAfterHit, receivedRoomCombat, roomCombatant: () => !game.protected,
+    difficulty, roomHealthAfterHit, receivedRoomCombat, roomCombatant: () => !game.protected,
     questDialog, closeQuestDialog: () => { questDialog.hidden = true; },
     wallBetween: () => false,
     THREE, barding, tickEnemyCombat, PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY, RIPOSTE_TIME, player, online, game,
@@ -58,7 +60,7 @@ function peer(id = "host", inRing = false) {
   };
   const api = new Function(...Object.keys(env), telegraphs + "\n" + functions +
     "\nreturn { " + names.join(",") + " };")(...Object.values(env));
-  return { ...api, game, ring, guest, player, sent, impacts, online, questDialog };
+  return { ...api, difficulty, game, ring, guest, player, sent, impacts, online, questDialog };
 }
 
 test("terrain height and lobby positions do not divert a telegraphed attack", () => {
@@ -285,4 +287,47 @@ test("the guest keeps the newest host rule and only applies current, host-approv
   strike("host", 3);
   assert.equal(client.player.health, 0);
   assert.equal(client.impacts.at(-1).defeat.mode, "pvp");
+});
+
+test("enemy hits scale once for the host and guest, including guard loss, arena and sky", () => {
+  for (const [mode, hp] of [["easy",13], ["medium",17], ["hard",20], ["veryHard",25]]) {
+    for (const inRing of [false,true]) {
+      for (const block of [false,true]) {
+        const host = peer("host", inRing), client = peer("guest", inRing);
+        host.difficulty.choose(mode);
+        client.handleOnlineMessage({kind:"difficulty", id:"host", difficulty:host.difficulty.rule});
+        host.player.blocking = client.player.blocking = block;
+        for (const id of ["host","guest"]) {
+          host.applyCombatTargetDamage(host.combatTargetById(id),20,20,vector(0,0,1),0,0);
+        }
+        const hit = host.sent.find(m => m.kind === "playerDamage");
+        assert.equal(hit.damage,hp);
+        assert.equal(hit.guardDamage,hp);
+        client.handleOnlineMessage(hit);
+        for (const f of [host,client]) {
+          assert.equal(f.player.health,80-(block ? Math.ceil(hp*.18) : hp));
+          assert.equal(f.player.guard,40-(block ? hp : 0));
+        }
+      }
+    }
+    const flyer = peer("guest");
+    flyer.handleOnlineMessage({kind:"difficulty",id:"host",difficulty:[mode,1]});
+    flyer.game.exploration.sky = {air:{y:50}};
+    flyer.applyCombatTargetDamage({local:true},20,26,vector(1),0,0,true);
+    assert.equal(flyer.player.health,80-hp);
+  }
+});
+
+test("player attacks stay unchanged at every enemy difficulty", () => {
+  for (const mode of ["easy","medium","hard","veryHard"]) {
+    for (const rule of ["friendly","pvp"]) {
+      const f = peer("guest");
+      f.online.combatRules = [rule,1];
+      f.handleOnlineMessage({kind:"difficulty",id:"host",difficulty:[mode,1]});
+      f.handleOnlineMessage({id:"host",kind:"playerDamage",targetId:"guest",damage:20,
+        playerCombat:{revision:1, attacker:"host"}});
+      // Friendly fire is capped at 15% of max HP, PvP at 28%.
+      assert.equal(f.player.health,rule === "friendly" ? 68 : 60);
+    }
+  }
 });

@@ -4,7 +4,7 @@ import { defaultWeaponByCharacter, equipmentDefs, defaultCombatTuning } from "..
 import { marketKits, kitColors } from "../src/content/marketKits.js";
 import { helpSourceLabels } from "../src/content/help.js";
 import { marketState, tradeItem, readPurse } from "../src/systems/market.js";
-import { resolveStrike, resolveCrest } from "../src/systems/combat.js";
+import { resolveStrike, resolveCrest, rollDamage } from "../src/systems/combat.js";
 import { resolveKitStrike, tickKitStatus } from "../src/systems/kitCombat.js";
 
 const foe = (x=0) => ({health:130, maxHealth:130, position:{x,z:0}, group:{position:{x,y:1,z:0}},
@@ -37,8 +37,15 @@ for (const [character,weapon] of Object.entries(defaultWeaponByCharacter)) {
     assert.equal(state.equippedName,equipmentDefs[weapon].name);
     const kits = state.items.filter(it=>it.category==="Kits");
     assert.deepEqual(kits.map(kit=>kit.affix),Object.keys(kitColors));
+    assert.deepEqual(kits.map(kit => kit.level), [4,6,10,12,14,16,18,22,24,28]);
+    const baseHit = kit => rollDamage(primary[character], {...defaultCombatTuning, ...kit.tuning}, () => .5);
+    const starterHit = baseHit(equipmentDefs[weapon]);
     for (const kit of kits) {
+      assert.equal(kit.level, kit.weaponLevel);
+      assert.ok(baseHit(marketKits[kit.id]) >= starterHit, kit.id);
+      if (kit.level >= 12) assert.ok(baseHit(marketKits[kit.id]) >= starterHit + 2, kit.id);
       assert.ok(kit.detail && kit.summary && kit.character === character);
+      assert.equal(kit.weaponLevel, marketKits[kit.id].level);
       assert.equal(helpSourceLabels[kit.id],"Market");
       assert.equal(tradeItem(purse,kit.id,{...context,character:"other"}),null);
       assert.equal(tradeItem(purse,kit.id,{...context,busy:true}),null);
@@ -104,6 +111,32 @@ for (const [character,weapon] of Object.entries(defaultWeaponByCharacter)) {
     }
   });
 }
+
+test("the shop retains weapon ratings when stock is locked, affordable, owned or equipped", () => {
+  const purse = readPurse({balance:300});
+  const context = {character:"knight", weapon:"knight_arming_sword", level:1};
+  const preview = () => marketState(purse,context).items.find(item => item.id === "knight_storm");
+  assert.equal(preview().weaponLevel, 10);
+  assert.equal(preview().blocked, "Requires hero Lv 10");
+  context.level = 10;
+  assert.equal(preview().weaponLevel, 10);
+  assert.equal(preview().locked, false);
+  tradeItem(purse,"knight_storm",context);
+  assert.equal(preview().owned, true);
+  assert.equal(preview().weaponLevel, 10);
+  context.weapon = "knight_storm";
+  assert.equal(preview().equipped, true);
+  assert.equal(preview().weaponLevel, 10);
+  assert.ok(marketState(purse,context).items.filter(item => item.category !== "Kits")
+    .every(item => item.weaponLevel === undefined));
+});
+
+test("Kestrel and Thunderedge trigger at the distances shown on their cards", () => {
+  assert.equal(hit("knight_gale",foe(),{distance:2}).guard,10);
+  assert.equal(hit("knight_gale",foe(),{distance:2.01}).guard,6);
+  assert.equal(hit("knight_storm",foe(),{nearby:[foe(5)]}).label,"Arc +10");
+  assert.equal(hit("knight_storm",foe(),{nearby:[foe(5.01)]}).other,undefined);
+});
 
 test("combos belong to one player, expire on time and cannot be spent twice",()=>{
   const e=foe();

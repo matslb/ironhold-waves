@@ -1,3 +1,4 @@
+import { ARC_DAMAGE } from "../content/marketKits.js";
 import { Vector3 } from "../vendor/three-0.160.0.module.min.js";
 import { resolveStrike, tickEnemyCombat } from "./combat.js";
 import { resolveKitStrike, tickKitStatus } from "./kitCombat.js";
@@ -16,7 +17,7 @@ export function islandCombat(site,origin,events) {
     // during a fight. Other transient effects end on remount.
     return {beast,radius,height,type:beast.type,position,group:{position},velocity:new Vector3(),
       get dawn(){return beast.dawn;}, set dawn(ids){beast.dawn=ids;},
-      get health(){return beast.hp;}, maxHealth:beast.health, get dead(){return !beast.hp;}};
+      get health(){return beast.hp;}, get maxHealth(){return beast.health;}, get dead(){return !beast.hp;}};
   }) : [];
   const world={
     enemies:targets, active:()=>true, wallBetween:()=>false,
@@ -52,7 +53,7 @@ export function islandCombat(site,origin,events) {
     if (!attacking(b)) enemy.velocity.addScaledVector(direction,push);
     if (attack.action==="pierce") world.ignite(enemy,attack.tuning);
     hit(enemy,reward.damage,reward);
-    if (arc) hit(arc,10);
+    if (arc) hit(arc,ARC_DAMAGE);
   }
   function update(dt) {
     for (const enemy of targets) {

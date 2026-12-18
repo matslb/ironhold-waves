@@ -7,6 +7,8 @@ const valid = k => Number.isInteger(k) && k >= 0 && k < 10000 &&
 const tileCount = Array.from({length:10000}, (_,k)=>k).filter(valid).length;
 export function survey(saved, seed) {
   const tiles = new Set(seed && saved?.seed === seed && Array.isArray(saved.tiles) ? saved.tiles.filter(valid) : []);
+  const pending = [];
+  let mask, maskWidth, maskScale, maskDpr;
   const known = (x,z) => {
     const i=Math.round(x/size), j=Math.round(z/size);
     return Math.hypot(i,j)<=valleyRadius/size && tiles.has(cell(i,j));
@@ -18,7 +20,10 @@ export function survey(saved, seed) {
         // Overlapping the edge with a large survey must not wrap a row.
         if (Math.abs(j)>valleyRadius/size) continue;
         const k = cell(i,j);
-        if (valid(k) && (x-i*size)**2 + (z-j*size)**2 <= radius**2) tiles.add(k);
+        if (!tiles.has(k) && valid(k) && (x-i*size)**2 + (z-j*size)**2 <= radius**2) {
+          tiles.add(k);
+          if (mask) pending.push(k);
+        }
       }
     }
     return tiles.size - before;
@@ -33,12 +38,15 @@ export function survey(saved, seed) {
   const count = () => tiles.size;
   const percent = () => Math.min(100, Math.floor(100 * count() / tileCount));
   const save = () => ({ seed, tiles: Array.from(tiles) });
-  let mask, lastCount = -1;
   // This opaque layer also covers quest circles, city plans and undiscovered
   // POIs. Friends and the selected bearing are drawn over the finished atlas.
   function cover(ctx, width, scale, dpr) {
-    if (!mask || mask.width !== width*dpr || lastCount !== count()) {
+    const rebuild = !mask || width !== maskWidth || scale !== maskScale || dpr !== maskDpr;
+    if (rebuild) {
       mask ||= document.createElement("canvas");
+      maskWidth = width;
+      maskScale = scale;
+      maskDpr = dpr;
       mask.width = mask.height = width*dpr;
       const c = mask.getContext("2d"), centre = width/2;
       c.setTransform(dpr,0,0,dpr,centre*dpr,centre*dpr);
@@ -52,16 +60,21 @@ export function survey(saved, seed) {
         c.lineTo(i+centre,centre);
       }
       c.stroke();
+    }
+    // Surveyed tiles only accumulate, so each discovery can erase just
+    // the new circles from the existing fog.
+    if (rebuild || pending.length) {
+      const c = mask.getContext("2d");
       c.globalCompositeOperation = "destination-out";
       c.beginPath();
-      for (const k of tiles) {
+      for (const k of rebuild ? tiles : pending) {
         const x = (Math.floor(k/100)-50)*size*scale, z = (k%100-50)*size*scale;
         const r = size*scale*.94;
         c.moveTo(x+r,z);
         c.arc(x,z,r,0,Math.PI*2);
       }
       c.fill();
-      lastCount = count();
+      pending.length = 0;
     }
     ctx.drawImage(mask,0,0,width,width);
   }

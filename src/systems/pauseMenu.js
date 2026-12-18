@@ -64,7 +64,7 @@ export function createPauseMenu(doc, { exit, yieldTrial, journal, scores, help }
     const node = byId(id);
     if (node.hidden !== !visible) node.hidden = !visible;
   };
-  const sections = ["playSettings", "pauseParty", "pauseConfirm"];
+  const sections = ["pauseParty", "pauseConfirm"];
   let from, action, state;
   function open(id, title, trigger) {
     from = trigger;
@@ -93,7 +93,6 @@ export function createPauseMenu(doc, { exit, yieldTrial, journal, scores, help }
     text("pauseAccept", label);
     open("pauseConfirm", label + "?", trigger);
   }
-  byId("pauseSettings").onclick = e => open("playSettings", "Settings", e.currentTarget);
   byId("pausePlayers").onclick = e => open("pauseParty", "Players", e.currentTarget);
   byId("pauseBack").onclick = back;
   byId("pauseHelp").onclick = help;

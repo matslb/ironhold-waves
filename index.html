@@ -34,6 +34,8 @@
   <link rel="stylesheet" href="styles/pause.css">
   <link rel="stylesheet" href="styles/handheld.css">
   <link rel="stylesheet" href="styles/desktop.css">
+  <link rel="stylesheet" href="styles/crownring.css">
+  <link rel="stylesheet" href="styles/settings.css">
 </head>
 <body>
   <div id="game"></div>
@@ -114,6 +116,7 @@
     </div>
   </dialog>
   <div id="hud">
+    <span id="frameRate" hidden></span>
     <div id="crownGain" role="status" hidden></div>
     <div id="doorHint" hidden></div>
     <div class="topbar">
@@ -151,7 +154,6 @@
         <div id="combatCue" hidden><span></span><i></i></div>
         <div id="trialReadout" hidden></div>
         <div id="roomCombatHud" hidden role="status"></div>
-        <div id="handheldActivity" hidden></div>
       </section>
 
       <div id="banner" class="panel" role="status"></div>
@@ -175,6 +177,11 @@
     <div id="incomingHit" aria-hidden="true"></div>
     <div id="defenseNotice" role="status"></div>
     <div id="navigation">
+      <div id="crownringHud" role="status" hidden>
+        <strong id="ringWave"></strong>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path/></svg>
+        <span id="ringSigil"></span>
+      </div>
       <div id="compass" hidden>
         <svg id="compassArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 21 22 12 17 3 22Z"/></svg>
         <svg id="hoofprint" viewBox="0 0 24 24" aria-hidden="true">
@@ -245,12 +252,12 @@
     <section class="potion-inventory panel" id="potionInventory" hidden aria-label="Stored potions">
       <div class="potion-inventory-head">
         <span>Potions</span>
-        <strong>1</strong>
+        <strong>H</strong>
       </div>
       <div class="potion-slots" id="potionSlots"></div>
       <div class="herb-readout" id="herbReadout" hidden>
         <span>Herbs</span>
-        <strong id="herbCountText">0/9</strong>
+        <strong id="herbCountText">0/10</strong>
       </div>
     </section>
 
@@ -375,17 +382,24 @@
     <div class="bell-sheet">
       <header><span id="bellRecord"></span><span id="bellVitals"></span></header>
       <div class="bell-kicker" id="bellKicker"></div>
-      <h2 id="bellTitle"></h2>
+      <h2 id="bellTitle" aria-live="polite"></h2>
+      <div id="waveCountdown" hidden>
+        <div role="timer"><span id="nextWaveLabel"></span> <strong id="waveSeconds"></strong></div>
+        <div class="bell-track" aria-hidden="true"><i></i></div>
+      </div>
       <div id="bellRoster"></div>
       <p id="bellHint"></p>
       <label class="bell-oath"><input id="bloodOath" type="checkbox">
         <strong>Blood oath</strong> <span>Rear spider &amp; 15% faster foes</span><b id="oathValue"></b>
       </label>
-      <div class="draft-tools">
-        <p id="bellLoadout"></p>
-        <button type="button" id="redraw" class="secondary" hidden></button>
+      <div id="sigilChoice">
+        <div class="draft-tools">
+          <button type="button" id="keepSigil" hidden></button>
+          <p id="bellLoadout"></p>
+          <button type="button" id="redraw" class="secondary" hidden></button>
+        </div>
+        <div id="sigilCards"></div>
       </div>
-      <div id="sigilCards"></div>
       <footer>
         <div><strong id="bellEarnings"></strong><p id="bellRisk"></p></div>
         <button id="bankTrial" class="secondary" type="button">Leave</button>
@@ -393,22 +407,149 @@
     </div>
   </section>
 
+  <dialog id="playSettings" aria-labelledby="settingsHeading">
+    <header class="settings-header">
+      <h2 id="settingsHeading">Settings</h2>
+      <span id="pauseLiveNote"></span>
+      <button type="button" id="settingsDone">Done</button>
+    </header>
+    <nav aria-label="Settings sections" role="tablist">
+      <button id="gameplayTab" type="button" role="tab" aria-selected="true" aria-controls="gameplayPanel">Gameplay</button>
+      <button id="graphicsTab" type="button" role="tab" aria-selected="false" aria-controls="graphicsPanel" tabindex="-1">Graphics</button>
+      <button id="audioTab" type="button" role="tab" aria-selected="false" aria-controls="soundPanel" tabindex="-1">Audio</button>
+      <button id="controlsTab" type="button" role="tab" aria-selected="false" aria-controls="controlsPanel" tabindex="-1">Controls</button>
+    </nav>
+    <div class="settings-scroll">
+      <section id="gameplayPanel" role="tabpanel" aria-labelledby="gameplayTab">
+        <fieldset aria-describedby="difficultyHelp difficultyNote">
+          <legend>Combat difficulty</legend>
+          <p id="difficultyHelp">Changes enemy health and damage to you and your Guard. PvP is unchanged.</p>
+          <div class="difficulty-options">
+            <button type="button" data-difficulty="easy" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 36 40"><path d="M18 3 32 8v11q0 10-14 18Q4 29 4 19V8Z M11 22l7-5 7 5"/></svg>
+              <span><strong>Easy</strong>−35% damage · −15% HP</span>
+            </button>
+            <button type="button" data-difficulty="medium" aria-pressed="true">
+              <svg aria-hidden="true" viewBox="0 0 36 40"><path d="M18 3 32 8v11q0 10-14 18Q4 29 4 19V8Z M11 18l7-5 7 5 M11 25l7-5 7 5"/></svg>
+              <span><strong>Medium</strong>−15% damage · −7% HP</span>
+            </button>
+            <button type="button" data-difficulty="hard" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 36 40"><path d="M18 3 32 8v11q0 10-14 18Q4 29 4 19V8Z M11 15l7-5 7 5 M11 22l7-5 7 5 M11 29l7-5 7 5"/></svg>
+              <span><strong>Hard</strong>Original damage and HP</span>
+            </button>
+            <button type="button" data-difficulty="veryHard" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 36 40"><path d="M18 3 32 8v11q0 10-14 18Q4 29 4 19V8Z M11 13l7-5 7 5 M11 19l7-5 7 5 M11 25l7-5 7 5 M12 30l6-4 6 4"/></svg>
+              <span><strong>Very Hard</strong>+25% damage · +10% HP</span>
+            </button>
+          </div>
+          <p id="difficultyNote" role="status"></p>
+        </fieldset>
+      </section>
+      <section id="graphicsPanel" role="tabpanel" aria-labelledby="graphicsTab" hidden>
+        <div class="quality-row" role="group" aria-labelledby="qualityHeading">
+          <div><h3 id="qualityHeading">Quality preset</h3><span id="customProfile" hidden>Custom</span></div>
+          <button type="button" data-preset="performance" aria-pressed="false">Performance</button>
+          <button type="button" data-preset="balanced" aria-pressed="false">Balanced</button>
+          <button type="button" data-preset="high" aria-pressed="false">High</button>
+        </div>
+        <div class="graphics-columns">
+          <fieldset>
+            <legend><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="1"/><path d="M7 21h10m-5-4v4"/></svg>Display</legend>
+            <label><span>Render scale<small id="renderSize"></small></span>
+              <select data-graphics="scale" aria-label="Render scale" aria-describedby="renderSize"></select>
+            </label>
+            <label>Frame rate limit <select data-graphics="fpsLimit"></select></label>
+            <label>Field of view <input type="range" min="50" max="74" step="1" data-graphics="fov" id="fieldOfView"><output for="fieldOfView"></output></label>
+            <label>Brightness <input type="range" min="60" max="140" step="1" data-graphics="brightness" id="brightness"><output for="brightness"></output></label>
+            <label>Sharpening <select data-graphics="sharpen"></select></label>
+            <label>Show FPS <input type="checkbox" data-graphics="showFps"></label>
+            <button class="secondary" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
+            <p id="settingsFullscreenHint" class="fullscreen-hint" hidden role="status"></p>
+          </fieldset>
+          <fieldset>
+            <legend><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m1 20 9-16 5 9 3-5 5 12H1ZM6 11l3 1 2-2 3 2m1 1 4 7"/></svg>World detail</legend>
+            <label>Shadows <select data-graphics="shadows"></select></label>
+            <label>View distance <select data-graphics="distance"></select></label>
+            <label>Ground cover <select data-graphics="grass"></select></label>
+            <label>Texture filtering <select data-graphics="filter"></select></label>
+            <label>Ambient occlusion <select data-graphics="occlusion"></select></label>
+            <label>Ink outlines <select data-graphics="ink"></select></label>
+            <label>Anti-aliasing <select data-graphics="aa"></select></label>
+          </fieldset>
+        </div>
+        <div class="settings-footer">
+          <div><span id="graphicsTip"></span><span id="graphicsNote" role="status"></span></div>
+          <button type="button" class="secondary" id="resetGraphics">Reset graphics</button>
+        </div>
+      </section>
+      <section id="soundPanel" role="tabpanel" aria-labelledby="audioTab" hidden>
+        <fieldset id="mix">
+          <legend>Sound <button id="mixMute" class="secondary" type="button" aria-pressed="false">Mute</button></legend>
+          <label>Master <input id="masterVolume" type="range" min="0" max="100" step="5" value="100"><output for="masterVolume"></output></label>
+          <label>Music <input id="musicVolume" type="range" min="0" max="100" step="5" value="75"><output for="musicVolume"></output></label>
+          <label>Ambience <input id="ambienceVolume" type="range" min="0" max="100" step="5" value="75"><output for="ambienceVolume"></output></label>
+          <label>Effects <input id="sfxVolume" type="range" min="0" max="100" step="5" value="75"><output for="sfxVolume"></output></label>
+          <label>Voices <input id="voiceVolume" type="range" min="0" max="100" step="5" value="80"><output for="voiceVolume"></output></label>
+        </fieldset>
+      </section>
+      <section id="controlsPanel" role="tabpanel" aria-labelledby="controlsTab" hidden>
+        <fieldset><legend>Controls</legend>
+          <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
+          <label>Controller prompts
+            <select id="controllerPrompts">
+              <option value="auto">Auto</option>
+              <option value="xbox">Xbox</option>
+              <option value="ps4">PlayStation 4</option>
+              <option value="ps5">PlayStation 5</option>
+            </select>
+          </label>
+          <label>First person <input type="checkbox" id="firstPersonMode" aria-keyshortcuts="V P"></label>
+          <label>Reduce motion <input type="checkbox" id="quietMotion"></label>
+        </fieldset>
+        <fieldset id="cameraControls">
+          <legend>Third-person camera</legend>
+          <div class="camera-presets" role="group" aria-label="Camera distance presets">
+            <button type="button" data-camera-distance="65">Close</button>
+            <button type="button" data-camera-distance="100">Standard</button>
+            <button type="button" data-camera-distance="135">Far</button>
+          </div>
+          <label>Distance <input type="range" id="cameraDistance" min="65" max="135" step="1" value="65" aria-describedby="cameraDistanceHint"><output for="cameraDistance" id="cameraDistanceValue">65%</output></label>
+          <p id="cameraDistanceHint">Use the mouse wheel while playing to zoom in or out.</p>
+        </fieldset>
+      </section>
+    </div>
+  </dialog>
   <div id="overlay" data-phase="landing" aria-busy="true">
-    <button type="button" id="saveAccount" hidden aria-haspopup="dialog">
-      <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M8 20H6a5 5 0 0 1-1-10 8 8 0 0 1 15.6-1.6A6 6 0 0 1 21 20h-1M14 22V10m-5 5 5-5 5 5"/></svg>
-      <span>Cloud saves</span>
-    </button>
     <dialog id="saveDialog" aria-labelledby="saveHeading">
-      <h2 id="saveHeading">Cloud saves</h2>
+      <h2 id="saveHeading">Cloud save account</h2>
       <strong id="saveIdentity"></strong>
       <p id="saveInfo"></p>
-      <label id="guestOption" hidden><input id="copyGuest" type="checkbox" checked> Copy my guest journey if the cloud is empty</label>
+      <label id="guestOption" hidden><input id="copyGuest" type="checkbox"> Copy my guest journey if the selected slot is empty</label>
       <div id="saveChoices" hidden>
-        <button id="keepCloud" type="button">Keep cloud save<small id="cloudSummary"></small></button>
-        <button id="keepDevice" class="secondary" type="button">Keep this device’s save<small id="deviceSummary"></small></button>
+        <button id="keepCloud" class="secondary" type="button">Use cloud version<small id="cloudSummary"></small></button>
+        <button id="keepDevice" class="secondary" type="button">Use device version<small id="deviceSummary"></small></button>
+        <div id="confirmSaveChoice" hidden>
+          <p id="saveChoiceWarning"></p>
+          <button id="applySaveChoice" type="button">Confirm replacement</button>
+          <button id="cancelSaveChoice" class="secondary" type="button">Cancel</button>
+        </div>
       </div>
       <button id="googleLogin" type="button" disabled>Sign in with Google</button>
+      <ul id="manageSaveSlots" aria-label="Saved journeys" hidden></ul>
+      <section id="deleteSavePrompt" aria-labelledby="deleteSaveWarning" hidden>
+        <h3 id="deleteSaveWarning"></h3>
+        <p id="deleteSaveDetail"></p>
+        <div class="save-actions">
+          <button id="cancelDeleteSlot" class="secondary" type="button">Cancel</button>
+          <button id="confirmDeleteSlot" class="danger-action" type="button">Delete save</button>
+        </div>
+      </section>
       <div id="saveNotice" role="status"></div>
+      <button class="secondary" id="saveNow" type="button" hidden>
+        <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M8 20H6a5 5 0 0 1-1-10 8 8 0 0 1 15.6-1.6A6 6 0 0 1 21 20h-1M14 22V10m-5 5 5-5 5 5"/></svg>
+        <span aria-live="polite">Save to cloud</span>
+      </button>
+
       <div class="save-actions">
         <button id="cloudLogout" class="secondary" type="button" hidden>Sign out</button>
         <button id="retrySave" class="secondary" type="button" hidden>Retry</button>
@@ -444,28 +585,43 @@
       <div class="session-select" id="sessionSelect" aria-label="Session action" hidden>
         <button class="session-card" id="resumeGameButton" type="button" hidden>
           <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 5v22l17-11z"/></svg>
-          <strong>Continue</strong>
+          <strong id="resumeGameTitle">Continue</strong>
           <span id="resumeGameSummary"></span>
         </button>
         <button class="session-card" id="startSessionButton" type="button">
           <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m5 27 7-7m-6-3 9 9M10 19 23 5l5-1-1 5-14 13M4 25l3 3"/></svg>
-          <strong>New journey</strong>
-          <span>Choose a hero and set out solo</span>
+          <strong id="startJourneyTitle">New journey</strong>
+          <span id="startJourneySummary">Choose a hero and set out solo</span>
         </button>
-        <button class="session-card" id="hostSessionButton" type="button">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 28V4m0 2c7-6 13 4 21-1l-3 7 3 6c-8 5-14-5-21 0M2 28h9"/></svg>
-          <strong>Host a room</strong>
-          <span id="hostSummary">Invite friends to your world</span>
-        </button>
-        <button class="session-card" id="joinSessionButton" type="button">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="10" r="5"/><path d="M3 26v-2a9 8 0 0 1 18 0v2M21 5a5 5 0 0 1 0 10m3 3q5 2 5 8"/></svg>
-          <strong>Join a room</strong>
-          <span>Enter a four-digit room code</span>
-        </button>
-        <button class="secondary" id="saveNow" type="button" hidden>
-          <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M8 20H6a5 5 0 0 1-1-10 8 8 0 0 1 15.6-1.6A6 6 0 0 1 21 20h-1M14 22V10m-5 5 5-5 5 5"/></svg>
-          <span aria-live="polite">Save to cloud</span>
-        </button>
+        <section id="titleSaves" aria-labelledby="titleSaveHeading" hidden>
+          <header>
+            <div class="save-identity">
+              <h2 id="titleSaveHeading">Guest save</h2>
+              <span id="guestSaveLocation">On this device</span>
+            </div>
+            <div class="title-account-actions">
+              <button type="button" id="manageGuestSave" class="secondary" hidden aria-haspopup="dialog">Manage</button>
+              <button type="button" id="saveAccount" class="secondary" hidden aria-haspopup="dialog">Sign in</button>
+            </div>
+          </header>
+          <div id="saveSlots" role="group" aria-label="Cloud save slots" hidden></div>
+          <p id="titleSaveStatus" role="status" hidden></p>
+        </section>
+        <section class="title-multiplayer" aria-labelledby="multiplayerHeading">
+          <h2 id="multiplayerHeading">Multiplayer</h2>
+          <div>
+            <button class="session-card" id="hostSessionButton" type="button">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 28V4m0 2c7-6 13 4 21-1l-3 7 3 6c-8 5-14-5-21 0M2 28h9"/></svg>
+              <strong>Host room</strong>
+              <span id="hostSummary">Invite friends to your world</span>
+            </button>
+            <button class="session-card" id="joinSessionButton" type="button">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="12" cy="10" r="5"/><path d="M3 26v-2a9 8 0 0 1 18 0v2M21 5a5 5 0 0 1 0 10m3 3q5 2 5 8"/></svg>
+              <strong>Join room</strong>
+              <span>Enter a four-digit room code</span>
+            </button>
+          </div>
+        </section>
       </div>
       <button class="secondary menu-back" id="backMenuButton" type="button" hidden>Back</button>
       <div class="online-panel" id="onlinePanel" hidden>
@@ -485,7 +641,7 @@
           <button id="retryRoomButton" class="secondary" type="button" hidden>Retry room</button>
         </div>
         <div class="room-combat" id="roomCombat" hidden>
-          <div>
+          <div class="room-rules">
             <label for="roomCombatSelect">Player combat</label>
             <select id="roomCombatSelect" aria-describedby="roomCombatDetail">
               <option value="coop">Co-op</option>
@@ -493,6 +649,14 @@
               <option value="pvp">PvP</option>
             </select>
             <strong id="roomCombatLabel" hidden></strong>
+            <label for="roomDifficulty">Difficulty</label>
+            <select id="roomDifficulty">
+              <option value="easy">Easy</option>
+              <option value="medium" selected>Medium</option>
+              <option value="hard">Hard</option>
+              <option value="veryHard">Very Hard</option>
+            </select>
+            <strong id="roomDifficultyLabel" hidden></strong>
           </div>
           <span id="roomCombatDetail"></span>
           <div id="pvpLimitRow" hidden>
@@ -531,6 +695,7 @@
         </button>
       </div>
       <p id="heroPreview" hidden></p>
+      <p id="sessionSaveTarget" hidden></p>
       <label id="replaceSave" hidden><input type="checkbox" id="confirmReplace"> Replace my saved journey when I start</label>
       <div class="session-note" id="sessionNote" hidden></div>
       <p id="fullscreenHint" class="fullscreen-hint" hidden role="status"></p>
@@ -538,6 +703,7 @@
         <button id="startButton" hidden>Start Exploration</button>
         <button id="trialsButton" class="secondary" type="button" hidden>Crownring</button>
         <button id="helpButton" class="secondary" hidden>Help</button>
+        <button id="titleSettings" class="secondary" type="button" aria-haspopup="dialog" aria-controls="playSettings">Settings</button>
         <button id="fullscreenMenuButton" class="secondary" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
         <button id="closeRoomButton" class="secondary" hidden>Close Room</button>
         <button id="leaveRoomButton" class="secondary" hidden>Leave Room</button>
@@ -572,7 +738,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15M6 8l2 .5M6 12l2 .5"/></svg>
               Field journal
             </button>
-            <button id="pauseSettings" type="button" class="secondary" aria-controls="playSettings">
+            <button id="pauseSettings" aria-haspopup="dialog" type="button" class="secondary" aria-controls="playSettings">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
               Settings
             </button>
@@ -614,7 +780,7 @@
               <button id="pauseScores" class="secondary" type="button" aria-keyshortcuts="B" hidden><span></span><kbd class="shortcut">B</kbd></button>
               <button id="pauseMap" class="secondary" type="button" hidden>View map <kbd class="shortcut">M</kbd></button>
               <button id="handheldYieldButton" class="secondary" type="button" hidden></button>
-              <button id="handheldKitButton" class="secondary" type="button" hidden>Change kit</button>
+              <button id="handheldKitButton" class="secondary" type="button" hidden>Next assigned weapon</button>
               <button id="handheldMountButton" class="secondary" type="button" hidden>Change mount</button>
             </div>
           </section>
@@ -622,37 +788,7 @@
         <div id="pausePage" hidden>
           <div class="pause-heading">
             <h3 id="pausePageTitle"></h3>
-            <span id="pauseLiveNote"></span>
             <button type="button" id="pauseBack" class="secondary">Back</button>
-          </div>
-          <div id="playSettings" hidden>
-            <fieldset id="mix">
-              <legend>Sound <button id="mixMute" class="secondary" type="button" aria-pressed="false">Mute</button></legend>
-              <label>Master <input id="masterVolume" type="range" min="0" max="100" step="5" value="100"><output for="masterVolume"></output></label>
-              <label>Music <input id="musicVolume" type="range" min="0" max="100" step="5" value="75"><output for="musicVolume"></output></label>
-              <label>Ambience <input id="ambienceVolume" type="range" min="0" max="100" step="5" value="75"><output for="ambienceVolume"></output></label>
-              <label>Effects <input id="sfxVolume" type="range" min="0" max="100" step="5" value="75"><output for="sfxVolume"></output></label>
-              <label>Voices <input id="voiceVolume" type="range" min="0" max="100" step="5" value="80"><output for="voiceVolume"></output></label>
-            </fieldset>
-            <div>
-              <fieldset><legend>Controls</legend>
-                <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
-                <label>Controller prompts
-                  <select id="controllerPrompts">
-                    <option value="auto">Auto</option>
-                    <option value="xbox">Xbox</option>
-                    <option value="ps4">PlayStation 4</option>
-                    <option value="ps5">PlayStation 5</option>
-                  </select>
-                </label>
-              </fieldset>
-              <fieldset><legend>Display</legend>
-                <label><input type="checkbox" id="firstPersonMode" aria-keyshortcuts="V P"> First person</label>
-                <label><input type="checkbox" id="economyMode"> Performance mode</label>
-                <label><input type="checkbox" id="quietMotion"> Reduce motion</label>
-                <button class="secondary" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
-              </fieldset>
-            </div>
           </div>
           <div id="pauseParty" hidden><p id="pauseRules"></p></div>
           <div id="pauseConfirm" hidden>

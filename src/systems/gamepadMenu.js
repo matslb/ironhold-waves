@@ -65,7 +65,7 @@ function preferred(root) {
       landing:"#resumeGameButton, #startSessionButton", joinSetup:"#roomCodeInput",
       pause:"#resumeButton", over:"#restartButton"
     }[root.dataset.phase] || ".character-card.selected, #restartButton",
-    journeyTutorial:"#tutorialBegin", bell:"[data-sigil]", handheldJournal:'[aria-selected="true"]',
+    journeyTutorial:"#tutorialBegin", bell:"#keepSigil, [data-sigil]", handheldJournal:'[aria-selected="true"]',
     visit:"[data-station]", moonwake:'[data-action="launch"], [data-cell], [data-action="next"]',
     benchDialog:".selected", saveDialog:"#closeSave"
   }[root.id];
@@ -150,7 +150,8 @@ export function createGamepadMenu({ back, journal, placePin, rotate, station }) 
       return;
     }
     const mode = root.dataset.phase || root.dataset.mode;
-    const returning = last === editor || (last?.id === "valleyMarket" && root.id === "questDialog");
+    const returning = last === editor || (last?.id === "valleyMarket" && root.id === "questDialog")
+      || (last?.id === "playSettings" && root.id === "overlay");
     const changed = last !== root || phase !== mode;
     if (changed) {
       last = root;
@@ -199,6 +200,8 @@ export function createGamepadMenu({ back, journal, placePin, rotate, station }) 
       current = preferred(root) || (items.includes(current) ? current : items[0]);
       focus(current);
     }
+    // A combat press on the frame the bell opens must not accept a choice or retire.
+    if (changed && root.id === "bell") return;
     if (page) {
       const tabs = items.filter(el => el.matches(pages));
       if (tabs.length) {

@@ -213,3 +213,63 @@ test("only the Google owner can read and advance a private save across devices",
   assert.deepEqual((await Promise.all([write("first"), write("second")])).sort(), [200, 401]);
   assert.equal((await request(second, "GET", path)).revision, 2);
 });
+
+test("a Google account can use five independent save slots", async () => {
+  const player = await google("slots"), other = await google("other-slots"), guest = await anonymous();
+  const legacy = "/saves/" + player.uid;
+  const path = "/saveSlots/" + player.uid;
+  const save = { revision: 1, payload: '{"version":3}', updatedAt: timestamp };
+
+  await request(player, "PUT", legacy, save);
+  for (const slot of [2, 3, 4, 5]) {
+    await request(player, "PUT", path + "/" + slot, save);
+    assert.equal((await request(player, "GET", path + "/" + slot)).revision, 1);
+  }
+  const slotTwo = path + "/2";
+  await request(player, "PUT", slotTwo, { ...save, revision: 2, payload: "new checkpoint" });
+  assert.equal((await request(player, "GET", legacy)).revision, 1);
+  assert.equal((await request(player, "GET", path + "/3")).revision, 1);
+  await denied(player, "PUT", slotTwo, save);
+  await denied(player, "DELETE", slotTwo);
+  for (const slot of [0, 1, 6]) await denied(player, "PUT", path + "/" + slot, save);
+  for (const stranger of [null, other, guest]) {
+    await denied(stranger, "GET", slotTwo);
+    await denied(stranger, "PUT", slotTwo, { ...save, revision: 3 });
+  }
+  await denied(guest, "PUT", "/saveSlots/" + guest.uid + "/2", save);
+});
+
+test("only the Google owner can clear an occupied slot and stale revisions cannot revive it", async () => {
+  const player = await google("delete-saves"), other = await google("other-delete-saves");
+  const save = { revision: 1, payload: '{"version":3}', updatedAt: timestamp };
+  const deleted = { revision: 2, updatedAt: timestamp, deleted: true };
+  for (const path of ["/saves/" + player.uid, "/saveSlots/" + player.uid + "/2"]) {
+    await request(player, "PUT", path, save);
+    await denied(other, "PUT", path, deleted);
+    await denied(player, "PUT", path, { ...deleted, revision: 1 });
+    await denied(player, "PUT", path, { ...deleted, payload: save.payload });
+    await denied(player, "PUT", path, { ...deleted, deleted: false });
+    await denied(player, "PUT", path, { ...deleted, extra: true });
+    await denied(player, "PUT", path, { ...deleted, updatedAt: 0 });
+    await request(player, "PUT", path, deleted);
+    const empty = await request(player, "GET", path);
+    assert.deepEqual(Object.keys(empty).sort(), ["deleted", "revision", "updatedAt"]);
+    assert.equal(empty.deleted, true);
+    await denied(player, "DELETE", path);
+    await denied(player, "PUT", path, { ...save, revision: 2 });
+    await request(player, "PUT", path, { ...save, revision: 3 });
+    const recreated = await request(player, "GET", path);
+    assert.equal(recreated.payload, save.payload);
+    assert.equal(Object.hasOwn(recreated, "deleted"), false);
+  }
+});
+
+test("an owner can clear a locally created save before its first upload", async () => {
+  const player = await google("clear-pending-save");
+  const path = "/saveSlots/" + player.uid + "/5";
+  const first = { revision: 1, updatedAt: timestamp, deleted: true };
+  await request(player, "PUT", path, first);
+  await denied(player, "PUT", path, { revision: 1, updatedAt: timestamp, payload: "stale checkpoint" });
+  await request(player, "PUT", path, { ...first, revision: 2 });
+  assert.equal((await request(player, "GET", path)).revision, 2);
+});

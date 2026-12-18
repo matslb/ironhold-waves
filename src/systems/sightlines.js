@@ -99,21 +99,34 @@ export function safeBoom(grid, eye, desired, ground) {
 // comes between the player and the camera pull forward immediately, then
 // ease back. Keep aim parallel even when pressed right up against a wall.
 export function shoulderRig() {
-  const eye = new THREE.Vector3(), orbit = new THREE.Vector3();
-  let reach = Infinity, initial = true;
-  return function resolve(camera, look, target, playerPos, eyeY, grid, ground, dt) {
+  const eye = new THREE.Vector3(), orbit = new THREE.Vector3(), end = new THREE.Vector3();
+  let reach = Infinity, initial = true, zoom = 0;
+  return function resolve(camera, look, target, playerPos, eyeY, grid, ground, dt,
+      offset = 0, sightPitch = 0, floor = -Infinity) {
     eye.set(playerPos.x, eyeY, playerPos.z);
     if (initial || orbit.distanceToSquared(target) > 400) {
       orbit.copy(target);
       reach = Infinity;
+      zoom = offset;
       initial = false;
     }
-    orbit.lerp(target, 1 - Math.pow(.00004,dt));
+    const ease = 1 - Math.pow(.00004, dt);
+    orbit.lerp(target, ease);
     camera.position.copy(orbit);
     camera.lookAt(look);
-    const limit = safeBoom(grid,eye,orbit,ground);
+    // The reticle sits above centre. Move along its ray after turning the
+    // camera so changing distance leaves the same target under the reticle.
+    zoom += Math.min((offset - zoom) * ease, 7.5 * dt);
+    if (Math.abs(zoom - offset) < .0001) zoom = offset;
+    if (zoom) {
+      end.set(0, -Math.sin(sightPitch), Math.cos(sightPitch)).applyQuaternion(camera.quaternion);
+      end.multiplyScalar(zoom).add(orbit);
+      end.y = Math.max(floor, end.y);
+    } else end.copy(orbit);
+    const limit = safeBoom(grid,eye,end,ground);
     reach = Math.min(limit, reach + dt * 7.5);
-    camera.position.subVectors(orbit,eye).setLength(reach).add(eye);
+    camera.position.subVectors(end,eye).setLength(reach).add(eye);
+    camera.userData.zoomOffset = zoom && reach >= eye.distanceTo(end) - .001 ? zoom : 0;
     return reach;
   };
 }

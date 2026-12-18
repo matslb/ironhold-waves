@@ -39,3 +39,15 @@ test("hero pages use the viewed hero’s unlocks, discounted costs and input mod
   assert.deepEqual(arrows.filter(s => s.locked).map(s => s.id), ["heartseeker"]);
   assert.ok(guideSkills(wizard, { ...progress, level: 1, unlocked: true }, true).every(s => !s.locked));
 });
+
+test("attack previews distinguish normal hits, marks, ripostes and long thrusts", () => {
+  const skills = helpClassGuide.flatMap(page => guideSkills(page, {level:15, tuning:defaultCombatTuning}));
+  const damage = Object.fromEntries(skills.map(skill => [skill.id, skill.damage]));
+  assert.deepEqual(damage.slash, [["","20–24"],["Riposte","45–54"]]);
+  assert.deepEqual(damage.lightning, [["","19–23"],["Marked","10–12"]]);
+  assert.deepEqual(damage.burst, [["","16–20"],["Marked","46–50"]]);
+  assert.deepEqual(damage.stormcrown, [["","43–49"],["Marked","73–79"]]);
+  assert.deepEqual(damage.thrust, [["","15–19"],["At 2.65 m+","25–31"]]);
+  assert.deepEqual(damage.pierce, [["Half draw",25],["Full draw",49],["Burn","+6"]]);
+  assert.deepEqual(damage.heartseeker, [["Half draw",38],["Full draw",50]]);
+});

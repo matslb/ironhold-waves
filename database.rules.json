@@ -6,11 +6,26 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com'",
         ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com' && newData.exists()",
-        ".validate": "newData.hasChildren(['revision', 'payload', 'updatedAt']) && newData.getPriority() === null && newData.child('revision').val() === (data.exists() ? data.child('revision').val() + 1 : 1)",
+        ".validate": "newData.hasChildren(['revision', 'updatedAt']) && (newData.hasChild('payload') !== newData.hasChild('deleted')) && newData.getPriority() === null && newData.child('revision').val() === (data.exists() ? data.child('revision').val() + 1 : 1)",
         "revision": { ".validate": "newData.isNumber() && newData.getPriority() === null" },
         "updatedAt": { ".validate": "newData.val() === now && newData.getPriority() === null" },
         "payload": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 262144 && newData.getPriority() === null" },
+        "deleted": { ".validate": "newData.val() === true && newData.getPriority() === null" },
         "$other": { ".validate": false }
+      }
+    },
+    "saveSlots": {
+      "$uid": {
+        "$slot": {
+          ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com' && $slot.matches(/^[2-5]$/)",
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com' && $slot.matches(/^[2-5]$/) && newData.exists()",
+          ".validate": "newData.hasChildren(['revision', 'updatedAt']) && (newData.hasChild('payload') !== newData.hasChild('deleted')) && newData.getPriority() === null && newData.child('revision').val() === (data.exists() ? data.child('revision').val() + 1 : 1)",
+          "revision": { ".validate": "newData.isNumber() && newData.getPriority() === null" },
+          "updatedAt": { ".validate": "newData.val() === now && newData.getPriority() === null" },
+          "payload": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 262144 && newData.getPriority() === null" },
+          "deleted": { ".validate": "newData.val() === true && newData.getPriority() === null" },
+          "$other": { ".validate": false }
+        }
       }
     },
     "coop": {

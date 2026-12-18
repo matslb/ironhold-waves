@@ -3,7 +3,6 @@ import * as THREE from "../vendor/three-0.160.0.module.min.js";
 // Keep a separate, resting rig for each silhouette. Fitting a locked item
 // never changes the live actor, equipped gear, mount pose or saved dyes.
 export function createMarketPreview({ renderer, canvas, makeHero, makeMount, makeWeapon, look }) {
-  const ctx = canvas.getContext("2d");
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 40);
   const spin = new THREE.Group();
@@ -53,11 +52,18 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, mak
     if (!model || !w || !h) return;
     const ratio = Math.min(2, 800 / Math.max(w, h));
     const width = Math.max(1, Math.round(w * ratio)), height = Math.max(1, Math.round(h * ratio));
+    renderTo(canvas, width, height);
+  }
+
+  function renderTo(output, width, height) {
+    const ctx = output.getContext("2d");
+    if (output.width !== width || output.height !== height) {
+      output.width = width;
+      output.height = height;
+    }
     if (!target || width !== target.width || height !== target.height) {
       target?.dispose();
       target = new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace });
-      canvas.width = width;
-      canvas.height = height;
       image = ctx.createImageData(width, height);
       pixels = new Uint8Array(image.data.length);
     }
@@ -99,6 +105,31 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, mak
       weapons.set(id, { group, weapon:true });
     }
     return weapons.get(id);
+  }
+
+  // The journal keeps one small, still image per owned weapon. Share the
+  // shop rig and render target, preserving the angle of the active preview.
+  function thumbnail(id) {
+    const { character } = look();
+    const item = weaponPreview(id, character);
+    if (item.thumbnail) return item.thumbnail;
+    const previous = model, angle = spin.rotation.clone();
+    const tile = document.createElement("canvas");
+    tile.setAttribute("aria-hidden", "true");
+    try {
+      spin.clear();
+      model = item;
+      spin.add(item.group);
+      spin.rotation.set(0, character === "ranger" ? 1.4 : -.17, 0, "ZYX");
+      renderTo(tile, 168, 108);
+      item.thumbnail = tile;
+    } finally {
+      spin.clear();
+      model = previous;
+      if (model) spin.add(model.group);
+      spin.rotation.copy(angle);
+    }
+    return tile;
   }
 
   function select({id, category}) {
@@ -164,5 +195,5 @@ export function createMarketPreview({ renderer, canvas, makeHero, makeMount, mak
     spin.rotation.y += delta;
     schedule();
   }
-  return { select, close, rotate };
+  return { select, close, rotate, thumbnail };
 }

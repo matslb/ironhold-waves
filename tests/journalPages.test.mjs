@@ -32,7 +32,7 @@ function journal(t) {
     {id:"raiders", title:"Roads", state:"ready", giver:"Torren"},
     {id:"herbs", title:"Greenfire", state:"active", objective:"Gather", progress:3, target:6},
     {id:"spiders", state:"available", heard:false},
-    {id:"chimes", state:"done", title:"The Hill’s Reply", giver:"Hillside chimes"}
+    {id:"chimes", state:"done", rewardXp:45, title:"The Hill’s Reply", giver:"Hillside chimes"}
   ];
   const selections = [];
   function draw(trackedId, route = {questId:trackedId}) {
@@ -42,7 +42,7 @@ function journal(t) {
     });
     return list.children;
   }
-  return { heading, archive, draw, selections };
+  return { heading, archive, draw, selections, done:nodes.completedList };
 }
 
 test("selecting an acquired quest moves tracking and keeps ready quests selectable", t => {
@@ -55,7 +55,7 @@ test("selecting an acquired quest moves tracking and keeps ready quests selectab
   assert.equal(ready.querySelector("small").textContent, "Return to Torren");
   assert.equal(ready.querySelector("span").textContent, "Track");
   assert.equal(offers.querySelector("summary").textContent, "Offers · 1");
-  assert.equal(archive.querySelector("summary").textContent, "Completed · 1");
+  assert.equal(archive.querySelector("summary").textContent, "Completed quests & rewards · 1");
   ready.click();
   const [next, old] = draw(selections[0].questId);
   assert.equal(next.dataset.entry, "raiders");
@@ -78,4 +78,37 @@ test("pinning a heard offer leaves it in Offers and lets the player resume their
   assert.equal(tracked.querySelector("span").textContent, "Resume");
   tracked.click();
   assert.deepEqual(selections, [{questId:"horse"}, {questId:"herbs"}]);
+});
+
+test("all offers and tasks show complete rewards before changing tracking", t => {
+  const {draw, selections} = journal(t);
+  const [current, ready, offers] = draw("herbs");
+  assert.match(current.querySelector("em").textContent, /12 XP · 15 crowns/);
+  assert.match(current.querySelector("em").querySelector("b").textContent, /\+12 max HP · Full heal/);
+  assert.match(ready.querySelector("em").querySelector("b").textContent, /4 road kits · \+8/);
+  assert.match(offers.querySelector("button").querySelector("em").querySelector("b").textContent, /horse · \+20% on roads/);
+  assert.deepEqual(selections, []);
+});
+
+test("completed rewards use base XP and open the specific item or boon without tracking", t => {
+  const {done} = journal(t);
+  const opened = [];
+  const completed = [
+    {id:"roadwardenTack", title:"Shoes for the Long Road", giver:"Quartermaster Pell", rewardXp:65},
+    {id:"briarStalkers", title:"Rootmaws", giver:"Edda Thorn", rewardXp:70}
+  ];
+  renderQuests({quests:[], completed, character:"wizard", level:1, xp:n=>n*1.2,
+    viewReward:(tab,item)=>opened.push([tab,item]), select:()=>assert.fail("unexpected route change")});
+  const [pell, edda] = done.children;
+  assert.equal(pell.querySelector("header").querySelector("b").textContent, "65 base XP · 15 crowns");
+  assert.equal(pell.querySelector("div").querySelector("span").textContent, "Roadwarden Tack · +8% horse speed");
+  pell.querySelector("div").querySelector("button").click();
+  const [,weapon,perk,instant] = edda.children;
+  assert.match(weapon.querySelector("span").textContent, /Weapon Lv 15.*One weapon per class/);
+  assert.match(perk.querySelector("span").textContent, /Briarfall Pathcraft · \+4 max HP · \+5 max Magica/);
+  assert.match(instant.querySelector("span").textContent, /Full restore · 32 HP potion drop/);
+  assert.equal(instant.querySelector("button"), undefined);
+  weapon.querySelector("button").click();
+  perk.querySelector("button").click();
+  assert.deepEqual(opened,[["mountsTab","roadwarden_tack"],["gearTab","wizard_briar_focus"],["buffsTab","briarStalkers"]]);
 });

@@ -7,10 +7,19 @@ export { EYE_HEIGHT };
 // so carry that elevation into the centered first-person sight line.
 export const SHOULDER_FOV = 58;
 export const RETICLE_NDC_Y = .24;
-export const SIGHT_OFFSET = Math.atan(RETICLE_NDC_Y * Math.tan(SHOULDER_FOV * Math.PI / 360));
 
-export function setPerspective(camera, reticle, first) {
-  camera.fov = first ? 74 : SHOULDER_FOV;
+function boundedFov(value) {
+  return Number.isFinite(value) ? Math.max(50, Math.min(74, value)) : SHOULDER_FOV;
+}
+
+export function sightOffset(shoulderFov = SHOULDER_FOV) {
+  return Math.atan(RETICLE_NDC_Y * Math.tan(boundedFov(shoulderFov) * Math.PI / 360));
+}
+
+export const SIGHT_OFFSET = sightOffset();
+
+export function setPerspective(camera, reticle, first, shoulderFov = SHOULDER_FOV) {
+  camera.fov = boundedFov(shoulderFov) + (first ? 16 : 0);
   camera.updateProjectionMatrix();
   if (reticle) reticle.style.top = `${(1 - (first ? 0 : RETICLE_NDC_Y)) * 50}%`;
 }

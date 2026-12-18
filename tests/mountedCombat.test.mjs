@@ -1,33 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { charges, runDistance, trackRun, saddleAttack, mountedSweep, passContact, resolveCharge } from "../src/systems/mountedCombat.js";
+import { charges, runDistance, trackRun, saddleAttack, ramAttack, ram, passContact, resolveCharge } from "../src/systems/mountedCombat.js";
 import { advanceJump, startJump, readJump } from "../src/systems/jump.js";
 import { mountIds } from "../src/systems/mounts.js";
 import { sweepProfile, inSweep, resolveStrike, resolveCrest } from "../src/systems/combat.js";
 import { defaultCombatTuning, equipmentDefs, trainedTuning } from "../src/content/rpg.js";
 
 const start = { x:0,z:0 }, gallop = { x:0,z:-10 };
-test("a gallop needs real distance and spends its charge on a committed primary, even on a miss",()=>{
+test("a gallop needs real distance and spends its charge on a committed ram, even on a miss",()=>{
   const m = {seatHeight:1.38};
   for (let i=0; i<20; i++) trackRun(m,start,gallop,true);
   assert.equal(m.run.fill,0);
   assert.equal(runDistance,18);
   trackRun(m,gallop,gallop,true);
   assert.ok(m.run.fill<1);
-  assert.equal(saddleAttack(m,"horse",gallop,"slash"),null);
+  assert.equal(saddleAttack(m,"horse",gallop,"ram",gallop),null);
   const finish={x:0,z:-runDistance};
   trackRun(m,finish,gallop,true);
   assert.equal(m.run.fill,1);
-  for (const action of ["bash","burst","shove","parting","roll","sweep","pierce","resolve"]) {
+  for (const action of ["slash","thrust","lightning","arrow","bash","burst","shove","parting","roll","sweep","pierce","resolve"]) {
     assert.equal(saddleAttack(m,"horse",finish,action),null);
     assert.equal(m.run.fill,1);
   }
-  const pass = saddleAttack(m,"horse",finish,"slash");
-  assert.ok(pass.charged);
-  assert.equal(saddleAttack(m,"horse",finish,"slash"),null);
+  const pass = saddleAttack(m,"horse",finish,"ram",gallop);
+  assert.equal(pass.id, "horse");
+  assert.equal(saddleAttack(m,"horse",finish,"ram",gallop),null);
   trackRun(m,start,gallop,true);
   trackRun(m,finish,gallop,true);
-  assert.equal(saddleAttack(m,"horse",finish,"arrow","spent").charged,false);
+  assert.ok(saddleAttack(m,"horse",finish,"ram",gallop));
   assert.equal(m.run,null);
   for (const riding of [true,false]) {
     trackRun(m,start,gallop,true);
@@ -42,19 +42,19 @@ test("a host allows one missed movement sample but still requires a fresh gallop
   trackRun(mount,start,gallop,true,true);
   for (const z of [-10,-16]) {
     trackRun(mount,{x:0,z},gallop,true,true);
-    assert.equal(saddleAttack(mount,"horse",start,"slash"),null);
+    assert.equal(saddleAttack(mount,"horse",start,"ram",gallop),null);
   }
   const end={x:0,z:-17};
   trackRun(mount,end,gallop,true,true);
-  assert.ok(saddleAttack(mount,"horse",end,"slash").charged);
+  assert.ok(saddleAttack(mount,"horse",end,"ram",gallop));
   trackRun(mount,end,gallop,true,true);
-  assert.equal(saddleAttack(mount,"horse",end,"slash"),null);
+  assert.equal(saddleAttack(mount,"horse",end,"ram",gallop),null);
 });
 
 test("each steed contributes one distinct effect and respects the enemy's crest",()=>{
   assert.deepEqual(Object.keys(charges).sort(),mountIds.slice().sort());
   for (const id of mountIds) {
-    const foe = {}, attack = { action:"slash",tuning:defaultCombatTuning,sourceId:"rider",ride:{id,charged:true} };
+    const foe = {}, attack = ramAttack({id}, "knight", "rider");
     const hit = () => resolveStrike(foe,attack,2,20);
     let fire;
     const ignite = (enemy,tuning,source) => fire = [enemy,tuning.pierceBurnTicks*tuning.pierceBurnTickDamage,source];
@@ -80,17 +80,17 @@ test("each steed contributes one distinct effect and respects the enemy's crest"
   }
 });
 
-test("a blade can catch a passing flank but not a foe behind the entire stroke or across a warp",()=>{
-  const slash=sweepProfile("slash",defaultCombatTuning);
-  const cut=mountedSweep(slash,"slash");
+test("the ram sweeps the traveled path, not the flanks, behind the rider or across a warp",()=>{
   const end={x:0,z:-2}, forward={x:0,z:-1};
-  const caught=z=>passContact(start,end,{x:1.6,z},forward,cut,.55);
-  assert.ok(caught(-.6));
-  assert.equal(caught(1),null);
-  assert.equal(passContact(start,gallop,start,forward,cut,.55),null);
-  assert.ok(cut.reach>slash.reach && cut.nearest);
-  assert.ok(!slash.nearest, "on foot the same slash can still cleave");
-  assert.ok(mountedSweep(sweepProfile("thrust",defaultCombatTuning),"thrust").dot>.6);
+  const caught=(x,z)=>passContact(start,end,{x,z},forward,.55);
+  assert.ok(caught(.8,-.6));
+  assert.ok(caught(0,-4.2));
+  assert.equal(caught(0,1),null);
+  assert.equal(caught(0,-5),null);
+  assert.equal(caught(1.6,-2),null);
+  assert.equal(passContact(start,gallop,start,forward,.55),null);
+  assert.ok(ram.nearest);
+  assert.ok(!sweepProfile("slash",defaultCombatTuning).nearest);
 });
 
 test("the Knight gains 20 cm on basic, bash and sweeping strikes across kit and level variants",()=>{

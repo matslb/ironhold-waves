@@ -48,15 +48,9 @@
   background: repeating-linear-gradient(120deg,#cb9f6599 0 1px,transparent 1px 4px);
 }
 #journalGear h3 { margin: 0; font: bold clamp(19px, 2.2cqi, 25px)/1.2 Georgia,serif; }
-#journalGear .gear-link {
-  order: 2; color: #ffda89; min-height: 34px; padding: 3px 6px;
-  border: 0; background: none; font: 700 14px/1.2 system-ui;
-  box-shadow: none; letter-spacing: normal;
-}
-#journalGear .gear-link:hover { color: white; text-decoration: underline; }
 #journalGear .gear-note { color: #c3d9db; margin: 0 0 13px; font: 500 14px/1.45 system-ui; }
 #journalGear .gear-hero + .gear-note { margin: 10px 0 15px; color: #ffda94; }
-#journalGear :is(.gear-kit, .gear-slot, .gear-shortcut), .gear-skill {
+#journalGear :is(.gear-kit, .gear-slot), .gear-skill {
   display: grid; width: 100%; align-items: center; text-align: left;
   gap: 12px; padding: 12px 16px;
   background: var(--carving), #102f41;
@@ -77,12 +71,29 @@
 .gear-slot strong { display: block; color: var(--paper); font: bold 17px/1.3 Georgia,serif; }
 .gear-slot::after, .gear-skill summary::after { content: "›"; font: 24px Georgia,serif; color: var(--brass); }
 #journalGear .gear-kit, .gear-skill summary { grid-template-columns: auto minmax(0,1fr) auto; }
-.gear-kit + .gear-kit, .gear-skill + .gear-skill { margin-top: 7px; }
+#journalGear :is([data-reward], [data-kit]) { scroll-margin-block: 8px; }
+.mount-tack {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center;
+  gap: 12px; padding: 12px 16px; margin-left: 18px;
+  border-left: 2px solid #75caba; background: linear-gradient(110deg,#18434a,#102d40);
+  font: 500 14px/1.4 system-ui;
+}
+.mount-tack .gear-copy strong { font-size: 17px; }
+.mount-fitted { color: #97f3cf; font: 750 12px/1.3 system-ui; }
+.mount-fitted::before { content: "✓ "; }
+@container (max-width: 860px) {
+  .mount-tack { grid-template-columns: auto minmax(0,1fr); gap: 3px 9px; padding: 9px; margin-left: 9px; font-size: 13px; }
+  .mount-tack svg { grid-row: span 2; }
+  .mount-fitted { grid-column: 2; }
+}
+.gear-kit + .gear-kit, .mount-tack + .gear-kit, .gear-skill + .gear-skill { margin-top: 7px; }
 .gear-copy { display: grid; gap: 3px; min-width: 0; color: #d6e5e8; }
 .gear-copy strong { color: var(--paper); font: bold 19px/1.2 Georgia,serif; }
+.gear-copy strong:has(.mount-damage) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.mount-damage { color: #ffce79; font: bold 14px/1.3 system-ui,sans-serif; }
 .gear-copy small { color: #9edbd4; font-size: 13px; }
 .gear-action { font: 800 12px/1.2 system-ui; color: #182c38; background: #f4c871; padding: 8px 11px; }
-#journalGear .gear-kit:is([aria-pressed=true],[aria-expanded]) {
+#journalGear .gear-kit[aria-pressed=true] {
   background: var(--carving), linear-gradient(115deg,#185551,#103b41);
   border-color: #62c9b2; box-shadow: inset 3px 0 #8be5c9; cursor: default;
 }
@@ -90,13 +101,11 @@
 .gear-kit[aria-pressed=true] .gear-action::before { content: "✓ "; }
 #journalGear .gear-kit:disabled { opacity: 1; background: #0b2437bb; cursor: default; }
 #journalGear .gear-kit:disabled .gear-action { background: #233d52; color: #b9d2da; }
-#journalGear :is(.gear-slot, .gear-shortcut, .gear-kit[aria-pressed=false]):enabled:hover,
+#journalGear :is(.gear-slot, .gear-kit[aria-pressed=false]):enabled:hover,
 .gear-skill:has(summary:hover) { background-color: #214658; border-color: #dbb171; filter: none; }
-.gear-bar { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; }
-#journalGear .gear-shortcut { justify-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 9px 2px; text-align: center; }
 #journalGear .is-locked svg { stroke: #8eabbb; }
 #journalGear .is-locked { background-color: #0b2337; color: #b8cfd9; }
-.gear-skill { padding: 0; }
+.gear-skill { padding: 0; --skill-inset: 62px; }
 .gear-skill summary {
   display: grid; grid-template-columns: auto minmax(0,1fr) auto auto;
   align-items: center; gap: 14px; list-style: none;
@@ -105,7 +114,15 @@
 .gear-skill summary::-webkit-details-marker { display:none; }
 .gear-skill[open] summary::after { transform: rotate(90deg); }
 .gear-skill[open] { border-color: var(--brass); }
-#journalGear .gear-skill .gear-note { margin: 0 22px 14px 62px; color: #ffe0a5; }
+#journalGear .gear-skill .gear-note { margin: 0 22px 14px var(--skill-inset); color: #ffe0a5; }
+.skill-damage {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 14px;
+  margin: 0 15px 8px var(--skill-inset); padding: 8px 12px;
+  background: #06213699; border-left: 2px solid #70cec2;
+  font: 600 13px/1.35 system-ui; color: #c6e6e6;
+}
+.skill-damage span { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.skill-damage strong { color: var(--paper); font-size: 16px; font-variant-numeric: tabular-nums; }
 .gear-skill em { font: 700 12px system-ui; color: #f1c478; margin-left: 10px; }
 .gear-skill kbd { padding: 5px 8px; font: 700 12px system-ui; border: 1px solid #698591; color: var(--paper); background: #0c2131; }
 .gear-training, .gear-effect { border-bottom: 1px solid #6b929b65; padding: 10px 2px; color: #c3d9db; font: 500 14px/1.4 system-ui; }
@@ -114,6 +131,16 @@
 .gear-training.learned strong::before { content: "✓ "; }
 .gear-effect strong { display: block; margin-bottom: 3px; font: bold 18px Georgia,serif; color: var(--paper); }
 .gear-effect strong::before { content: "◆"; color: #7dddc0; font-size: 11px; margin-right: 9px; }
+
+.quest-sources { margin-top: 12px; background: #0a2134a6; }
+.quest-sources summary { cursor: pointer; padding: 12px; color: var(--paper); font: 700 14px system-ui; }
+.quest-sources summary::marker { color: var(--brass); }
+.quest-source {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 14px;
+  color: #afded6; padding: 9px 12px; border-top: 1px solid #6b929b55; font: 500 13px/1.4 system-ui;
+}
+.quest-source strong { color: #e2eeee; }
+.quest-source.is-inspected { background: #19544e; box-shadow: inset 3px 0 #8be5c9; }
 
 .gear-stage, .gear-emblem {
   display: grid; position: relative; place-items: center;
@@ -135,25 +162,25 @@
   #journalGear .gear-kit, .gear-skill summary { padding: 9px; gap: 8px; }
   #journalGear svg:not(.potion-slot-icon) { width: 27px; height: 27px; }
   .gear-copy strong, .gear-slot strong { font-size: 16px; }
-  #journalGear .gear-skill .gear-note { margin: 0 10px 12px 44px; }
+  .gear-skill { --skill-inset: 44px; }
+  #journalGear .gear-skill .gear-note { margin: 0 10px 12px var(--skill-inset); }
+  .skill-damage { margin-right: 10px; gap: 4px 10px; padding: 6px 9px; }
   #journalGear .gear-slot { padding: 6px 9px; }
   #journalGear .gear-heading { gap: 6px; margin: 12px 0 6px; }
   #journalGear .gear-note, #journalGear .gear-kit, .gear-skill, .gear-training, .gear-effect { font-size: 13px; }
-  #journalGear .gear-link { font-size: 12px; }
   .gear-action { padding: 6px; }
-  .gear-bar { gap: 4px; }
 }
 @container (max-width: 655px) {
   #journalGear [role=tabpanel] { gap: 12px; }
   #journalGear .gear-hero { grid-template-columns: 30% 1fr; }
   .gear-stats strong { font-size: 18px; }
-  .gear-stats small, .gear-stats span, .gear-skill em, #journalGear .gear-shortcut, .gear-action, .gear-skill kbd { font-size: 10px; }
+  .gear-stats small, .gear-stats span, .gear-skill em, .gear-action, .gear-skill kbd { font-size: 10px; }
   .gear-skill kbd { padding: 3px; }
   .gear-copy small { font-size: 12px; }
   #journalGear .gear-kit, .gear-skill summary { grid-template-columns: minmax(0,1fr) auto; }
   #journalGear .gear-kit svg, .gear-skill .gear-sigil { display:none; }
   .gear-skill summary { grid-template-columns: minmax(0,1fr) auto auto; }
-  #journalGear .gear-skill .gear-note { margin-left: 10px; }
+  .gear-skill { --skill-inset: 10px; }
   #journalGear h3 { font-size: 17px; }
   .gear-stage { height: 150px; }
 }
@@ -167,18 +194,245 @@
   #journalGear .gear-hero + .gear-note { margin: 6px 0; }
 }
 
-#journalGear .gear-kit[aria-expanded] { cursor: pointer; }
-#journalGear .gear-kit[aria-expanded] .gear-action::after { content: " ▾"; }
-#journalGear .gear-kit[aria-expanded=true] .gear-action::after { content: " ▴"; }
-#journalGear .gear-kit[aria-expanded]:hover { border-color: #ffdc83; }
-.gear-alternatives { margin: 7px 0 0; }
-#journalGear :is(.gear-bar, .gear-kit) + .gear-note { margin: 10px 0; }
-#journalGear .gear-shortcut strong { font: bold clamp(13px,1.6cqi,17px) Georgia,serif; color: var(--paper); }
-#journalGear .gear-shortcut span:last-child { color: #abd7d4; }
-#gearPage .potion-inventory-head strong { display: none; }
+#journalGear .gear-kit + .gear-note { margin: 10px 0; }
+/* Let the preview stick only within the equipment row, above the pouch. */
+#gearPage .gear-profile { position: static; align-self: stretch; }
+@media (min-height: 661px) {
+  .weapon-gallery { position: sticky; top: 0; }
+}
+#journalGear #gearPage { row-gap: clamp(16px, 2.3cqi, 28px); }
+.gear-pouch, #gearPage .potion-inventory-head { display: none; }
+.gear-pouch:has(.potion-inventory:not([hidden]) :is(.filled, .herb-readout:not([hidden]))) {
+  display: grid; grid-column: 1 / -1; grid-template-columns: 36fr 60fr; align-items: center;
+  gap: 12px 3.5cqi; padding: clamp(12px, 1.5cqi, 18px);
+  background: var(--carving), linear-gradient(105deg, #322634, #111f32 65%);
+  border: 1px solid #bd878350; border-left: 3px solid #dd978c;
+}
+.gear-pouch header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 14px; }
+#journalGear .gear-pouch h3 { font-size: clamp(18px, 2cqi, 22px); }
+.pouch-health { font: 650 14px/1.4 system-ui; color: #f3d6d0; }
+#gearPage .potion-inventory {
+  display: grid; position: static; min-width: 0; width: auto; max-width: none;
+  padding: 0; background: none; border: none; box-shadow: none;
+}
+#gearPage .potion-slot {
+  display: flex; justify-content: center; align-items: center; height: auto; min-height: 50px;
+  gap: 6px; padding: 6px; background: #0a1929; border-color: #72929c60; border-radius: 2px;
+}
+#gearPage .potion-slot.filled:enabled { background: #652d41; border-color: #ef879b; }
+#gearPage .potion-slot.full:enabled { background: #5e4928; border-color: #e4b95e; }
+#gearPage .potion-slot-label { font-size: 13px; line-height: 1.25; }
+#gearPage .potion-slot.filled:not(.full):enabled .potion-slot-label::before { content: "Drink "; }
+#gearPage .potion-slot.full:enabled .potion-slot-label::after { content: " heal"; }
+#gearPage .potion-slot.locked .potion-slot-label::before { content: "Unlocks "; }
+#gearPage .potion-slot.locked .potion-slot-label { color: #adc0cc; }
 #gearPage .potion-slot-icon { width: 23px; height: 23px; }
+#gearPage .potion-slot:enabled .potion-slot-icon { opacity: 1; }
 #gearPage .potion-slot:disabled { opacity: 1; color: #adbdcb; }
+@container (max-width: 750px) {
+  #gearPage .gear-pouch { grid-template-columns: minmax(0,1fr); }
+  .gear-pouch header { justify-content: space-between; }
+}
+@container (max-width: 480px) {
+  #gearPage .potion-slot { flex-direction: column; gap: 2px; padding: 6px 2px; }
+  #gearPage .potion-slot-label { font-size: 12px; }
+  #gearPage .potion-slot.locked .potion-slot-label::before { content: none; }
+}
 @container (max-width: 690px) {
-  #journalGear .gear-shortcut strong { font-size: 11px; overflow-wrap: anywhere; }
   .gear-stats span { flex-wrap: wrap; }
+}
+
+/* The shop and journal share one rotatable model. The rack only holds
+   small stills so a full collection costs no extra live render passes. */
+#gearPage .gear-stage {
+  height: clamp(165px, 34dvh, 320px);
+  background: var(--carving), radial-gradient(ellipse at 52% 45%, #477d78, #174659 58%, #0a2436);
+  box-shadow: inset 0 0 35px #03162380;
+}
+#gearPage .gear-stage canvas { filter: drop-shadow(3px 7px 5px #041221aa); }
+.gear-turn { pointer-events: none; text-shadow: 0 1px 4px #031321; }
+.weapon-gallery, .weapon-panel, .weapon-title { min-width: 0; }
+.weapon-rack, .weapon-strip { display: flex; align-items: stretch; gap: 7px; }
+.weapon-rack { margin-top: 9px; }
+.weapon-strip {
+  position: relative; min-width: 0; flex: 1; overflow-x: auto; scroll-snap-type: x proximity;
+  scrollbar-width: thin; scrollbar-color: #ad8c58 #0a2436; touch-action: pan-x pan-y;
+}
+#gearPage :is(.weapon-tile,.weapon-arrow) {
+  display: grid; align-content: center; justify-items: center; padding: 5px;
+  border: 1px solid #72959c85; background: var(--carving), #102e40;
+  box-shadow: none; color: #dfedf0; font: 650 12px/1.25 system-ui;
+  text-shadow: none; letter-spacing: normal;
+}
+#gearPage .weapon-tile {
+  position: relative; flex: 1 0 calc((100% - 14px) / 3);
+  min-width: 0; scroll-snap-align: start; gap: 3px;
+}
+#gearPage .weapon-tile canvas { width: 100%; height: 54px; object-fit: contain; pointer-events: none; }
+#gearPage .weapon-tile span { min-height: 2.5em; display: grid; align-items: center; overflow-wrap: anywhere; }
+#gearPage .weapon-tile b {
+  position: absolute; right: 4px; top: 4px; color: #082a2c; background: #9af1cf;
+  width: 17px; height: 17px; font: 900 12px/17px system-ui; border-radius: 50%;
+}
+#gearPage .weapon-tile[aria-pressed=true] {
+  color: #ffe2ab; border-color: #f4c570; background: var(--carving), #1b514f;
+  box-shadow: inset 0 -3px #f4c570;
+}
+#gearPage .weapon-arrow { flex: none; color: var(--brass); font: 26px Georgia,serif; width: 28px; }
+#gearPage :is(.weapon-tile,.weapon-arrow):hover { border-color: var(--brass); filter: brightness(1.12); }
+.weapon-shortcuts { margin-top: 16px; font: 550 13px/1.35 system-ui; color: #c1dce2; }
+.shortcut-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 10px; }
+.shortcut-title strong { color: var(--paper); font: bold 18px/1.2 Georgia, serif; }
+.shortcut-title span { color: #98ddd2; font-size: 12px; }
+html:not(.gamepad) .shortcut-pad, :is(.gamepad, .handheld) .shortcut-keyboard { display: none; }
+.weapon-shortcuts p { margin: 6px 0 10px; }
+.shortcut-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+#gearPage .weapon-key {
+  display: grid; grid-template-rows: auto 1fr; justify-items: center; align-items: center;
+  min-width: 0; min-height: 70px; padding: 7px 4px; gap: 5px; border: 1px solid #658396;
+  background: var(--carving), #12354a; box-shadow: none; text-shadow: none;
+  color: #ecf5fa; font: 650 12px/1.2 system-ui; letter-spacing: normal; overflow-wrap: anywhere;
+}
+.weapon-key kbd {
+  background: #ffda90; color: #102333; border-radius: 3px; min-width: 22px;
+  font: 800 14px/22px system-ui;
+}
+#gearPage .weapon-key.empty { border-style: dashed; color: #a8c5d3; background: #0b213580; }
+.weapon-key.empty kbd { color: #d2e4e9; background: #2b4b60; }
+#gearPage .weapon-key[aria-pressed=true] {
+  border-color: var(--brass); color: #ffe2ab; background: var(--carving), #19514f;
+  box-shadow: inset 0 -3px var(--brass);
+}
+#gearPage .weapon-key:is(:hover,:focus-visible) { border-color: #ffda90; filter: brightness(1.15); }
+@container (max-width: 800px) {
+  .shortcut-row { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  #gearPage .weapon-key { grid-template-columns: auto 1fr; grid-template-rows: auto; padding: 6px; min-height: 46px; font-size: 11px; }
+}
+@container (max-width: 570px) {
+  .shortcut-row { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+.weapon-header, .weapon-origin, .weapon-traits, .weapon-upgrade {
+  display: flex; align-items: center; flex-wrap: wrap;
+}
+.weapon-header { justify-content: space-between; gap: 10px; }
+.weapon-origin { gap: 5px 12px; color: #bcd6dd; font: 600 13px/1.3 system-ui; }
+.weapon-origin strong {
+  color: #ffdb8c; background: #362e21; border: 1px solid #ba955b; padding: 4px 8px;
+  text-transform: uppercase; font: 800 12px/1.2 system-ui; letter-spacing: .065em;
+}
+#journalGear .weapon-title h3 { margin-top: 7px; font-size: clamp(23px,3cqi,34px); }
+.weapon-equipped { color: #95e8cd; font: 750 14px/1.2 system-ui; }
+#gearPage .weapon-equip { padding: 10px 24px; min-height: 42px; font: 800 15px/1.2 system-ui; letter-spacing: normal; }
+.weapon-traits { gap: 4px 18px; margin: 11px 0 15px; color: #dfedf0; font-weight: 600; }
+.weapon-traits span::before { content: "◆"; color: #80d8c8; font-size: .65em; margin-right: 7px; vertical-align: 2px; }
+.weapon-effect {
+  --accent: color-mix(in srgb, var(--enamel) 63%, white);
+  margin-block: 13px;
+  display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--enamel) 16%, #0a1e35), #081c30da);
+  border-left: 3px solid var(--enamel); color: #ecf4f9;
+}
+#journalGear .weapon-effect svg {
+  width: 32px; height: 32px; flex: none; stroke: var(--accent);
+  fill: color-mix(in srgb, var(--enamel) 16%, transparent);
+}
+.effect-copy { flex: 1; font: 550 15px/1.4 system-ui; }
+.effect-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 3px; }
+.effect-heading strong { font: bold 19px/1.2 Georgia,serif; color: var(--accent); }
+.effect-total { margin-left: auto; color: var(--paper); font: 750 14px/1.35 system-ui; }
+@container (max-width: 860px) {
+  .weapon-effect { margin-block: 9px; padding: 8px 10px; gap: 10px; }
+  #journalGear .weapon-effect svg { width: 23px; height: 23px; }
+  .effect-heading strong { font-size: 16px; }
+  .effect-copy, .effect-total { font-size: 13px; }
+}
+@container (max-width: 655px) {
+  .weapon-effect { align-items: start; }
+  .effect-total { margin-left: 0; }
+}
+.weapon-stats {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 12px 0;
+  background: linear-gradient(90deg,#1e4954ab,#163a4c8c); border-block: 1px solid #7498996e;
+}
+.weapon-stats div { display: grid; align-content: start; gap: 4px; padding-inline: clamp(8px,1.5cqi,20px); }
+/* Keep the three values aligned when one label wraps on a small screen. */
+@supports (grid-template-rows: subgrid) {
+  .weapon-stats div { grid-row: span 2; grid-template-rows: subgrid; }
+  .weapon-stats:has(strong + small) div { grid-row: span 3; }
+}
+.weapon-stats div + div { border-left: 1px solid #7dacb261; }
+.weapon-baseline span:last-child { white-space: nowrap; }
+.weapon-stats small { color: #c5dce1; font: 600 13px/1.3 system-ui; }
+.weapon-stats strong { color: var(--paper); font: bold clamp(18px,2.1cqi,24px)/1.15 Georgia,serif; }
+.weapon-upgrade { gap: 3px 12px; padding-block: 12px; color: #cae1e6; font-size: 14px; }
+.weapon-upgrade strong { color: #ffda92; }
+.weapon-info { border-block: 1px solid #74989961; }
+.weapon-info summary {
+  display: flex; align-items: center; cursor: pointer; list-style: none;
+  gap: 9px; min-height: 41px; color: #a0e4da; font: 700 14px/1.3 system-ui;
+}
+.weapon-info summary::-webkit-details-marker { display: none; }
+.weapon-info summary::before { content: "i"; font: bold 13px/16px Georgia,serif; border: 1px solid; border-radius: 50%; width: 16px; text-align: center; }
+.weapon-info summary::after { margin-left: auto; content: "+"; font-size: 18px; }
+.weapon-info[open] summary::after { content: "−"; }
+.weapon-info summary:hover { color: white; }
+.weapon-explanation {
+  display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; padding: 9px 0;
+  border-top: 1px solid #74989940; font: 500 14px/1.4 system-ui;
+}
+.weapon-explanation > span { grid-column: 1 / -1; color: #c5dbe3; }
+.weapon-values { color: #c5dbe3; text-align: right; }
+.weapon-values b { color: #e0eef2; }
+:is(.weapon-panel, .market-caption) [data-comparison=better] { color: #86f5a7; }
+:is(.weapon-panel, .market-caption) [data-comparison=worse] { color: #ff9d98; }
+#journalGear .weapon-panel > .gear-note { margin-top: 8px; }
+@container (max-width: 860px) {
+  .weapon-origin, .weapon-equipped { font-size: 12px; }
+  .weapon-upgrade, .weapon-traits { font-size: 13px; column-gap: 10px; }
+  .weapon-stats small { font-size: 12px; }
+  .weapon-stats, .weapon-upgrade { padding-block: 8px; }
+  .weapon-traits { margin: 6px 0 10px; }
+  #gearPage .weapon-tile { font-size: 11px; flex-basis: calc((100% - 7px)/2); }
+  #gearPage .weapon-tile canvas { height: 42px; }
+  #gearPage .weapon-arrow { width: 25px; }
+}
+@container (max-width: 440px) {
+  #journalGear #gearPage { grid-template-columns: minmax(0,1fr); }
+  #gearPage .gear-stage { height: clamp(150px, 25dvh, 230px); }
+}
+@media (max-height: 550px) {
+  #gearPage .gear-stage { height: clamp(108px,32dvh,158px); }
+  #gearPage .weapon-tile canvas { height: 32px; }
+  #gearPage .weapon-tile { font-size: 10px; }
+  #journalGear .weapon-title h3 { margin-top: 3px; font-size: 21px; }
+  .weapon-effect { margin-block: 6px; padding-block: 5px; }
+  .effect-heading { margin-bottom: 1px; }
+  .effect-copy { line-height: 1.25; }
+  .weapon-stats { padding-block: 5px; }
+  .weapon-stats div { gap: 2px; }
+}
+#gearPage .weapon-tile small { position: absolute; top: 4px; left: 5px; color: #ffda90; font-size: 11px; text-shadow: 0 1px 3px #03131c; }
+@media (max-height: 350px) {
+  #gearPage .gear-stage { height: 27dvh; }
+  .weapon-rack { margin-top: 6px; }
+}
+@container (max-width: 655px) {
+  .weapon-baseline span { display: block; }
+}
+@container (min-width: 441px) and (max-width: 655px) {
+  #gearPage .weapon-tile { flex-basis: 100%; }
+  .weapon-origin, .weapon-equipped, .weapon-origin strong { font-size: 11px; }
+  .weapon-header { gap: 4px; }
+  #journalGear .weapon-title h3 { margin-top: 3px; font-size: 19px; }
+  .weapon-traits { font-size: 12px; }
+  .weapon-stats small { font-size: 11px; }
+  #gearPage .weapon-equip { padding: 6px 10px; min-height: 34px; }
+}
+
+#gearPage .weapon-rack:has(.weapon-tile:only-child) { display:none; }
+@container (min-width: 861px) {
+  #gearPage .weapon-rack:has(.weapon-tile:last-child:nth-child(-n+3)) .weapon-arrow { display: none; }
+}
+@container (min-width: 656px) and (max-width: 860px) {
+  #gearPage .weapon-rack:has(.weapon-tile:last-child:nth-child(2)) .weapon-arrow { display: none; }
 }

@@ -72,6 +72,19 @@ test("respawns face a clear aisle, use town IDs or the nearest dungeon exit, and
   yards.dispose();
 });
 
+test("patrol protection follows the walls and paved aisle in each churchyard orientation", () => {
+  const yards = buildChurchyards(new THREE.Group(),valley());
+  for (const site of yards.sites) {
+    const inside = (u,v) => yards.contains(site.x+u*site.fz+v*site.fx, site.z-u*site.fx+v*site.fz);
+    assert.ok(inside(0,0) && inside(-4,3) && inside(4,-4), site.name);
+    for (let v=0;v<site.depth;v+=.25) assert.ok(inside(1.4,v),site.name);
+    assert.equal(inside(2,6),false,site.name);
+    assert.equal(inside(0,-5),false,site.name);
+    assert.equal(inside(5.5,0),false,site.name);
+  }
+  yards.dispose();
+});
+
 test("two merged draws per plot follow the baked ground, cull and release their resources", () => {
   const options = valley(), parent = new THREE.Group();
   parent.position.copy(options.world.origin);

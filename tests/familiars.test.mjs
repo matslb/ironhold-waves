@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { caverns } from "../src/systems/caverns.js";
-import { familiars, selectedFamiliar, claimBond, assistTarget, seekGold } from "../src/systems/familiars.js";
+import { familiars, selectedFamiliar, rescuedFamiliarIds, claimBond, assistTarget, seekGold } from "../src/systems/familiars.js";
 import { createFamiliar, followHero } from "../src/systems/familiarArt.js";
 import { marketState, readPurse } from "../src/systems/market.js";
 import { Vector3 } from "../src/vendor/three-0.160.0.module.min.js";
@@ -29,6 +29,16 @@ test("each bond requires a stocked cave, both fragments and a defeated guardian,
   save.familiar = "";
   assert.equal(selectedFamiliar(save),"");
   assert.equal(selectedFamiliar(save,"constructor"),"");
+});
+
+test("rescue status follows the save even when traveling alone", () => {
+  const fresh = {dungeonClears:{}, familiar:"amber"};
+  const saved = {dungeonClears:{amber:true, glowroot:false, raid:true}, familiar:""};
+  assert.deepEqual(rescuedFamiliarIds(fresh), []);
+  assert.deepEqual(rescuedFamiliarIds(saved), ["amber"]);
+  assert.ok(claimBond(saved, {plan:{id:"undertow"}, stocked:true, mask:3}, null));
+  assert.deepEqual(rescuedFamiliarIds(saved), ["amber", "undertow"]);
+  assert.deepEqual(rescuedFamiliarIds(fresh), []);
 });
 
 test("familiar strikes obey range, sight lines and active encounters",()=>{

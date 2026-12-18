@@ -108,6 +108,55 @@ export function paintValley(THREE, geometry, biomes, influence) {
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 }
 
+// Cull blocks of the finished plane while sharing the exact vertices, normals
+// and paint along every seam. Movement still samples the original height grid.
+export function tileValley(THREE, geometry, material) {
+  const root = new THREE.Group();
+  root.rotation.x = -Math.PI / 2;
+  root.userData.staticBatch = false;
+  const { widthSegments: columns, heightSegments: rows } = geometry.parameters;
+  const source = geometry.index.array;
+  const position = geometry.attributes.position;
+  const point = new THREE.Vector3();
+  const cells = 70;
+  for (let y = 0; y < rows; y += cells) {
+    const height = Math.min(cells, rows - y);
+    for (let x = 0; x < columns; x += cells) {
+      const width = Math.min(cells, columns - x);
+      const tile = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(geometry.attributes)) tile.setAttribute(name, attribute);
+      // PlaneGeometry stores the two triangles of each cell in row order.
+      const indices = new source.constructor(width * height * 6);
+      for (let row = 0; row < height; row++) {
+        const start = ((y + row) * columns + x) * 6;
+        indices.set(source.subarray(start, start + width * 6), row * width * 6);
+      }
+      tile.setIndex(new THREE.BufferAttribute(indices, 1));
+      // Three's default bounds would cover the entire shared position buffer.
+      const box = new THREE.Box3();
+      for (let row = y; row <= y + height; row++) {
+        const start = row * (columns + 1) + x;
+        for (let i = start; i <= start + width; i++) {
+          box.expandByPoint(point.fromBufferAttribute(position, i));
+        }
+      }
+      tile.boundingBox = box;
+      tile.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(tile, material);
+      mesh.receiveShadow = true;
+      root.add(mesh);
+    }
+  }
+  return {
+    root,
+    dispose() {
+      root.removeFromParent();
+      for (const mesh of root.children) mesh.geometry.dispose();
+      root.clear();
+    }
+  };
+}
+
 // A road follows both the square grid and its x+z diagonals. Splitting at
 // these boundaries keeps every triangle in one terrain face. Shared world
 // UVs give overlapping junctions the same ink pattern in any orientation.

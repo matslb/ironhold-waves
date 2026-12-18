@@ -1,3 +1,6 @@
+import { readWeaponSlots, changeWeaponSlot } from "../src/systems/weaponSlots.js";
+import { weaponReadout } from "../src/systems/weaponStats.js";
+import { questRewardText } from "../src/content/localHelp.js";
 import { familiarId, selectedFamiliar } from "../src/systems/familiars.js";
 import { mountIds, mountUnlocked } from "../src/systems/mounts.js";
 import { readChimes } from "../src/systems/skyIsles.js";
@@ -9,9 +12,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { PARRY_WINDOW, PARRY_RECOVERY, POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY } from "../src/config/gameplay.js";
+import { PARRY_WINDOW, PARRY_RECOVERY, herbSlotsForLevel, POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY } from "../src/config/gameplay.js";
 import {
-  abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel, abilityUnlockLevels,
+  abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel, weaponLevel, abilityUnlockLevels,
   apparelDefs, frostKits, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear, xpForLevel
 } from "../src/content/rpg.js";
 import { helpClassGuide, formatTuningSummary, helpSourceLabels } from "../src/content/help.js";
@@ -25,8 +28,8 @@ function setup(character = "knight", level = 1) {
   const progress = {};
   const noop = () => {};
   const game = vm.createContext({
-    readChimes, mountIds, familiarId, selectedFamiliar, caverns, readMoonwake, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel,
-    POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY,
+    readWeaponSlots, changeWeaponSlot, weaponReadout, readChimes, mountIds, familiarId, selectedFamiliar, caverns, readMoonwake, readPurse, marketApparel, abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel, weaponLevel,
+    herbSlotsForLevel, POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY,
     defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, apparelDefs, frostKits, perkDefs, helpClassGuide, formatTuningSummary,
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
     advanceDraw, beginDraw, shotPower, canUseHandheldControls: () => true,
@@ -52,10 +55,11 @@ function setup(character = "knight", level = 1) {
     saveProgress: noop, sendOnlineMessage: noop, serializePlayerState: noop, updateHud: noop
   });
   for (const name of [
+    "herbCapacity", "herbCount", "gainHerb", "spendHerbs",
     "potionSlotsUnlockedForLevel", "characterLevelUnlocks", "potionSlotUnlocks", "sortUnlocks", "abilityDisplayName", "nextUnlockText", "applyDeathLevelPenalty",
-    "characterKey", "defaultCharacterProgress", "validEquipmentForCharacter", "availableEquipmentForCharacter",
-    "equippedWeapon", "cycleEquippedWeapon", "kitChangeBlocked", "equipKit", "sanitizedCombatProfile",
-    "combatTuningFor", "grantEquipmentToCharacter", "currentKitTooltip", "hasDelveGear", "claimDelveGear",
+    "characterKey", "characterDisplayName", "describeSave", "defaultCharacterProgress", "validEquipmentForCharacter", "availableEquipmentForCharacter",
+    "equipmentIdsForCharacter", "equippedWeapon", "assignWeaponSlot", "useWeaponSlot", "cycleEquippedWeapon", "kitChangeBlocked", "equipKit", "sanitizedCombatProfile",
+    "combatTuningFor", "readWeapon", "grantEquipmentToCharacter", "currentKitTooltip", "hasDelveGear", "claimDelveGear",
     "grantPerkToCharacter", "grantRpgRewardForQuest", "numberOrZero", "getCharacterLevel", "levelFromXp",
     "applyProgressionStats", "levelRewardText", "awardExplorationXp", "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "releaseBow", "startSecondaryAbility",
     "commitAttack", "abilityReadyForUse", "startPayoffAbility", "updatePlayer", "forwardFromYaw", "localAttack",
@@ -88,16 +92,63 @@ test("starter primaries leave room for precision bonuses and a level-one Wizard 
   assert.equal(combatTuningFor("ranger").pierceFocusCost, 32);
 });
 
-test("each starter retains a unique advantage over every unlock even with both perks", () => {
-  const { combatTuningFor } = setup();
-  const advantage = { knight: "sweepGuardCost", wizard: "lightningTurnRate", ranger: "arrowSpeed", sentinel: "moulinetRadius" };
-  for (const [weaponId, { character }] of Object.entries(equipmentDefs)) {
-    if (weaponId === defaultWeaponByCharacter[character]) continue;
-    const perks = Object.keys(perkDefs);
-    const skill = advantage[character];
-    const initial = combatTuningFor(character, { perks, level:maxLevel })[skill];
-    const alternative = combatTuningFor(character, { weaponId, perks, level:maxLevel })[skill];
-    assert.ok(skill.endsWith("Cost") ? initial < alternative : initial > alternative, weaponId);
+test("Torren upgrades every starter without sacrificing its strengths, with or without perks", () => {
+  for (const {character, abilities} of helpClassGuide) {
+    const starter = equipmentDefs[defaultWeaponByCharacter[character]];
+    const reward = equipmentDefs[questGear.raiders.kits[character]];
+    const primary = abilities[0].id;
+    for (const perks of [[], Object.keys(perkDefs)]) {
+      for (let level = 1; level <= maxLevel; level++) {
+        const before = trainedTuning(starter, perks, level);
+        const after = trainedTuning(reward, perks, level);
+        for (const key of Object.keys(before)) {
+          const lower = /Cost$|Cooldown$/.test(key);
+          assert.ok(lower ? after[key] <= before[key] : after[key] >= before[key], reward.name + " " + key);
+        }
+        assert.ok(rollDamage(primary, after, () => .5) > rollDamage(primary, before, () => .5));
+      }
+    }
+  }
+});
+
+test("Roadwarden outshoots Ash on a full draw as soon as Torren grants it", () => {
+  const game = setup("ranger", 3);
+  game.grantRpgRewardForQuest("raiders");
+  const hit = () => {
+    const tuning = game.combatTuningFor();
+    const attack = { action:"arrow", technique:"draw", shotPower:1, tuning };
+    const damage = resolveStrike({}, attack, 8, rollDamage("arrow", tuning, () => .5)).damage;
+    assert.equal(game.readWeapon().rows[0].score, damage);
+    return [damage, tuning.arrowSpeed, tuning.arrowSpeed * tuning.arrowLife];
+  };
+  assert.deepEqual(hit(), [37, 31, 46.5]);
+  assert.ok(game.equipKit("ranger", "ranger_roadwarden_bow"));
+  assert.deepEqual(hit(), [40, 32, 48]);
+});
+
+test("journal weapons stay in level order while cycling follows the assigned slots", () => {
+  for (const {character, abilities} of helpClassGuide) {
+    const game = setup(character);
+    const order = [defaultWeaponByCharacter[character], questGear.raiders.kits[character],
+      questGear.crownringTrial.kits[character], questGear.briarStalkers.kits[character], frostKits[character]];
+    for (const id of order.slice(1).reverse()) game.grantEquipmentToCharacter(character, id, false);
+    const progress = game.getCharacterProgress();
+    const saved = [...progress.unlockedEquipment];
+    const shortcuts = [order[0],order[4],order[2],order[1],order[3]];
+    shortcuts.slice(1).forEach((id,i) => game.assignWeaponSlot(character, i+1, id));
+    for (const level of [1, 5, 13, 20, 26, maxLevel]) {
+      progress.xp = xpForLevel(level);
+      assert.deepEqual([...game.availableEquipmentForCharacter(character, true)], order);
+      for (const id of [...shortcuts.slice(1), shortcuts[0]]) {
+        assert.ok(game.cycleEquippedWeapon());
+        assert.equal(game.equippedWeapon(), id);
+      }
+      assert.deepEqual([...progress.unlockedEquipment], saved);
+      const hits = order.map(id => rollDamage(abilities[0].id, game.combatTuningFor(character, {weaponId:id}), () => .5));
+      assert.deepEqual(hits, [...hits].sort((a,b) => a - b), character + " level " + level);
+    }
+    const baseDamage = order.map(id => rollDamage(abilities[0].id, trainedTuning(equipmentDefs[id], [], 1), () => .5));
+    assert.deepEqual(baseDamage.map(n => n - baseDamage[0]), [0,1,2,3,4]);
   }
 });
 
@@ -106,7 +157,7 @@ test("perk discounts stack once in either order and preserve kit discounts and p
   const perks = ["crownford_drill", "briarfall_pathcraft"];
   for (const [weaponId, expected] of Object.entries({
     knight_arming_sword: { bashGuardCost: 18 },
-    knight_roadwarden_blade: { bashGuardCost: 24 },
+    knight_roadwarden_blade: { bashGuardCost: 18 },
     wizard_briar_focus: { burstManaCost: 15 },
     wizard_oak_staff: { burstManaCost: 19 },
     ranger_briarstring_bow: { pierceFocusCost: 23, rollFocusCost: 15 },
@@ -125,6 +176,7 @@ test("kit readout shows the active class's final ability costs", () => {
   game.grantEquipmentToCharacter("wizard", "wizard_briar_focus");
   game.getCharacterProgress().perks = Object.keys(perkDefs);
   const text = game.currentKitTooltip();
+  assert.match(text, /Briar Focus · Weapon Lv 20/);
   assert.match(text, /Arcane burst magica cost 15\b/i);
   assert.doesNotMatch(text, /[a-z]ManaCost|[a-z]FocusCost|Shield bash/i);
 });
@@ -135,6 +187,8 @@ test("attacks, recovery and rolls lock manual swaps without losing a newly earne
     game.player[state] = state === "attacking" ? true : 0.1;
     const kit = "ranger_briarstring_bow";
     assert.equal(game.grantEquipmentToCharacter("ranger", kit), equipmentDefs[kit].name);
+    game.assignWeaponSlot("ranger",4,kit);
+    assert.equal(game.useWeaponSlot(4), false);
     assert.equal(game.equipKit("ranger", kit), false);
     assert.equal(game.cycleEquippedWeapon(), false);
     assert.equal(game.equippedWeapon(), defaultWeaponByCharacter.ranger);
@@ -364,9 +418,9 @@ test("kit quests give every class a choice, showing only the active hero's unloc
   const tuning = id => game.combatTuningFor(equipmentDefs[id].character, { weaponId: id, level:maxLevel });
   const bow = tuning("ranger_roadwarden_bow"), ash = tuning("ranger_ash_bow");
   assert.ok(bow.partingCooldown < ash.partingCooldown && bow.kitManaBonus > ash.kitManaBonus);
-  assert.ok(bow.arrowSpeed < ash.arrowSpeed && bow.kitMoveSpeedMul < ash.kitMoveSpeedMul);
+  assert.ok(bow.arrowSpeed > ash.arrowSpeed && bow.kitMoveSpeedMul === ash.kitMoveSpeedMul);
   const glaive = tuning("sentinel_roadwarden_glaive"), halberd = tuning("sentinel_ironshod_halberd");
-  assert.ok(glaive.moulinetCooldown < halberd.moulinetCooldown && glaive.thrustRange < halberd.thrustRange);
+  assert.ok(glaive.moulinetCooldown < halberd.moulinetCooldown && glaive.thrustRange > halberd.thrustRange);
   assert.equal(glaive.moulinetVigorCost, 16);
   const bill = tuning("sentinel_briarfall_bill");
   assert.ok(bill.hookCooldown < halberd.hookCooldown && bill.hookVigorCost < halberd.hookVigorCost);
@@ -409,6 +463,21 @@ test("dungeon caches unlock once for every hero, independently of the equipped w
   assert.equal(game.combatTuningFor().frostbindCooldown, 3.5);
 });
 
+test("cloud slot previews use each save’s current hero and XP, including older journeys", () => {
+  const game = setup("ranger", 18);
+  const save = {
+    activeGame:{mode:"exploration", character:"knight"},
+    characters:{knight:{xp:xpForLevel(2)}, wizard:{xp:xpForLevel(8)}, sentinel:{xp:xpForLevel(maxLevel)}, ranger:{}},
+    exploration:{resources:{character:"wizard"}, quests:{raiders:{state:"done"}, cityWrits:{state:"active"}}}
+  };
+  assert.deepEqual({...game.describeSave(save)}, {hero:"Knight", level:2, quests:1});
+  delete save.activeGame;
+  assert.deepEqual({...game.describeSave(save)}, {hero:"Wizard", level:8, quests:1});
+  delete save.exploration.resources;
+  assert.deepEqual({...game.describeSave(save)}, {hero:"Sentinel", level:maxLevel, quests:1});
+  assert.equal(game.getCharacterLevel(), 18);
+});
+
 test("old saves grant no apparel and corrupt slots cannot equip locked items", () => {
   const game = setup();
   const old = game.normalizeCharacterProgress({ equipment: { apparel: "sun" } }, "knight");
@@ -425,7 +494,7 @@ test("legacy clears restore missing kits exactly once without changing current g
   const game = setup();
   Object.assign(game, {
     readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
-    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden"
   });
   const partisan = "sentinel_crownring_partisan";
   const saved = {
@@ -437,6 +506,7 @@ test("legacy clears restore missing kits exactly once without changing current g
   assert.deepEqual(again.characters, first.characters);
   const { sentinel, ranger } = again.characters;
   assert.equal(sentinel.equipment.weapon, partisan);
+  assert.deepEqual([...sentinel.weaponSlots], [partisan,"","","",""]);
   assert.equal(sentinel.xp, 123);
   assert.ok(sentinel.unlockedEquipment.includes("sentinel_roadwarden_glaive"));
   assert.ok(sentinel.unlockedEquipment.includes("sentinel_briarfall_bill"));
@@ -449,7 +519,7 @@ test("a reload restores purchased weapons only to their class and rejects unowne
   const game=setup();
   Object.assign(game, {
     readRecords:()=>({}),readLedger:()=>({}),readLeads:()=>[],knownContacts:()=>[],
-    normalizePotionInventory:()=>[],ROADWARDEN_TACK_ID:"roadwarden",HERB_POUCH_CAP:20
+    normalizePotionInventory:()=>[],ROADWARDEN_TACK_ID:"roadwarden"
   });
   const progress = weapon=>({equipment:{weapon},unlockedEquipment:[weapon]});
   const save={
@@ -461,6 +531,11 @@ test("a reload restores purchased weapons only to their class and rejects unowne
   assert.deepEqual(again.characters,once.characters);
   assert.equal(again.characters.knight.equipment.weapon,"knight_gale");
   assert.equal(again.characters.ranger.equipment.weapon,defaultWeaponByCharacter.ranger);
+  assert.equal(again.characters.ranger.weaponSlots[0],defaultWeaponByCharacter.ranger);
+  save.characters.wizard = {weaponSlots:["wizard_rime","wizard_rime","knight_gale","wizard_void","bogus","wizard_oak_staff"]};
+  const restored = game.normalizeProgression(save);
+  assert.deepEqual([...restored.characters.wizard.weaponSlots], ["wizard_rime","","","",""]);
+  assert.deepEqual(game.normalizeProgression(restored).characters,restored.characters);
   assert.ok(again.characters.wizard.unlockedEquipment.includes("wizard_rime"));
   assert.ok(!again.characters.ranger.unlockedEquipment.includes("ranger_void"));
   assert.ok(!again.characters.sentinel.unlockedEquipment.includes("wizard_rime"));
@@ -597,7 +672,7 @@ test("cave fragments survive a restart without replaying first-clear rewards", (
   const game=setup();
   Object.assign(game, {
     readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
-    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden"
   });
   const saved={exploration:{familiar:"glowroot",caveFinds:{glowroot:3,amber:1,blackice:12,unknown:2},dungeonClears:{glowroot:true}}};
   const result=game.normalizeProgression(game.normalizeProgression(saved));
@@ -661,7 +736,7 @@ test("the Silver Stag requires all three trails after reload and grants no other
   const game=setup();
   Object.assign(game, {
     readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
-    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden"
   });
   const quests={};
   const save={exploration:{quests,activeMountId:"stag"}};
@@ -680,7 +755,7 @@ test("a perfect pre-flight Moonwake record grants the Starwhale and chimes survi
   const game=setup();
   Object.assign(game, {
     readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
-    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", HERB_POUCH_CAP: 20
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden"
   });
   const legacy={exploration:{moonwake:{best:[5,6,9],record:20}}};
   const save=game.normalizeProgression(legacy);
@@ -693,4 +768,180 @@ test("a perfect pre-flight Moonwake record grants the Starwhale and chimes survi
   assert.ok(mountUnlocked(loaded,"starwhale"));
   legacy.exploration.moonwake.record=19;
   assert.ok(!mountUnlocked(game.normalizeProgression(legacy).exploration,"starwhale"));
+});
+
+test("every weapon rating and upgrade tracks the actual combat profile without changing ownership", () => {
+  const expected = {raiders:[3,5], crownringTrial:[7,13], briarStalkers:[15,20], frost:[21,26]};
+  for (const guide of helpClassGuide) {
+    const hero = guide.character;
+    const game = setup(hero);
+    const progress = game.getCharacterProgress();
+    const sources = {...questGear, frost:{ kits:frostKits }};
+    for (const [id,kit] of Object.entries(equipmentDefs)) {
+      if (kit.character !== hero) continue;
+      const source = Object.keys(sources).find(key => sources[key].kits?.[hero] === id);
+      const [base, trained] = expected[source] || [kit.level || 1];
+      for (const level of [1, base, trained || maxLevel, maxLevel]) {
+        progress.xp = xpForLevel(level);
+        const card = game.readWeapon(id);
+        assert.equal(card.level, level >= trained ? trained : base, id);
+        assert.equal(card.trained, level >= trained, id);
+        assert.ok(card.source && card.rows.every(r=>r.hint && Number.isFinite(r.score) && !/NaN|undefined/.test(r.value)), id);
+        assert.equal(card.effect?.affix,kit.affix,id);
+        if (kit.affix) assert.ok(card.traitGuide && card.effect.name && !/NaN|undefined/.test(card.effect.total),id);
+        if (source && source !== "frost") {
+          const reward = questRewardText({id:source}, hero, level);
+          assert.ok(reward.startsWith(kit.name + " (Weapon Lv " + card.level + ")"));
+          assert.ok(reward.includes("One weapon per class") && reward.includes("max " + guide.resource));
+        }
+        assert.equal(game.equippedWeapon(),defaultWeaponByCharacter[hero]);
+        assert.equal(progress.unlockedEquipment.length,1);
+      }
+    }
+  }
+});
+
+test("market previews apply current training and perks to unowned weapons without equipping them", () => {
+  const game = setup("knight");
+  const progress = game.getCharacterProgress();
+  const held = game.readWeapon();
+  const locked = game.readWeapon("knight_storm");
+  assert.equal(locked.level, 10);
+  assert.equal(locked.rows[0].value, "21–25");
+  assert.equal(game.readWeapon().id, held.id);
+
+  progress.xp = xpForLevel(10);
+  progress.perks = ["crownford_drill", "briarfall_pathcraft"];
+  assert.equal(game.readWeapon("knight_storm").rows[0].value, "22–26");
+  const saw = game.readWeapon("knight_thorn");
+  assert.equal(saw.rows.find(row => row.name === "Bash cost").value, "31 Guard");
+  assert.equal(progress.unlockedEquipment.length, 1);
+  game.grantEquipmentToCharacter("knight", saw.id);
+  assert.deepEqual(game.readWeapon(), saw);
+});
+
+test("arc totals count one qualifying strike plus one jump and scale with training", () => {
+  for (const guide of helpClassGuide) {
+    const id = guide.character + "_storm";
+    for (const level of [10, maxLevel]) {
+      const tuning = trainedTuning(equipmentDefs[id], [], level);
+      const card = weaponReadout(id, guide, level, tuning, {maxHealth:100, kitMoveSpeedMul:1});
+      const action = guide.abilities[0].id;
+      const attack = {action, tuning, technique:action === "arrow" ? "draw" : ""};
+      const rolls = action === "arrow" ? [.5] : [0, .999];
+      const totals = rolls.map(roll => {
+        const base = rollDamage(action, tuning, () => roll);
+        return resolveStrike({}, {...attack}, 3, base).damage + 10;
+      });
+      assert.equal(card.effect.total, totals.join("–") + " damage across 2 foes", id);
+    }
+  }
+});
+
+test("Torren's Focus changes bolt reach and actual recovery before training, then improves bolt cost", () => {
+  for (const level of [3,5]) {
+    const game = setup("wizard",level);
+    const before = game.progressionStatsFor(), oak = game.combatTuningFor();
+    game.grantRpgRewardForQuest("raiders");
+    assert.equal(game.equipKit("wizard","wizard_wayfinder_focus"),true);
+    const t = game.combatTuningFor();
+    assert.ok(t.lightningSpeed*t.lightningLife > oak.lightningSpeed*oak.lightningLife);
+    assert.equal(t.lightningTurnRate, oak.lightningTurnRate);
+    const actor = {character:"wizard", mana:0, ...game.progressionStatsFor()};
+    recoverResource(actor, 1);
+    assert.ok(actor.mana > before.manaRegen);
+    actor.mana = 30;
+    commitPrimary(actor,t);
+    assert.equal(actor.mana,level < 5 ? 13 : 14);
+  }
+});
+
+test("both Sentinel quest alternatives help before Moulinet and Pull unlock", () => {
+  const game = setup("sentinel",2);
+  const reserve = game.progressionStatsFor().maxMana;
+  const starter = sweepProfile("shove",game.combatTuningFor());
+  for (const id of ["raiders","briarStalkers"]) {
+    game.grantRpgRewardForQuest(id);
+    assert.ok(game.equipKit("sentinel",questGear[id].kits.sentinel));
+    if (id === "raiders") assert.equal(game.progressionStatsFor().maxMana,reserve+6);
+    else assert.ok(sweepProfile("shove",game.combatTuningFor()).stun > starter.stun);
+  }
+});
+
+test("Flaming Arrow rewards a steady full draw against one foe with every bow", () => {
+  const guide = helpClassGuide.find(g => g.character === "ranger");
+  const hit = (tuning, power, action = "pierce", technique = "") =>
+    resolveStrike({}, {action, technique, shotPower:power, tuning}, 8, rollDamage(action, tuning, () => .5)).damage;
+  const moving = shotPower("pierce", {shotPower:1, vx:3});
+  assert.deepEqual([.26, moving, .999, 1].map(power => hit(defaultCombatTuning, power)), [23, 32, 33, 49]);
+  for (const [id, kit] of Object.entries(equipmentDefs)) {
+    if (kit.character !== "ranger") continue;
+    for (let level = abilityUnlockLevels.pierce; level <= maxLevel; level++) {
+      const tuning = trainedTuning(kit, [], level);
+      const impact = hit(tuning, 1);
+      const burn = tuning.pierceBurnTicks * tuning.pierceBurnTickDamage;
+      assert.ok(impact + burn > hit(tuning, 1, "arrow", "draw"), id + " level " + level);
+      const card = weaponReadout(id, guide, level, tuning, {manaRegen:10});
+      assert.equal(card.rows.find(row => row.name === "Flaming Arrow").score, impact);
+    }
+  }
+});
+
+test("the shared herb pouch grows every five levels and survives a hero switch and reload", () => {
+  const game = setup();
+  Object.assign(game, {
+    readRecords: () => ({}), readLedger: () => ({}), readLeads: () => [], knownContacts: () => [],
+    normalizePotionInventory: () => [], ROADWARDEN_TACK_ID: "roadwarden", fieldBoon: () => true
+  });
+  game.progression = game.normalizeProgression({exploration:{herbs:9}});
+  assert.equal(game.herbCapacity(), 10);
+  assert.ok(game.gainHerb());
+  assert.equal(game.herbCount(), 10);
+  assert.equal(game.gainHerb(), false);
+  for (let level = 1; level <= maxLevel; level++) {
+    game.progression.characters.knight.xp = xpForLevel(level);
+    assert.equal(game.herbCapacity(), 10 + Math.floor(level / 5));
+  }
+  game.player.character = "wizard";
+  while (game.herbCount() < 20) assert.ok(game.gainHerb());
+  game.progression = game.normalizeProgression(game.progression);
+  assert.equal(game.herbCount(), 20);
+  game.spendHerbs(3);
+  assert.equal(game.herbCount(), 17);
+});
+
+test("weapon keys and controller cycling only equip assigned, owned weapons for this hero", () => {
+  const game = setup("ranger");
+  game.game.exploration = {};
+  const ash = "ranger_ash_bow", road = "ranger_roadwarden_bow", briar = "ranger_briarstring_bow";
+  game.grantEquipmentToCharacter("ranger",road,false);
+  game.grantEquipmentToCharacter("ranger",briar,false);
+  const progress = game.getCharacterProgress();
+  const assign = (i,id) => game.assignWeaponSlot("ranger", i, id);
+  assert.equal(game.cycleEquippedWeapon(),false);
+  assign(4,briar);
+  assign(1,"ranger_void");
+  assign(2,"knight_arming_sword");
+  assign(5,road);
+  assert.deepEqual([...progress.weaponSlots], [ash,"","","",briar]);
+  assert.equal(game.equippedWeapon(), ash);
+  game.performPlayerAction("weapon5");
+  assert.equal(game.equippedWeapon(),briar);
+  game.performPlayerAction("weapon2");
+  assert.equal(game.equippedWeapon(),briar);
+  game.performPlayerAction("kit","gamepad");
+  assert.equal(game.equippedWeapon(),ash);
+  game.equipKit("ranger",road);
+  assert.equal(game.cycleEquippedWeapon(),true);
+  assert.equal(game.equippedWeapon(),ash);
+  assign(0,briar);
+  assert.deepEqual([...progress.weaponSlots],[briar,"","","",ash]);
+  assign(4,ash);
+  assert.equal(game.cycleEquippedWeapon(),true);
+  assert.equal(game.equippedWeapon(),briar);
+  assign(0,briar);
+  assert.equal(game.cycleEquippedWeapon(),false);
+  const saved = JSON.parse(JSON.stringify(progress));
+  assert.deepEqual([...game.normalizeCharacterProgress(saved,"ranger").weaponSlots],["","","","",""]);
+  assert.deepEqual([...game.getCharacterProgress("wizard").weaponSlots],["wizard_oak_staff","","","",""]);
 });

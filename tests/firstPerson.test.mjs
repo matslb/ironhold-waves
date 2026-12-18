@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
-import { EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET, placeEyes, setPerspective } from "../src/systems/firstPerson.js";
+import { EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET, placeEyes, setPerspective, sightOffset } from "../src/systems/firstPerson.js";
 import { blocksLens } from "../src/systems/sightlines.js";
 import { makeInkPass } from "../src/systems/woodcut.js";
 
@@ -24,6 +24,25 @@ test("switching views preserves the sight line at different screen shapes and he
       assert.ok(camera.getWorldDirection(new THREE.Vector3()).distanceTo(aim) < 1e-9);
       assert.ok(camera.position.distanceTo(new THREE.Vector3(12,7+EYE_HEIGHT,-4)) < 1e-9);
     }
+  }
+});
+
+test("changing vertical field of view keeps the aim ray aligned in both views", () => {
+  const reticle = { style: {} };
+  const feet = new THREE.Vector3();
+  const camera = new THREE.PerspectiveCamera(58, 3440 / 1440, .1, 520);
+  for (const [requested, expected] of [[45, 50], [50, 50], [64, 64], [74, 74], [85, 74], [NaN, 58]]) {
+    setPerspective(camera, reticle, false, requested);
+    assert.equal(camera.fov, expected);
+    assert.equal(reticle.style.top, "38%");
+    camera.rotation.set(-.3, .9, 0, "YXZ");
+    camera.updateMatrixWorld();
+    const aim = new THREE.Vector3(0, RETICLE_NDC_Y, .5).unproject(camera).sub(camera.position).normalize();
+    setPerspective(camera, reticle, true, requested);
+    assert.equal(camera.fov, expected + 16);
+    assert.equal(reticle.style.top, "50%");
+    placeEyes(camera, feet, .9, -.3 + sightOffset(requested));
+    assert.ok(camera.getWorldDirection(new THREE.Vector3()).distanceTo(aim) < 1e-9);
   }
 });
 

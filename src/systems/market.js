@@ -1,7 +1,7 @@
 import { landmarkTreasures } from "./borderlands.js";
 import { mothCaches } from "./mothCaches.js";
 import { marketKits } from "../content/marketKits.js";
-import { abilityUnlockLevels, apparelDefs, equipmentDefs } from "../content/rpg.js";
+import { abilityUnlockLevels, apparelDefs, equipmentDefs, weaponLevel } from "../content/rpg.js";
 
 // Prices and payouts are in crowns. The purse and purchases travel with
 // the save. Each class keeps its own choice of stat-bearing apparel.
@@ -117,12 +117,13 @@ export function marketState(purse, {character, weapon, level, apparel, hasMount,
     const unlock = Math.max(item.level || 1, abilityUnlockLevels[item.trigger] || 1);
     const locked = !owned && (!Number.isFinite(level) || level < unlock) && unlock > 1;
     const blocked = busy ? "Finish your move first"
-      : locked ? "Unlocks at level " + unlock
+      : locked ? (slot === "weapon" ? "Requires hero Lv " : "Unlocks at level ") + unlock
       : needsMount ? "Visit Rowan in East Meadow for a mount" : "";
-    return { ...item, level:unlock, equipped, owned, locked, blocked };
+    const offer = { ...item, level:unlock, equipped, owned, locked, blocked };
+    if (slot === "weapon") offer.weaponLevel = weaponLevel(item, level);
+    return offer;
   });
-  const held = equipmentDefs[weapon];
-  return {balance:purse.balance, items, notice, character, equippedName:held?.name, equippedSummary:held?.summary};
+  return {balance:purse.balance, items, notice, character, equippedName:equipmentDefs[weapon]?.name};
 }
 
 // Changing owned colors or tack is an inventory operation. This path

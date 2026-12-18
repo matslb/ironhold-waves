@@ -135,14 +135,17 @@ export function canTrackShot(move, elapsed) {
 // Set once when the host seeds a wild encounter. A rematch stacks on top
 // of that hall's tier, never on the last guardian's already scaled stats.
 const tiers = [
-  { health:1.1, damage:1.1, speed:1, xp:1 },
-  { health:1.72, damage:1.6, speed:1.12, xp:1.6 },
-  { health:2.5, damage:2.12, speed:1.22, xp:2.4 }
+  { level:1, health:1.1, damage:1.1, speed:1, xp:1 },
+  { level:9, health:1.72, damage:1.6, speed:1.12, xp:1.6 },
+  { level:19, health:2.5, damage:2.12, speed:1.22, xp:2.4 }
 ];
 
-export function scaleValleyEnemy(enemy, tier, rank = 0) {
+export function scaleValleyEnemy(enemy, tier, rank = 0, veteran = 0) {
   const stats = tiers[tier - 1];
   enemy.tier = tier;
+  // Wild patrols have no authored level. Rate the same spawn roll, tier,
+  // rematch and outer-valley growth that set their strength, once at home.
+  enemy.level ??= stats.level + (enemy.spawnWave ?? 1) - 1 + rank + Math.round(25 * veteran);
   enemy.health = enemy.maxHealth = Math.round(enemy.maxHealth * stats.health * (1 + .09 * rank));
   enemy.damageMul = (enemy.damageMul || 1) * stats.damage * (1 + .07 * rank);
   enemy.speed *= stats.speed;
@@ -205,7 +208,7 @@ export function tryEvade(enemy, target, distance, toward, shots, wallBetween, bo
 
 // A first hit can draw one idle ally. Do not spread the alert through a
 // wall or between a hall and the valley, or chain it through other patrols.
-export function alertPatrol(enemy, enemies, wallBetween) {
+export function alertPatrol(enemy, enemies, wallBetween, sourceId) {
   let nearest;
   let best = (enemy.tier === 1 ? 9 : 14) ** 2;
   for (const other of enemies) {
@@ -219,6 +222,7 @@ export function alertPatrol(enemy, enemies, wallBetween) {
   }
   if (nearest) {
     nearest.state = "chase";
+    nearest.provokedBy = sourceId;
     nearest.hitGrace = 5;
   }
 }

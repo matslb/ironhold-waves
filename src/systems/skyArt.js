@@ -169,7 +169,7 @@ export function cloudArt(parent, sites, gates=[], daylight) {
     ripple.material.color.setHex(whale ? 0xbde9ff : 0xff752d);
     flash=whale ? .26 : .17;
   }
-  function render(air,t,dt,cam,chimes,quiet=false,horse) {
+  function render(air,t,dt,cam,chimes,quiet=false,horse,heroLevel=1) {
     wake.update(air,horse,dt,quiet);
     root.visible=!!air && air.y>=cloudLine && !air.rising && parent.visible;
     if (!root.visible) { flash=0; return; }
@@ -206,7 +206,7 @@ export function cloudArt(parent, sites, gates=[], daylight) {
       if (here) view.animate(site,air,cam,quiet ? 0 : t,claimed);
       view.guards.forEach((guard,j)=>{
         guard.root.visible=site.active && !site.clear;
-        if (guard.root.visible) guard.animate(site.foes[j],t,air,cam);
+        if (guard.root.visible) guard.animate(site.foes[j],t,air,cam,heroLevel);
       });
       for (const s of site.shots) {
         if (!sparks[n]) { sparks[n]=bolt.clone(); root.add(sparks[n]); }

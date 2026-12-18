@@ -157,8 +157,21 @@ export function createBrushwork(scene) {
       thin ? .033 : .112, thin || reduced ? .08 : .195);
   }
 
+  // A pair of short strokes tracks the shoulders through the rush.
+  function ramTrail(mount, color, drive) {
+    if (reduced || drive < .08 || !mount.group.visible) return;
+    mount.group.updateWorldMatrix(true, false);
+    const spread = (mount.swim ? 1.18 : .66) + .24 * drive;
+    const height = mount.seatHeight - .16 - .23 * drive;
+    for (const sign of [-1, 1]) {
+      point.set(sign * spread, height, -.74 - .65 * drive).applyMatrix4(mount.group.matrixWorld);
+      dir.set(sign * .38, 1, 0).transformDirection(mount.group.matrixWorld);
+      trace(sign < 0 ? mount.group : mount.body, "ram", point, dir, color, .094, .17);
+    }
+  }
+
   function hero(actor, mounted = false) {
-    if (!actor.group?.visible) return;
+    if (mounted || !actor.group?.visible) return;
     const kind = actor.attacking ? actor.attackKind : actor.actionAnim;
     if (actor.castGlow?.visible && kind !== "stormcrown") {
       const hand = actor.leftArm.userData.gripRig.hand;
@@ -180,7 +193,7 @@ export function createBrushwork(scene) {
     const edge = sweep || kind === "slash" || kind === "hook";
     if (edge) dir.set(0,0,1).transformDirection(pivot.matrixWorld);
     trace(pivot,kind,point,edge ? dir : null,long ? 0x86d5e2 : 0xffbd4a,
-      edge ? (sweep ? .52 : mounted ? .46 : .36) : .087, sweep ? .225 : .16);
+      edge ? (sweep ? .52 : .36) : .087, sweep ? .225 : .16);
   }
 
   function enemy(actor, contact) {
@@ -254,7 +267,7 @@ export function createBrushwork(scene) {
     reduced = value;
     clear();
   }
-  return { advance, draw, clear, reduce, burst, scatter, hero, enemy, projectile };
+  return { advance, draw, clear, reduce, burst, scatter, hero, ramTrail, enemy, projectile };
 }
 
 // A broken ring with alternating long and short rays. XY plane, like

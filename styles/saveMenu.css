@@ -1,64 +1,189 @@
-#saveAccount {
-  display: none;
-  position: fixed;
-  top: max(16px,env(safe-area-inset-top));
-  right: calc(max(16px, env(safe-area-inset-right)) + 54px);
-  padding: 0 14px;
-  min-height: 44px;
-  align-items: center;
-  gap: 8px;
-  background: #091c34ef;
-  color: var(--paper);
-  border: 1px solid var(--brass);
-  font-size: 13px;
+#overlay[data-phase="landing"] .session-select {
+  width: min(420px, 100%);
+  gap: 16px;
+  margin: 24px auto 12px;
 }
-#overlay[data-phase="landing"]:has(#helpPanel[hidden]) #saveAccount:not([hidden]) { display: flex; }
-#saveAccount:has(~ #installGame:not([hidden])) { margin-right: 150px; }
-#saveAccount svg { width: 22px; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linejoin: round; }
-#saveAccount[data-warning=true] { color: #ffcf7a; border-color: currentColor; }
+#overlay[data-phase="landing"] #overlayCopy { margin-bottom: 0; }
+#overlay[data-phase="landing"] .button-row { gap: 6px; }
+#sessionSelect > .session-card {
+  min-height: 64px;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+#sessionSelect > .session-card span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#sessionSelect .session-card:is(:hover, :focus-visible) { transform: none; }
+#sessionSelect:not([hidden]) > .session-card svg { animation: none; }
+
+#titleSaves:not([hidden]) {
+  padding: 12px 14px 10px;
+  background: linear-gradient(105deg, #0a1c32f5, #0b2036e8);
+  border: 1px solid #ddb16469;
+  text-align: left;
+}
+#titleSaves[data-signed-in=false] { padding-block: 8px; }
+#titleSaves header,
+.save-identity,
+.title-account-actions { display: flex; align-items: center; gap: 8px; }
+#titleSaves header { justify-content: space-between; }
+#titleSaves[data-signed-in=true] header { margin-bottom: 8px; }
+.save-identity { gap: 2px 8px; flex-wrap: wrap; }
+#titleSaveHeading,
+#multiplayerHeading { margin: 0; color: var(--paper); font: 600 17px Georgia, serif; }
+#guestSaveLocation { color: #c9d2d6; font-size: 11px; }
+.title-account-actions { flex: none; gap: 4px; }
+.title-account-actions button:not([hidden]) {
+  min-height: 44px;
+  padding: 5px 9px;
+  background: none;
+  border-color: #bdaf814d;
+  box-shadow: none;
+  color: var(--paper);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.title-account-actions button:not(:disabled):hover,
+#saveAccount[data-warning=true] { background: #e2ac5226; border-color: #e2ac5270; }
+
+@media (min-width: 1240px) and (min-height: 571px) {
+  #overlay[data-phase="landing"] .start-card:has(#titleSaves[data-signed-in=true]) { width: 600px; }
+  #overlay[data-phase="landing"] .session-select:has(#titleSaves[data-signed-in=true]) { width: 100%; }
+}
+#saveSlots:not([hidden]) { container-type: inline-size; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+#saveSlots .save-slot {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 4px 2px;
+  border-color: #6f889c6e;
+  background: #172e47;
+  color: #ffeac2;
+  text-transform: none;
+}
+.save-slot strong { font: 600 14px Georgia, serif; white-space: nowrap; letter-spacing: 0; }
+.save-slot.occupied strong { font: 650 12px/1.25 system-ui; }
+.save-slot strong small { font: inherit; }
+.save-slot > span { color: #c9d2d6; font-size: 11px; font-weight: 500; letter-spacing: 0; }
+/* Keep the five targets stationary when the name and level need separate lines. */
+@container (max-width: 543px) {
+  .save-slot.occupied strong { font: 600 14px/1.2 Georgia, serif; }
+  .save-slot.occupied strong span, .save-slot.occupied > span { display: none; }
+  .save-slot.occupied strong small { display: block; color: #c9d2d6; font: 600 12px/1.3 system-ui; }
+  .save-slot.local strong small::after { content: " •"; color: #ffda9d; }
+}
+@container (max-width: 365px) {
+  .save-slot strong, .save-slot.occupied strong { font: 650 12px/1.35 system-ui; }
+}
+@media (max-width: 400px) {
+  #overlay[data-phase="landing"] .start-card:has(#titleSaves[data-signed-in=true]) { padding-inline: 0; }
+  #titleSaves[data-signed-in=true] { padding-inline: 6px; }
+  #saveSlots:not([hidden]) { gap: 4px; }
+}
+@container (max-width: 284px) {
+  #saveSlots .save-slot { padding-inline: 0; }
+  .save-slot strong, .save-slot.occupied strong { font-size: 11px; letter-spacing: -.02em; }
+}
+#saveSlots .save-slot[aria-pressed=true] {
+  background: #4c3322;
+  border-color: #f0c176;
+  box-shadow: inset 0 -2px #efbb69;
+}
+#saveSlots .save-slot[aria-disabled=true]:not([aria-pressed=true]) { opacity: .6; }
+#titleSaveStatus, #sessionSaveTarget { color: #ffda9d; }
+#titleSaveStatus:not([hidden]) {
+  min-block-size: 2.5em;
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.title-multiplayer { text-align: left; }
+#multiplayerHeading { margin: 0 0 8px 2px; font-size: 15px; }
+.title-multiplayer > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.title-multiplayer .session-card {
+  grid-template-columns: 22px 1fr;
+  gap: 2px 8px;
+  min-height: 54px;
+  padding: 6px 10px;
+  box-shadow: none;
+}
+.title-multiplayer .session-card strong { font-size: 16px; }
+.title-multiplayer .session-card svg { width: 20px; }
+.title-multiplayer .session-card::after { display: none; }
+
 #saveDialog {
-  width: min(380px, 92vw);
-  max-height: 92dvh;
+  width: min(460px, calc(100vw - 24px));
+  max-height: 90dvh;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow: auto;
   padding: 24px;
-  text-align: center;
   color: var(--paper);
   background: var(--folio);
   border: 1px solid var(--brass);
+  box-shadow: var(--edge);
   touch-action: pan-y;
 }
-#saveDialog::backdrop { background: #050e1bc9; }
-#saveDialog h2 { margin: 0 0 12px; color: var(--gold); font: 26px Georgia, serif; }
-#saveIdentity { overflow-wrap: anywhere; }
-#saveDialog p, #guestOption, #saveNotice { line-height: 1.5; font-size: 14px; }
-#guestOption:not([hidden]) { display: flex; align-items: center; text-align: left; margin-bottom: 12px; gap: 8px; }
-#copyGuest { accent-color: var(--gold); width: 18px; height: 18px; flex-shrink: 0; }
-#saveDialog button { min-height: 44px; padding: 8px 14px; font-size: 14px; }
-#saveDialog button:disabled { opacity: .65; cursor: default; }
-#saveChoices button { width: 100%; margin: 4px 0; }
-#saveChoices small { display: block; margin-top: 5px; font-weight: normal; }
-#saveNotice { margin: 10px 0; color: var(--gold); }
-.save-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-@media (max-width: 680px), (max-height: 500px) {
-  #saveAccount:has(~ #installGame:not([hidden])) { margin-right: 54px; }
-  #saveAccount { font-size: 12px; padding: 0 9px; }
-  #saveDialog { padding: 14px 18px; }
-  #saveDialog p { margin: 8px 0; }
+#saveDialog::backdrop { background: #050e1bd9; }
+#saveDialog h2 { margin: 0 0 6px; font: 600 28px Georgia, serif; }
+#saveIdentity, #saveDialog :is(p, label, small) { color: #ced8df; font-size: 13px; line-height: 1.4; }
+#saveIdentity { overflow-wrap: anywhere; font-weight: 500; }
+#saveIdentity:empty, #saveInfo:empty, #saveNotice:empty { display: none; }
+#saveDialog p { margin: 8px 0 12px; }
+#saveDialog button { min-height: 44px; padding: 6px 12px; font-size: 13px; }
+#saveDialog button:disabled { opacity: .55; }
+#saveDialog #saveNotice { margin: 10px 0; color: var(--paper); font-size: 13px; }
+#guestOption:not([hidden]) { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+#copyGuest { accent-color: var(--gold); width: 18px; height: 18px; flex: none; }
+
+#manageSaveSlots { margin: 12px 0; padding: 0; list-style: none; border-block: 1px solid #c3935a60; }
+#manageSaveSlots li:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; min-height: 54px; }
+#manageSaveSlots li + li:not([hidden]) { border-top: 1px solid #9caabb36; }
+#manageSaveSlots li strong { display: block; font: 600 16px Georgia, serif; }
+#manageSaveSlots li button { flex: none; }
+#saveDialog [data-delete-slot] { color: #ffd5c0; border-color: #d48c7970; background: transparent; }
+#saveDialog [data-delete-slot]:not(:disabled):hover { background: #963e373b; }
+
+#confirmSaveChoice,
+#deleteSavePrompt { margin: 12px 0; padding: 12px; border: 1px solid #d2997a; background: #492a29; }
+#deleteSavePrompt h3 { font: 600 21px Georgia, serif; margin: 0; }
+#deleteSavePrompt p { margin-bottom: 10px; }
+#saveDialog .danger-action { color: #fff0e6; background: #88372d; border-color: #e4a18a; }
+#saveChoices button { width: 100%; margin: 3px 0; }
+#saveChoices small { display: block; font-weight: normal; }
+#saveChoices #confirmSaveChoice button { width: auto; }
+#saveChoices [aria-pressed=true] { border-color: #ffd990; }
+.save-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#saveNow:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+#saveNow svg { width: 19px; fill: none; stroke: var(--brass); stroke-width: 2; stroke-linejoin: round; }
+
+@media (max-height: 570px) {
+  #overlay[data-phase="landing"] .session-select { margin: 8px auto 0; gap: 8px; }
+  #sessionSelect > .session-card { min-height: 48px; }
+  #titleSaves:not([hidden]) { padding: 4px 9px 6px; }
+  #titleSaves[data-signed-in=true] header { margin-bottom: 4px; }
+  #saveSlots:not([hidden]) { gap: 6px; }
+  #titleSaveStatus:not([hidden]) { margin-top: 3px; }
+  #overlay[data-phase="landing"] .button-row { gap: 2px; flex-wrap: nowrap; }
+  #overlay[data-phase="landing"] .button-row button { padding-inline: 6px; letter-spacing: .08em; }
+  #multiplayerHeading { margin-bottom: 4px; }
+  .title-multiplayer .session-card { min-height: 44px; }
+  #saveDialog { padding: 12px 16px; }
+  #manageSaveSlots li:not([hidden]) { min-height: 50px; padding-block: 5px; }
 }
 
-#saveNow:not([hidden]) {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 6px 12px;
-  font-size: 15px;
+@media (max-height: 570px) and (min-width: 480px), (min-width: 1050px) {
+  #titleSaveStatus:not([hidden]) { min-block-size: 1.25em; }
 }
-#saveNow svg {
-  width: 21px;
-  fill: none;
-  stroke: var(--brass);
-  stroke-width: 2;
-  stroke-linejoin: round;
+@media (max-height: 570px) and (min-width: 601px) {
+  #overlay[data-phase="landing"] .start-card { width: min(57vw, 420px); }
+}
+
+@media (max-width: 700px) and (max-height: 400px) {
+  #overlay[data-phase="landing"] .start-card { padding-block: 4px; }
 }

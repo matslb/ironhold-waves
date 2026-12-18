@@ -1,10 +1,12 @@
+import { helpClassGuide } from "../src/content/help.js";
+import { questBenefits } from "../src/content/questRewards.js";
 import { mounts, rideSpeed, followDistances } from "../src/systems/mounts.js";
 import { wildQuestDefs } from "../src/systems/wildQuests.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  briefQuest, drakeTrials, knownContacts, nearestPlace, offerFor, requests, specialty, travelHint
+  briefQuest, drakeTrials, knownContacts, nearestPlace, offerFor, requests, specialty, travelHint, questRewardRows, questRewardText
 } from "../src/content/localHelp.js";
 import { villagerLeads } from "../src/content/villagerLeads.js";
 import { mergeQuestDialogueOptions } from "../src/content/dialogue.js";
@@ -23,7 +25,7 @@ function questGame() {
   const game = { quests: [], potions: [] };
   const noop = () => {};
   const env = {
-    game, drakeTrials, wildQuestDefs, defaultWeaponByCharacter, questGear, ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID,
+    game, drakeTrials, wildQuestDefs, defaultWeaponByCharacter, questGear, questBenefits, ROADWARDEN_TACK_ID, ROADWARDEN_TACK_NAME, ROADWARDEN_TACK_QUEST_ID,
     numberOrZero: value => Number(value) || 0, mergeQuestDialogueOptions,
     player: { position: { x: 0, z: 0 } }, progression: { exploration: {} },
     grantEquipmentToCharacter: (_, id) => game.gear.push(equipmentDefs[id].name),
@@ -38,6 +40,7 @@ function questGame() {
   const body = ["createQuest", "setupExplorationQuests", "grantRpgRewardForQuest", "grantQuestReward"]
     .map(gameFunction).join("\n");
   game.grant = new Function(...Object.keys(env), body + "\nsetupExplorationQuests(); return grantQuestReward;")(...Object.values(env));
+  game.player = env.player;
   return game;
 }
 
@@ -174,4 +177,58 @@ test("the nearest place preserves the original entry and chooses the first equal
   assert.equal(nearestPlace(from, entries), entries[1]);
   const shops = entries.map(position => ({ position }));
   assert.equal(nearestPlace(from, shops, shop => shop.position), shops[1]);
+});
+
+test("every NPC quest lists its permanent rewards and one-time effects for all four classes", () => {
+  const game = questGame();
+  for (const quest of game.quests.filter(q => q.startMethod === "npc")) {
+    Object.assign(game, {gear:[], perks:new Set(), boon:{}, potions:[]});
+    Object.assign(game.player, {health:1, guard:1, mana:1, maxHealth:50, maxGuard:60, maxMana:70});
+    game.grant(quest);
+    for (const {character, resource} of helpClassGuide) {
+      const rows = questRewardRows(quest,character,1);
+      const find = tab => rows.find(row => row.tab === tab);
+      const text = questRewardText(quest,character,1);
+      assert.ok(text && !/undefined|NaN|guard\/magica/.test(text), quest.id);
+      const kit = questGear[quest.id]?.kits?.[character];
+      if (kit) assert.equal(find("gearTab").item, kit);
+      const reserve = character === "knight" ? "guard" : "mana";
+      const value = game.boon[reserve];
+      const buffs = find("buffsTab")?.text || "";
+      if (value) assert.ok(buffs.includes("+" + value + " max " + resource), quest.id);
+      if (game.boon.health) assert.ok(buffs.includes("+" + game.boon.health + " max HP"));
+      if (game.boon.potionCooldown) assert.equal(!!buffs, character === "wizard");
+      for (const perk of game.perks) assert.ok(buffs.includes(perk));
+      const immediate = rows.find(row => row.instant)?.text || "";
+      const healed = game.player.health === 50;
+      const restored = game.player[reserve] > 1;
+      if (healed || restored) {
+        const expected = healed ? (restored ? "Full restore" : "Full heal") : resource + " refilled";
+        assert.ok(immediate.includes(expected), quest.id + " " + character);
+      }
+      for (const potion of game.potions) {
+        const amount = potion.kind === "full" ? "Full recovery" : potion.healAmount + " HP";
+        assert.ok(immediate.includes(amount + " potion drop"), quest.id);
+      }
+      const mount = {horse:"horse", skyDrake:"drake", duneCourser:"courser", roadwardenTack:ROADWARDEN_TACK_ID}[quest.id];
+      assert.equal(find("mountsTab")?.item, mount);
+    }
+  }
+});
+
+test("discovery rewards distinguish refills, trail unlocks, the mount and story outcomes", () => {
+  const rows = Object.fromEntries(questGame().quests.filter(q => q.startMethod === "discovery")
+    .map(q => [q.id, questRewardRows(q,"ranger",10)]));
+  assert.equal(rows.chimes[0].text, "Focus refilled");
+  assert.equal(rows.lanterns[0].text, "Full heal");
+  assert.equal(rows.stag[0].tab, "buffsTab");
+  assert.match(rows.stag[0].text, /redraw per Crownring trial/);
+  assert.match(rows.stag[1].text, /Through the Briars/);
+  assert.match(rows.stagBriar[0].text, /The Antler Crown/);
+  assert.equal(rows.stagCrown[0].item, "stag");
+  assert.match(rows.stagCrown[0].text, /Silver Stag · \+18% off road/);
+  for (const id of ["relay","graft","prism","vigil","vaults","deepGates"]) {
+    assert.ok(rows[id][0].story);
+    assert.equal(rows[id][0].tab, undefined);
+  }
 });

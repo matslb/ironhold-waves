@@ -2,8 +2,8 @@ import { setPromptText } from "./gamepadPrompts.js";
 import { runDistance } from "./mountedCombat.js";
 import { skillButtons } from "../core/controls.js";
 import { actionIcons, helpClassGuide, helpSourceLabels } from "../content/help.js?v=20261216-duel";
-import { trainingFor, perkAtLevel, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, apparelDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
-import { FOLLOW_GAIN, FOLLOW_TIME } from "./combat.js";
+import { weaponLevel, trainingFor, perkAtLevel, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, apparelDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
+import { FOLLOW_GAIN, FOLLOW_TIME, TIP_DISTANCE, resolveStrike, rollDamage, techniqueFor } from "./combat.js";
 
 const controlsIcon = '<svg viewBox="0 0 32 32"><rect x="2" y="7" width="28" height="19" rx="2"/><path d="M7 12h1m4 0h1m4 0h1m4 0h2M7 17h1m4 0h1m4 0h1m4 0h2M11 21h10"/></svg>';
 const worldIcon = '<svg viewBox="0 0 32 32"><path d="m2 7 9-4 10 4 9-4v22l-9 4-10-4-9 4zM11 3v22M21 7v22"/></svg>';
@@ -49,11 +49,39 @@ function disclosure(title, hint, svg) {
   return details;
 }
 
+// Preview one unguarded target before any conditional weapon effects.
+// Each roll gets a fresh target and attack because contact consumes marks.
+function skillDamage(action, tuning) {
+  if (tuning[action + "DamageMin"] === undefined) return [];
+  function hit(roll, { technique, distance = 1, marked, shotPower } = {}) {
+    const enemy = marked ? { sparkTime: 1 } : {};
+    const attack = { action, tuning, technique, shotPower };
+    return resolveStrike(enemy, attack, distance, rollDamage(action, tuning, () => roll)).damage;
+  }
+  function range(options) {
+    const low = hit(0, options), high = hit(1 - Number.EPSILON, options);
+    return low === high ? String(low) : low + "–" + high;
+  }
+  // Charged arrows use the midpoint roll in launchShot, even at half draw.
+  if (["arrow", "pierce", "heartseeker"].includes(action)) {
+    const shot = power => hit(.5, { shotPower:power, technique:techniqueFor(action, "draw", power) });
+    const values = [["Half draw", shot(.5)], ["Full draw", shot(1)]];
+    if (action === "pierce") values.push(["Burn", "+" + tuning.pierceBurnTicks * tuning.pierceBurnTickDamage]);
+    return values;
+  }
+  const values = [["", range()]];
+  if (action === "slash") values.push(["Riposte", range({ technique:"riposte" })]);
+  if (action === "thrust") values.push(["At " + TIP_DISTANCE + " m+", range({ distance:TIP_DISTANCE })]);
+  if (["lightning", "burst", "stormcrown"].includes(action)) values.push(["Marked", range({ marked:true })]);
+  return values;
+}
+
 export function guideSkills(page, { level, unlocked, tuning }, touch, pad) {
   const resourceKey = page.resource === "Magica" ? "Mana" : page.resource;
   return page.abilities.map(({ id, hint, keys, touch: label }, i) => ({
     id, hint, control: pad ? pad[skillButtons[i]] : touch ? label : keys,
     locked: !unlocked && level < abilityUnlockLevels[id],
+    damage: skillDamage(id, tuning),
     cost: tuning[id + resourceKey + "Cost"], cooldown: tuning[id + "Cooldown"]
   }));
 }
@@ -87,12 +115,14 @@ function renderHero(body, page, progress, touch, pad) {
     list.append(entry);
   }
   const gear = disclosure("Gear & perks", equipmentDefs[weaponId].name, gearIcon);
-  gear.append(el("p", "", "Buy weapons from merchants or earn them from quests and chests. Swap gear free in Journal → Loadout."));
+  gear.append(el("p", "", "Buy weapons from merchants or earn them from quests and chests. In Journal → Loadout, preview a weapon and select a shortcut to assign it. Select it again to clear it. Weapon levels indicate progression. Only purchases require a hero level."));
   for (const id of [...kits, ...(progress.apparel || [])]) {
     const def = equipmentDefs[id] || apparelDefs[id];
     const line = el("p");
-    line.append(el("strong", "", def.name), " · " + def.summary + (def.detail ? " · " + def.detail : "") + " (" + helpSourceLabels[id] + ")");
-    if (def.upgrade) line.append(" · Lv " + def.upgrade.level + " · " + def.upgrade.summary);
+    const rating = equipmentDefs[id] ? " · Weapon Lv " + weaponLevel(def, level) : "";
+    const source = helpSourceLabels[id] || (def.price ? "Market" : "Raid reward");
+    line.append(el("strong", "", def.name + rating), " · " + def.summary + (def.detail ? " · " + def.detail : "") + " (" + source + ")");
+    if (def.upgrade) line.append(" · " + (level < def.upgrade.level ? "Upgrade at hero Lv " + def.upgrade.level : "Upgrade active") + " · " + def.upgrade.summary);
     gear.append(line);
   }
   for (const id of perks) {
@@ -124,7 +154,7 @@ function renderControls(body, touch, pad) {
     ["In the valley", [["Left stick", "Move or steer"], ["Right stick", "Look and aim"], [pad.A, "Jump or climb"],
       [pad.X, "Talk, use or enter"], [pad.Y, "Ride or dismount"], [pad.RT, "Attack or fire in flight"],
       [pad.LT, "Guard or class ability"], [pad.RB+" · "+pad.LB, "Class skills"],
-      [pad.B, "Utility skill · Dive in flight"], ["↑", "Drink a stored potion"], ["← · →", "Change kit · Change mount"]]],
+      [pad.B, "Utility skill · Dive in flight"], ["↑", "Drink a stored potion"], ["←", "Cycle assigned weapons"], ["→", "Change mount"]]],
     ["Menus & rooms", [[pad.Menu, "Pause or resume"], [pad.View, "Toggle Field Journal"],
       ...(pad.Map ? [[pad.Map, "Toggle map"]] : []), [pad.A+" · "+pad.B, "Choose · Back"],
       ["D-pad", "Navigate or adjust"], [pad.LB+" · "+pad.RB, "Previous or next control"],
@@ -133,7 +163,7 @@ function renderControls(body, touch, pad) {
     ["Movement", [["Left stick", "Move"], ["Swipe", "Look and aim"], ["Jump", "Leap over low rocks"], ["Ride", "Mount or dismount"], ["Talk", "Speak to a villager"], ["Brew", "Use a potion bench"]]],
     ["Play", [["Hold attack", "Repeat attacks or draw your bow"], ["Drink", "Use a stored potion"], ["Minimap", "Open the Map page in the Field Journal"], ["Menu", "Field journal, settings and scores"], ["Chat", "Message your party"]]]
   ] : [
-    ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["V", "First / third person"], ["Z · X", "Turn without the mouse"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["2 · 3", "Change kit · Change mount"], ["1", "Drink a stored potion"]]],
+    ["Movement", [["WASD", "Move"], ["Mouse", "Look and aim"], ["Mouse wheel", "Zoom in third person"], ["V", "First / third person"], ["Z · X", "Turn without the mouse"], ["E", "Talk, enter or interact"], ["R", "Mount or dismount"], ["T", "Change mount"], ["1–5", "Equip a weapon from Journal → Loadout"], ["G", "Cycle assigned weapons"], ["H", "Drink a stored potion"]]],
     ["Play", [["Space", "Jump or climb on a flyer"], ["LMB", "Hold to repeat or draw a bow"], ["RMB · Shift", "Guard or class ability"], ["Q · F · C", "Class skills"], ["Tab · M", "Journal · Map"], ["1–9", "Switch journal pages"], ["Enter", "Chat with your party"], ["B", "PvP standings"], ["U", "Mute sound"], ["Esc", "Pause or go back"]]]
   ];
   const grid = el("div", "guide-controls");
@@ -159,13 +189,13 @@ function renderWorld(body, rewards, touch, pad) {
   const entries = [
     ["First steps", "Talk to villagers and follow the gold trail.", worldIcon,
       (pad ? "Press " + pad.X : touch ? "Tap Talk" : "Press E") + " near a villager. Choose what to track when you accept. " + journal + " → Quests to switch. Other quests still progress.",
-      "Read signposts to reveal roads. Visit beacons to unlock solo travel from safe stops."],
+      "Read signposts to reveal roads. Patrols ignore you on roads and in churchyards unless you attack or they’re already chasing you. Visit beacons to unlock solo travel from safe stops."],
     ["Moonwake Observatory", "Restore the northern sky.", worldIcon,
       "Mark Moonwake on the Map. Dismount at the central dial. Turn mirrors to light each star at once. Prisms split light and paired gold gears turn together.",
       "Restore all three constellations to ride the starwhale. Steer through 14 stars for a first-crossing reward. Blue stars widen your reach. Catch all 20 in one flight to unlock the Starwhale mount."],
-    ["Mounted combat", "Strike on the pass, then dismount for a fight.", actionIcons.slash,
-      journal + " → Mounts to choose a steed. Gallop " + runDistance + " m to earn one primary attack against one foe. Aim across your path and strike as you pass.",
-      "Slowing down or missing costs the charge. Only the Courser adds direct damage (+15%). Dismount for repeat attacks, defence, weapon effects and class skills.",
+    ["Mounted combat", "Ram a foe with your mount.", actionIcons.ram,
+      journal + " → Mounts to choose a steed. Gallop " + runDistance + " m, then " + (pad ? "press " + pad.RT : touch ? "tap Ram" : "left-click or press I") + " to ram one foe straight ahead.",
+      "Harder-to-earn mounts hit harder. Compare ram damage and effects in Mounts. Slowing down or missing costs the charge. Dismount to use weapons and class skills.",
       (pad ? "Press " + pad.A : touch ? "Tap Jump" : "Press Space") + " to clear small rocks and spider lunges on foot or on a ground mount. Flyers climb instead."],
     ["Above the clouds", "The Hidden Mountains · three chimes and six wild roosts.", worldIcon,
       "Ride the Skyhatched Drake or Starwhale. "+(pad ? "Hold "+pad.A+" to climb or "+pad.B+" to dive." : touch ? "Hold Rise or Dive." : "Hold Space to climb or Shift to descend.")+" Follow the compass to a chime. Fly through turquoise rings for a tailwind. Descend beyond the rim to return to the valley.",
@@ -173,9 +203,10 @@ function renderWorld(body, rewards, touch, pad) {
       "Clear the sky, land and dismount. Repeat Bellflower’s melody, fill every pool at Hanging Tides and turn the Storm Crown prisms to guide lightning to the centre. Collect each chime once per player.",
       "Dismount to fight with your equipped weapon and class skills. On wild roosts, "+(pad ? "press "+pad.A : touch ? "tap Dodge" : "press Space")+" to dodge as the red warning fills. Strike while the beast’s health bar has a gold rim for extra damage. Clear the pack to restore a healing spring."],
     ["Deep caverns", "Find four descents in Map → Mark a route.", worldIcon,
-      "Dismount at the glowing arch. Follow the compass to two gold fragments and defeat the guardian. At the last ladder, rescue a familiar and claim crowns and XP. Call one familiar at a time in Familiars. Only direct hits can trigger its combat aid.",
+      "Dismount at the glowing arch. Follow the compass to two gold fragments and defeat the guardian. Claim your rewards at the last ladder.",
       "Green dots mark ladders. The first two lead out at any time. Keep your fragments when you leave or resume at the entrance. Underground hunts pay crowns directly."],
     ["Combat cues", "Dodge red. Strike gold. Flank blue shields.", actionIcons.block,
+      "Enemy health bars turn green below your level and yellow at your level. Orange means 1–2 levels higher, red 3–5 and purple 6 or more.",
       "Leave the red area before it fills. A miss or interrupt exposes a gold diamond. The next hit deals 50% extra damage.",
       "A first hit in the valley or a dungeon can draw a nearby patrol. Make space before drawing your bow.",
       "When STUN appears, leave the strike zone or block facing the attacker. An unguarded hit stops movement and new actions for about half a second.",
@@ -190,13 +221,13 @@ function renderWorld(body, rewards, touch, pad) {
       "Green chevrons give you " + FOLLOW_TIME + " seconds to land a hit. Both players recover up to " + FOLLOW_GAIN + " resource points.",
       "Blue chevrons show an ally’s target. Hit it within 10 seconds of defeat and stay within 80 m for shared valley credit."],
     ["Crownring", "Choose a sigil. Bank bonuses at the bell.", actionIcons.stormcrown,
-      "Keep your last two sigils. A clear saves base XP. Take no damage for +10 XP or risk Blood oath for a bigger bonus against faster foes.",
+      "One sigil stays active for five waves. After waves 5, 10 and so on, keep it or replace it. The countdown waits for your choice.",
+      "Each clear saves base XP. Take no damage for +10 bonus XP or risk Blood oath for a bigger bonus against faster foes.",
       "Retire at a bell to keep bonuses. " + yieldKey + " to leave mid-wave and forfeit them. In co-op the host chooses sigils."],
     ["Merchants", "Look for a gold shop sign.", actionIcons.slash,
-      "Visit Pippa in Crownford or Quartermaster Pell in Crownring. Choose Map → Merchants to track either one, then speak to them and choose Trade.",
+      "Find Tilda in East Meadow, Farid in Amber Dunes, Pippa in Crownford or Quartermaster Pell in Crownring. Track them under Map → Merchants, then speak to them and choose Trade.",
       "Walk or ride near fallen enemies to collect your crowns. Allies who helped get their own drops.",
       "Quests and trials pay directly. Complete treasure sets at beacons and in dungeon side halls for extra crowns.",
-      "Call the Giltwing Moth in Familiars and follow its golden glow. Only your moth reveals your hidden caches. Each player can collect the full set.",
       "Your hero needs the listed level to buy a kit or apparel. Each swing or shot can trigger one kit effect. Kits belong to one class. Apparel and outfits are shared."],
     ["Dungeons", "Clear the halls. Find both seals.", actionIcons.slash,
       "Ask Mason Vale in Crownford for directions. Walk in or out at any time. Claim the altar after the last kill for XP and a first-clear boon.",

@@ -11,7 +11,7 @@ import { requests, drakeTrials } from "../src/content/localHelp.js";
 const ask = (npcName, query, extra = {}) => respondToPlayerInput(query, { npcName, ...extra });
 
 test("all named residents can introduce themselves and lead to real destinations", () => {
-  assert.equal(Object.keys(villagerLeads).length, 35);
+  assert.equal(Object.keys(villagerLeads).length, 37);
   assert.deepEqual(Object.keys(npcVoiceSheets).sort(), Object.keys(villagerLeads).sort());
   for (const [npcName, { role, leads }] of Object.entries(villagerLeads)) {
     const context = { npcName };
@@ -138,7 +138,7 @@ test("mountain residents can point out Rimehorn without a gatekeeper", () => {
 test("Crownring still distinguishes the trial and repeatable arena", () => {
   const bryn = q => ask("Steward Bryn", q, { questState: "done" });
   assert.match(bryn("can I enter?").text, /Crownring/);
-  assert.match(bryn("sigils?").text, /two waves/);
+  assert.match(bryn("sigils?").text, /five waves.*keep it or replace it/);
   assert.match(bryn("Blood oath?").text, /spider/);
   assert.match(bryn("how to redraw?").text, /beacons/);
   assert.match(bryn("when should I retire?").text, /between waves/);
@@ -204,12 +204,14 @@ test("locals point shoppers to both merchants and their gold signs", () => {
   ]) {
     const reply = ask(name,question);
     assert.equal(reply.matched,"lore:market",question);
+    assert.match(reply.text,/Tilda in East Meadow/);
+    assert.match(reply.text,/Farid in Amber Dunes/);
     assert.match(reply.text,/Pippa in Crownford/);
     assert.match(reply.text,/Quartermaster Pell in Crownring/);
     assert.match(reply.text,/gold shop signs/i);
     assert.doesNotMatch(reply.text,/journal/i);
   }
-  for (const [name,town] of [["Pippa","Crownford"],["Quartermaster Pell","Crownring"]]) {
+  for (const [name,town] of [["Tilda","East Meadow"],["Farid","Amber Dunes"],["Pippa","Crownford"],["Quartermaster Pell","Crownring"]]) {
     const directions = ask("Mira","Where is " + name + "?");
     assert.equal(directions.targetNpc,name);
     assert.ok(directions.text.includes(town));

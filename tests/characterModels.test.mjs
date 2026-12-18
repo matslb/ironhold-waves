@@ -697,24 +697,27 @@ test("new heraldries and apparel fit every class and restore the original silhou
 });
 
 
-test("mounted heroes keep both feet in the stirrups through side attacks, bracing and release",()=>{
+test("local and remote riders stow their kit, brace for a ram and rearm on foot",()=>{
   const mount = { seatHeight:1.382, motion:{run:1, lean:.22, beat:.5, time:1} };
   for (const character of Object.keys(actions)) for (const remote of [false,true]) {
     const actor = animatedHero(character,remote);
     const weapon = actor.weaponPivot || actor.swordPivot || actor.staffPivot || actor.bowPivot;
+    const kit = [weapon,actor.shieldPivot,actor.quiver].filter(Boolean);
     actor.frame(1/60,0,0,0,mount);
-    const rest = point(weapon,0,0,-1);
+    assert.ok(kit.every(item=>!item.visible));
     const feet = [actor.leftLeg,actor.rightLeg].map(l=>point(l.userData.ankle));
-    for (const kind of actions[character]) {
-      if (remote) Object.assign(actor,{actionAnim:kind,actionAnimDuration:1,actionAnimTimer:contactBeat[kind]});
-      else Object.assign(actor,{attacking:true,attackKind:kind,attackDuration:1,attackTimer:contactBeat[kind]});
-      actor.frame(1/60,.2,.1,.1,mount);
-      assert.ok(point(weapon,0,0,-1).distanceTo(rest)>.08,kind);
-      for (const [i, leg] of [actor.leftLeg,actor.rightLeg].entries()) {
-        assert.ok(point(leg.userData.ankle).distanceTo(feet[i])<.001,kind);
-      }
-      if (character==="ranger") assert.equal(actor.weaponGroup.userData.bowString.drawAmount,1);
-      if (kind==="shove") close(point(actor.leftArm.userData.gripRig.hand).distanceTo(point(weapon,0,0,-1.16)),0,"braced");
+    const rest = actor.motion.waist.rotation.x;
+    if (remote) Object.assign(actor,{actionAnim:"ram",actionAnimDuration:1,actionAnimTimer:contactBeat.ram});
+    else Object.assign(actor,{attacking:true,attackKind:"ram",attackDuration:1,attackTimer:contactBeat.ram});
+    actor.frame(1/60,.2,.1,.1,mount);
+    assert.ok(actor.motion.waist.rotation.x < rest-.26);
+    assert.ok(kit.every(item=>!item.visible));
+    for (const [i, leg] of [actor.leftLeg,actor.rightLeg].entries()) {
+      assert.ok(point(leg.userData.ankle).distanceTo(feet[i])<.001);
     }
+    actor.attacking=false;
+    actor.actionAnim="";
+    actor.frame(1/60,.6);
+    assert.ok(kit.every(item=>item.visible));
   }
 });

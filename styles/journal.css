@@ -122,7 +122,12 @@ body:has(#handheldJournal:not([hidden])) #hud { visibility: hidden; }
 .journal-entry strong { grid-column: 2; color: var(--ink); font: bold 18px/1.2 Georgia,serif; }
 .journal-entry small { grid-column: 2; font-size: 14px; line-height: 1.4; color: #c3d8d9; }
 .journal-entry span { grid-column: 3; grid-row: 1 / 3; color: var(--paper); font-size: 13px; font-weight: bold; }
-.journal-entry em { grid-column: 2 / -1; margin-top: 6px; font: 600 13px/1.45 system-ui,sans-serif; color: #ffda8c; }
+.journal-entry em {
+  grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 3px 16px; margin-top: 6px;
+  font: 650 13px/1.45 system-ui,sans-serif; color: #ffda8c; text-wrap: pretty;
+}
+.quest-bonus { color: #aaeeda; }
+.quest-once { color: #cfdee1; font-weight: 500; }
 #handheldJournal .journal-entry[aria-pressed=true] { border-color: #ecc067; background: #20524f9c; }
 .journal-entry[aria-pressed=true]::before { background: #ffcf72; }
 #handheldJournal #questEntries > .journal-entry { padding-block: 12px; }
@@ -133,14 +138,41 @@ body:has(#handheldJournal:not([hidden])) #hud { visibility: hidden; }
 }
 .task-progress { grid-column: 2 / -1; margin-top: 4px; background: linear-gradient(90deg,#5ed8ba var(--done),#061b2a var(--done)); }
 #handheldJournal button.secondary:not([role=tab],:disabled):hover { border-color: var(--paper); background-color: #245566; }
-#completedBook { margin-top: 10px; }
+#completedBook { margin-top: 10px; border-top: 1px solid #96a49d52; }
+#completedBook > summary { font-weight: 700; }
+#completedList { display: grid; gap: 10px; container-type: inline-size; }
+.quest-receipt {
+  padding: 13px 16px; border-left: 2px solid #78cdb6;
+  background: #102e43ab; font: 500 14px/1.4 system-ui;
+}
+.quest-receipt header {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 3px 12px;
+}
+.quest-receipt header strong { color: var(--ink); font: bold 18px/1.2 Georgia,serif; }
+.quest-receipt header small { grid-column: 1; color: #bfd7de; font-size: 13px; }
+.quest-receipt header b { grid-area: 1 / 2 / 3; color: #ffda8c; font-size: 13px; }
+.quest-gain, .quest-instant {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 8px; color: #aaeeda; font-weight: 650;
+}
+.quest-instant { color: #cfdee1; font-size: 13px; font-weight: 500; }
+#completedList button {
+  min-height: 36px; padding: 5px 10px; font: bold 13px system-ui; color: var(--paper);
+  background: #0c2334; border: 1px solid #d5ab6180; box-shadow: none; white-space: nowrap;
+}
+#completedList button::after { content: " ›"; color: var(--brass); }
+@container (max-width: 420px) {
+  .quest-receipt { padding: 10px; font-size: 13px; }
+  .quest-receipt header strong { font-size: 16px; }
+  .quest-receipt header b { grid-area: 3 / 1 / auto / -1; }
+  #completedList button { padding-inline: 7px; }
+}
 #questsPage summary { color: var(--paper); cursor: pointer; padding: 12px 4px; }
 #questsPage summary::marker { color: var(--brass); }
 #questOffers .journal-entry + .journal-entry { margin-top: 10px; }
 #travelList { display: flex; gap: 8px; flex-wrap: wrap; }
 #travelTrial { margin-top: 10px; }
-#gearPage :is(.potion-inventory,.room-roster):not([hidden]) { display: grid; position: static; pointer-events: auto; width: auto; max-width: none; margin-top: 18px; }
-#gearPage .potion-slot { height: 48px; }
+#handheldJournal .room-roster:not([hidden]) { display: grid; position: static; pointer-events: auto; width: auto; max-width: none; margin-top: 18px; }
 #journalActivity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; justify-content: space-between; margin: 0 0 14px; }
 #journalActivity strong { font: bold 19px Georgia, serif; color: var(--paper); }
 #journalActivity span { color: #a0eddb; font-size: 14px; }
@@ -206,6 +238,9 @@ body:has(#handheldJournal:not([hidden])) #hud { visibility: hidden; }
   .journal-head h2 { font-size: 18px; }
   #handheldJournalBody { grid-template-columns: 1fr; grid-auto-rows: max-content; overflow-y: auto; }
   #journalTabs { flex-wrap: wrap; }
+  #journalTabs button[role=tab] { flex-basis: 20%; font-size: 12px; min-height: 38px; }
+  #journalTabs button[role=tab]:nth-child(n+6) { flex-basis: 25%; }
+  #journalTabs #gearTab:not(:first-child) { border-left: 0; }
   #journalCompass { height: 190px; }
   #journalDetails { overflow: visible; }
   .journal-leaf { grid-template-rows: auto; }
@@ -229,6 +264,14 @@ body:has(#handheldJournal:not([hidden])) #hud { visibility: hidden; }
 @media (max-width: 490px) {
   .journal-head { flex-wrap: wrap; }
   .journal-xp { width:100%; }
+}
+@media (max-width: 450px) {
+  .journal-head h2 { display: none; }
+  #journalPurse { margin-right: auto; }
+}
+@media (max-width: 350px) {
+  #journalTabs button[role=tab]:nth-child(n) { flex-basis: 33.33%; }
+  #handheldJournal .journal-head button { min-width: 0; padding-inline: 7px; }
 }
 #crownGain {
   position:absolute; left:50%; top:24%; transform:translateX(-50%); padding:7px 18px;

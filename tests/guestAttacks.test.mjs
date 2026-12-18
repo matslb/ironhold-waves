@@ -1,3 +1,7 @@
+import { buildChurchyards } from "../src/systems/churchyards.js";
+import { createDifficulty } from "../src/systems/difficulty.js";
+import { PLAYER_REGEN_THREAT_RADIUS, EXPLORATION_NPC_VISIBLE_DISTANCE_SQ, EXPLORATION_ENEMY_SEPARATION_DISTANCE,
+  POTION_INVENTORY_CAPACITY, POTION_SLOT_UNLOCK_LEVELS, WIZARD_DRAUGHT_POCKET_DELAY } from "../src/config/gameplay.js";
 import * as skyIsles from "../src/systems/skyIsles.js";
 import * as skyTrials from "../src/systems/skyTrials.js";
 import { islandCombat } from "../src/systems/skyCombat.js";
@@ -8,9 +12,9 @@ import { drakeTrials } from "../src/content/localHelp.js";
 import { wildDragon } from "../src/systems/drakeQuest.js";
 import { mountIds, mounts } from "../src/systems/mounts.js";
 import { caveAt } from "../src/systems/caverns.js";
-import { alertPatrol } from "../src/systems/enemyTactics.js";
+import { alertPatrol, enemyMove, nextEnemyMove, pursuitSpeed, tryEvade } from "../src/systems/enemyTactics.js";
 import { helpClassGuide } from "../src/content/help.js";
-import { kitColors } from "../src/content/marketKits.js";
+import { ARC_DAMAGE, kitColors } from "../src/content/marketKits.js";
 import { resolveKitStrike } from "../src/systems/kitCombat.js";
 import {huntPay} from "../src/systems/market.js";
 import test from "node:test";
@@ -20,6 +24,7 @@ import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
 import { validPvpLife } from "../src/core/pvpLedger.js";
 import * as roomCombat from "../src/systems/roomCombat.js";
 import { roomEvents } from "../src/systems/roomEvents.js";
+import { startVault } from "../src/systems/valleyMotion.js";
 import * as mountedCombat from "../src/systems/mountedCombat.js";
 import { readJump } from "../src/systems/jump.js";
 import * as combat from "../src/systems/combat.js";
@@ -34,6 +39,16 @@ import { EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET, placeEyes, setPerspective } fr
 // replaces the transport so the action, relay and hit all cross JSON.
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const actions = [
+  "dropWizardHealthPotion", "wizardPotionTier", "createHealthPotion", "assignPotionId", "serializePotionState",
+  "upsertPotionSnapshot", "isJoinedClient", "handleRemotePotionDrop", "updatePotions", "potionPickupColor",
+  "handlePotionPickupRequest", "handlePotionPicked", "removePotionById", "potionFullyHeals", "potionValue",
+  "potionSlotsUnlockedForLevel", "storedPotions", "normalizePotionInventory", "normalizePotionInventoryItem",
+  "storedPotionFromDrop", "storedPotionFromMessage", "potionStorableNow", "canStorePotionDrop", "storePotionItem",
+  "unlockedPotionSlotCount", "storedPotionName", "storedPotionLabel",
+  "updateExplorationEnemies", "distanceToRoadSegment", "overlapsRoad", "shelteredFromPatrols", "explorationCombatTargets",
+  "canPursueTarget", "nearestCombatTarget", "updateEnemyIntent", "approachEnemyTarget", "yawFromDirection",
+  "explorationPatrolStep", "patrolTargetReached", "playerHasNearbyCombatThreat", "enemyIsCombatEngaged",
+  "enemyHasNearbyLivingCombatTarget", "enemyCombatResetRadius", "maybeResetAbandonedEnemyCombat",
   "updatePlayer", "toggleHorseMount", "releaseGuard",
   "commitAttack", "abilityReadyForUse", "assistHit", "showAssist", "combatTargetById", "makeCylinder", "makeSphere", "makeBox", "startAttack", "releaseBow", "localAttack", "serializePlayerState", "sendOnlineAction", "sendOnlineMessage", "encodeOnlineMessage",
   "combatKey", "netRound", "numberOrZero", "messageFromKnownHost", "handleOnlineMessage", "upsertRemotePlayer",
@@ -55,13 +70,14 @@ const bodies = actions.map(name => {
   assert.ok(start >= 0, name);
   return source.slice(start, source.indexOf("\n  }", start) + 4);
 }).join("\n");
+const telegraphs = source.match(/  const REMOTE_TELEGRAPH_STATES = [^;]+;/)[0];
 const duration = source.match(/  const remoteDuration = [^;]+;/)[0];
 const noop = () => {};
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const materials = new Proxy({}, { get: (obj, name) => obj[name] ||= new THREE.MeshStandardMaterial() });
 
 function peer(id, character, queue, trial, handheldMode = false) {
-  const effects = [], confirmations = [], notices = [], xp = [], drops = [];
+  const effects = [], sounds = [], confirmations = [], notices = [], xp = [], drops = [];
   const quests = {
     spiders: { state: "active", progress: 0, target: 5 },
     raiders: { state: "active", progress: 0, target: 3 }
@@ -70,7 +86,7 @@ function peer(id, character, queue, trial, handheldMode = false) {
     strikes: new Map(), sigils: [] } : null;
   const game = {
     mode: "exploration", state: "playing", enemies: [], playerProjectiles: [], cameraYaw: 0,
-    kills: 0, nextProjectileId: 1, potions: [], exploration: { origin: v(), radius: 220, arenaActivity: ring,
+    kills: 0, nextProjectileId: 1, nextPotionId: 1, potions: [], exploration: { origin: v(), radius: 220, arenaActivity: ring,
       spawn: v(100, 0, 100), villages: [], delves: [], crownDrops: { add: (x,z,value) => drops.push({x,z,value}) } }
   };
   const player = { character, health: 60, maxHealth: 60, mana: 40, maxMana: 80, guard: 15, maxGuard: 75,
@@ -87,14 +103,23 @@ function peer(id, character, queue, trial, handheldMode = false) {
     combatRules: ["coop", 0], effectSeq: 0, kickedIds: new Set(), absentSince: new Map(), remotePlayers: new Map(),
     client: { publish: payload => queue.push(payload) }
   };
+  const difficulty = createDifficulty(online, "medium", {
+    render:noop, save:noop, publish:() => api.sendOnlineMessage({kind:"difficulty"})
+  });
   const env = {
-    keys: new Set(), handheldInput: null, padInput: { held: () => false }, hasSigil: () => false,
+    difficulty, keys: new Set(), handheldInput: null, padInput: { held: () => false }, hasSigil: () => false,
     movementInputX: () => 0, movementInputZ: () => 0, tmpVec: v(), tmpVec2: v(), lerp: THREE.MathUtils.lerp,
     updatePlayerHealthRegen: noop, constrainExplorationPlayer: noop, currentCave: noop, canUseHandheldControls: () => true,
     poseRiderLegs: noop, poseHero: noop, updateCharacterGrips: noop, updateTalkPrompt: noop, settleRoll: noop,
     familiarId, familiars, selectedFamiliar, assistTarget, progression:{exploration:{dungeonClears:{}}},
     wallBetween: (a,b) => game.wallBetween?.(a,b) || false,
-    caveAt, alertPatrol, helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
+    enemyMove, nextEnemyMove, pursuitSpeed, tryEvade, PLAYER_REGEN_THREAT_RADIUS,
+    EXPLORATION_NPC_VISIBLE_DISTANCE_SQ, EXPLORATION_ENEMY_SEPARATION_DISTANCE,
+    enemyGroups: null, enemySeparationGrid: { rebuild: noop, apply: noop, update: noop },
+    updateExplorationNpcs: noop, tickKitStatus: noop, groundWalker: () => false, constrainExplorationEnemy: noop,
+    updateEnemyPose: noop, updateEnemyMovementAudio: noop, updateWildsDirector: noop,
+    ENEMY_COMBAT_RESET_MIN_RADIUS: 12, ENEMY_COMBAT_RESET_EXTRA_RADIUS: 8,
+    caveAt, alertPatrol, helpClassGuide, ARC_DAMAGE, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
     ...roomCombat, validPvpLife, settlement: {}, simulationActive: () => true,
     handlePlayerDamageMessage: hit => notices.push(hit),
     ...rpg, ...combat, ...mountedCombat, readJump, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
@@ -102,28 +127,31 @@ function peer(id, character, queue, trial, handheldMode = false) {
     burnTickDirection: v(), clamp: THREE.MathUtils.clamp, REMOTE_LAG_COMP_MAX: .35, ROADWARDEN_TACK_ID: "",
     AIM_PITCH_MIN: -1.15, AIM_PITCH_MAX: 1, questDialog: { hidden: true }, hasAbility: () => true,
     CAMERA_PITCH_MIN: -1.05, CAMERA_PITCH_MAX: .61, lookSpeed: { valueAsNumber: 100 },
-    playerAimPitch: () => 0, firstPersonMode, camera, handheldMode, EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET,
+    playerAimPitch: () => 0, firstPersonMode, camera, handheldMode, EYE_HEIGHT, RETICLE_NDC_Y, sightPitchOffset:SIGHT_OFFSET,
     aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
     huntPay, drakeTrials, wildDragon,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => player.level ?? 15,
     ceiling: skyIsles.ceiling, buildMountModel: starwhaleMount, mountIds, mounts, isPlayerMounted: () => !!game.exploration.horse?.mounted, currentMountId: noop, currentMountTackId: noop, setHorseTack: noop,
-    createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(),
+    startVault, createRemotePlayerModel: character => ({ character, modeKey: game.mode, motion: {}, group: new THREE.Group(), rider: new THREE.Group(),
       targetPosition: v(), horse: { group: new THREE.Group(), seatHeight:1.382 }, renderedMountId: "horse" }),
     cachedPrimitiveGeometry: (type, args, factory) => factory(), addShadow: mesh => mesh,
     explorationGroundWorldY: () => ring ? 0 : 7, activeCombatActivity: () => ring,
     arenaActivityActive: () => !!ring, localPlayerInSharedActivity: () => !!ring, dungeonActivityActive: () => false,
     atBell: () => false, maybeQueueArenaLateParticipant: noop, maybeQueueDungeonLateParticipant: noop,
     currentRoomPhase: () => "playing", sanitizeRoomPhase: x => x, sendWorldSnapshot: noop,
-    updateRoomRoster: noop, updateSessionMenu: noop, updateOnlineStatus: noop, playSfx: noop,
-    playPositionalSfx: noop, spawnImpact: noop, updateWizardCastLight: noop, getQuest: id => quests[id],
+    updateRoomRoster: noop, updateSessionMenu: noop, updateOnlineStatus: noop, playSfx: id => sounds.push(id),
+    playPositionalSfx: id => sounds.push(id), spawnImpact: noop, updateWizardCastLight: noop, getQuest: id => quests[id],
     fieldBoon: () => false, updateEnemyHealthBillboard: noop, saveProgress: noop, updateQuestLog: noop, showBanner: noop,
-    dropDragonHealthPotion: noop, createHealthPotion: noop, trimPotionDrops: noop, scheduleWildsRespawn: noop, awardExplorationXp: n => xp.push(n),
+    POTION_INVENTORY_CAPACITY, POTION_SLOT_UNLOCK_LEVELS, WIZARD_DRAUGHT_POCKET_DELAY,
+    fieldGoods: { flask: noop, marker: noop, layMarker: noop }, gathering: { take: noop }, animateBottle: noop,
+    localPlayerInArenaActivity: () => !!ring, localGodModeEnabled: () => false, updateHud: noop,
+    dropDragonHealthPotion: noop, trimPotionDrops: noop, scheduleWildsRespawn: noop, awardExplorationXp: n => xp.push(n),
     confirmHit: kill => confirmations.push(kill), showDefense: message => notices.push(message)
   };
-  const api = new Function(...Object.keys(env), duration + "\n" + bodies +
+  const api = new Function(...Object.keys(env), duration + "\n" + telegraphs + "\n" + bodies +
     "\nreturn { " + actions.join(",") + " };")(...Object.values(env));
   online.events = roomEvents(api.handleOnlineMessage);
-  return { ...api, progression:env.progression, game, online, player, camera, firstPersonMode, ring, effects, confirmations, notices, xp, drops, quests, clock: env.clock };
+  return { ...api, difficulty, progression:env.progression, game, online, player, camera, firstPersonMode, ring, effects, sounds, confirmations, notices, xp, drops, quests, clock: env.clock };
 }
 
 function room(character, trial = false) {
@@ -155,7 +183,7 @@ function room(character, trial = false) {
     if (action) guest.sendOnlineAction(action);
     else {
       guest.startAttack();
-      if (character === "ranger") {
+      if (guest.player.draw) {
         combat.advanceDraw(guest.player, hold, true, false);
         guest.releaseBow();
       }
@@ -178,6 +206,37 @@ function room(character, trial = false) {
   }
   return { host, guest, witness, enemy, tick, windup, contact, fly, flush, queue };
 }
+
+test("a Healing Draught fully heals anyone except its caster, including another wizard", () => {
+  for (const caster of ["host", "guest"]) {
+    for (const picker of ["host", "guest", "witness"]) {
+      for (const store of [false, true]) {
+        const party = room("wizard");
+        const { host, flush } = party;
+        host.player.character = "wizard";
+        host.player.weapon = rpg.defaultWeaponByCharacter.wizard;
+        const recipient = party[picker];
+        if (!store) recipient.player.health = 1;
+        assert.equal(party[caster].dropWizardHealthPotion(), true);
+        flush();
+        const drop = host.game.potions[0];
+        if (recipient !== host) recipient.upsertPotionSnapshot(host.serializePotionState(drop));
+        host.clock.elapsedTime = recipient.clock.elapsedTime = 1 + WIZARD_DRAUGHT_POCKET_DELAY;
+        recipient.updatePotions(1 / 60);
+        flush();
+        const scenario = [caster, picker, store].join(" / ");
+        assert.equal(host.game.potions.length, 0, scenario);
+        const self = caster === picker;
+        if (store) {
+          assert.deepEqual(recipient.storedPotions(), [self ? { kind: "small", healAmount: 32 } : { kind: "full" }], scenario);
+        } else {
+          assert.equal(recipient.player.health, self ? 33 : recipient.player.maxHealth, scenario);
+          if (recipient !== host) assert.equal(host.online.remotePlayers.get(picker).health, recipient.player.health, scenario);
+        }
+      }
+    }
+  }
+});
 
 test("a guest riposte cleaves at contact and refunds the equipped blade's guard once", () => {
   const { guest, host, witness, enemy, windup, contact } = room("knight");
@@ -987,6 +1046,7 @@ test("a guest's nock, release strength and resulting hit agree across the room",
     }
     assert.ok(damage[0] < damage[1] && damage[1] < damage[2] && damage[2] < damage[3], kind + " " + damage);
     if (kind === "arrow") assert.deepEqual(damage, [4, 12, 23, 37]);
+    else if (kind === "pierce") assert.equal(damage[3] - damage[2], 17);
     else assert.ok(damage[3] - damage[2] <= 2);
   }
 });
@@ -1001,6 +1061,133 @@ test("the host resolves training from the attacking guest's level", () => {
     windup();
     contact();
     assert.equal(guest.player.guard, 15 + refund);
+  }
+});
+
+function roadside() {
+  const party = room("knight");
+  const {host, enemy} = party;
+  // Road centred on world z=0, with the valley origin offset on both axes.
+  Object.assign(host.game.exploration, {
+    origin: v(100,0,50),
+    roads: [{fromX:-110, toX:-90, fromZ:-50, toZ:-50, width:4}],
+    roadJunctions: [{x:-100, z:-50, radius:2.6}]
+  });
+  const foe = Object.assign(enemy(0,-6), {state:"patrol", speed:3, awareness:14, cooldown:2, stunned:0, patrolTarget:v(4,7,-6)});
+  const step = () => host.updateExplorationEnemies(1/60);
+  return {...party, foe, step};
+}
+
+function churchyard() {
+  const party = roadside();
+  // The home revival point is at world (0,0), facing a road 10.5 m away.
+  const world = Object.assign(party.host.game.exploration, {
+    origin:v(0,0,29.5), spawn:v(), villages:[], colliders:[], roadJunctions:[],
+    roads:[{fromX:-16,toX:16,fromZ:-40,toZ:-40,width:4}]
+  });
+  world.churchyards = buildChurchyards(new THREE.Group(), {
+    world, ground:()=>0, blocked:()=>false, collider:()=>{}
+  });
+  return party;
+}
+
+test("a churchyard and its path allow recovery, but re-entry does not stop a chase", () => {
+  const {host, foe, step} = churchyard();
+  host.online.connected = false;
+  host.online.role = null;
+  const pos = host.player.position;
+  for (const z of [0, -4, -6, -8, -10.5]) {
+    pos.z = z;
+    step();
+    assert.equal(foe.state, "patrol");
+    assert.equal(host.playerHasNearbyCombatThreat(), false);
+  }
+  pos.set(6,0,0);
+  step();
+  assert.equal(foe.state, "chase");
+  pos.set(0,0,0);
+  step();
+  assert.equal(foe.targetId, "host");
+  assert.equal(host.playerHasNearbyCombatThreat(), true);
+});
+
+test("a patrol ignores a sheltered guest until that guest attacks", () => {
+  const {host, guest, foe, step, windup, contact} = churchyard();
+  host.player.position.x = 60;
+  foe.position.z = -1.8;
+  host.upsertRemotePlayer(guest.serializePlayerState());
+  step();
+  assert.equal(foe.state, "patrol");
+  windup();
+  contact();
+  step();
+  assert.equal(foe.state, "chase");
+  assert.equal(foe.targetId, "guest");
+});
+
+test("roads and junctions prevent new encounters but do not cancel pursuit or change the leash", () => {
+  const {host, foe, step} = roadside();
+  const pos = host.player.position;
+  step();
+  assert.equal(foe.state, "patrol");
+  assert.ok(foe.velocity.x > 0);
+  assert.equal(host.playerHasNearbyCombatThreat(), false);
+  pos.z = -2.5;
+  step();
+  assert.equal(foe.state, "patrol");
+  pos.z = -3;
+  step();
+  assert.equal(foe.state, "chase");
+  pos.z = 0;
+  step();
+  assert.equal(foe.targetId, "host");
+  assert.equal(foe.state, "chase");
+  assert.equal(host.playerHasNearbyCombatThreat(), true);
+  pos.x = 60;
+  step();
+  assert.equal(foe.state, "patrol");
+  pos.x = 0;
+  step();
+  assert.equal(foe.targetId, "");
+});
+
+test("a closer road traveller cannot distract a monster from another player", () => {
+  const {host, guest, foe, step} = roadside();
+  guest.player.position.z = 4;
+  host.upsertRemotePlayer(guest.serializePlayerState());
+  step();
+  assert.equal(foe.targetId, "guest");
+  host.online.remotePlayers.get("guest").targetPosition.set(5,7,0);
+  step();
+  assert.equal(foe.targetId, "guest");
+  host.online.remotePlayers.delete("guest");
+  step();
+  assert.equal(foe.state, "patrol");
+});
+
+test("a host or guest attacking from the road provokes the monster and its nearby ally", () => {
+  for (const id of ["host", "guest"]) {
+    const {host, guest, enemy, foe, step, windup, contact} = roadside();
+    foe.position.z = -1.8;
+    const ally = Object.assign(enemy(0,-6), {state:"patrol", speed:3, awareness:14, cooldown:2, stunned:0, patrolTarget:v(4,7,-6)});
+    host.upsertRemotePlayer(guest.serializePlayerState());
+    step();
+    assert.equal(foe.state, "patrol");
+    if (id === "guest") {
+      windup();
+      contact();
+    } else {
+      host.damageEnemy(foe, 12, v(0,0,-1), 0, id, host.localAttack("slash"));
+    }
+    step();
+    for (const monster of [foe, ally]) {
+      assert.equal(monster.state, "chase");
+      assert.equal(monster.targetId, id);
+      combat.tickEnemyCombat(monster, 6);
+    }
+    step();
+    assert.equal(foe.targetId, id);
+    assert.equal(ally.targetId, id);
   }
 });
 
@@ -1150,12 +1337,13 @@ test("a mounted pass only strikes the nearest foe and cannot hit a protected pla
   rideIn(guest,flush);
   const other=enemy(-2,-.6), near=enemy(.75,-.45), behind=enemy(0,2);
   const remote=windup();
-  assert.ok(remote.pendingAttack.ride.charged);
+  assert.equal(remote.pendingAttack.ride.id,"horse");
   assert.equal(host.roomCombatant("guest"),null);
   remote.targetPosition.z=-1.8;
   contact();
-  assert.ok(near.health<500 && other.health===500);
-  assert.equal(host.effects.length,0,"a mounted Thunderedge strike cannot arc to a second foe");
+  assert.equal(near.health,470);
+  assert.equal(other.health,500);
+  assert.equal(host.effects.length,0,"Thunderedge stays sheathed during a ram");
   assert.equal(behind.health,500);
   assert.equal(near.stunned,.44);
   assert.ok(!other.stunned);
@@ -1163,28 +1351,53 @@ test("a mounted pass only strikes the nearest foe and cannot hit a protected pla
   assert.equal(host.notices.length,0);
 });
 
-test("mounted bow and bolt travel down the same eye line for the guest, host and witness",()=>{
-  for (const character of ["wizard","ranger"]) {
-    const {host,guest,witness,enemy,windup,contact,fly,flush}=room(character);
-    guest.game.exploration.horse={mountId:"starwhale",mounted:true,position:v(),yaw:0,seatHeight:.13,hoverLift:1.48};
+test("every class rams along the gallop for the same damage without a weapon or resource cost",()=>{
+  for (const character of ["wizard","ranger","knight","sentinel"]) {
+    const {host,guest,witness,enemy,windup,contact,flush}=room(character);
+    guest.game.exploration.horse={mountId:"starwhale",mounted:true,position:v(),yaw:0};
     rideIn(guest,flush);
     guest.firstPersonMode.checked=true;
-    guest.game.cameraPitch=-.32-SIGHT_OFFSET;
-    guest.player.group.position.y+=1.61;
-    const foe=enemy(0,-7);
-    windup();
-    const action=guest.player.attackKind;
-    guest.releaseAttack(guest.localAttack(action),guest.player.position,0);
+    guest.game.cameraYaw=Math.PI;
+    guest.player.mana=0;
+    const guard=guest.player.guard;
+    const foe=enemy(0,-2), rear=enemy(0,1);
+    const remote=windup();
+    assert.equal(guest.player.attackKind,"ram");
+    assert.equal(remote.actionAnim,"ram");
+    assert.equal(witness.online.remotePlayers.get("guest").actionAnim,"ram");
+    assert.equal(foe.health,500);
+    guest.releaseAttack(guest.localAttack("ram"),guest.player.position,Math.PI);
     contact();
-    for (const peer of [guest,host,witness]) {
-      const [shot]=peer.game.playerProjectiles;
-      assert.equal(shot.visualOnly,peer!==host);
-      const y=7+1.61+EYE_HEIGHT+Math.sin(-.32)*(character==="wizard" ? .72 : .62);
-      assert.ok(Math.abs(shot.group.position.y-y)<.001);
-    }
-    fly(.8);
-    assert.ok(foe.health<500);
+    for (const peer of [guest,host,witness]) assert.equal(peer.game.playerProjectiles.length,0);
+    assert.equal(foe.health,500-60);
+    assert.ok(foe.openTime>0);
+    assert.equal(rear.health,500);
+    assert.equal(guest.player.mana,0);
+    assert.equal(guest.player.guard,guard);
     assert.equal(guest.confirmations.length,1);
+  }
+});
+
+test("the host applies each mount’s ram damage, effect and collision sound only on contact",()=>{
+  const damage={horse:30,courser:40,stag:45,drake:50,starwhale:60};
+  for (const mountId of mountIds) {
+    for (const hit of [true,false]) {
+      const {guest,host,witness,enemy,windup,contact,flush}=room("ranger");
+      guest.game.exploration.horse={mountId,mounted:true,position:v(),yaw:0};
+      rideIn(guest,flush);
+      const foe=enemy(hit ? 0 : 4,-2);
+      windup();
+      for (const peer of [guest,host,witness]) {
+        assert.ok(peer.sounds.includes("ram_"+mountId),mountId);
+        assert.ok(!peer.sounds.includes("ramImpact"));
+      }
+      contact();
+      assert.equal(foe.health,500-(hit ? damage[mountId] : 0),mountId);
+      assert.equal(guest.player.mana,hit && mountId==="stag" ? 48 : 40);
+      for (const peer of [guest,host,witness]) {
+        assert.equal(peer.sounds.filter(s=>s==="ramImpact").length,hit?1:0,mountId);
+      }
+    }
   }
 });
 
@@ -1238,19 +1451,20 @@ test("riders cannot spam primaries or slip a class skill through the room relay"
   assert.ok(guest.abilityReadyForUse() && guest.abilityReadyForUse(true));
 });
 
-test("slowing down during a mounted bow draw cancels the shot without spending focus",()=>{
+test("a guest cannot ram on foot or fire a bow with a primed mount",()=>{
   const {guest,host,flush}=room("ranger");
-  const horse=guest.game.exploration.horse={mountId:"horse",mounted:true,position:v(),yaw:0,seatHeight:1.382};
-  rideIn(guest,flush);
-  const mana=guest.player.mana;
-  guest.startAttack();
-  assert.ok(guest.player.draw);
-  mountedCombat.trackRun(horse,guest.player.position,v(),true);
-  guest.releaseBow();
+  guest.sendOnlineAction("ram");
   flush();
-  assert.equal(guest.player.mana,mana);
+  const remote=host.online.remotePlayers.get("guest");
+  assert.ok(!remote.pendingAttack);
+  const horse=guest.game.exploration.horse={mountId:"horse",mounted:true,position:v(),yaw:0};
+  rideIn(guest,flush);
+  guest.sendOnlineAction("arrow");
+  flush();
+  assert.ok(!remote.pendingAttack && remote.horse.run.fill===1);
+  mountedCombat.trackRun(horse,guest.player.position,v(),true);
+  guest.startAttack();
   assert.ok(!guest.player.attacking && !guest.player.draw);
-  assert.ok(!host.online.remotePlayers.get("guest").pendingAttack);
 });
 
 // Run the actual landing, attack beat and remount handlers with no renderer or DOM.
@@ -1387,4 +1601,31 @@ test("remounting cancels a personal bolt and restores the flying mount's attack 
   const landed = sky.air.y;
   sky.move(.05, horse, 1, false, 0);
   assert.ok(sky.air.y > landed && !sky.air.deck);
+});
+
+test("the host sets difficulty on welcome and live changes, including recovery after a lost update", () => {
+  const {guest, host, witness, flush, queue} = room("ranger");
+  host.difficulty.choose("easy");
+  queue.length = 0;
+  guest.sendOnlineMessage({kind:"hello",state:guest.serializePlayerState()});
+  flush();
+  assert.equal(guest.difficulty.damage(20),13);
+  guest.difficulty.choose("hard");
+  assert.equal(queue.length,0);
+  guest.sendOnlineMessage({kind:"difficulty", difficulty:["hard",300]});
+  assert.ok(!JSON.parse(queue[0]).difficulty);
+  flush();
+  assert.equal(host.difficulty.damage(20),13);
+  host.difficulty.choose("medium");
+  const stale = queue.shift();
+  host.sendOnlineMessage({kind:"state",state:host.serializePlayerState()});
+  flush();
+  assert.equal(guest.difficulty.damage(20),17);
+  assert.equal(witness.difficulty.damage(20),17);
+  host.difficulty.choose("hard");
+  flush();
+  queue.push(stale);
+  flush();
+  assert.equal(guest.difficulty.damage(20),20);
+  assert.equal(witness.difficulty.damage(20),20);
 });

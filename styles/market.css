@@ -65,7 +65,7 @@
   border-color: #cfb06c80;
   color: var(--paper);
 }
-#valleyMarket :is(.market-purse,.market-price) svg {
+#valleyMarket :is(.market-purse,.market-price:not(.market-locked)) svg {
   width: 22px;
   color: #703613;
   background: linear-gradient(135deg, #fff4ba 5%, #ffd57f 45%, #dc8729);
@@ -113,17 +113,17 @@
 @media (max-width: 870px), (max-height: 500px) {
   .market-turn { bottom: 3px; left: 6px; font-size: 0; }
 }
-/* The weapon and its stock banner share the same heraldry. */
-#valleyMarket [data-affix=cinder] { --enamel: #ff9747; }
-#valleyMarket [data-affix=gale] { --enamel: #55ecbe; }
-#valleyMarket [data-affix=storm] { --enamel: #70a6ff; }
-#valleyMarket [data-affix=rime] { --enamel: #86ebff; }
-#valleyMarket [data-affix=thorn] { --enamel: #9fea58; }
-#valleyMarket [data-affix=dawn] { --enamel: #ffda56; }
-#valleyMarket [data-affix=dusk] { --enamel: #ff6075; }
-#valleyMarket [data-affix=stone] { --enamel: #e4ab78; }
-#valleyMarket [data-affix=echo] { --enamel: #efafff; }
-#valleyMarket [data-affix=void] { --enamel: #af83ff; }
+/* Match each effect in the market and the journal to its weapon. */
+:is(#valleyMarket, #gearPage) [data-affix=cinder] { --enamel: #ff9747; }
+:is(#valleyMarket, #gearPage) [data-affix=gale] { --enamel: #55ecbe; }
+:is(#valleyMarket, #gearPage) [data-affix=storm] { --enamel: #70a6ff; }
+:is(#valleyMarket, #gearPage) [data-affix=rime] { --enamel: #86ebff; }
+:is(#valleyMarket, #gearPage) [data-affix=thorn] { --enamel: #9fea58; }
+:is(#valleyMarket, #gearPage) [data-affix=dawn] { --enamel: #ffda56; }
+:is(#valleyMarket, #gearPage) [data-affix=dusk] { --enamel: #ff6075; }
+:is(#valleyMarket, #gearPage) [data-affix=stone] { --enamel: #e4ab78; }
+:is(#valleyMarket, #gearPage) [data-affix=echo] { --enamel: #efafff; }
+:is(#valleyMarket, #gearPage) [data-affix=void] { --enamel: #af83ff; }
 .market-stage[data-affix] {
   background: radial-gradient(ellipse, color-mix(in srgb, var(--enamel) 45%, #0b2541), #09192d 78%);
 }
@@ -138,19 +138,28 @@
     transparent 72.3% 78%, #ffdf944d 78.3% 79%, transparent 79.5%);
 }
 .market-stage[data-affix] .market-turn { left: auto; right: 8px; }
-.market-index {
+.market-level {
   position: absolute;
   top: 8px;
   left: 10px;
-  font: 700 12px/1.2 system-ui,sans-serif;
-  color: var(--enamel);
-  letter-spacing: .08em;
+  font: 800 12px/1.2 system-ui,sans-serif;
+  color: #ffdb8c; background: #362e21; border: 1px solid #ba955b; padding: 4px 8px;
+  letter-spacing: .06em;
   text-transform: uppercase;
   pointer-events: none;
 }
-.market-caption { grid-area: caption; align-self: center; text-align: center; }
+.market-level:empty, .market-detail:empty { display: none; }
+.market-fitting { display: contents; }
+.market-caption { min-width: 0; grid-area: caption; align-self: center; text-align: center; }
 .market-name { font: bold 24px/1.12 Georgia,serif; }
 #valleyMarket .market-summary { color: #c7e5e1; margin-top: 4px; font-weight: 550; font-size: 14px; }
+#valleyMarket .market-summary[data-affix] {
+  display: flex; justify-content: center; align-items: center; gap: 8px; width: fit-content; margin-inline: auto;
+  text-wrap: pretty; padding: 5px 10px; color: #f0f8fc; font-weight: 650; text-align: left;
+  background: color-mix(in srgb, var(--enamel) 12%, #081d32);
+  border-left: 2px solid var(--enamel);
+}
+#valleyMarket .market-summary svg { width: 21px; color: var(--enamel); }
 #valleyMarket .market-detail:not(:empty) { margin-top: 3px; color: #ffcd99; font-size: 13px; }
 .market-tabs { container-type: inline-size; grid-area: tabs; display: grid; grid-template-columns: 15% 19% 20% 22% 24%; }
 #valleyMarket .market-tab {
@@ -242,9 +251,14 @@
   box-shadow: inset 3px 0 var(--enamel);
 }
 .market-label { font: bold 19px/1.15 Georgia,serif; }
-.market-price { margin-left: auto; gap: 7px; color: var(--paper); }
+.market-price { margin-left: auto; gap: 7px; color: var(--paper); white-space: nowrap; }
 #valleyMarket .market-price svg { width: 18px; }
 .market-price.market-worn { color: #99f5d3; }
+.market-rating { color: #c4d8e5; white-space: nowrap; }
+.market-price:not(.market-locked) .market-rating { border-right: 1px solid #96c0cb70; padding-right: 8px; margin-right: 3px; }
+.market-price.market-locked { color: #b3c6d4; gap: 3px; }
+#valleyMarket .market-locked svg { width: 15px; }
+
 
 #valleyMarket .market-action {
   grid-area: action;
@@ -323,10 +337,12 @@
   .market-label { font-size: 15px; }
   .market-name { font-size: 17px; }
   #valleyMarket .market-summary { font-size: 12px; margin-top: 2px; }
+  #valleyMarket .market-summary[data-affix] { padding: 3px 5px; gap: 5px; }
+  #valleyMarket .market-summary svg { width: 17px; }
   #valleyMarket .market-action { min-height: 39px; font-size: 13px; }
   .market-note { padding-top: 5px; font-size: 11px; }
   #valleyMarket .market-detail:not(:empty) { font-size: 12px; margin-top: 1px; }
-  .market-index { font-size: 10px; left: 5px; top: 4px; letter-spacing: .04em; }
+  .market-level { padding: 2px 4px; font-size: 10px; left: 5px; top: 4px; letter-spacing: .04em; }
 }
 @container (max-width: 600px) {
   #valleyMarket .market-tab { font-size: 13px; gap: 4px; }
@@ -365,4 +381,67 @@
   .market-title { font-size: 16px; }
   .market-purse { gap: 4px; }
   #valleyMarket .market-purse svg { width: 16px; }
+}
+
+/* The shop list and purchase button stay put while the model and stats
+   share the other column. Portrait phones keep the single-column layout. */
+@media (min-width: 556px), (orientation: landscape) {
+  #valleyMarket[open]:has(.market-weapons) {
+    grid-template-areas: "head head" "tabs tabs" "fitting stock" "fitting note" "fitting action";
+  }
+  .market-weapons {
+    grid-area: fitting; display: grid; min-height: 0;
+    grid-template-areas: "stage" "caption"; grid-template-rows: minmax(0,1fr) auto;
+    grid-template-columns: minmax(0,1fr); gap: 10px;
+  }
+}
+/* Leave room for two lines of trait text and the equipped baseline. */
+.market-weapons .market-effect { display: grid; align-content: center; min-height: 74px; }
+#valleyMarket .market-weapons .market-detail:not(:empty) {
+  color: var(--paper); font: 650 13px/1.35 system-ui;
+}
+.market-caption .weapon-stats { margin-top: 5px; min-height: 76px; align-content: center; padding-block: 8px; }
+.market-caption .weapon-stats div { padding-inline: 5px; gap: 2px; }
+.market-caption .weapon-stats strong { font-size: 20px; }
+.market-caption .weapon-stats small { font-size: 12px; }
+.market-caption .weapon-baseline span { display: inline; }
+@media (max-width: 880px), (max-height: 660px) {
+  .market-weapons { gap: 5px; }
+  .market-weapons .market-effect { min-height: 68px; }
+  .market-caption .weapon-stats { min-height: 62px; margin-top: 4px; padding-block: 5px; }
+  .market-caption .weapon-stats strong { font-size: 17px; }
+  .market-caption .weapon-stats small { font-size: 11px; }
+  .market-caption .weapon-stats div { padding-inline: 3px; gap: 1px; }
+  #valleyMarket .market-weapons .market-detail:not(:empty) { font-size: 12px; }
+}
+@media (max-width: 680px), (max-height: 480px) {
+  .market-weapons .market-effect { min-height: 55px; }
+  #valleyMarket .market-weapons .market-detail:not(:empty) { font-size: 11px; line-height: 1.25; }
+  .market-price { gap: 4px; }
+}
+@media (max-height: 480px) {
+  .market-weapons { gap: 4px; }
+  .market-caption .weapon-stats { min-height: 58px; padding-block: 3px; }
+}
+@media (min-width: 556px) and (max-width: 680px) and (orientation: portrait) {
+  .market-weapons .market-effect { min-height: 71px; }
+  .market-caption .weapon-stats { min-height: 76px; }
+}
+@media (max-width: 705px) and (orientation: landscape), (max-height: 360px) {
+  #valleyMarket .market-item[data-affix] { padding-inline: 6px; gap: 6px; }
+  .market-item[data-affix] .market-label { font-size: 14px; }
+  .market-item[data-affix] .market-price { font-size: 11px; }
+  .market-caption .weapon-stats { min-height: 54px; }
+  .market-caption .weapon-stats strong { font-size: 15px; }
+  .market-caption .weapon-stats small { font-size: 10px; }
+}
+@media (max-width: 705px) and (orientation: landscape) {
+  #valleyMarket[open]:has(.market-weapons) { grid-template-columns: 48% minmax(0,1fr); }
+  #valleyMarket .market-summary[data-affix] { font-size: 11px; line-height: 1.2; }
+  .market-weapons .market-effect { min-height: 50px; }
+}
+@media (max-height: 355px) {
+  #valleyMarket[open]:has(.market-weapons) { padding-block: 6px; }
+  #valleyMarket .market-summary svg { display: none; }
+  .market-weapons .market-name { font-size: 16px; }
 }

@@ -3,7 +3,7 @@
 ## Finding world generation code
 
 - Start with the [module guide](AGENT_EDITING_GUIDE.md). Geometry and material factories live in `src/systems`. Placement, collision and activity transitions are connected in `src/main.js`.
-- When comparing fog, keep the seed, time of day and camera pose fixed. Performance mode renders directly. The standard ink pass applies the same fog curve after tone mapping.
+- When comparing fog, keep the seed, time of day, view distance and camera pose fixed. Turn off anti-aliasing, sharpening and ambient occlusion, then toggle ink outlines to compare direct rendering with the ink pass.
 - Top-level world assembly is `setupExplorationWorld()` — read it to learn build ORDER (this matters, see flat zones below). Biome centers are seeded-random: `setupExplorationBiomes` places e.g. swamp at `x: -218 - random() * 10`.
 - Solo resumes reuse the saved seed. Online sessions derive it from the host’s room code. Use `?sandbox=1` on loopback to check unlocks without changing a regular save.
 
@@ -30,7 +30,7 @@
 ## Online rooms
 
 - Use separate browser sessions. Hosting and the development server load the public Firebase configuration on demand. Room identities are anonymous, including for Google players.
-- Cloud saves use a separate Firebase app and the Google owner's `saves/<uid>` record. Enable Google in Firebase Authentication and authorize the hosting domain. Changes save immediately on the device. During play, the first change uploads immediately and later changes sync at most once per minute. Unsynced progress stays on the device across restarts. Compare revisions before replacing either journey. Sandbox saves never sync.
+- Cloud saves use a separate Firebase app and private records for the Google owner. Slot 1 uses `saves/<uid>` and slots 2–5 use `saveSlots/<uid>/<slot>`. Enable Google in Firebase Authentication and authorize the hosting domain. Changes save immediately on the device. During play, the first change uploads immediately and later changes sync at most once per minute. Unsynced progress stays on the device across restarts. Manage saves deletes the selected slot at the confirmed revision. Firebase keeps only a deletion marker and the next revision so an older device cannot restore the deleted checkpoint. Sandbox saves never sync.
 - Press `-` to see the route and update rate. Direct uses WebRTC. Firebase carries signals and takes over gameplay traffic if the connection fails. A host with both types shows Mixed.
 - Under `coop/<code>`, the host owns the room and heartbeat. Each guest claims one of seven seats and writes its membership. Each link has separate host and guest inboxes for signals, frames and events. Only the receiver can read its inbox. Room codes are invitations, so share them privately.
 - With the Firebase CLI and Java installed, run `npm run test:rooms` for isolated rules tests. Deploy rules separately from Hosting when they change.

@@ -1,5 +1,6 @@
 import { STRIKE_AT, DRAGON_VOLLEY_TIMES, enemyMove } from "../src/systems/enemyTactics.js";
 import { tickEnemyCombat } from "../src/systems/combat.js";
+import { ENEMY_CUE_DISTANCE_SQ } from "../src/config/gameplay.js";
 import { createBestiary } from "../src/systems/bestiary.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +28,7 @@ function fixture() {
     const result = new THREE.Mesh(geometry, material); result.position.set(x, y, z); return result;
   };
   const context = {
-    THREE, materials, tickEnemyCombat, online: { localId: "host" }, DRAGON_VOLLEY_TIMES, foeArt: createBestiary(THREE, materials), cachedPrimitiveGeometry, addShadow: x => x,
+    THREE, materials, tickEnemyCombat, getCharacterLevel:()=>1, online: { localId: "host" }, DRAGON_VOLLEY_TIMES, foeArt: createBestiary(THREE, materials), cachedPrimitiveGeometry, addShadow: x => x,
     makeBox: (w, h, d, m, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z),
     makeCylinder: (a, b, h, n, m, x, y, z) => mesh(new THREE.CylinderGeometry(a, b, h, n), m, x, y, z),
     makeSphere: (r, m, x, y, z) => mesh(new THREE.SphereGeometry(r, 20, 14), m, x, y, z),
@@ -42,6 +43,10 @@ function fixture() {
     const end = source.indexOf("\n  function ", start + 1);
     return new Function(...Object.keys(context), `${source.slice(start, end)}\nreturn ${name};`)(...Object.values(context));
   };
+  context.player = { position: new THREE.Vector3() };
+  context.ENEMY_CUE_DISTANCE_SQ = ENEMY_CUE_DISTANCE_SQ;
+  const distanceSq = build("horizontalDistanceSq");
+  context.horizontalDistanceSq = (position = context.player.position, origin) => distanceSq(position, origin);
   context.makeWing = build("makeWing");
   return { context, build };
 }
@@ -194,7 +199,7 @@ test("every enemy uses a distinct relief mesh with shared geometry and independe
     const create = build("create" + name + "Model");
     const first = create(1), second = create(1.2);
     const details = meshes(first.group).filter(mesh =>
-      mesh.name && mesh.geometry.attributes.color && mesh.parent !== first.healthRoot);
+      mesh.name && mesh.geometry.attributes.color && !first.healthRoot.getObjectById(mesh.id));
     assert.ok(details.length, name + " has coloured relief");
     for (const mesh of details) {
       assert.ok(!motifs.has(mesh.geometry), name + " has its own relief");
@@ -447,4 +452,119 @@ test("the shield badge leaves marks visible and vanishes for a flanking player",
   update(foe,false);
   assert.ok(!shield.visible && sparkTime.visible);
   assert.equal(sparkTime.position.x,0);
+});
+
+test("enemy bars use five relative colors and no level text, with independent fills and clear combat cues", () => {
+  const {context,build} = fixture();
+  context.camera = new THREE.PerspectiveCamera(60, 1.6, .1, 200);
+  context.camera.position.set(0,2,-10);
+  const update = build("updateEnemyHealthBillboard");
+  const create = build("createBonewardenModel");
+  const foe = {...create(1), level:11, health:60, maxHealth:100};
+  const ally = {...create(1), level:11, health:100, maxHealth:100};
+  update(ally,false,11);
+  const frame = foe.healthRoot.userData.frame;
+  assert.equal(frame.material,ally.healthRoot.userData.frame.material);
+  const colors = [[12,"5be78e"],[11,"ffe349"],[10,"ff902d"],[9,"ff902d"],
+    [8,"ff4347"],[6,"ff4347"],[5,"c474ff"],[1,"c474ff"],[30,"5be78e"]];
+  for (const [heroLevel,expected] of colors) {
+    update(foe,false,heroLevel);
+    assert.equal(foe.hpFill.material.color.getHexString(),expected);
+    assert.equal(ally.hpFill.material.color.getHexString(),"ffe349");
+    assert.equal(foe.healthRoot.userData.levelBadge,undefined);
+    assert.equal(meshes(foe.healthRoot).length,2);
+  }
+  const pixels = frame.scale.y * foe.group.scale.x * 720 * context.camera.projectionMatrix.elements[5]
+    / (2 * context.camera.position.distanceTo(foe.group.position));
+  assert.ok(pixels >= 12 && pixels <= 14.001);
+  foe.allyHitUntil = 2;
+  foe.sparkTime = 1;
+  update(foe,true);
+  assert.ok(foe.healthRoot.userData.shield.position.y - .18 > frame.scale.y / 2);
+  assert.ok(foe.healthRoot.userData.sparkTime.position.y - .19 > frame.scale.y / 2);
+  const cue = foe.healthRoot.userData.ally;
+  const xs = cue.geometry.attributes.position;
+  for (let i=0; i<xs.count; i++) {
+    const x = cue.position.x + xs.getX(i) * cue.scale.x;
+    assert.ok(Math.abs(x) > frame.geometry.parameters.width * frame.scale.x / 2);
+  }
+  foe.level = 35;
+  update(foe,false,32);
+  assert.equal(foe.hpFill.material.color.getHexString(),"ff4347");
+  assert.equal(foe.hpFill.scale.x,.6);
+});
+
+test("normal and dragon fills stay inside both brass end caps as health drains", () => {
+  const {context,build} = fixture();
+  context.camera = new THREE.PerspectiveCamera(60, 1.6, .1, 200);
+  const update = build("updateEnemyHealthBillboard");
+  for (const name of ["Spider","Dragon"]) {
+    const foe = {...build("create" + name + "Model")(1), type:name.toLowerCase(), maxHealth:100};
+    for (const level of [2,50]) {
+      foe.level = level;
+      for (const distance of [5,35]) {
+        context.camera.position.set(0,2,-distance);
+        for (const health of [100,25,1]) {
+          foe.health = health;
+          update(foe);
+          const fill = foe.hpFill;
+          const frame = foe.healthRoot.userData.frame;
+          assert.ok(fill.scale.y > frame.scale.y * .65 && fill.scale.y < frame.scale.y);
+          assert.equal(fill.material.color.getHexString(),level===2?"ff902d":"c474ff");
+          const start = fill.position.x - fill.geometry.parameters.width * fill.scale.x / 2;
+          assert.ok(Math.abs(start + frame.geometry.parameters.width / 2) < 1e-8);
+          assert.ok(frame.scale.x > 1);
+          assert.equal(foe.healthRoot.userData.levelBadge,undefined);
+        }
+      }
+    }
+  }
+});
+
+test("distant health bars stay wide and slim, then return to native scale up close", () => {
+  const {context,build} = fixture();
+  const camera = context.camera = new THREE.PerspectiveCamera(60, 1.6, .1, 200);
+  const update = build("updateEnemyHealthBillboard");
+  const foe = {...build("createSpiderModel")(1), level:22, health:50, maxHealth:100};
+  for (const distance of [5,35,49,35,5]) {
+    camera.position.set(0,0,-distance);
+    update(foe);
+    const bar = foe.healthRoot;
+    const pixels = 360 * camera.projectionMatrix.elements[5] * bar.scale.x * foe.group.scale.x / distance;
+    const width = pixels * foe.hpFill.geometry.parameters.width;
+    const height = pixels * bar.userData.frame.scale.y;
+    assert.ok(Math.abs(height - (distance === 5 ? 14 : 10)) < 1e-6);
+    if (distance === 5) assert.equal(bar.scale.x,1);
+    else assert.ok(Math.abs(width - 42) < 1e-6);
+    assert.equal(foe.hpFill.scale.x,.5);
+  }
+});
+
+test("only the colored meter remains past 40 m from the hero, independent of camera zoom", () => {
+  const {context,build} = fixture();
+  context.camera = new THREE.PerspectiveCamera(60, 1.6, .1, 200);
+  const update = build("updateEnemyHealthBillboard");
+  const foe = {...build("createDragonModel")(1), type:"dragon", position:new THREE.Vector3(),
+    level:22, health:30, maxHealth:100, sparkTime:.5, allyHitUntil:3};
+  const root = foe.healthRoot;
+  foe.volleyLights[0].visible=true;
+  context.player.position.set(10,2,12);
+  const trim = root.userData.frame.material;
+  for (const [distance,zoom,heroLevel] of [[40,55,1],[40.01,25,1],[49,37,22],[40,50,22]]) {
+    foe.position.set(10,10,12+distance);
+    context.camera.position.set(0,0,zoom);
+    update(foe,true,heroLevel);
+    const {frame,cues}=root.userData;
+    const shown=[];
+    root.traverseVisible(obj=>{ if (obj.isMesh) shown.push(obj); });
+    assert.equal(root.userData.levelBadge,undefined);
+    assert.equal(cues.visible,distance<=40);
+    if (distance>40) assert.deepEqual(shown,[frame,foe.hpFill]);
+    else for (const cue of [root.userData.shield,foe.volleyLights[0],root.userData.sparkTime,root.userData.ally]) {
+      assert.ok(shown.includes(cue));
+    }
+    assert.equal(frame.material,trim);
+    assert.equal(foe.hpFill.scale.x,.3);
+    assert.equal(foe.hpFill.material.color.getHexString(),heroLevel===22?"ffe349":"c474ff");
+  }
 });

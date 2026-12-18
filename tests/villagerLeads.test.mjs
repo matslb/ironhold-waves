@@ -1,18 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { merchantsByDistance } from "../src/systems/merchantMap.js";
 import { delves } from "../src/systems/delves.js";
 import { villagerLeads } from "../src/content/villagerLeads.js";
 import { validateAssistedLine } from "../src/content/dialogue.js";
 
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
 
+function villageMerchants() {
+  const game = { npcs: [], exploration: { seed:"test", villages:[
+    {id:"village-3", name:"Amber Dunes", biome:"desert", x:-200, z:-160},
+    {id:"village-0", name:"East Meadow", biome:"meadow", x:120, z:-90}
+  ] } };
+  const start = main.indexOf("  function addVillageMerchants(");
+  const source = main.slice(start, main.indexOf("\n  }", start) + 4);
+  const create = (x,z,random,radius,name,quest,biome) => ({name,quest,biome,group:{position:{x,z}}});
+  new Function("game", "createFriendlyNpc", "seededRandom", source + "\naddVillageMerchants();")(game,create,() => () => .5);
+  return game.npcs;
+}
+
 // The village name pools are longer than the population. Use the runtime's
 // selection loop so unused names don't mask missing work for a real resident.
 function valleyRoster() {
   const names = new Set();
   const destinations = new Set();
-  const villagers = [];
+  const villagers = villageMerchants().map(npc => ({name:npc.name,service:npc.serviceType}));
   const sites = main.match(/const villageSpecs = \[([\s\S]*?)\];/)[1];
   const village = main.slice(main.indexOf("function addExplorationVillage("));
   const populate = new Function("biome", "index", "game", "createFriendlyNpc", "x", "z", "random", "TAU",
@@ -43,7 +56,7 @@ function valleyRoster() {
 const { names, destinations } = valleyRoster();
 
 test("every named valley resident has a short role and a specific in-world greeting", () => {
-  assert.equal(names.size, 35);
+  assert.equal(names.size, 37);
   assert.deepEqual(new Set(Object.keys(villagerLeads)), names);
   const greetings = new Set();
   for (const [name, { role, greeting }] of Object.entries(villagerLeads)) {
@@ -56,7 +69,7 @@ test("every named valley resident has a short role and a specific in-world greet
 });
 
 test("all leads offer two other residents with quests or services", () => {
-  assert.equal(destinations.size, 21);
+  assert.equal(destinations.size, 23);
   for (const [name, { leads }] of Object.entries(villagerLeads)) {
     assert.equal(leads.length, 2, name);
     assert.notEqual(leads[0], leads[1], name);
@@ -73,4 +86,14 @@ test("following recommendations from Sella can reach every quest and service", (
     for (const next of villagerLeads[name].leads) reached.add(next);
   }
   assert.deepEqual(reached, destinations);
+});
+
+test("both village merchants are public map destinations near their own wells", () => {
+  const traders = villageMerchants();
+  for (const [name,town,x,z] of [["Tilda","East Meadow",120,-90],["Farid","Amber Dunes",-200,-160]]) {
+    const [nearest] = merchantsByDistance(traders,{x,z});
+    assert.equal(nearest.name, name);
+    assert.equal(nearest.town, town);
+    assert.ok(nearest.distance > 2 && nearest.distance < 5);
+  }
 });

@@ -74,7 +74,7 @@ export const loreBible = {
     { id: "bellwater", tags: ["city", "dungeon", "underworks"], text: "Walk northeast from Crownford into Bellwater Underworks. Defeat the guardians and claim the altar to find Siltwell." },
     { id: "brewing", tags: ["herbalism", "medicine", "potions"], text: "Bring valley herbs to a healer or a potion bench near a village well. Three brew a field potion for 32 HP. Seven restore full health." },
     { id: "beacons", tags: ["travel", "beacons"], text: "Discover Goldsail Mill near home. Travel solo from home, town or a beacon to one you’ve found. Dismount and get clear of danger first." },
-    { id: "market", tags: ["crowns", "market", "treasure"], text: "Walk near fallen foes to collect crowns. For Valley Market goods, find Pippa in Crownford or Quartermaster Pell in Crownring. Look for gold shop signs. Treasure sets at beacons and in dungeons pay a bonus." },
+    { id: "market", tags: ["crowns", "market", "treasure"], text: "Look for gold shop signs. Valley Market traders include Tilda in East Meadow, Farid in Amber Dunes, Pippa in Crownford or Quartermaster Pell in Crownring. Collect crowns near fallen foes and earn bonuses for treasure sets." },
     { id: "mounts", tags: ["mount", "travel", "roads"], text: "A good horse makes the valley small. Riders prove their tack on the posted road waymarks before the Roadwardens trust it." },
     { id: "classes", tags: ["world", "combat"], text: "Knights guard, wizards mend wounds, rangers dodge and sentinels hold the line. Travel together and look after one another." },
     { id: "villages", tags: ["meadow", "settlements", "starter"], text: "Hearth-villages mark themselves by chimney smoke, bells, and well-stones. Mapping them makes every later journey shorter." }
@@ -315,13 +315,16 @@ export const biomeVillagerVoices = {
 };
 
 // Pair route destinations with the same public professions as the dialogue UI.
+const merchants = new Set(["Pippa", "Quartermaster Pell", "Tilda", "Farid"]);
 const residents = [
   ["meadow", "at the homestead", "Mira", "Torren", "Sella"],
   ["meadow", "at the stables in East Meadow", "Rowan"],
+  ["meadow", "by the cart near the East Meadow well", "Tilda"],
   ["meadow", "in East Meadow", "Borin", "Nessa", "Calder"],
   ["meadow", "in West Meadow", "Ira", "Pavel", "Lina"],
   ["mountain", "in Dragonspine village", "Kael", "Ingrid", "Sten"],
   ["mountain", "by the red pennant at Frostspire Pass", "Brunna"],
+  ["desert", "by the village well in Amber Dunes", "Farid"],
   ["desert", "in Amber Dunes village", "Amara", "Zala", "Omid"],
   ["desert", "at the Amber Dunes oasis", "Saffa"],
   ["desert", "at Siltwell Cistern southeast of Amber Dunes village", "Ilyas"],
@@ -989,7 +992,7 @@ const serviceEntries = {
 const sigils = [
   [/\b(redraws?|rerolls?|re rolls?)\b/, "Discover beacons out in the valley. The first, third and fifth each earn you another redraw every run. Save one for a bad hand."],
   [/\b(blood|oaths?)\b/, "Blood Oath speeds foes by 15% and adds a spider behind you. Retire between waves to keep the extra XP."],
-  [/\b(sigils?|draft|stone ward|wolf fang|far star)\b/, "Pick one sigil for two waves. Wolf Fang up close, Far Star at range, Stone Ward for the first hit. In company, the host chooses."],
+  [/\b(sigils?|draft|stone ward|wolf fang|far star)\b/, "One sigil at a time. Every five waves you can keep it or replace it. Try Wolf Fang up close, Far Star at range or Stone Ward for protection. In company, the host chooses."],
   [/\b(retire|bank|bonus|yield|leave|quit|exit|lose|fall|dying|die|payout|xp|flawless)\b/, "Each clear banks base XP. Lose no health for a flawless bonus. Retire between waves to keep bonuses. Fall or yield mid-wave and you lose them."]
 ];
 
@@ -1058,7 +1061,7 @@ function serviceReply(query, context, service, wantsReward) {
     return "Enter " + service + " here. When the host is playing, any party member can start the fight for everyone.";
   }
   if (/\b(arena|crownring|ring|waves?|inside|help|what do you do|how does it work)\b/.test(query)) {
-    return "Enter the Crownring here. Pick a sigil each wave. Retire between waves to keep your bonus. You can enter again after the trial.";
+    return "Enter the Crownring here. Choose a sigil for five waves, then keep it or replace it. Retire between waves to keep your bonus. You can enter again after the trial.";
   }
   return null;
 }
@@ -1118,7 +1121,7 @@ function directions(name, context, wantsReward = false) {
   }
   const service = serviceEntries[name];
   const hint = service === "Crownring" ? "Ask to enter the Crownring."
-    : service ? "Ask about " + service + "." : name === "Pippa" ? "Choose Trade to see her wares." : errands[questId]?.where;
+    : service ? "Ask about " + service + "." : merchants.has(name) ? "Choose Trade to see the wares." : errands[questId]?.where;
   return answer("lead", "Find " + name + " " + place + "." + (prize || (hint ? " " + hint : "")), name);
 }
 
@@ -1226,7 +1229,7 @@ function selectCanonResponse(input, context, packet) {
   }
   if (/\b(markets?|treasure|shops?|merchants?|traders?|vendors?|where (can i |to )?trade|outfits?|mount armor|barding)\b/.test(query)
       || (/\bcrowns?\b/.test(query) && !reward)) {
-    return answer(name === "Quartermaster Pell" || name === "Pippa" ? "service" : "lore:market", fact("market"));
+    return answer(merchants.has(name) ? "service" : "lore:market", fact("market"));
   }
   if (/\b(fast travel|beacons?|goldsail|briar arch|frostspire|sun wheel|teleport)\b/.test(query) && !/\b(wayfinder|writs?|waystones?|redraws?|drakes?|eggs?)\b/.test(query)) {
     return answer("travel", fact("beacons"));

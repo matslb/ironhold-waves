@@ -1,4 +1,32 @@
-// A team drafts one sigil at each bell. The last two stay in play.
+import { SIGIL_WAVES, WAVE_COUNTDOWN } from "../config/gameplay.js";
+
+// The host chooses one shared sigil at entry and after each set of waves.
+function sigilChoiceDue(cleared) {
+  return cleared % SIGIL_WAVES === 0;
+}
+
+export function chooseSigil(ring, id) {
+  if (ring.phase !== "intermission" || ring.nextWaveIn > 0 || !sigilChoiceDue(ring.wave)) return false;
+  const offered = draft(ring.wave + 1, ring.sigils, ring.seed, ring.redrawn);
+  if (!ring.sigils.includes(id) && !offered.includes(id)) return false;
+  ring.sigils = [id];
+  // Only the opening choice goes straight into combat.
+  if (ring.wave) ring.nextWaveIn = WAVE_COUNTDOWN;
+  return true;
+}
+
+export function openWaveBreak(ring) {
+  if (ring.phase !== "wave") return false;
+  ring.phase = "intermission";
+  ring.nextWaveIn = sigilChoiceDue(ring.wave) ? 0 : WAVE_COUNTDOWN;
+  ring.exitOpen = true;
+  ring.clearedBy = ring.participants.slice();
+  ring.redrawn = false;
+  ring.lastOath = ring.oath;
+  ring.oath = false;
+  return true;
+}
+
 export const sigils = {
   fang: { name: "Wolf Fang", text: "+50% damage within 4 m.", icon: "M5 6l11 6 11-6-4 13-7 9-7-9z M10 10l6 11 6-11" },
   star: { name: "Far Star", text: "+65% damage beyond 6 m.", icon: "M16 2l3 11 11 3-11 3-3 11-3-11-11-3 11-3z" },
@@ -13,8 +41,8 @@ export const sigils = {
 export function draft(wave, equipped, seed, redrawn = false) {
   const available = Object.keys(sigils).filter(id => !equipped.includes(id));
   if (!redrawn && wave === 1) return ["fang", "star", "ward"];
-  if (!redrawn && wave === 2) {
-    return ["echo", "wind", "bloom", "frost"].filter(id => available.includes(id)).slice(0, 3);
+  if (!redrawn && wave === SIGIL_WAVES + 1) {
+    return ["echo", "wind", "bloom", "frost", "glass"].filter(id => available.includes(id)).slice(0, 3);
   }
   const rejected = redrawn ? draft(wave, equipped, seed) : [];
   const pool = available.filter(id => !rejected.includes(id));
@@ -74,6 +102,10 @@ export function encounter(wave, risk, partySize, seed) {
     damage: 1.08 + Math.min(wave - 1, 11) * .012 + late * .014,
     speed: risk ? 1.15 : 1
   };
+}
+
+export function waveHealing(wave, equipped) {
+  return (wave > 1 ? 10 : 0) + (equipped.includes("bloom") ? 22 : 0);
 }
 
 export function payout(wave, risk, flawless) {

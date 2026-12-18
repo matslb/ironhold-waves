@@ -5,6 +5,10 @@ import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
 import { followSample } from "./systems/netMotion.js";
 import { roomEvents } from "./systems/roomEvents.js";
 import { createPvpLedger, validPvpLife, PVP_ASSIST_LIMIT } from "./core/pvpLedger.js";
+import { setupCameraDistance } from "./systems/cameraDistance.js";
+import { setEnemyHealth, setupDifficulty } from "./systems/difficulty.js";
+import { setupSettings } from "./systems/settingsMenu.js";
+import { graphicsKey, readGraphics, graphicsCapabilities, renderScale, applyShadows, frameLimiter } from "./systems/graphics.js";
 import { createPauseMenu } from "./systems/pauseMenu.js";
 import { createPvpView } from "./systems/pvpView.js";
 import { roomCombatModes, receivedRoomCombat, roomCombatProtected, roomContactDamage,
@@ -17,14 +21,15 @@ import { renderQuests, renderContacts, renderPlaces, renderMerchants } from "./s
 import { merchantsByDistance } from "./systems/merchantMap.js";
 import { drawJournalMap, journalMapPin, journalMerchantAt } from "./systems/journalMap.js";
 import { createFieldGuide, guideSkills } from "./systems/fieldGuide.js";
-import { familiars, familiarId, selectedFamiliar, claimBond, assistTarget, seekGold } from "./systems/familiars.js";
+import { familiars, familiarId, selectedFamiliar, rescuedFamiliarIds, claimBond, assistTarget, seekGold } from "./systems/familiars.js";
 import { createFamiliar, followHero } from "./systems/familiarArt.js";
+import { weaponReadout } from "./systems/weaponStats.js";
 import { heroBoons, renderJournalGear, updateJournalVitals, updateJournalEffects } from "./systems/journalGear.js";
 import { readPurse, marketApparel, marketState, tradeItem, equipOwnedStyle, barding, questPay, vaultPay, altarPay, huntPay,
   wavePay, hoards, collectHoard, credit } from "./systems/market.js";
 import { createMarketView, marketIcon } from "./systems/marketView.js";
 import { buildMarketWeapon } from "./systems/marketWeapons.js";
-import { kitColors } from "./content/marketKits.js";
+import { ARC_DAMAGE, kitColors } from "./content/marketKits.js";
 import { resolveKitStrike, tickKitStatus } from "./systems/kitCombat.js";
 import { createKitEffects } from "./systems/kitEffects.js";
 import { createMarketPreview } from "./systems/marketPreview.js";
@@ -32,13 +37,13 @@ import { mothCacheSpot, mothClue } from "./systems/mothCaches.js";
 import { makeHoard } from "./systems/treasureArt.js";
 import { createCrownDrops, readCrownDrops } from "./systems/crownDrops.js";
 import {
-  FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, CREST_BURST_STUN, SPARK_TIME, beginDraw, advanceDraw, shotPower, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
+  FULL_FLAME_BONUS, FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, CREST_BURST_STUN, SPARK_TIME, beginDraw, advanceDraw, shotPower, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
   commitPrimary, techniqueFor, advanceTechnique, resetTechnique, skillWaitsForPrimary, recoverResource, QUICK_RANGE,
   rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, crestCovers, resolveCrest
 } from "./systems/combat.js";
 import { startJump, advanceJump, readJump } from "./systems/jump.js";
-import { charges, runDistance, trackRun, saddleAttack, mountedSweep, passContact, resolveCharge } from "./systems/mountedCombat.js";
-import { mounts, mountIds, mountUnlocked, mountQuality, rideSpeed, followDistances } from "./systems/mounts.js";
+import { charges, runDistance, trackRun, saddleAttack, ram, ramAttack, passContact, resolveCharge } from "./systems/mountedCombat.js";
+import { mounts, mountIds, mountUnlocked, mountQuality, roadwardenTack, rideSpeed, followDistances } from "./systems/mounts.js";
 import { wildQuestDefs, createWildQuests, isStagTrail, stagTrails } from "./systems/wildQuests.js";
 import { passageView } from "./systems/passageView.js";
 import { posePassage, passageDuration } from "./systems/heroPassage.js";
@@ -77,7 +82,7 @@ import { cityGrounds } from "./systems/cityGrounds.js";
 import { settlement, villagePlot, footprint, wallDistance, gateWaypoint, inSettlement } from "./systems/settlementScale.js";
 import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, createGathering } from "./systems/fieldGoods.js";
 import { compactBearing, createMinimap, drawFieldBuildings } from "./systems/minimap.js";
-import { EYE_HEIGHT, RETICLE_NDC_Y, SHOULDER_FOV, SIGHT_OFFSET, placeEyes, setPerspective } from "./systems/firstPerson.js";
+import { EYE_HEIGHT, RETICLE_NDC_Y, sightOffset, placeEyes, setPerspective } from "./systems/firstPerson.js";
 import { createFirstPersonHands } from "./systems/firstPersonHands.js";
 import { raidRoles } from "./content/raids.js";
 import { veteranLevel, beginDescent, resetDescent, tuneCaveFoe, raidStrike, stepRaid, raidText, raidSnapshot, readRaid } from "./systems/raids.js";
@@ -104,10 +109,10 @@ import { borderBiomes, landmarks, reservedCourt, trackDistance, borderPatrols } 
 import { buildLandmarks } from "./systems/landmarkArt.js";
 import { escarpment, crag, rockFaceMaterial } from "./systems/escarpment.js";
 import { roost, gradeRoost, hillside, walkingGrade, huntingGrade, groundWalker, walkEnemy } from "./systems/hillside.js";
-import { gradeCourts, groundHeight, paintValley, paveRoad, tintRoad } from "./systems/terrain.js?v=20261216-air";
+import { gradeCourts, groundHeight, paintValley, paveRoad, tileValley, tintRoad } from "./systems/terrain.js?v=20261218-tiles";
 import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
 import { beacons, ridgeRoads, beaconAt, buildBeacon } from "./systems/beacons.js?v=20261216-river";
-import { draft, encounter, payout, sigils, sigilStrike } from "./systems/crownring.js?v=20261216-duel";
+import { chooseSigil, draft, encounter, openWaveBreak, payout, sigils, sigilStrike, waveHealing } from "./systems/crownring.js";
 import { bearingTo, waypointFor, travelRestriction } from "./systems/wayfinding.js?v=20261216-talk";
 import * as THREE from "./vendor/three-0.160.0.module.min.js";
 import {
@@ -117,6 +122,7 @@ import {
   defaultCombatTuning,
   defaultWeaponByCharacter,
   equipmentDefs,
+  weaponLevel,
   apparelDefs,
   frostKits,
   perkDefs,
@@ -134,13 +140,14 @@ import {
   DAY_CYCLE_PREDICTION_SECONDS,
   DAY_CYCLE_SECONDS,
   DAY_CYCLE_START_PHASE,
+  ENEMY_CUE_DISTANCE_SQ,
   ENEMY_SPEED_MULTIPLIER,
   EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ,
   EXPLORATION_ENEMY_SEPARATION_DISTANCE,
   EXPLORATION_ITEM_VISIBLE_DISTANCE_SQ,
   EXPLORATION_NPC_UPDATE_DISTANCE_SQ,
   EXPLORATION_NPC_VISIBLE_DISTANCE_SQ,
-  HERB_POUCH_CAP,
+  herbSlotsForLevel,
   MINIMAP_DPR,
   PARRY_WINDOW,
   PARRY_RECOVERY,
@@ -158,7 +165,7 @@ import {
   WILDS_AREA_CAP, WILDS_AREA_RADIUS, WILDS_DIRECTOR_INTERVAL, WILDS_HOME_SPACING,
   WILDS_MIN_PLAYER_DISTANCE, WILDS_RESPAWN_DELAY, WILDS_ROSTER, WILDS_SPAWNS_PER_TICK,
   WIZARD_DRAUGHT_POCKET_DELAY,
-  arenaRadius
+  arenaRadius, SIGIL_WAVES, WAVE_COUNTDOWN
 } from "./config/gameplay.js?v=20261216-crown";
 import {
   formatTuningSummary,
@@ -168,7 +175,8 @@ import {
 } from "./content/help.js?v=20261216-duel";
 import { mergeQuestDialogueOptions, respondToPlayerInput, suggestedTopicsFor } from "./content/dialogue.js?v=20261216-talk";
 import { villagerLeads } from "./content/villagerLeads.js";
-import { briefQuest, requests, drakeTrials, offerFor, specialty, nearestPlace, namedDestination, nextEmployer, travelHint, knownContacts } from "./content/localHelp.js";
+import { questBenefits, questBuff } from "./content/questRewards.js";
+import { briefQuest, questRewardText, drakeTrials, offerFor, specialty, nearestPlace, namedDestination, nextEmployer, travelHint, knownContacts } from "./content/localHelp.js";
 import { createConversation } from "./systems/conversation.js";
 import { clamp, hashString, lerp, lerpAngle, quantizeStep, seededRandom, smoothstep } from "./core/math.js";
 import {
@@ -183,7 +191,8 @@ import { EnemySeparationGrid } from "./systems/enemySeparation.js";
 import { disposeProjectileResources } from "./systems/projectileResources.js";
 import { buildStaticWorldBatches } from "./systems/staticWorldBatch.js";
 import { createArmGripSolver } from "./systems/characterGrip.js";
-import { contactBeat, poseHero, settleRoll } from "./systems/heroMotion.js";
+import { contactBeat, poseHero, settleRoll, stowWeapons } from "./systems/heroMotion.js";
+import { readWeaponSlots, changeWeaponSlot } from "./systems/weaponSlots.js";
 import { controllerLabels, keyboardActions, skillButtons } from "./core/controls.js";
 import { createGamepadInput } from "./systems/gamepadInput.js";
 import { setPromptText, plainPrompt } from "./systems/gamepadPrompts.js";
@@ -247,6 +256,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const startSessionButton = document.getElementById("startSessionButton");
   const resumeGameButton = document.getElementById("resumeGameButton");
   const resumeGameSummary = document.getElementById("resumeGameSummary");
+  const resumeGameTitle = document.getElementById("resumeGameTitle");
+  const startJourneyTitle = document.getElementById("startJourneyTitle");
+  const startJourneySummary = document.getElementById("startJourneySummary");
+  const sessionSaveTarget = document.getElementById("sessionSaveTarget");
   const hostSessionButton = document.getElementById("hostSessionButton");
   const joinSessionButton = document.getElementById("joinSessionButton");
   const backMenuButton = document.getElementById("backMenuButton");
@@ -416,17 +429,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     try { return localStorage.getItem(key); } catch { return null; }
   }
 
+  function guestCheckpoint() {
+    const payload = readSetting(saveKey);
+    return payload && payload !== "null" ? payload : null;
+  }
+
   function writeSetting(key, value) {
-    try { localStorage.setItem(key, String(value)); } catch { /* Private browsing may block storage. */ }
+    try { localStorage.setItem(key, String(value)); return true; } catch { return false; }
   }
 
   const lookSpeed = document.getElementById("lookSpeed");
   const firstPersonMode = document.getElementById("firstPersonMode");
+  const cameraDistance = setupCameraDistance(document, readSetting, writeSetting);
   syncPerspectiveControls(readSetting("ironhold-first-person") === "true");
-  const economyMode = document.getElementById("economyMode");
+  const frameRate = document.getElementById("frameRate");
   const confirmReplace = document.getElementById("confirmReplace");
   lookSpeed.value = readSetting("ironhold-look") || "100";
-  economyMode.checked = readSetting("ironhold-economy") === "true";
   function updateLookSpeed() {
     document.getElementById("lookValue").value = lookSpeed.value + "%";
   }
@@ -436,20 +454,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return LOCAL_GOD_MODE;
   }
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  function renderPixelRatio() {
-    const pixels = Math.max(1, window.innerWidth * window.innerHeight);
-    if (economyMode.checked) return Math.min(1, Math.sqrt(800000 / pixels));
-    return Math.min(window.devicePixelRatio || 1, handheldMode ? 1.25 : 1.5,
-      Math.sqrt((handheldMode ? 1200000 : 3000000) / pixels));
+  // MSAA belongs to the resizable scene target so it can change without a reload.
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+  const printScene = makeInkPass(renderer);
+  const caps = graphicsCapabilities(renderer, printScene);
+  const graphics = readGraphics(readSetting(graphicsKey), readSetting("ironhold-economy") === "true", caps);
+  const frameDue = frameLimiter();
+  let sightPitchOffset = sightOffset(graphics.fov);
+  function resizeRenderer() {
+    const width = window.innerWidth, height = window.innerHeight;
+    const ratio = renderScale(graphics.scale, width, height, window.devicePixelRatio, handheldMode, caps);
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height);
   }
-  renderer.setPixelRatio(renderPixelRatio());
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = !economyMode.checked;
+  resizeRenderer();
+  printScene.configure(graphics);
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.05 * graphics.brightness / 100;
   root.appendChild(renderer.domElement);
 
   const audio = {
@@ -762,6 +785,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // Consume one landing from the final displayed pose, even when the
   // simulation has taken multiple substeps. Dust also works with sound off.
   function movementFeedback(actor, mount, speed) {
+    if (mount && actor.motion.ram > 0 && (actor !== player || !nearView)) {
+      brush.ramTrail(mount, charges[mount.mountId || "horse"].color, actor.motion.ram);
+    }
     const motion = mount ? mount.motion : actor.motion;
     if (!motion || motion.contactIndex === motion.lastContact) return;
     const first = motion.lastContact === undefined;
@@ -849,7 +875,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   const createMaterialDetailTexture = makePrintShop(renderer);
-  const printScene = makeInkPass(renderer);
+  createMaterialDetailTexture.setFiltering(graphics.filter);
   const paintSpeaker = makeMiniaturist(renderer, document.getElementById("speakerPortrait"));
 
   const OUTDOOR_SKY_COLOR = 0x82bee8;
@@ -858,6 +884,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const ENEMY_COMBAT_RESET_MIN_RADIUS = 12;
 
   const scene = new THREE.Scene();
+  // This root is always the identity. Recomputing it forces Three to walk
+  // every descendant, even the hidden rigs and fixed scenery skipped below.
+  scene.matrixAutoUpdate = false;
   const passage = passageView(THREE, scene);
   const brush = createBrushwork(scene);
   const kitEffects = createKitEffects(scene);
@@ -879,8 +908,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   scene.background = new THREE.Color(OUTDOOR_SKY_COLOR);
   scene.fog = new THREE.FogExp2(OUTDOOR_FOG_COLOR, VALLEY_FOG_DENSITY);
 
-  const camera = new THREE.PerspectiveCamera(SHOULDER_FOV, window.innerWidth / window.innerHeight, 0.1, 520);
-  setPerspective(camera, reticleEl, false);
+  const camera = new THREE.PerspectiveCamera(graphics.fov, window.innerWidth / window.innerHeight, 0.1, graphics.distance);
+  setPerspective(camera, reticleEl, false, graphics.fov);
   camera.position.set(0, 6, 10);
 
   const materials = {
@@ -1363,6 +1392,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const duration = now - framePerformance.start;
     if (duration < 500) return;
     framePerformance.fps = framePerformance.frames * 1000 / duration;
+    if (graphics.showFps) frameRate.textContent = Math.round(framePerformance.fps) + " FPS";
     framePerformance.cpuMs = framePerformance.cpuTotal / framePerformance.frames;
     framePerformance.renderMs = framePerformance.renderTotal / framePerformance.frames;
     framePerformance.start = now;
@@ -1617,6 +1647,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       bestWave: 0,
       equipment: { weapon, apparel: "" },
       unlockedEquipment: [weapon],
+      weaponSlots: readWeaponSlots(null, weapon, [weapon]),
       unlockedApparel: [],
       perks: []
     };
@@ -1635,13 +1666,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       .map(([id]) => id);
   }
 
-  function availableEquipmentForCharacter(character) {
+  function availableEquipmentForCharacter(character, sortByLevel = false) {
     const key = characterKey(character);
-    if (localGodModeEnabled()) {
-      return equipmentIdsForCharacter(key);
-    }
-    const progress = getCharacterProgress(key);
-    return (progress.unlockedEquipment || []).filter(id => validEquipmentForCharacter(key, id));
+    const ids = localGodModeEnabled() ? equipmentIdsForCharacter(key)
+      : (getCharacterProgress(key).unlockedEquipment || []).filter(id => validEquipmentForCharacter(key, id));
+    if (!sortByLevel) return ids;
+    const level = getCharacterLevel(key);
+    return ids.sort((a,b) => weaponLevel(equipmentDefs[a], level) - weaponLevel(equipmentDefs[b], level)
+      || equipmentDefs[a].name.localeCompare(equipmentDefs[b].name));
   }
 
   function normalizeCharacterProgress(source, character) {
@@ -1663,6 +1695,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     normalized.equipment.weapon = normalized.unlockedEquipment.includes(weapon) || localGodModeEnabled()
       ? weapon
       : normalized.equipment.weapon;
+    normalized.weaponSlots = readWeaponSlots(entry.weaponSlots, normalized.equipment.weapon,
+      localGodModeEnabled() ? equipmentIdsForCharacter(character) : normalized.unlockedEquipment);
     if (Array.isArray(entry.unlockedApparel)) {
       normalized.unlockedApparel = [...new Set(entry.unlockedApparel
         .filter(id => typeof id === "string" && Object.hasOwn(apparelDefs, id)))];
@@ -1686,7 +1720,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!Array.isArray(entry.unlockedEquipment) || !entry.unlockedEquipment.includes(defaultWeaponByCharacter[key])) {
       return true;
     }
-    if (!Array.isArray(entry.perks) || !Array.isArray(entry.unlockedApparel)) {
+    if (!Array.isArray(entry.perks) || !Array.isArray(entry.unlockedApparel) || !Array.isArray(entry.weaponSlots)) {
       return true;
     }
     return false;
@@ -1699,15 +1733,37 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return validEquipmentForCharacter(key, weapon) ? weapon : defaultWeaponByCharacter[key];
   }
 
-  function cycleEquippedWeapon() {
+  function assignWeaponSlot(character, index, id) {
+    const progress = getCharacterProgress(character);
+    if (!Number.isInteger(index) || index < 0 || index >= progress.weaponSlots.length
+        || !availableEquipmentForCharacter(character).includes(id)) return progress.weaponSlots;
+    progress.weaponSlots = changeWeaponSlot(progress.weaponSlots, index, id);
+    saveProgress();
+    playSfx("ui");
+    return progress.weaponSlots;
+  }
+
+  function useWeaponSlot(index) {
     const key = characterKey(player.character);
-    const available = availableEquipmentForCharacter(key);
-    if (available.length < 2) {
-      showBanner(localGodModeEnabled() ? "No other kit available" : "No other kit unlocked yet", 1.8);
+    const id = getCharacterProgress(key).weaponSlots[index];
+    if (!id) {
+      showBanner("Slot " + (index + 1) + " is empty · Journal → Loadout", 2);
       return false;
     }
-    const index = available.indexOf(equippedWeapon(key));
-    return equipKit(key, available[(index + 1) % available.length]);
+    return id !== equippedWeapon(key) && equipKit(key, id);
+  }
+
+  function cycleEquippedWeapon() {
+    const key = characterKey(player.character);
+    const slots = getCharacterProgress(key).weaponSlots;
+    const equipped = equippedWeapon(key);
+    const current = slots.indexOf(equipped);
+    for (let step = 1; step <= slots.length; step++) {
+      const next = (current + step) % slots.length;
+      if (slots[next] && slots[next] !== equipped) return useWeaponSlot(next);
+    }
+    showBanner("Choose weapons in Journal → Loadout", 2);
+    return false;
   }
 
   // Damage and reach are read on contact. Keep the equipment that paid
@@ -1727,8 +1783,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (wearable) progress.equipment.apparel = id;
     else progress.equipment.weapon = id;
     playSfx("equip");
+    const slot = progress.weaponSlots.indexOf(id);
     showBanner(wearable ? "Wearing " + apparelDefs[id].name
-      : "Kit: " + equipmentDefs[id].name + (padLabels ? " - D-pad left to swap" : handheldMode ? " - Menu to swap" : " - 2 to swap"), 2.2);
+      : (slot >= 0 ? (slot + 1) + " · " : "") + equipmentDefs[id].name, 2.2);
     applyProgressionStats(false);
     if (!wearable) refreshLocalWeaponModel();
     saveProgress();
@@ -1875,15 +1932,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function currentKitText() {
-    const weapon = equipmentDefs[equippedWeapon()];
-    const perks = getCharacterProgress().perks || [];
+    const id = equippedWeapon();
+    const weapon = equipmentDefs[id];
+    const { weaponSlots, perks } = getCharacterProgress();
+    const slot = weaponSlots.indexOf(id);
     const perkName = perks
       .map(perkId => perkDefs[perkId] && perkDefs[perkId].name)
       .filter(Boolean)
       .map(name => name.replace("Crownford ", ""))
       .join(" + ");
     const tackName = hasRoadwardenTack() ? " + Tack" : "";
-    return (weapon ? weapon.name : "Starter Kit") + (perkName ? " + " + perkName : "") + tackName;
+    return (slot >= 0 ? (slot + 1) + " · " : "") + (weapon ? weapon.name : "Starter Kit") + (perkName ? " + " + perkName : "") + tackName;
   }
 
   function currentKitTooltip(tuning = combatTuningFor()) {
@@ -1902,7 +1961,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         effects[key] = value;
       }
     }
-    return definition.name + "\n" + (definition.summary ? definition.summary + "\n" : "") + (definition.detail ? definition.detail + "\n" : "") + formatTuningSummary(effects).replaceAll("; ", "\n");
+    return definition.name + " · Weapon Lv " + weaponLevel(definition, getCharacterLevel()) + "\n" + (definition.summary ? definition.summary + "\n" : "") + (definition.detail ? definition.detail + "\n" : "") + formatTuningSummary(effects).replaceAll("; ", "\n");
   }
 
   function defaultProgression() {
@@ -2080,7 +2139,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     base.exploration.familiar = selectedFamiliar(base.exploration, sourceExploration.familiar);
     base.exploration.potionInventory = normalizePotionInventory(sourceExploration.potionInventory);
     base.exploration.potionCooldownBonus = clamp(Math.floor(numberOrZero(sourceExploration.potionCooldownBonus)), 0, 8);
-    base.exploration.herbs = clamp(Math.floor(numberOrZero(sourceExploration.herbs)), 0, HERB_POUCH_CAP);
+    base.exploration.herbs = clamp(Math.floor(numberOrZero(sourceExploration.herbs)), 0, herbCapacity(base));
     base.exploration.herbHintSeen = !!sourceExploration.herbHintSeen;
     if (sourceExploration.position && typeof sourceExploration.position === "object") {
       const x = numberOrZero(sourceExploration.position.x);
@@ -2121,6 +2180,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
 
+    // Restore shortcuts against final ownership after reconciling the purse
+    // and quest rewards, including older saves missing those inventory entries.
+    for (const [character, profile] of Object.entries(base.characters)) {
+      profile.weaponSlots = readWeaponSlots(sourceCharacters[character]?.weaponSlots, profile.equipment.weapon,
+        localGodModeEnabled() ? equipmentIdsForCharacter(character) : profile.unlockedEquipment);
+    }
+
     const sourceActive = source.activeGame && typeof source.activeGame === "object" ? source.activeGame : null;
     if (sourceActive && sourceActive.mode === "exploration") {
       base.activeGame = {
@@ -2141,6 +2207,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function loadProgression() {
     try {
       const current = readSetting(saveKey);
+      if (current === "null") return defaultProgression();
       if (current !== null || LOCAL_GOD_MODE) return normalizeProgression(JSON.parse(current));
 
       // Both games share an origin. Copy a Fable save once, then progress independently.
@@ -2207,6 +2274,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       level += 1;
     }
     return level;
+  }
+
+  function describeSave(save) {
+    const strongest = ["ranger", "wizard", "sentinel"].reduce((best, id) =>
+      numberOrZero(save.characters[id]?.xp) > numberOrZero(save.characters[best]?.xp) ? id : best, "knight");
+    const id = characterKey(save.activeGame?.character ?? save.exploration.resources?.character ?? strongest);
+    const hero = characterDisplayName(id);
+    const level = levelFromXp(save.characters[id].xp);
+    const quests = Object.values(save.exploration.quests || {}).filter(q => q?.state === "done").length;
+    return { hero, level, quests };
   }
 
   function getCharacterLevel(character = player.character) {
@@ -2312,13 +2389,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return { tier: 1, heal: tuning.wizardPotionHealT1, cooldown: tuning.wizardPotionCooldownT1, radius: tuning.wizardPotionRadiusT1, splash: 0 };
   }
 
-  function progressionStatsFor(character = player.character) {
+  function progressionStatsFor(character = player.character, kit = combatTuningFor(character)) {
     const level = getCharacterLevel(character);
     // Quest boons and gear add flat stats. Taper passive growth so
     // late gear still matters and the cost of a missed attack stays visible.
     const steps = Math.min(level - 1, 6) + Math.max(0, level - 7) * .5;
     const boons = progression.exploration.boons || { health: 0, guard: 0, mana: 0 };
-    const kit = combatTuningFor(character);
     let stats;
     if (character === "wizard") {
       const potion = wizardPotionTier(level, kit);
@@ -2506,6 +2582,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (quest.id === "duneCourser" && quest.state === "done") {
         saved.courserUnlocked = true;
       }
+      if (quest.id === ROADWARDEN_TACK_QUEST_ID && quest.state === "done") {
+        saved.mountTackId = ROADWARDEN_TACK_ID;
+      }
     }
     game.exploration.discovered = new Set(Array.isArray(saved.discovered) ? saved.discovered : []);
     game.exploration.roadBonus=roadBonus(game.exploration.discovered);
@@ -2551,18 +2630,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return progression.exploration.potionInventory;
   }
 
-  function storedPotionFromDrop(potion) {
+  function potionFullyHeals(potion, recipientId) {
+    return potion.fullHeal || potion.kind === "full"
+      || (potion.kind === "wizard" && !!potion.droppedBy && potion.droppedBy !== recipientId);
+  }
+
+  function storedPotionFromDrop(potion, recipientId = online.localId) {
     if (!potion) {
       return null;
     }
-    if (potion.kind === "wizard") {
-      // Pocketed Healing Draughts become standard stored potions: the heal
-      // amount carries over, the shared splash/radius support behavior does
-      // not. Drunk later with H like any pouch potion.
-      return normalizePotionInventoryItem({ kind: "small", healAmount: potion.healAmount });
-    }
     return normalizePotionInventoryItem({
-      kind: potion.fullHeal || potion.kind === "full" ? "full" : "small",
+      kind: potionFullyHeals(potion, recipientId) ? "full" : "small",
       healAmount: potion.healAmount
     });
   }
@@ -2686,20 +2764,27 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   // ---- Valley herbs: counted gathering material for potion benches ---------
-  function herbCount() {
+  // Herbs belong to the save, so changing heroes must never shrink the pouch.
+  function herbCapacity(save = progression) {
+    if (!save?.characters) return herbSlotsForLevel(1);
+    const { knight, wizard, ranger, sentinel } = save.characters;
+    return herbSlotsForLevel(levelFromXp(Math.max(knight.xp, wizard.xp, ranger.xp, sentinel.xp)));
+  }
+
+  function herbCount(capacity = herbCapacity()) {
     if (!progression || !progression.exploration) {
       return 0;
     }
-    progression.exploration.herbs = clamp(Math.floor(numberOrZero(progression.exploration.herbs)), 0, HERB_POUCH_CAP);
+    progression.exploration.herbs = clamp(Math.floor(numberOrZero(progression.exploration.herbs)), 0, capacity);
     return progression.exploration.herbs;
   }
 
-  function gainHerb() {
-    const count = herbCount();
-    if (count >= HERB_POUCH_CAP) {
+  function gainHerb(capacity = herbCapacity()) {
+    const count = herbCount(capacity);
+    if (count >= capacity) {
       return false;
     }
-    progression.exploration.herbs = Math.min(HERB_POUCH_CAP,count + (fieldBoon("garden") ? 2 : 1));
+    progression.exploration.herbs = Math.min(capacity, count + (fieldBoon("garden") ? 2 : 1));
     return true;
   }
 
@@ -2747,9 +2832,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ensurePotionSlotButtons();
     const inventory = storedPotions();
     const unlockedSlots = unlockedPotionSlotCount();
-    const herbs = herbCount();
+    const capacity = herbCapacity();
+    const herbs = herbCount(capacity);
     potionInventory.hidden = !unlockedSlots && !herbs && !inventory.some(Boolean);
-    const uiKey = JSON.stringify([unlockedSlots, herbs, inventory]);
+    const uiKey = JSON.stringify([unlockedSlots, herbs, capacity, inventory, player.potionHealing]);
     if (uiKey === potionInventoryUiKey) {
       return;
     }
@@ -2777,8 +2863,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (herbReadout && herbCountText) {
       herbReadout.hidden = herbs <= 0;
-      herbCountText.textContent = herbs + "/" + HERB_POUCH_CAP;
-      herbReadout.title = "Valley herbs - brew potions at any village potion bench";
+      herbCountText.textContent = herbs + "/" + capacity;
+      herbReadout.title = "Brew herbs at a village potion bench. The pouch gains one slot every 5 levels based on your highest-level hero.";
     }
   }
 
@@ -2799,8 +2885,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function explorationGuidanceText() {
     const level = getCharacterLevel();
     if (localGodModeEnabled()) {
-      if (padLabels) return "Sandbox · D-pad left for kits, right for mounts";
-      return "Local god mode enabled: all kits, mounts, tack, and abilities are available for testing. Press 2 for kits and 3 for mounts.";
+      if (padLabels) return "Sandbox · D-pad left for assigned weapons, right for mounts";
+      return "Local god mode enabled: all kits, mounts, tack, and abilities are available for testing. Use 1–5 for assigned weapons and T for mounts.";
     }
     if (!progression.exploration.guidanceSeen) {
       if (padLabels) return padLabels.X + " talk  ·  " + padLabels.View + " journal  ·  " + padLabels.Menu + " for controls";
@@ -3453,7 +3539,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   const bell = document.getElementById("bell");
   const bloodOath = document.getElementById("bloodOath");
+  const sigilChoice = document.getElementById("sigilChoice");
   const sigilCards = document.getElementById("sigilCards");
+  const keepSigil = document.getElementById("keepSigil");
+  const waveCountdown = document.getElementById("waveCountdown");
+  const waveSeconds = document.getElementById("waveSeconds");
+  const countdownFill = waveCountdown.querySelector("i");
+  const crownringHud = document.getElementById("crownringHud");
+  const ringWave = document.getElementById("ringWave");
+  const ringSigil = document.getElementById("ringSigil");
+  const ringIcon = crownringHud.querySelector("path");
   const trialReadout = document.getElementById("trialReadout");
   const trialsButton = document.getElementById("trialsButton");
 
@@ -3480,8 +3575,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const ring = game.exploration.arenaActivity;
     const wave = ring.wave + 1;
-    const key = ring.activityId + "/" + wave;
-    const signature = [key, ring.participants.length, ring.localXpEarned, ring.pot, ring.oath, ring.redraws, ring.redrawn].join("/");
+    const counting = ring.nextWaveIn > 0;
+    if (counting) {
+      const seconds = Math.ceil(ring.nextWaveIn) + "s";
+      if (waveSeconds.textContent !== seconds) waveSeconds.textContent = seconds;
+      countdownFill.style.transform = "scaleX(" + ring.nextWaveIn / WAVE_COUNTDOWN + ")";
+    }
+    const signature = [ring.activityId, wave, counting, ...ring.sigils, ring.participants.length,
+      ring.localXpEarned, ring.pot, ring.oath, ring.redraws, ring.redrawn].join("/");
     if (!bell.hidden && signature === bell.dataset.signature) return;
     if (bell.hidden) {
       clearAttackInput();
@@ -3494,26 +3595,56 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       bell.scrollTop = 0;
     }
     const guest = isJoinedClient();
-    if (key !== bell.dataset.key || guest) bloodOath.checked = ring.oath;
-    bell.dataset.key = key;
+    bloodOath.checked = ring.oath;
+    bell.dataset.mode = counting ? "countdown" : "choice";
+    bell.dataset.phase = ring.activityId + "/" + wave + "/" + bell.dataset.mode;
+    waveCountdown.hidden = !counting;
+    sigilChoice.hidden = counting;
     bell.dataset.signature = signature;
     const plan = encounter(wave, ring.oath, ring.participants.length, ring.seed);
     const purse = payout(wave, true, false);
     const write = (id, value) => { document.getElementById(id).textContent = value; };
     write("bellRecord", characterDisplayName() + "  ·  Best " + getCharacterProgress().bestWave);
     write("bellVitals", Math.ceil(player.health) + " / " + player.maxHealth + " HP");
-    write("bellKicker", "Crownring  ·  Wave " + wave);
-    write("bellTitle", plan.title);
-    write("bellRoster", plan.roster + "   ·   " + purse.xp + " XP");
+    const current = sigils[ring.sigils.at(-1)];
+    const clear = ring.rewardedWave === ring.wave && ring.lastClear;
+    const next = "Wave " + wave;
+    const preview = ring.wave ? (counting ? "" : next + "  ·  ") + plan.title + "  ·  " : "";
+    write("bellKicker", "Crownring  ·  " + (current?.name ?? next));
+    write("bellTitle", ring.wave ? "Wave " + ring.wave + " cleared" : plan.title);
+    write("nextWaveLabel", next + " in");
+    write("bellRoster", preview + plan.roster + "  ·  " + purse.xp + " XP");
     const tip = helpClassGuide.find(entry => entry.character === player.character).tagline;
     const lesson = wave === 1 ? "Face north. " + tip + " Hit the guard when its shield drops."
       : wave === 2 ? "Watch the side gate. Step out of red and strike gold for +50% damage." : plan.hint;
     write("bellHint", lesson);
     bloodOath.disabled = guest;
     write("oathValue", "+" + purse.bonus + " bonus XP");
-    const keep = ring.sigils.at(-1);
-    const slots = keep ? "Keep " + sigils[keep].name + (ring.sigils.length === 2 ? " · Replace " + sigils[ring.sigils[0]].name : "") : "Sigils last two waves";
-    write("bellLoadout", (guest ? "Host chooses" : "Pick a sigil to fight") + "  ·  " + slots);
+    if (counting) {
+      sigilCards.replaceChildren();
+      keepSigil.hidden = true;
+    } else {
+      renderSigilChoice(ring, current, guest);
+    }
+    const result = clear ? (clear.flawless ? "Flawless! " : "")
+      + "+" + clear.xp + " XP  ·  +" + clear.crowns + " crowns  ·  " + ring.pot + " bonus XP at stake"
+      : "Take no damage for 10 bonus XP. Base XP is safe.";
+    write("bellEarnings", result);
+    const risk = counting ? "Next wave restores " + waveHealing(wave, ring.sigils) + " HP. Retire to bank bonuses."
+      : "Retire between waves to keep bonuses.";
+    write("bellRisk", risk);
+    write("bankTrial", ring.pot ? "Bank & leave" : ring.wave ? "Retire" : "Leave");
+  }
+
+  function renderSigilChoice(ring, current, guest) {
+    const wave = ring.wave + 1;
+    const span = "waves " + wave + "–" + (ring.wave + SIGIL_WAVES);
+    keepSigil.hidden = !current || guest;
+    if (current) keepSigil.textContent = "Keep " + current.name;
+    const prompt = current
+      ? (guest ? "Host can keep or replace " : "Choose a card to replace ") + current.name + " for " + span + "."
+      : (guest ? "Host chooses" : "Choose") + " one sigil for five waves. Then keep it or replace it.";
+    document.getElementById("bellLoadout").textContent = prompt;
     redraw.hidden = guest || !ring.redraws || ring.redrawn;
     redraw.textContent = "Redraw  ·  " + ring.redraws + " left";
     sigilCards.replaceChildren();
@@ -3529,20 +3660,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       card.addEventListener("click", () => ringBell(id));
       sigilCards.append(card);
     });
-    const result = ring.lastClear ? (ring.lastClear.flawless ? "Flawless! " : "Cleared! ")
-      + "+" + ring.lastClear.xp + " XP  ·  +" + ring.lastClear.crowns + " crowns  ·  " + ring.pot + " bonus at stake"
-      : "No HP lost earns 10 bonus XP. Base XP is safe.";
-    write("bellEarnings", result);
-    write("bellRisk", (ring.wave ? "Next wave restores 10 HP. " : "") + "Leave between waves to keep bonuses.");
-    write("bankTrial", ring.pot ? "Bank +" + ring.pot + " XP" : ring.wave ? "Retire" : "Leave");
   }
 
   function prepareTrialWave(ring) {
     ring.strikes = new Map();
     ring.ward = ring.sigils.includes("ward");
     ring.untouched = true;
-    const heal = (ring.wave > 1 ? 10 : 0) + (ring.sigils.includes("bloom") ? 22 : 0);
-    player.health = Math.min(player.maxHealth, player.health + heal);
+    player.health = Math.min(player.maxHealth, player.health + waveHealing(ring.wave, ring.sigils));
     player.mana = player.maxMana;
     player.guard = player.maxGuard;
     placePartyMember(player.position, ring, online.localId);
@@ -3563,8 +3687,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function ringBell(id) {
     if (game.state !== "playing" || !atBell() || isJoinedClient()) return;
     const ring = game.exploration.arenaActivity;
-    if (!draft(ring.wave + 1, ring.sigils, ring.seed, ring.redrawn).includes(id)) return;
-    ring.sigils = [...ring.sigils.slice(-1), id];
+    if (!chooseSigil(ring, id)) return;
+    if (!ring.wave) return startTrialWave(ring);
+    syncBell();
+    sendWorldSnapshot(true);
+  }
+
+  function advanceTrialClock(dt) {
+    // Guests display the host's remaining time from the usual world snapshots.
+    if (!atBell() || !canSimulateSharedWorld() || !simulationActive()) return;
+    const ring = game.exploration.arenaActivity;
+    if (ring.nextWaveIn <= 0) return;
+    ring.nextWaveIn = Math.max(0, ring.nextWaveIn - dt);
+    if (!ring.nextWaveIn) startTrialWave(ring);
+  }
+
+  function startTrialWave(ring) {
     ring.phase = "wave";
     ring.exitOpen = false;
     ring.wave += 1;
@@ -3574,6 +3712,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const spawn of plan.enemies) {
       const gate = getGateEntrance(spawn.entrance, spawn.type);
       const enemy = createEnemyOfType(spawn.type, gate.startX, gate.startZ, Math.min(12, ring.wave));
+      enemy.level = ring.wave;
       enemy.vanguard = spawn.vanguard;
       const health = enemy.vanguard ? Math.max(plan.health, .84) : plan.health;
       enemy.health = enemy.maxHealth = Math.ceil(enemy.maxHealth * health);
@@ -3606,13 +3745,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function finishTrialWave() {
     const ring = game.exploration.arenaActivity;
-    if (ring.phase !== "wave") return;
-    ring.phase = "intermission";
-    ring.exitOpen = true;
-    ring.clearedBy = ring.participants.slice();
-    ring.redrawn = false;
-    ring.lastOath = ring.oath;
-    ring.oath = false;
+    if (!openWaveBreak(ring)) return;
     clearSharedWorldActors({ enemies: false });
     recordClear(ring, ring.wave, ring.lastOath);
     if (online.connected) {
@@ -3681,6 +3814,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.landmarkRotors = [];
     game.exploration.crownDrops?.dispose();
     game.exploration.crownDrops = null;
+    game.exploration.disposeGround?.();
+    game.exploration.disposeGround = null;
     game.exploration.groundVertices = null;
     game.exploration.hillside = null;
     game.exploration.flowers?.dispose();
@@ -4520,6 +4655,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function overlapsRoad(x, z, radius) {
     return game.exploration.roads.some(road =>
       distanceToRoadSegment(x, z, road) < road.width * .55 + radius);
+  }
+
+  function shelteredFromPatrols(position) {
+    const { origin, roadJunctions, churchyards } = game.exploration;
+    const x = position.x - origin.x, z = position.z - origin.z;
+    return churchyards?.contains(x, z) || overlapsRoad(x, z, 0)
+      || roadJunctions.some(j => (x - j.x) ** 2 + (z - j.z) ** 2 <= j.radius ** 2);
   }
 
   function roadSegmentTouchesLake(a, b, lake, padding) {
@@ -6087,7 +6229,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     dressCaveEnemy(enemy,plan);
     seedExplorationEnemy(enemy,new THREE.Vector3(x,0,z),site.random,guardian ? 19 : 13,1.5);
-    tuneCaveFoe(enemy,site,guardian);
   }
 
   function stockCave(site,party) {
@@ -7010,14 +7151,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (distanceSq >= 1.32 * 1.32) {
         continue;
       }
-      if (herbCount() >= HERB_POUCH_CAP) {
+      const capacity = herbCapacity();
+      if (!gainHerb(capacity)) {
         if (node.capNoticeCooldown <= 0) {
           node.capNoticeCooldown = 2.6;
-          showBanner("Herb pouch full " + HERB_POUCH_CAP + "/" + HERB_POUCH_CAP + " - brew some away at a potion bench", 2.0);
+          showBanner("Herb pouch full " + capacity + "/" + capacity + " - brew some away at a potion bench", 2.0);
         }
-        continue;
-      }
-      if (!gainHerb()) {
         continue;
       }
       gathering.take(node, player.group);
@@ -7028,9 +7167,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       playSfx("gather", 0.85);
       if (!progression.exploration.herbHintSeen) {
         progression.exploration.herbHintSeen = true;
-        showBanner("Valley herbs " + herbCount() + "/" + HERB_POUCH_CAP + " - every village well has a potion bench" + (padLabels ? " (" + padLabels.X + " to brew)" : handheldMode ? " (tap Brew)" : " (E to brew)"), 3.6);
+        showBanner("Valley herbs " + herbCount(capacity) + "/" + capacity + " - every village well has a potion bench" + (padLabels ? " (" + padLabels.X + " to brew)" : handheldMode ? " (tap Brew)" : " (E to brew)"), 3.6);
       } else {
-        showBanner("Valley herb " + herbCount() + "/" + HERB_POUCH_CAP, 1.4);
+        showBanner("Valley herb " + herbCount(capacity) + "/" + capacity, 1.4);
       }
       if (route?.forage) {
         route.remaining = route.forage - herbCount();
@@ -7342,7 +7481,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updateHorseAnimation(horse, dt) {
     const forward = -horse.velocity.x * Math.sin(horse.yaw) - horse.velocity.z * Math.cos(horse.yaw);
-    const rise = advanceMount(horse, horse.velocity.length(), dt, horse.yaw, forward < -.1 ? -1 : 1, horse.mounted && player.jump);
+    const rise = advanceMount(horse, horse.velocity.length(), dt, horse.yaw, forward < -.1 ? -1 : 1, horse.mounted && player.jump,
+      horse.mounted ? player.motion.ram : 0);
     const air=game.exploration.sky?.air;
     if (air && !quietMotion.checked && !air.foot) {
       const climb=air.y>air.floor+.1 && air.y<ceiling ? air.vy : 0;
@@ -7625,7 +7765,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       poseHero(player,dt,time,dx,dz);
       updateCharacterGrips(player);
     },
-    print: (room,view) => printScene(room,view,economyMode.checked),
+    print: (room,view) => printScene(room,view,!graphics.ink),
     progress: () => progression.exploration,
     save: saveProgress, sound: playSfx, award: xp => awardExplorationXp(xp, false), leave: leaveInterior, select: chooseRoute
   });
@@ -7642,12 +7782,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         body.position.set(0,0,0);
         body.rotation.y=0;
         poseRiderLegs(player,true,0,1);
-        printScene(sky,view,economyMode.checked);
+        stowWeapons(player,true);
+        updateCharacterGrips(player);
+        printScene(sky,view,!graphics.ink);
       } finally {
         parent.add(body);
         body.position.copy(valleyPosition);
         body.rotation.y=yaw;
         poseRiderLegs(player,false,0,1);
+        stowWeapons(player,false);
+        updateCharacterGrips(player);
       }
     },
     save: saveProgress, leave: leaveInterior, tone: playTone,
@@ -7661,7 +7805,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     reveal(index,time,aspect) {
       const garden = game.exploration.moonGarden;
       const view = garden.reveal(index,time,aspect);
-      printScene(scene,view,economyMode.checked);
+      printScene(scene,view,!graphics.ink);
     },
     award(xp,crowns) {
       payCrowns(crowns);
@@ -7977,7 +8121,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         surveyed: alreadySurveyed(job), progress: questProgressText(job),
         reminder: job.state === "active" ? questSpeech(job) : "",
         remaining: job.target - objectiveProgress(job),
-        reward: questPayout(job) + " · " + (requests[job.id]?.[1] || job.reward)
+        reward: questPayout(job) + " · " + questRewardText(job, player.character, getCharacterLevel())
       };
     });
     const current = jobs.find(job => job.name === npc.name);
@@ -8154,13 +8298,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function outfitterRows() {
     const key = characterKey(player.character);
-    const rows = availableEquipmentForCharacter(key).filter(id => id !== equippedWeapon(key)).map(id => ({
+    const rows = availableEquipmentForCharacter(key, true).filter(id => id !== equippedWeapon(key)).map(id => ({
       id: "equip", title: "Equip " + equipmentDefs[id].name, detail: equipmentDefs[id].summary,
       action: () => {
         if (equipKit(key, id)) showConversationPage("gear", "Equipped " + equipmentDefs[id].name + ".");
       }
     }));
-    const sources = ["crownringTrial", "briarStalkers", "raiders", "cityWrits"];
+    const sources = ["raiders", "crownringTrial", "briarStalkers", "cityWrits"];
     for (const id of sources) {
       const quest = getQuest(id);
       if (!quest || quest.state === "done") continue;
@@ -8173,7 +8317,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const trade = specialty(npc.name);
     const labels = {
       travel: ["Mark a destination", "Beacons, settlements & benches"],
-      supplies: ["Brew remedies", herbCount() + "/" + HERB_POUCH_CAP + " valley herbs"],
+      supplies: ["Brew remedies", herbCount() + "/" + herbCapacity() + " valley herbs"],
       mounts: ["Visit the stables", ownedMountIds().length ? "Call or change mounts" : "Find a mount"],
       gear: ["Kits & training", equipmentDefs[equippedWeapon()].name]
     };
@@ -8204,7 +8348,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           : player.health < player.maxHealth ? "No free slot. Drink the brew here."
           : slots ? "Your pouch and health are full." : "Your first potion slot opens at level " + potionSlotUnlockLevel(0) + ". You can drink here when hurt.";
         return { heading: "Remedies", line: notice || line, rows: supplyRows(npc),
-          task: herbCount() + "/" + HERB_POUCH_CAP + " herbs", reward: storedPotions().length + "/" + slots + " slots filled · " + Math.ceil(player.health) + "/" + player.maxHealth + " HP" };
+          task: herbCount() + "/" + herbCapacity() + " herbs", reward: storedPotions().length + "/" + slots + " slots filled · " + Math.ceil(player.health) + "/" + player.maxHealth + " HP" };
       }
       case "mounts":
         return { heading: "Stables", line: ownedMountIds().length ? "Choose a mount. I’ll bring it here." : "Find a trainer or follow three sets of hoofprints to earn the Silver Stag.",
@@ -8271,7 +8415,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const inventory = storedPotions();
     const unlockedSlots = unlockedPotionSlotCount();
     const free = Math.max(0, unlockedSlots - inventory.length);
-    return "Herbs " + herbCount() + "/" + HERB_POUCH_CAP + " - "
+    return "Herbs " + herbCount() + "/" + herbCapacity() + " - "
       + (unlockedSlots > 0 ? free + " free pouch slot" + (free === 1 ? "" : "s") : "no pouch slot unlocked yet")
       + (player.health < player.maxHealth ? " - you are wounded" : "");
   }
@@ -8531,7 +8675,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         view.line = (notice ? thanks[quest.id] : questSpeech(quest, locked)) || briefQuest(quest, locked);
         view.task = quest.state === "active" ? quest.objective : quest.title;
         view.xp = "+" + questPayout(quest);
-        view.reward = requests[quest.id]?.[1] || quest.reward;
+        view.reward = questRewardText(quest, player.character, getCharacterLevel());
         if (notice) view.reward += " · " + notice;
         else if (quest.state === "active" && quest.id === "watchBells") {
           const post = game.exploration.duties.target(quest);
@@ -8656,7 +8800,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (["horse", "skyDrake", "duneCourser"].includes(quest.id)) {
       tips.push(padLabels ? "Press " + padLabels.Y + " to mount." : handheldMode ? "Tap Ride to mount." : "Press R to mount.");
     }
-    if (questGear[quest.id]) tips.push("Check Kits & training here.");
+    if (quest.id === ROADWARDEN_TACK_QUEST_ID) tips.push("Equipped on Horse · Journal → Mounts");
+    if (questGear[quest.id]?.kits) tips.push("View your weapon in Journal → Loadout.");
+    if (questGear[quest.id]?.perk) tips.push("View your perk in Journal → Buffs.");
     showConversationPage("", tips.join(" ") || "Reward collected.");
     maybeCelebrateAllQuestsComplete();
   }
@@ -8664,40 +8810,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function grantQuestReward(quest) {
     const lastDrop = game.potions.at(-1);
     const unlocks = grantRpgRewardForQuest(quest.id);
-    if (quest.id === "herbs") {
-      addProgressionBoon({ health: 12 });
-      player.health = player.maxHealth;
-    } else if (quest.id === "raiders") {
-      addProgressionBoon({ guard: 8, mana: 8 });
-      player.guard = player.maxGuard;
-      player.mana = player.maxMana;
-    } else if (quest.id === "spiders") {
-      addProgressionBoon({ health: 6 });
-      player.health = player.maxHealth;
-      game.potions.push(createHealthPotion(player.position.x + 1.2, player.position.z - 1.4, { kind: "small", healAmount: 28 }));
+    const {boon, restore = [], drop, dx, dz} = questBenefits[quest.id] || {};
+    if (boon) addProgressionBoon(boon);
+    if (restore.includes("health")) player.health = player.maxHealth;
+    if (restore.includes("guard")) player.guard = player.maxGuard;
+    if (restore.includes("mana")) player.mana = player.maxMana;
+    if (drop) {
+      const options = drop === "full" ? {kind:"full"} : {kind:"small", healAmount:drop};
+      game.potions.push(createHealthPotion(player.position.x + dx, player.position.z + dz, options));
       trimPotionDrops();
-    } else if (quest.id === "dragons") {
-      addProgressionBoon({ mana: 10, guard: 6 });
-      player.mana = player.maxMana;
-      player.guard = player.maxGuard;
-    } else if (quest.id === "wisps") {
-      addProgressionBoon({ mana: 8, health: 5 });
-      player.mana = player.maxMana;
-      player.health = player.maxHealth;
-    } else if (quest.id === "briarStalkers") {
-      addProgressionBoon({ health: 4, guard: 5, mana: 5 });
-      player.health = player.maxHealth;
-      player.guard = player.maxGuard;
-      player.mana = player.maxMana;
-      game.potions.push(createHealthPotion(player.position.x + 1.4, player.position.z - 1.0, { kind: "small", healAmount: 32 }));
-      trimPotionDrops();
-    } else if (quest.id === "bogRelics") {
-      player.health = player.maxHealth;
-      player.guard = player.maxGuard;
-      player.mana = player.maxMana;
-      game.potions.push(createHealthPotion(player.position.x - 1.4, player.position.z - 1.2, { kind: "full" }));
-      trimPotionDrops();
-    } else if (quest.id === "horse") {
+    }
+    if (quest.id === "horse") {
       progression.exploration.horseUnlocked = true;
       progression.exploration.activeMountId = "horse";
       spawnHorseNearPlayer();
@@ -8718,39 +8841,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       applyMountTackToHorse();
       unlocks.push(ROADWARDEN_TACK_NAME);
       sendOnlineMessage({ kind: "state", state: serializePlayerState() });
-    } else if (quest.id === "villages") {
-      addProgressionBoon({ potionCooldown: 4 });
-      player.health = player.maxHealth;
-      player.guard = player.maxGuard;
-      player.mana = player.maxMana;
-      game.potions.push(createHealthPotion(player.position.x + 1.8, player.position.z + 1.2, { kind: "full" }));
-      trimPotionDrops();
-    } else if (quest.id === "watchBells" || quest.id === "quickstep") {
-      const watch = quest.id === "watchBells";
-      if (watch) {
-        player.health = player.maxHealth;
-        player.guard = player.maxGuard;
-        player.mana = player.maxMana;
-      }
-      game.potions.push(createHealthPotion(player.position.x + 1.3, player.position.z - 1.2,
-        watch ? { kind:"full" } : { kind:"small", healAmount:32 }));
-      trimPotionDrops();
-    } else if (quest.id === "cityWrits") {
-      addProgressionBoon({ guard: 6, mana: 6 });
-      player.guard = player.maxGuard;
-      player.mana = player.maxMana;
-    } else if (quest.id === "citySanctuary") {
-      addProgressionBoon({ health: 8 });
-      player.health = player.maxHealth;
-      game.potions.push(createHealthPotion(player.position.x - 1.2, player.position.z + 1.4, { kind: "small", healAmount: 34 }));
-      trimPotionDrops();
-    } else if (quest.id === "crownringTrial") {
-      addProgressionBoon({ health: 5, guard: 5, mana: 5 });
-      player.health = player.maxHealth;
-      player.guard = player.maxGuard;
-      player.mana = player.maxMana;
-      game.potions.push(createHealthPotion(player.position.x + 1.3, player.position.z + 1.1, { kind: "small", healAmount: 32 }));
-      trimPotionDrops();
     }
     awardExplorationXp(quest.rewardXp);
     spawnImpact(player.position, 0xffd889, 24, "boon");
@@ -9024,12 +9114,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const gearBook = document.getElementById("journalGear");
   const atlasPanel = document.getElementById("atlas");
   let heroPage;
+  let rewardOrigin;
   journalTabs.forEach((tab, i) => {
     tab.setAttribute("aria-keyshortcuts", String(i + 1));
     tab.title = tab.textContent.trim() + " · " + (i + 1);
   });
 
-  function turnPage(tab, focus = false) {
+  function turnPage(tab, focus = false, inspected) {
     if (!tab || tab.hidden) return;
     heroPage = tab.hasAttribute("data-hero-page") ? document.getElementById(tab.getAttribute("aria-controls")) : null;
     atlasPanel.hidden = !!heroPage;
@@ -9041,9 +9132,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
     }
     if (gearBook.contains(previewCanvas)) marketPreview.close();
-    if (heroPage) showJournalGear();
+    if (heroPage) showJournalGear(inspected);
     else drawAtlas();
     journalDetails.scrollTop = 0;
+    // On narrow screens the whole journal body scrolls, including the map.
+    document.getElementById("handheldJournalBody").scrollTop = 0;
+    if (tab.id === "questsTab" && rewardOrigin?.isConnected) {
+      rewardOrigin.scrollIntoView({block:"center"});
+      rewardOrigin = null;
+    }
     if (focus) {
       playSfx("page",.72);
       tab.focus({preventScroll:true});
@@ -9168,7 +9265,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  // Both previews use the current hero's training, even for unowned stock.
+  function readWeapon(id = equippedWeapon()) {
+    const character = player.character;
+    const guide = helpClassGuide.find(c => c.character === character);
+    const level = getCharacterLevel(character);
+    const tuning = combatTuningFor(character, {weaponId:id, level});
+    return weaponReadout(id, guide, level, tuning, progressionStatsFor(character, tuning), localGodModeEnabled());
+  }
+
   const market = createMarketView({
+    readWeapon,
     root:marketRoot, preview:previewCanvas, select:marketPreview.select, close:closeMarket,
     trade(id) {
       if (!marketRoot.open || !canTradeWith(tradingWith)) return;
@@ -9223,12 +9330,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (journalAvailability !== gearAvailability()) {
       const focused = document.activeElement;
       const inside = heroPage.contains(focused);
-      const open = heroPage.querySelector("#otherWeapons:not([hidden])");
-      const skills = [...heroPage.querySelectorAll("details[open]")].map(entry => entry.dataset.skill);
+      const inspected = heroPage.querySelector(".weapon-tile[aria-pressed=true]")?.dataset.kit
+        || heroPage.querySelector(".quest-sources[open] .is-inspected")?.dataset.reward;
+      const sourcesOpen = heroPage.querySelector(".quest-sources")?.open;
+      const skills = [...heroPage.querySelectorAll("details[data-skill][open]")].map(entry => entry.dataset.skill);
+      const statsOpen = heroPage.querySelector(".weapon-info")?.open;
       const buttons = "button, summary";
       const index = [...heroPage.querySelectorAll(buttons)].indexOf(focused);
-      showJournalGear();
-      if (open) heroPage.querySelector("[aria-controls=otherWeapons]")?.click();
+      showJournalGear(inspected);
+      if (sourcesOpen) heroPage.querySelector(".quest-sources").open = true;
+      if (statsOpen && heroPage.id === "gearPage") heroPage.querySelector(".weapon-info").open = true;
       for (const skill of skills) heroPage.querySelector('[data-skill="' + skill + '"]').open = true;
       if (inside) {
         const target = heroPage.querySelectorAll(buttons)[index];
@@ -9237,14 +9348,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function showJournalGear() {
+  function showJournalGear(inspected) {
     if (handheldJournal.hidden || !heroPage) return;
     const root = heroPage;
     journalAvailability = gearAvailability();
     journalEffectsKey = null;
     const character = player.character;
     const equipped = equippedWeapon();
-    const { equipment, unlockedApparel } = getCharacterProgress();
+    const { equipment, unlockedApparel, weaponSlots } = getCharacterProgress();
     const apparel = unlockedApparel.map(id => ({ id, ...apparelDefs[id], marketIcon:apparelDefs[id].price || apparelDefs[id].cloth ? id : "" }));
     const save = progression.exploration;
     const stock = currentMarket().items;
@@ -9252,34 +9363,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       .map(item => ({...item, marketIcon:item.category}));
     const outfits = stock.filter(item => item.category === "Outfits" && item.owned)
       .map(item => ({...item,marketIcon:item.price ? item.id : "Outfits"}));
-    const companions = caverns.filter(plan => familiars[plan.id]).map(({id,name,level,boss}) => {
-      const owned = !!selectedFamiliar(save,id);
-      return {id,...familiars[id],owned,tracked:route?.label===name,
-        detail:owned && id === "glowroot" ? mothClue(save.purse)
-          : owned ? "Rescued · "+name : "Lv "+level+" · "+name+" · "+boss,
-        disabled:!owned && (game.mode !== "exploration" || localPlayerInSharedActivity() || !!game.exploration.windRun)};
-    });
+    const rescued = rescuedFamiliarIds(save);
+    const companion = selectedFamiliar(save);
+    const companions = Object.entries(familiars).map(([id, pet]) => ({
+      id, ...pet, owned:rescued.includes(id),
+      detail:id === "glowroot" && rescued.includes(id) ? mothClue(save.purse) : ""
+    }));
     function redraw(id) {
       showJournalGear();
       const target = root.querySelector('[data-kit="' + id + '"]');
       target?.focus({preventScroll:true});
-      target?.scrollIntoView({block:"nearest"});
+      target?.scrollIntoView({block:"nearest",inline:"nearest"});
     }
     const guide = helpClassGuide.find(c => c.character === character);
     const { abilities } = guide;
     const costs = abilities.flatMap(({id, touch}) => {
       const key = Object.keys(defaultCombatTuning).find(key => key.startsWith(id) && key.endsWith("Cost"));
-      return key ? [{key, label:touch, unlock:abilityUnlockLevel(id)}] : [];
+      return key ? [{key, label:touch}] : [];
     });
     const level = getCharacterLevel(character);
-    const kits = availableEquipmentForCharacter(character).map(id => {
-      const {name, summary, detail, affix, upgrade} = equipmentDefs[id];
-      const tuning = combatTuningFor(character, { weaponId:id });
-      const bonus = upgrade ? (level < upgrade.level ? "Lv " + upgrade.level : "Trained") + " · " + upgrade.summary : "";
-      const prices = costs.map(({key, label, unlock}) =>
-        label + " " + tuning[key] + (unlock > level && !localGodModeEnabled() ? " (Lv " + unlock + ")" : "")).join(" · ");
-      return { id, name, summary, affix, detail:[detail, prices && guide.resource + " costs · " + prices, bonus].filter(Boolean).join(" · ") };
-    });
+    const kits = root.id === "gearPage" ? availableEquipmentForCharacter(character).map(readWeapon) : [];
     const perks = getCharacterProgress().perks.map(id => {
       const {name, rank, next, savings} = perkAtLevel(id, level);
       const effects = costs.filter(({key}) => key in savings).map(({key, label}) => label + " −" + savings[key]);
@@ -9294,10 +9397,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         : id === "starwhale" ? "Moonwake Observatory · Catch 20 stars in one flight."
         : "Complete " + giver + "’s mount quest.";
       return { id, name, color:charge.color, disabled:!owned.includes(id),
-        summary:owned.includes(id) ? mountQuality(id,hasRoadwardenTack()) : hint,
+        summary:owned.includes(id) ? mounts[id].quality : hint,
+        tack:id === "horse" && owned.includes(id) && hasRoadwardenTack() ? roadwardenTack : null,
         detail:charge.name + " · " + charge.detail };
     });
-    const skills = guideSkills(guide, {level, unlocked:localGodModeEnabled(), tuning:combatTuningFor()}, handheldMode, padLabels);
+    const skills = root.id === "skillsPage" ? guideSkills(guide, {level, unlocked:localGodModeEnabled(), tuning:combatTuningFor()}, handheldMode, padLabels) : [];
     for (const skill of skills) if (skill.id === "potion") skill.cooldown = player.potionCooldownMax;
     const effects = activeEffectEntries();
     renderJournalGear(root, {
@@ -9305,23 +9409,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       active:effects.filter(entry => entry.group === "active"),
       bonuses:effects.filter(entry => entry.group === "gear"),
       boons:effects.filter(entry => entry.group === "boon"),
+      questSources:root.id === "buffsPage" ? game.quests.filter(q => q.state === "done")
+        .map(q => ({id:q.id, title:q.title, bonus:questBuff(q.id, guide)})).filter(q => q.bonus) : [],
+      thumbnail:marketPreview.thumbnail,
       preview(id, category) {
         marketPreview.select({id:category === "Coats" ? save.purse.coat || "saddle" : id, category});
         return previewCanvas;
       },
-      go(page, target) {
-        turnPage(document.getElementById(page + "Tab"), true);
-        if (!target) return;
-        const skill = heroPage.querySelector('[data-skill="' + target + '"]');
-        if (skill) skill.open = true;
-        const focus = skill?.querySelector("summary") || heroPage.querySelector('[data-kit="' + (save.purse.skin || "plain") + '"]');
-        focus?.focus({ preventScroll:true });
-        focus?.scrollIntoView({block:"nearest"});
-      },
       stable, activeMount:owned.length ? currentMountId() : "", mountBlocked:mountChangeReason(),
       chooseMount(id) { if (selectMount(id)) redraw(id); },
-      next:level < maxLevel ? nextUnlockText(character) : "",
-      player, equipped, kits, perks,
+      player, equipped, inspected, kits, perks, potionInventory, weaponSlots,
+      assignSlot(index, id) { return assignWeaponSlot(character, index, id); },
       blocked:kitChangeBlocked() ? "Finish your move before changing gear." : "",
       apparel, worn: equipment.apparel,
       outfits, outfit:save.purse.skin || "plain",
@@ -9334,30 +9432,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         sendOnlineMessage({kind:"state",state:serializePlayerState()});
         redraw(id);
       },
-      companions, companion:selectedFamiliar(save),
+      companions, companion,
       call(id) {
         if (kitChangeBlocked() || player.health<=0) return;
-        if (id !== "alone" && !selectedFamiliar(save,id)) {
-          const plan = caverns.find(p=>p.id===id);
-          if (!plan || companions.find(p=>p.id===id).disabled) return;
-          if (route?.label===plan.name) chooseRoute(null);
-          else followRoad({id,name:plan.name,point:dungeonRecoveryPosition(id)});
-        } else {
-          save.familiar = selectedFamiliar(save,id);
-          saveProgress();
-          playSfx("equip");
-          sendOnlineMessage({kind:"state",state:serializePlayerState()});
-        }
-        redraw(id==="alone" ? companions.find(p=>p.owned).id : id);
+        if (id !== "alone" && !selectedFamiliar(save,id)) return;
+        save.familiar = selectedFamiliar(save,id);
+        saveProgress();
+        playSfx("equip");
+        sendOnlineMessage({kind:"state",state:serializePlayerState()});
+        redraw(id === "alone" ? companion : id);
       },
       equip(id) {
         if (!equipKit(character,id)) return;
         redraw(id);
       }
     });
-    if (root.id === "gearPage") {
-      root.querySelector(".gear-list").append(...journalNodes);
-    }
   }
 
   function canEnterTrial() {
@@ -9372,6 +9461,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const activity = localPlayerInSharedActivity();
     const running = world.windRun;
     handheldJournal.classList.toggle("in-activity", activity);
+    // Shared activities hide the People tab. Keep room controls accessible
+    // below the active journal page until the party returns to the valley.
+    const rosterPage = activity ? gearBook : document.getElementById("peopleBook");
+    if (roomRoster.parentNode !== rosterPage) {
+      if (activity) rosterPage.append(roomRoster);
+      else rosterPage.prepend(roomRoster);
+    }
     for (const tab of journalTabs) tab.hidden = activity && !tab.hasAttribute("data-hero-page");
     const status = document.getElementById("journalActivity");
     status.hidden = !activity;
@@ -9383,7 +9479,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (arena) {
         const ring = world.arenaActivity;
         const details = document.createElement("span");
-        details.textContent = [trialReadout.textContent, ring.pot && ring.pot + " XP at stake"].filter(Boolean).join(" · ");
+        details.textContent = [ring.sigils.map(id => sigils[id].name).join(" · "), trialReadout.textContent,
+          ring.pot && ring.pot + " XP at stake"].filter(Boolean).join(" · ");
         status.append(details);
       }
       if (!heroPage) turnPage(document.getElementById("gearTab"));
@@ -9412,7 +9509,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const quests = knownQuests(game.quests, questPrerequisiteMet, trackedId);
     const completed = game.quests.filter(q => q.state === "done");
     const guide = !getQuest("villages")?.heard && !completed.length ? "Sella" : null;
-    renderQuests({quests, completed, guide, route, trackedId, select:chooseRoute, xp:fieldXp});
+    renderQuests({quests, completed, guide, route, trackedId, select:chooseRoute, xp:fieldXp,
+      character:player.character, level:getCharacterLevel(),
+      viewReward(tab, item, card) {
+        rewardOrigin = card;
+        turnPage(document.getElementById(tab), true, item);
+        // Inspect a reward without equipping it, calling a mount or changing the route.
+        const target = heroPage.querySelector('[data-reward="' + item + '"], [data-kit="' + item + '"]');
+        target?.scrollIntoView({block:"nearest", inline:"nearest"});
+      }
+    });
     renderContacts({contacts, player:player.position, offer:npc => {
       if (npc.serviceType === "market") return "Merchant · " + npc.marketTown;
       const job = getQuest(npc.questId);
@@ -10432,6 +10538,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
   }
 
+  function addVillageMerchants() {
+    // Keep the traders beside the cart and well without advancing the world seed.
+    const random = seededRandom(game.exploration.seed + "/village-markets");
+    for (const [id, name, dx, dz] of [
+      ["village-0", "Tilda", 3.6, 0],
+      ["village-3", "Farid", 3.1, 2.3]
+    ]) {
+      const village = game.exploration.villages.find(site => site.id === id);
+      const seller = createFriendlyNpc(village.x + dx, village.z + dz, random, .65, name, null, village.biome);
+      seller.serviceType = "market";
+      seller.marketTown = village.name;
+      game.npcs.push(seller);
+    }
+  }
+
   function addCityResidents(ford, ring) {
     const random = seededRandom(game.exploration.seed+"/ward");
     const keeper = createFriendlyNpc(ford.x-21,ford.z+4,random,2.4,"Watchkeeper Linn","watchBells","city");
@@ -11194,10 +11315,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // consistent inside it and reserve the dread encounters for the pass.
     const danger = distance / radius;
     const tier = enemy.delveRoom?.plan.tier ?? (danger < .25 ? 1 : danger < .5 ? 2 : 3);
-    scaleValleyEnemy(enemy, tier, enemy.delveRoom?.rank);
-    if (!enemy.delveRoom && distance>260) {
+    const veteran = enemy.delveRoom ? 0 : clamp((distance-260)/160,0,1);
+    scaleValleyEnemy(enemy, tier, enemy.delveRoom?.rank, veteran);
+    if (veteran > 0) {
       // Recompute from the home on each respawn, never from scaled stats.
-      const veteran=clamp((distance-260)/160,0,1);
       enemy.maxHealth=enemy.health=Math.round(enemy.maxHealth*(1+veteran*.58));
       enemy.damageMul*=1+veteran*.18;
       enemy.xpMul*=1+veteran*.9;
@@ -11219,9 +11340,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.tierScale = dread ? 1.16 : 1.08;
     if (enemy.group) {
       enemy.group.scale.setScalar((enemy.scale || 1) * enemy.tierScale);
-    }
-    if (enemy.hpFill && enemy.hpFill.material) {
-      enemy.hpFill.material.color.setHex(dread ? 0xff705c : 0xffd166);
     }
   }
 
@@ -11252,6 +11370,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         z: world.z,
         awareness,
         homeRadius,
+        level: enemy.level,
+        spawnWave: enemy.spawnWave,
         baseHealth: enemy.maxHealth,
         baseSpeed: enemy.speed,
         hoverHeight: numberOrZero(enemy.hoverHeight),
@@ -11261,6 +11381,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       });
     }
     applyEnemyTier(enemy, world);
+    const site = enemy.delveRoom;
+    if (site?.run) tuneCaveFoe(enemy, site, enemy.type === site.plan.guardian);
+    setEnemyHealth(enemy, { rate:difficulty.healthRate });
     game.enemies.push(enemy);
     return enemy;
   }
@@ -11600,10 +11723,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.groundVertices = pos;
     groundGeometry.computeVertexNormals();
     paintValley(THREE, groundGeometry, game.exploration.biomes, biomeTerrainInfluence);
-    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    group.add(ground);
+    const ground = tileValley(THREE, groundGeometry, groundMaterial);
+    group.add(ground.root);
+    game.exploration.disposeGround = () => {
+      ground.dispose();
+      groundMaterial.dispose();
+    };
     game.exploration.waterways = buildWaterways(group, {
       THREE, materials, makeBox, makeCone, architecture, footprint, addCollider: addExplorationCollider
     });
@@ -11644,6 +11769,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addCrownringCity(group,ring.x,ring.z,random);
     const { city, arenaCity } = game.exploration;
     addCityResidents(city,arenaCity);
+    addVillageMerchants();
     game.exploration.duties = cityActivities(city.grounds,arenaCity.grounds,getQuest("watchBells"),getQuest("quickstep"));
     game.exploration.duties.paint(0,0,true);
     if (progression.exploration.townLayout===1) {
@@ -11799,7 +11925,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       for (const site of game.exploration.delves) stockDelve(site);
     }
     const excludeRoots = [
-      city.grounds.dynamic, arenaCity.grounds.dynamic, brood.art.root,
+      ground.root, city.grounds.dynamic, arenaCity.grounds.dynamic, brood.art.root,
       game.exploration.moonGarden.root,
       ...game.exploration.landmarkRotors,
       ...game.exploration.hoards.map(item => item.art.group),
@@ -11816,13 +11942,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ...game.exploration.caves.map(site=>site.mouth)],
       [...game.exploration.woodland.bounds, ...game.exploration.caves.flatMap(site=>site.walls)],
       game.exploration.delves.map(site=>site.art.gate));
-    game.explorationBatches = buildStaticWorldBatches({ THREE, root: group, cellSize: 32, excludeRoots });
+    game.explorationBatches = buildStaticWorldBatches({ THREE, root: group, cellSize: 96, excludeRoots });
+    // The valley origin is fixed. Bake its transform into the new batches once,
+    // while moving objects elsewhere under the same root keep updating.
+    group.updateMatrixWorld(true);
+    group.matrixAutoUpdate = false;
+    game.explorationBatches.group.matrixWorldAutoUpdate = false;
     weather.dressValley(group, [
       woodlot.canopy, materials.pine, materials.pineDeep, materials.pineSnow, materials.broadleaf, materials.broadleafLight,
       materials.broadleafDeep, materials.willowLeaf, materials.briarLeaf, autumn, autumnTip
     ]);
     // Keep personal encounters and drops outside the static scenery batches.
     game.exploration.sky=createSkyFlight({
+      difficulty,
       parent:group, player, ground:explorationGroundWorldY, safe:clearFooting, daylight:materials.cloud.color, level:getCharacterLevel,
       obstacleTop:(x,z,radius)=>sceneryTop(game.valleyBounds,x,z,radius),
       chimes:()=>progression.exploration.chimes, sound:playTone, effect:playSfx, banner:showBanner,
@@ -11841,7 +11973,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       },
       damage(shot) {
         const dir=new THREE.Vector3(shot.vx,0,shot.vz).normalize();
-        applyPlayerDamage(shot.power,shot.power*1.3,dir,.26,0,true);
+        applyCombatTargetDamage({local:true}, shot.power, shot.power*1.3, dir, .26, 0, true);
       }
     });
     game.exploration.crownDrops = createCrownDrops({
@@ -11867,6 +11999,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
               || !game.exploration.hillside.footing(x,z,huntingGrade)
               || !clearFooting(x,z,1.7) || wilds.seedPoints.some(p=>(x-p.x)**2+(z-p.z)**2<10**2)) continue;
           const foe=createEnemyOfType(guards[i%guards.length],x,z,Math.floor(level/8));
+          foe.level = level;
           seedExplorationEnemy(foe,new THREE.Vector3(x,0,z),random,14,2);
           break;
         }
@@ -11882,7 +12015,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       && game.exploration.hillside.footing(x+origin.x,z+origin.z,huntingGrade);
     for (const {x,z,type} of borderPatrols(game.exploration,clear,explorationGroundLocalY)) {
       const home=explorationToWorld(x,z);
-      const foe=createEnemyOfType(type,home.x,home.z,2+Math.floor(random()*3));
+      const wave = 2 + Math.floor(random()*3);
+      const foe = createEnemyOfType(type,home.x,home.z,wave);
+      foe.spawnWave = wave;
       seedExplorationEnemy(foe,home,random,16,4);
     }
   }
@@ -11909,7 +12044,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         // Scenery samplers return an unchecked fallback on exhaustion.
         if (!suitable(point.x, point.z) || isExplorationBlocked(point.x, point.z)) continue;
         const world = explorationToWorld(point.x, point.z);
-        const enemy = createEnemyOfType(type, world.x, world.z, 1 + Math.floor(random() * waves));
+        const wave = 1 + Math.floor(random() * waves);
+        const enemy = createEnemyOfType(type, world.x, world.z, wave);
+        enemy.spawnWave = wave;
         if (type === "dragon") {
           enemy.hoverHeight = 2.55 + random() * .34;
           enemy.desiredRange = 9.2 + random() * 2;
@@ -11920,14 +12057,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  function configureSun(sun) {
+    applyShadows(renderer, sun, graphics.shadows, handheldMode, Number(caps.shadows.at(-1)));
+  }
+
   function setupLighting() {
     const hemi = new THREE.HemisphereLight(0xd7eeff, 0x3b3328, 1.55);
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xffe3b0, 4.0);
     sun.position.set(-22, 34, -16);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(handheldMode ? 1024 : 2048, handheldMode ? 1024 : 2048);
+    configureSun(sun);
     // Follow the player with one focused map rather than redraw the valley.
     sun.shadow.camera.near = 0.5;
     sun.shadow.camera.far = 160;
@@ -12007,9 +12147,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         kitEffects.clear();
       }
       game.arenaGroup.visible = visible;
+      game.arenaGroup.matrixWorldAutoUpdate = visible;
     }
     if (game.explorationGroup) {
       game.explorationGroup.visible = !visible;
+      game.explorationGroup.matrixWorldAutoUpdate = !visible;
     }
   }
 
@@ -12610,7 +12752,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updateCharacterGrips(actor) {
     const pivot = actor.weaponPivot || actor.bowPivot || actor.staffPivot || actor.swordPivot;
-    if (actor.character === "ranger") {
+    if (pivot && !pivot.visible) {
+      // Both hands stay just ahead of the belt as the rider leans in.
+      alignArmGrip(actor.leftArm, actor.motion.upper, { side:-1, point:{x:-.25,y:1.26,z:-.52} });
+      alignArmGrip(actor.rightArm, actor.motion.upper, { side:1, point:{x:.25,y:1.26,z:-.52} });
+    } else if (actor.character === "ranger") {
       alignArmGrip(actor.leftArm, pivot, leftBowGrip);
       for (const weapon of pivot?.children || []) {
         const string = weapon.userData.bowString;
@@ -12674,15 +12820,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function setAbilityLock(icon, ability) {
-    const locked = !hasAbility(ability);
     const horse = isPlayerMounted() && game.exploration.horse;
-    if (!locked && horse && !game.exploration.sky?.air && (icon !== attackIcon || horse.run?.fill !== 1)) {
+    if (horse && !game.exploration.sky?.air) {
       const primary = icon === attackIcon;
-      icon.classList.add("locked");
-      icon.dataset.lock = primary ? "GALLOP" : "ON FOOT";
-      icon.title = primary ? "Gallop " + runDistance + " m to strike" : "Dismount to use " + abilityDisplayName(ability);
+      const ready = primary && horse.run?.fill === 1;
+      icon.classList.toggle("locked", !ready);
+      icon.dataset.lock = ready ? "" : primary ? "GALLOP" : "ON FOOT";
+      icon.title = !primary ? "Dismount to use " + abilityDisplayName(ability)
+        : ready ? "Ram forward · " + charges[horse.mountId].name : "Gallop " + runDistance + " m to ram";
       return;
     }
+    const locked = !hasAbility(ability);
     icon.classList.toggle("locked", locked);
     icon.dataset.lock = locked ? "LV " + abilityUnlockLevel(ability) : "";
     icon.title = locked ? abilityDisplayName(ability) + " unlocks at level " + abilityUnlockLevel(ability) : abilityDisplayName(ability);
@@ -12690,7 +12838,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updateAbilityLocks() {
     const key = characterKey(player.character);
-    setAbilityLock(attackIcon, key === "wizard" ? "lightning" : key === "ranger" ? "arrow" : key === "sentinel" ? "thrust" : "slash");
+    const riding = isPlayerMounted();
+    if (riding !== (attackIcon.dataset.primary === "ram")) {
+      const primary = helpClassGuide.find(entry => entry.character === key).abilities[0];
+      const id = riding ? "ram" : primary.id;
+      const touch = touchButtons.find(button => button.dataset.touchAction === "attack");
+      attackIcon.dataset.primary = id;
+      attackIcon.dataset.label = riding ? "Ram" : abilityDisplayName(id);
+      attackIcon.dataset.shortLabel = riding ? "Ram" : primary.touch;
+      attackIcon.querySelector("svg").outerHTML = actionIcons[id];
+      touch.querySelector("svg").outerHTML = actionIcons[id];
+      touch.querySelector(".touch-label").textContent = attackIcon.dataset.shortLabel;
+    }
+    setAbilityLock(attackIcon, attackIcon.dataset.primary);
     setAbilityLock(blockIcon, key === "wizard" ? "burst" : key === "ranger" ? "roll" : key === "sentinel" ? "shove" : "block");
     setAbilityLock(potionIcon, specialAbilityId(key));
     setAbilityLock(utilityIcon, utilityAbilityId(key));
@@ -12751,6 +12911,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const slots = ["attack", "secondary", "special", "utility", "payoff"];
     const icons = [attackIcon, blockIcon, potionIcon, utilityIcon, payoffIcon];
     for (const [i, { id, keys, touch }] of abilities.entries()) {
+      if (!i) attackIcon.dataset.primary = id;
       const svg = actionIcons[id];
       const cooldown = i ? '<span class="cooldown-fill"></span><span class="cooldown-time"></span>' : "";
       icons[i].innerHTML = svg + '<span class="keybind"></span>' + cooldown;
@@ -12838,12 +12999,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const fieldGuide = createFieldGuide({
     tabs: document.getElementById("helpTabs"), body: helpBody,
     hero(character) {
-      const fresh = game.menuPhase === "soloSetup" && !LOCAL_GOD_MODE;
+      const fresh = game.menuPhase === "soloSetup" && freshSoloJourney() && !LOCAL_GOD_MODE;
       const weaponId = fresh ? defaultWeaponByCharacter[character] : equippedWeapon(character);
       const perks = fresh ? [] : getCharacterProgress(character).perks;
       return {
         level: fresh ? 1 : getCharacterLevel(character), unlocked: LOCAL_GOD_MODE,
-        weaponId, perks, kits: fresh ? [weaponId] : availableEquipmentForCharacter(character),
+        weaponId, perks, kits: fresh ? [weaponId] : availableEquipmentForCharacter(character, true),
         apparel: fresh ? [] : getCharacterProgress(character).unlockedApparel,
         tuning: combatTuningFor(character, { weaponId, perks, level: fresh ? 1 : getCharacterLevel(character) })
       };
@@ -12946,6 +13107,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const guide = helpClassGuide.find(c => c.character === player.character);
       const reduction = player.character === "wizard" ? wizardPotionTier().cooldown - player.potionCooldownMax : 0;
       entries.push(...heroBoons(guide, progression.exploration.boons || {}, reduction));
+      if (progression.exploration.quests.stag?.state === "done") {
+        entries.push({group:"boon", label:"The Silver Stag", value:"+1 redraw per Crownring trial"});
+      }
       const roads = game.exploration.roadBonus;
       if (roads && !localPlayerInSharedActivity()) entries.push({group:"boon", label:"Wind chimes", value:"+" + roads + "% road speed on foot"});
       const pet = familiars[selectedFamiliar(progression.exploration)];
@@ -12962,13 +13126,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const mountId = (game.exploration.horse && game.exploration.horse.mountId) || currentMountId();
         entries.push({
           group:"gear", label: "Mounted · " + mounts[mountId].name,
-          value: mountQuality(mountId,hasRoadwardenTack())
+          value: mounts[mountId].quality
         });
+        if (mountId === "horse" && hasRoadwardenTack()) {
+          entries.push({group:"gear", label:roadwardenTack.name, value:roadwardenTack.summary});
+        }
       }
     }
     return entries;
   }
 
+  const difficulty = setupDifficulty(document, online, readSetting, writeSetting,
+    () => {
+      sendOnlineMessage({ kind:"difficulty" });
+      sendWorldSnapshot(true);
+    }, game);
+  const settings = setupSettings(document, {
+    graphics, caps, canvas:renderer.domElement, firstPerson:firstPersonMode,
+    handheld:() => handheldMode, apply:applyGraphics, save:writeSetting
+  });
   const pauseMenu = createPauseMenu(document, {
     exit() {
       if (online.role === "host") closeRoomAndReturn();
@@ -13027,7 +13203,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       progress:level === maxLevel ? "Max level" : earned + " / " + span + " XP to level " + (level + 1)
     });
     setUiHidden(document.getElementById("handheldKitButton"),
-      !handheldMode || kitChangeBlocked() || availableEquipmentForCharacter(player.character).length < 2);
+      !handheldMode || kitChangeBlocked() || !getCharacterProgress().weaponSlots.some(id => id && id !== equippedWeapon()));
     setUiHidden(document.getElementById("handheldMountButton"),
       !handheldMode || !!mountChangeReason() || ownedMountIds().length < 2);
   }
@@ -13115,6 +13291,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateSessionMenu();
   }
 
+  function freshSoloJourney() {
+    return saveMenu?.journey()?.empty ?? (LOCAL_GOD_MODE || !guestCheckpoint());
+  }
+
+  function mayStartJourney(phase) {
+    const cloud = saveMenu?.journey();
+    if (cloud && !cloud.playable) return false;
+    return !LOCAL_GOD_MODE || phase !== "soloSetup" || !savedActiveGame() || confirmReplace.checked;
+  }
+
   function updateSessionMenu() {
     if (game.state === "playing" && overlay.classList.contains("hidden")) return;
     const phase = game.menuPhase;
@@ -13127,6 +13313,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const pausePhase = phase === "pause";
     const showOnlinePanel = hostPhase || joinPhase || joinReady;
     const activeGame = savedActiveGame();
+    const cloud = saveMenu?.journey();
+    const cloudBlocked = !!cloud && !cloud.playable;
     const roomPhase = currentRoomPhase();
     const roomPhaseText = roomPhaseLabel(roomPhase);
 
@@ -13134,30 +13322,41 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     sessionSelect.hidden = phase !== "landing";
     sessionSelect.classList.toggle("has-resume", !!activeGame);
     if (phase === "landing") {
-      hostSessionButton.disabled = joinSessionButton.disabled = !navigator.onLine;
-      document.getElementById("hostSummary").textContent = !navigator.onLine ? "Internet required"
-        : activeGame ? "Bring your progress into co-op" : "Invite friends to your world";
-      joinSessionButton.querySelector("span").textContent = navigator.onLine ? "Enter a four-digit room code" : "Internet required";
+      hostSessionButton.disabled = joinSessionButton.disabled = !navigator.onLine || cloudBlocked;
+      startSessionButton.disabled = resumeGameButton.disabled = trialsButton.disabled = cloudBlocked;
+      const destination = cloud ? "Slot " + cloud.slot : "Guest save";
+      startSessionButton.hidden = !LOCAL_GOD_MODE && !!activeGame;
+      resumeGameTitle.textContent = "Continue";
+      const fresh = freshSoloJourney();
+      startJourneyTitle.textContent = fresh ? "New journey" : "Play";
+      startJourneySummary.textContent = LOCAL_GOD_MODE ? "Choose a hero" : destination
+        + (fresh ? " · Choose a hero" : " · Keep your progress");
+      document.getElementById("hostSummary").textContent = navigator.onLine ? "Invite friends" : "Internet required";
+      joinSessionButton.querySelector("span").textContent = navigator.onLine ? "Enter a room code" : "Internet required";
     }
     resumeGameButton.hidden = !activeGame;
     if (activeGame) {
       const className = characterDisplayName(activeGame.character);
-      const completed = Object.values(progression.exploration.quests).filter(q => q.state === "done").length;
-      resumeGameSummary.textContent = className + "  ·  Level " + getCharacterLevel(activeGame.character) + "  ·  " + completed + " quests complete";
+      const destination = cloud ? "Slot " + cloud.slot + " · " : "";
+      resumeGameSummary.textContent = destination + className + " · Level " + getCharacterLevel(activeGame.character);
     }
     backMenuButton.hidden = phase === "landing" || pausePhase;
     onlinePanel.hidden = !showOnlinePanel;
     updateRoomCombatMenu(hostPhase, joinReady);
     characterSelect.hidden = !(trialPhase || soloPhase || hostPhase || joinReady);
     startButton.hidden = characterSelect.hidden;
-    document.getElementById("replaceSave").hidden = !soloPhase || !activeGame;
-    startButton.disabled = (soloPhase && !!activeGame && !confirmReplace.checked)
-      || ((hostPhase || joinReady) && !online.connected);
+    document.getElementById("replaceSave").hidden = !(LOCAL_GOD_MODE && soloPhase && activeGame);
+    sessionSaveTarget.hidden = !cloud || !(soloPhase || trialPhase || showOnlinePanel);
+    if (!sessionSaveTarget.hidden) {
+      sessionSaveTarget.textContent = cloudBlocked ? "Return to the title screen to check Slot " + cloud.slot + "."
+        : "Progress saves to cloud Slot " + cloud.slot + ".";
+    }
+    startButton.disabled = !mayStartJourney(phase) || ((hostPhase || joinReady) && !online.connected);
     const preview = document.getElementById("heroPreview");
     preview.hidden = characterSelect.hidden;
     if (!preview.hidden) {
       const guide = helpClassGuide.find(entry => entry.character === player.character);
-      const level = soloPhase ? 1 : getCharacterLevel();
+      const level = soloPhase && freshSoloJourney() ? 1 : getCharacterLevel();
       const unlocked = guide.abilities.filter(skill => abilityUnlockLevel(skill.id) <= level || LOCAL_GOD_MODE);
       preview.textContent = "Level " + level + "  ·  " + unlocked.map(skill => abilityDisplayName(skill.id)).join("  ·  ") + " — " + guide.tagline;
     }
@@ -13187,7 +13386,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const n = unlockedRedraws(new Set(progression.exploration.discovered));
       setSessionNote(n ? "Redraws per run  ·  " + n : "Draft sigils and earn XP. Discover valley beacons to unlock redraws.");
     } else if (soloPhase) {
-      overlayCopy.textContent = "Choose your hero for a new solo journey.";
+      overlayCopy.textContent = freshSoloJourney() ? "Choose your hero for a new solo journey." : "Choose your hero to explore the valley.";
       setSessionNote("");
     } else if (hostPhase) {
       overlayCopy.textContent = activeGame ? "Host a new valley with your saved progress." : "Choose your hero and share the code with friends.";
@@ -13215,6 +13414,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function setMenuPhase(phase) {
+    if (settings.dialog.open && phase !== game.menuPhase) settings.dialog.close();
     if (phase !== "pause") closeHandheldJournal();
     startCard.scrollTop = 0;
     game.menuPhase = phase;
@@ -13463,6 +13663,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.connected = false;
     online.role = null;
     online.hostId = "";
+    difficulty.resetRoom();
     online.combatRules = ["coop", 0];
     online.pvpLedger = online.pvpBoard = null;
     online.pvpHits = [];
@@ -13504,6 +13705,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     closeOnlineConnection(true, false);
     const host = role === "host";
     online.role = role;
+    difficulty.resetRoom();
     online.localId = service.uid;
     online.topic = "coop/" + code;
     online.hostId = host ? online.localId : "";
@@ -13623,6 +13825,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       mode: game.mode,
       roomPhase: currentRoomPhase(),
       combatRules: online.role === "host" ? online.combatRules : undefined,
+      difficulty: difficulty.rule,
       sentAt: Date.now()
     });
   }
@@ -13648,7 +13851,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.queuedSkill = null;
     const horse = game.exploration?.horse;
     player.ride = horse?.mounted
-      ? saddleAttack(horse, horse.mountId, player.position, action, techniqueFor(action, player.technique))
+      ? saddleAttack(horse, horse.mountId, player.position, action, player.velocity)
       : null;
     sendOnlineAction(action);
   }
@@ -13998,6 +14201,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       desiredRange: enemy.desiredRange || 0,
       exploration: !!enemy.exploration,
       tier: enemy.tier || 1,
+      level: enemy.level,
       vanguard: enemy.vanguard || undefined,
       delveId: enemy.delveId || undefined,
       activityType: enemy.activityType || "",
@@ -14185,6 +14389,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.desiredRange = state.desiredRange || enemy.desiredRange || 0;
     enemy.exploration = !!state.exploration;
     enemy.tier = state.tier || enemy.tier || 1;
+    enemy.level = state.level || enemy.tier;
     enemy.vanguard = !!state.vanguard;
     enemy.delveId = state.delveId || "";
     if (enemy.delveId && !enemy.mantle) {
@@ -14585,7 +14790,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const remotePotionCount = clamp(Math.floor(numberOrZero(message.inventoryCount)), 0, POTION_INVENTORY_CAPACITY);
     const wantsStore = !!message.store
       && remotePotionCount < remoteUnlockedSlots
-      && !!storedPotionFromDrop(potion)
+      && !!storedPotionFromDrop(potion, message.id)
       && potionStorableNow(potion);
     // No owner gate here: wizard Healing Draughts are shared party pickups,
     // including for the wizard who dropped them.
@@ -14599,8 +14804,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     gathering.take(potion, remote.rider);
     removePotionById(potion.netId);
+    const fullHeal = potionFullyHeals(potion, message.id);
     if (!wantsStore) {
-      remote.health = potion.fullHeal ? remote.maxHealth : Math.min(remote.maxHealth, remote.health + potionValue(potion, apparelDefs[remote.motion?.apparelId]?.healing));
+      remote.health = fullHeal ? remote.maxHealth : Math.min(remote.maxHealth, remote.health + potionValue(potion, apparelDefs[remote.motion?.apparelId]?.healing));
       if (remote.nameTag) {
         updateNameTag(remote.nameTag, remote.nameTag.text || "Player", remote.health, remote.maxHealth);
       }
@@ -14615,7 +14821,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       stored: wantsStore,
       potionKind: potion.kind,
       healAmount: potion.healAmount,
-      fullHeal: potion.fullHeal
+      fullHeal
     });
     const sfx = wantsStore ? "bottle" : "potion";
     playPositionalSfx(sfx,potion.position,.9,36);
@@ -14644,6 +14850,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const tier = wizardPotionTier(remote.level, defaultCombatTuning);
     game.potions.push(createHealthPotion(x, z, {
       kind: "wizard",
+      droppedBy: message.id,
       healAmount: tier.heal,
       pickupRadius: tier.radius,
       activityType: inArena ? "arena" : "",
@@ -14882,6 +15089,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (message.kind === "welcome" && message.targetId && message.targetId !== online.localId) return;
     if (online.role === "join" && message.kind === "welcome" && !online.hostId) online.hostId = message.id;
+    if (message.difficulty) difficulty.receive(message.id, message.difficulty);
     if (online.role === "join" && message.id === online.hostId && message.combatRules
         && receivedRoomCombat(message.combatRules, online.combatRules[1])) {
       online.combatRules = message.combatRules;
@@ -15113,6 +15321,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       motion: details.motion,
       weaponPivot: details.weaponPivot,
       shieldPivot: details.shieldPivot || null,
+      quiver: details.quiver || null,
       resolveAura: details.resolveAura || null,
       castGlow: details.castGlow || null,
       burstRing: details.burstRing || null,
@@ -15306,7 +15515,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     );
     remote.targetYaw = state.yaw || 0;
     if (nextCharacter === "ranger") {
-      const drawing = ["arrow", "pierce", "heartseeker"].includes(state.drawing);
+      const drawing = !state.mounted && ["arrow", "pierce", "heartseeker"].includes(state.drawing);
       remote.draw = drawing ? { kind: state.drawing, power: clamp(numberOrZero(state.tension), 0, 1) } : null;
       if (drawing) remote.attackAimPitch = clamp(numberOrZero(state.aimPitch), AIM_PITCH_MIN, AIM_PITCH_MAX);
     }
@@ -15330,6 +15539,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       scene.remove(remote.horse.group);
       remote.horse.dispose?.();
       remote.horse = buildMountModel(nextMountId, remote.mountTackId);
+      remote.horse.mountId = nextMountId;
       remote.horse.walkTime = mountWalk;
       remote.horse.group.position.copy(mountPosition);
       remote.horse.group.rotation.y = mountYaw;
@@ -15456,7 +15666,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           const floor = remote.airY ?? explorationGroundWorldY(mount.position.x,mount.position.z);
           mount.position.y = floor + advanceMount(remote.horse, horseSpeed, dt, mount.rotation.y,
             (mount.position.x - previousHorseX) * Math.sin(mount.rotation.y)
-              + (mount.position.z - previousHorseZ) * Math.cos(mount.rotation.y) > .1 * dt ? -1 : 1, remote.mounted && remote.jump);
+              + (mount.position.z - previousHorseZ) * Math.cos(mount.rotation.y) > .1 * dt ? -1 : 1, remote.mounted && remote.jump,
+            remote.mounted ? remote.motion.ram : 0);
         }
       }
       if (remote.rider) {
@@ -15507,7 +15718,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function applyRemoteAction(action, state, options = {}) {
     if (!Object.hasOwn(remoteDuration, action) && !["resolve", "parting", "roll"].includes(action)) return;
     const hero = helpClassGuide.find(entry => entry.character === state.character);
-    if (!hero?.abilities.some(ability => ability.id === action)
+    if (!hero) return;
+    if (action === "ram") {
+      if (!state.mounted) return;
+    } else if (!hero.abilities.some(ability => ability.id === action)
         || (numberOrZero(state.level) || 1) < abilityUnlockLevels[action]) return;
     // Reject a second strike or a class skill before relaying the pose.
     // Otherwise a late input can also erase a legitimate pending contact.
@@ -15515,12 +15729,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     let ride = null;
     if (state.mounted || remote?.mounted) {
       if (!remote?.mounted || !state.mounted || remote.airY != null || remote.renderedMountId !== state.mountId) return;
-      ride = saddleAttack(remote.horse, remote.renderedMountId, remote.targetPosition, action, state.technique, !options.damageEnemies);
+      ride = saddleAttack(remote.horse, remote.renderedMountId, remote.targetPosition, action, remote.networkVelocity, !options.damageEnemies);
       if (!ride) return;
     }
     const source = new THREE.Vector3(state.x || 0, 0, state.z || 0);
-    playPositionalSfx(action, source, .8, action === "roll" ? 24 : 40);
-    triggerRemoteActionPose(action, state, ride);
+    playPositionalSfx(ride ? `ram_${ride.id}` : action, source, .8, action === "roll" ? 24 : 40);
+    triggerRemoteActionPose(action, state);
     if (options.broadcast) {
       broadcastOnlineEffect({ type: "action", ownerId: state.id || "", action, state });
     }
@@ -15532,11 +15746,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   // Instant abilities can overlap an ongoing attack.
   const remoteDuration = Object.freeze({
+    ram: ram.duration,
     slash: .42, sweep: .62, bash: .5, lightning: .46, burst: .58, frostbind: .5, stormcrown: .62,
     arrow: .34, pierce: .52, heartseeker: .7, thrust: .44, shove: .4, moulinet: .62, hook: .55, skewer: .66
   });
 
-  function triggerRemoteActionPose(action, state, ride) {
+  function triggerRemoteActionPose(action, state) {
     const remote = state && state.id ? online.remotePlayers.get(state.id) : null;
     if (!remote) {
       return;
@@ -15569,7 +15784,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         action, sourceId: state.id, shotPower: remote.shotPower,
         technique: techniqueFor(action, state.technique, remote.shotPower),
         tuning: combatTuningFor(profile.character, profile),
-        ride,
         yaw: remote.attackAimYaw, pitch: remote.attackAimPitch, firstPerson: state.firstPerson === true
       };
     }
@@ -15622,7 +15836,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     const action = remote.actionAnim;
-    if (remote.character === "wizard") {
+    if (!remote.mounted && remote.character === "wizard") {
       updateWizardCastLight(remote, action, t, Math.sin(t * Math.PI));
     }
     // Host applies a single real contact. Other guests only animate it.
@@ -15664,11 +15878,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (remote.mounted && (activity || !ride)) return;
     if (activity && !arenaListIncludes(activity.participants, state.id)) return;
     if (state.combatKey !== undefined && state.combatKey !== combatKey()) return;
+    if (ride) {
+      remote.pendingAttack = ramAttack(ride, remote.character, state.id, combatKey());
+      return;
+    }
     const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks, state.level);
     const power = shotPower(action, state);
     const attack = {
       action, sourceId: state.id, combatKey: combatKey(),
-      ride,
       shotPower: power,
       technique: techniqueFor(action, state.technique, power),
       tuning: combatTuningFor(profile.character, profile),
@@ -15686,6 +15903,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function playerHasNearbyCombatThreat() {
     if (game.exploration?.sky?.air) return game.exploration.sky.sites.some(s=>s.active && !s.clear);
     const threatRadiusSq = PLAYER_REGEN_THREAT_RADIUS * PLAYER_REGEN_THREAT_RADIUS;
+    let sheltered;
     for (const enemy of game.enemies) {
       if (!enemy || enemy.dead) {
         continue;
@@ -15693,6 +15911,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const dx = player.position.x - enemy.position.x;
       const dz = player.position.z - enemy.position.z;
       if (dx * dx + dz * dz <= threatRadiusSq && !wallBetween(enemy.position,player.position)) {
+        if (enemy.exploration && !enemy.delveId && enemy.state === "patrol" && (sheltered ??= shelteredFromPatrols(player.position))) continue;
         return true;
       }
     }
@@ -15806,7 +16025,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return target.position.y;
   }
 
-  function nearestCombatTarget(enemy) {
+  function explorationCombatTargets() {
+    // Check roads and churchyards once per player per tick.
+    const targets = combatTargets();
+    for (const target of targets) target.sheltered = shelteredFromPatrols(target.position);
+    return targets;
+  }
+
+  function canPursueTarget(enemy, target) {
+    return !target.sheltered || !!enemy.delveId
+      || (enemy.state !== "patrol" && enemy.targetId === target.id)
+      || (enemy.hitGrace > 0 && enemy.provokedBy === target.id);
+  }
+
+  function nearestCombatTarget(enemy, targets = combatTargets()) {
     // Finish the telegraphed attack on its intended target, even if a
     // second player crosses closer. A defeated or departed target is invalid.
     if (enemy.targetId && REMOTE_TELEGRAPH_STATES.has(enemy.state)) {
@@ -15815,7 +16047,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     let best = null;
     let bestDistance = Infinity;
-    for (const target of combatTargets()) {
+    let fallback = null;
+    for (const target of targets) {
+      if (!canPursueTarget(enemy, target)) continue;
+      if (target.local) fallback = target;
       // Player feet and the enemy's original spawn may have different y.
       const distance = horizontalDistanceSq(enemy.position, target.position);
       if (distance < bestDistance && (distance >= 40**2 || !wallBetween(enemy.position,target.position))) {
@@ -15823,7 +16058,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         best = target;
       }
     }
-    return best || combatTargetById(online.localId);
+    return best || fallback;
   }
 
   function enemyCombatResetRadius(enemy) {
@@ -15834,10 +16069,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     );
   }
 
-  function enemyHasNearbyLivingCombatTarget(enemy, radius = enemyCombatResetRadius(enemy)) {
-    const radiusSq = radius * radius;
-    for (const target of combatTargets()) {
-      if (horizontalDistanceSq(enemy.position, target.position) <= radiusSq) {
+  function enemyHasNearbyLivingCombatTarget(enemy, targets = combatTargets()) {
+    const radiusSq = enemyCombatResetRadius(enemy) ** 2;
+    for (const target of targets) {
+      if (canPursueTarget(enemy, target) && horizontalDistanceSq(enemy.position, target.position) <= radiusSq) {
         return true;
       }
     }
@@ -15864,6 +16099,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.health = enemy.maxHealth;
     enemy.stunned = 0;
     enemy.hitGrace = 0;
+    enemy.provokedBy = "";
     enemy.lastSwing = null;
     enemy.openTime = 0;
     enemy.sparkTime = 0;
@@ -15893,20 +16129,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateEnemyHealthBillboard(enemy);
   }
 
-  function maybeResetAbandonedEnemyCombat(enemy) {
-    if (!enemyIsCombatEngaged(enemy) || enemy.hitGrace > 0 || enemyHasNearbyLivingCombatTarget(enemy)) {
+  function maybeResetAbandonedEnemyCombat(enemy, targets) {
+    if (!enemyIsCombatEngaged(enemy) || enemy.hitGrace > 0 || enemyHasNearbyLivingCombatTarget(enemy, targets)) {
       return false;
     }
     resetAbandonedEnemyCombat(enemy);
     return true;
   }
 
-  function applyCombatTargetDamage(target, damage, guardDamage, direction, extraPush, stun) {
-    if (!target) {
-      return;
-    }
+  // All enemy damage enters here, including personal sky encounters.
+  // Friendly fire and PvP use applyRoomCombatContact and never pass here.
+  function applyCombatTargetDamage(target, damage, guardDamage, direction, extraPush, stun, skyHit = false) {
+    if (!target) return;
+    damage = difficulty.damage(damage);
+    guardDamage = difficulty.damage(guardDamage);
     if (target.local) {
-      applyPlayerDamage(damage, guardDamage, direction, extraPush, stun);
+      applyPlayerDamage(damage, guardDamage, direction, extraPush, stun, skyHit);
       return;
     }
     const remoteTarget = online.remotePlayers.get(target.id);
@@ -16173,7 +16411,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const volleyLights = DRAGON_VOLLEY_TIMES.map(() => {
       const light = foeArt.volleyLight();
       light.visible = false;
-      healthRoot.add(light);
+      healthRoot.userData.cues.add(light);
       return light;
     });
 
@@ -17077,6 +17315,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function setEnemyEntrance(enemy, entrance, delay) {
+    setEnemyHealth(enemy, { rate:difficulty.healthRate });
     enemy.entering = true;
     enemy.entryDelay = delay;
     if (enemy.type === "dragon" && enemy.activityType === "arena") {
@@ -17417,6 +17656,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       marker,
       position: new THREE.Vector3(x, groundY, z),
       kind: options.kind,
+      droppedBy: options.droppedBy,
       healAmount,
       fullHeal,
       activityType: options.activityType || "",
@@ -17521,6 +17761,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     game.potions.push(createHealthPotion(dropPosition.x, dropPosition.z, {
       kind: "wizard",
+      droppedBy: online.localId,
       healAmount: tier.heal,
       pickupRadius: tier.radius,
       activityType: activity ? "arena" : "",
@@ -17571,7 +17812,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // traversal - this runs once per ranged attack start, not per frame.
   function resolveReticleTarget(origin, dir, out) {
     const deck=game.exploration?.sky?.combat;
-    const maxRange = 60;
+    // Keep the same targeting range in the world when zooming along the reticle.
+    const maxRange = 60 + (camera.userData.zoomOffset || 0);
     // Ignore hits between the camera and the character: the camera orbits
     // behind the player, so anything closer than the player along the ray is
     // behind the character's back and would produce backward launches.
@@ -17724,11 +17966,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateEnemyGrips(enemy);
   }
 
-  function updateEnemyHealthBillboard(enemy, covered = false) {
+  function updateEnemyHealthBillboard(enemy, covered = false, heroLevel = getCharacterLevel(),
+      distanceSq = horizontalDistanceSq(enemy.position, player.position)) {
     if (enemy.healthRoot) {
       enemy.healthRoot.lookAt(camera.position);
       const followTime = enemy.followUp && enemy.followUp.id !== online.localId ? enemy.followUp.time : 0;
-      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime, followTime, covered);
+      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime, followTime, covered, camera, heroLevel,
+        distanceSq <= ENEMY_CUE_DISTANCE_SQ);
     }
     if (enemy.hpFill) {
       enemy.hpFill.scale.x = clamp(enemy.health / enemy.maxHealth, 0, 1);
@@ -17737,6 +17981,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateEnemyHealthBillboards() {
+    const heroLevel = getCharacterLevel();
     let contact = Infinity, stunRisk = false;
     const activityId = localPlayerInSharedActivity() ? activeCombatActivity()?.activityId : "";
     for (const enemy of game.enemies) {
@@ -17746,6 +17991,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const sameWorld = activityId ? enemy.activityId === activityId : !enemy.activityId;
       enemy.group.visible = !(game.exploration.sky?.air?.y>=cloudLine) && !enemy.dead && !(enemy.entryDelay > 0) && sameWorld
         && distanceSq < EXPLORATION_NPC_VISIBLE_DISTANCE_SQ;
+      // The next visible frame refreshes the entire rig from its current pose.
+      enemy.group.matrixWorldAutoUpdate = enemy.group.visible;
       if (enemy.healthRoot) {
         enemy.healthRoot.visible = enemy.group.visible
           && distanceSq < EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ && !wallBetween(enemy.position,player.position);
@@ -17755,7 +18002,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         // the badge to players whose frontal strikes would be guarded.
         const covered = crestCovers(enemy, enemy.position.x - player.position.x,
           enemy.position.z - player.position.z, Math.sqrt(distanceSq));
-        updateEnemyHealthBillboard(enemy, covered);
+        updateEnemyHealthBillboard(enemy, covered, heroLevel, distanceSq);
         // A close swing can be hidden behind the hero. Echo the earliest
         // real threat at the reticle, even if the attacker is off camera.
         const move = enemyMove(enemy);
@@ -17922,7 +18169,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       tmpVec.addScaledVector(r, inputX);
       tmpVec.normalize();
       const baseSpeed = mounted
-        ? mountedMoveSpeed() * (player.draw ? .86 : 1) * (barding[game.exploration.horse.armorId]?.speed || 1)
+        ? mountedMoveSpeed() * (barding[game.exploration.horse.armorId]?.speed || 1)
         : player.character === "wizard"
         ? (player.attacking ? 3.1 : 6.65)
         : player.character === "ranger"
@@ -17943,7 +18190,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.velocity.z = lerp(player.velocity.z, tmpVec.z * speed, 1 - Math.pow(0.001, dt));
       // Strafing changes travel direction without turning a committed
       // strike, ranged cast or raised shield away from the target.
-      if (!player.attacking && !player.draw && !player.blocking) player.yaw = yawFromDirection(tmpVec);
+      if (mounted || (!player.attacking && !player.draw && !player.blocking)) player.yaw = yawFromDirection(tmpVec);
       player.walkTime += dt * speed * (mounted ? 0.4 : 1);
     } else {
       player.velocity.x = lerp(player.velocity.x, 0, 1 - Math.pow(0.0001, dt));
@@ -17994,7 +18241,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       trackRun(horse,player.position,player.velocity,!sky?.air && !horse.vault && !player.stunTime);
       // Unlock touch controls on the same frame as the ready cue.
       if (ready !== (horse.run?.fill === 1)) hudUpdateIn = 0;
-      if (!ready && horse.run?.fill === 1 && !combatCue.hidden) {
+      if (!ready && horse.run?.fill === 1 && !chargeCue.hidden) {
         playSfx("equip",.46);
         if (!quietMotion.checked && !nearView) brush.burst(player.group.position,charges[horse.mountId].color,8,"spark");
       }
@@ -18012,13 +18259,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const t = player.attackTimer / player.attackDuration;
       const swing = Math.sin(clamp(t, 0, 1) * Math.PI);
 
-      if (player.character === "wizard") {
+      if (!mounted && player.character === "wizard") {
         updateWizardCastLight(player, player.attackKind, t, swing);
       }
       const hitFrame = t > contactBeat[player.attackKind] && (player.attackKind !== "slash" || t < .68);
       if (!player.attackHitDone && hitFrame) {
         player.attackHitDone = true;
-        releaseAttack(localAttack(player.attackKind), player.position, player.yaw);
+        if (player.attackKind !== "ram" || (mounted && player.ride?.id === game.exploration.horse.mountId && !game.exploration.sky?.air)) {
+          releaseAttack(localAttack(player.attackKind), player.position, player.yaw);
+        }
       }
 
       if (player.attackTimer >= player.attackDuration) {
@@ -18053,14 +18302,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       : 0) + (player.jump?.rise || 0);
     if (mounted) {
       const horse = game.exploration.horse;
-      // Aim from the waist while the saddle follows the travel heading.
-      // Backing away keeps the mount facing the enemy.
+      // Commit the mount to its travel heading through the contact beat.
       const speed = Math.hypot(player.velocity.x,player.velocity.z);
       let bearing = player.yaw;
       if (speed > 1 && !game.exploration.sky?.air) {
         bearing = yawFromDirection(player.velocity);
         if (Math.cos(bearing-player.yaw) < -.55) bearing += Math.PI;
       }
+      if (player.attacking && player.attackKind === "ram" && !player.attackHitDone) bearing = player.ride.yaw;
       horse.yaw = lerpAngle(horse.yaw,bearing,1-Math.exp(-16*dt));
       const seat = horse.seatHeight + (horse.hoverLift || 0) + (horse.motion?.bob || 0);
       player.group.position.set(player.position.x, playerGroundY + seat, player.position.z);
@@ -18115,7 +18364,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     poseRiderLegs(actor, true, 0, 1 - Math.exp(-14 * dt));
     const aim = actor === player ? player.yaw : actor.targetYaw;
     const angle = aim - actor.group.rotation.y;
-    ridePosture(actor, mount, dt, Math.atan2(Math.sin(angle),Math.cos(angle)));
+    ridePosture(actor, mount, dt, Math.atan2(Math.sin(angle),Math.cos(angle)), quietMotion.checked);
   }
 
   function jumpOrClimb() {
@@ -18171,7 +18420,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!abilityReadyForUse(true) || player.attacking || player.attackCooldown > 0 || player.blocking) {
       return;
     }
-    if (player.character === "wizard") {
+    if (game.exploration?.horse?.mounted) {
+      const horse = game.exploration.horse;
+      player.attackKind = "ram";
+      player.attackDuration = player.attackCooldown = ram.duration;
+      playSfx(`ram_${horse.mountId}`);
+    } else if (player.character === "wizard") {
       if (!hasAbility("lightning")) {
         showAbilityLocked("lightning");
         return;
@@ -18212,7 +18466,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (player.attackKind === "lightning" || player.attackKind === "arrow") {
       captureRangedAim();
     }
-    player.technique = commitPrimary(player, combatTuningFor());
+    player.technique = player.attackKind === "ram" ? "" : commitPrimary(player, combatTuningFor());
     commitAttack(player.attackKind);
   }
 
@@ -18608,10 +18862,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return false;
   }
 
-  function localAttack(action, tuning = combatTuningFor()) {
+  function localAttack(action, tuning) {
+    if (action === "ram") return ramAttack(player.ride, player.character, online.localId, combatKey());
+    tuning ??= combatTuningFor();
     return {
       action, tuning, technique: techniqueFor(action, player.technique, player.shotPower),
-      ride: action === "parting" ? null : player.ride,
       shotPower: shotPower(action, player),
       sourceId: online.localId, yaw: player.attackAimYaw ?? player.yaw,
       pitch: player.attackAimPitch ?? playerAimPitch(),
@@ -18638,13 +18893,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function releaseAttack(attack, origin, yaw) {
     const { action, tuning, technique, sourceId } = attack;
     const deck=sourceId===online.localId && game.exploration?.sky?.combat;
-    const base = sweepProfile(action, tuning, technique);
-    const profile = attack.ride ? mountedSweep(base, action) : base;
+    const profile = attack.ride ? ram : sweepProfile(action, tuning, technique);
     if (!profile) {
       launchShot(attack, origin);
       return;
     }
-    const forward = forwardFromYaw(yaw, new THREE.Vector3());
+    const forward = forwardFromYaw(attack.ride?.yaw ?? yaw, new THREE.Vector3());
     const targets = [];
     const authoritative = canSimulateSharedWorld();
     if (authoritative || sourceId === online.localId) {
@@ -18657,20 +18911,19 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const direction = new THREE.Vector3(dx, 0, dz);
         if (distance < .001) direction.copy(forward);
         else direction.multiplyScalar(1 / distance);
-        if (!inSweep(profile, distance, forward.dot(direction), enemy.radius)) {
-          if (!passing) continue;
-          const catchPoint = passContact(attack.ride, origin, enemy.position, forward, profile, enemy.radius);
-          if (!catchPoint || wallBetween(catchPoint,enemy.position)) continue;
-          distance = catchPoint.distance;
-          direction.set(enemy.position.x-catchPoint.x,0,enemy.position.z-catchPoint.z).normalize();
-        }
+        if (passing) {
+          const contact = passContact(attack.ride, origin, enemy.position, forward, enemy.radius);
+          if (!contact || wallBetween(contact,enemy.position)) continue;
+          distance = contact.distance;
+          direction.copy(forward);
+        } else if (!inSweep(profile, distance, forward.dot(direction), enemy.radius)) continue;
         if (profile.nearest && targets.length) {
           if (targets[0].distance <= distance) continue;
           targets.pop();
         }
         targets.push({ enemy, direction, distance });
       }
-      if (!deck && online.role === "host" && online.combatRules[0] !== "coop") {
+      if (!attack.ride && !deck && online.role === "host" && online.combatRules[0] !== "coop") {
         const height = explorationGroundWorldY(origin.x, origin.z);
         for (const hero of roomCombatTargets(sourceId)) {
           if (Math.abs(combatTargetGroundY(hero) - height) > 1.5 || wallBetween(origin, hero.position)) continue;
@@ -18702,7 +18955,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           brush.burst(enemy.group.position.clone().addScaledVector(up, .85), 0xffdd9a, 4, "spark");
           continue;
         }
-        damageEnemy(enemy, rollDamage(action, tuning), direction, profile.stun || 0,
+        const damage = attack.ride ? charges[attack.ride.id].damage : rollDamage(action, tuning);
+        damageEnemy(enemy, damage, direction, profile.stun || 0,
           sourceId, attack, distance, profile.push);
         if (profile.nearest && !attack.ride) spawnImpact(enemy.group.position, 0xd8b06a, 14);
       }
@@ -18825,12 +19079,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const heavy = action === "heartseeker";
     const direction = aimDirectionFromYawPitch(yaw, pitch, new THREE.Vector3());
     const source = new THREE.Vector3();
-    if (attack.ride) {
-      // Both views launch along the sight line from a stable seat. A side
-      // offset at this height would miss close targets on steep downshots.
-      source.copy(direction).multiplyScalar(spell ? .72 : .62);
-      source.y += attack.ride.height + (attack.firstPerson ? EYE_HEIGHT : 1.5);
-    } else if (attack.firstPerson) {
+    if (attack.firstPerson) {
       source.copy(direction).multiplyScalar(spell ? .72 : .62);
       source.y += EYE_HEIGHT;
     } else {
@@ -18845,7 +19094,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!deck && wallBetween(origin,source)) return;
     if (deck) source.y+=deck.floor;
     else if (!activeCombatActivity()) source.y += explorationGroundWorldY(origin.x, origin.z);
-    const speed = frost ? 22 : spell ? 12.8 : tuning.arrowSpeed * (heavy ? 1.23 : pierce ? 1.15 : 1)
+    const speed = frost ? 22 : spell ? tuning.lightningSpeed : tuning.arrowSpeed * (heavy ? 1.23 : pierce ? 1.15 : 1)
       * (.85 + .15 * (attack.shotPower ?? 1));
     const velocity = direction.multiplyScalar(speed);
     const options = {
@@ -18874,11 +19123,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         shot.impactColor = 0xffcc55;
       }
     }
-    if (attack.ride?.charged) {
-      shot.impactColor = charges[attack.ride.id].color;
-      if (spell) shot.ringA.material.color.setHex(shot.impactColor);
-      else shot.ownedMaterials[0].emissive.setHex(shot.impactColor);
-    } else if (technique === "spent") shot.group.scale.setScalar(.72);
+    if (technique === "spent") shot.group.scale.setScalar(.72);
     else if (tuning.kit && !frost && !pierce) {
       const hue = kitColors[tuning.kit.affix];
       shot.impactColor = hue;
@@ -19271,7 +19516,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (ring && (!origin || ring.phase !== "wave")) return;
     const covered = attack && crestCovers(enemy, direction.x, direction.z);
     const reward = attack && resolveStrike(enemy, attack, distance, damage, covered);
-    if (attack?.ride?.charged) {
+    if (attack?.ride) {
       resolveCharge(enemy, attack, reward, covered, igniteEnemyBurn);
       if (reward.charge === "horse") push += 7;
     }
@@ -19292,7 +19537,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (covered) resolveCrest(enemy, stun, reward);
     let arcTarget;
-    if (attack?.tuning.kit && !attack.ride) {
+    if (attack?.tuning?.kit && !attack.ride) {
       arcTarget = resolveKitStrike(enemy, attack, reward, distance, sourceId, {
         enemies:game.enemies, active:enemyMatchesActiveCombat, wallBetween, ignite:igniteEnemyBurn
       });
@@ -19304,7 +19549,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const appliedDamage = reward ? reward.damage : damage;
     if (!assist && enemy.exploration && appliedDamage > 0 && enemy.health === enemy.maxHealth && !(enemy.hitGrace > 0)) {
-      alertPatrol(enemy, game.enemies, wallBetween);
+      alertPatrol(enemy, game.enemies, wallBetween, sourceId);
     }
     enemy.health -= appliedDamage;
     if (appliedDamage > 0 && sourceId && sourceId !== online.localId) enemy.allyHitUntil = clock.elapsedTime + 3;
@@ -19313,6 +19558,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const actor = sourceId === online.localId ? player : online.remotePlayers.get(sourceId);
       if (actor) (enemy.recentHits ??= new WeakMap()).set(actor, clock.elapsedTime);
     }
+    // Retaliation also applies on roads and in churchyards. Leave a committed attack aimed at its original target.
+    if (enemy.exploration && sourceId) enemy.provokedBy = sourceId;
     enemy.hitGrace = 5;
     if (enemy.state === "patrol") enemy.state = "chase";
     const interrupted = !!reward && enemy.health > 0 && interrupt(enemy, stun, attack.action);
@@ -19329,7 +19576,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (assist) showAssist(sourceId,assist,impactPosition);
     showStrikeCue(impactPosition, reward);
     spawnImpact(impactPosition, impactColor, enemy.type === "dragon" ? 14 : 10, enemy.health <= 0 ? "kill" : "hit");
-    const sfx = enemy.health <= 0 ? "fall" : reward?.guarded ? "block"
+    const sfx = attack?.ride ? "ramImpact" : enemy.health <= 0 ? "fall" : reward?.guarded ? "block"
       : reward?.label === "Guard break" ? "guardBreak"
       : enemy.type === "bonewarden" || enemy.type === "bellDiver" ? "boneHit"
       : enemy.type === "spider" || enemy.type === "sunScorpion" ? "shellHit"
@@ -19366,7 +19613,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     // Like burn, a secondary arc grants kill credit but cannot proc another
     // kit, spend an opening, interrupt a telegraph or trigger a ring sigil.
-    if (arcTarget) damageEnemy(arcTarget, 10, direction, 0, sourceId);
+    if (arcTarget) damageEnemy(arcTarget, ARC_DAMAGE, direction, 0, sourceId);
     if (attack && appliedDamage > 0 && !covered && !reward?.guarded && attack.technique !== "spent") {
       assistHit(enemy,sourceId,direction);
     }
@@ -19384,6 +19631,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // Restore the recorded pre-tier stats so the respawn matches the original
     // seed (factory wave rolls and per-seed health mods included); the
     // seedExplorationEnemy call below re-applies the distance tier on top.
+    enemy.level = record.level;
+    enemy.spawnWave = record.spawnWave;
     enemy.health = record.baseHealth;
     enemy.maxHealth = record.baseHealth;
     enemy.speed = record.baseSpeed;
@@ -19544,6 +19793,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateEnemyIntent(enemy, target, dt, groups) {
+    if (!target && enemy.exploration && enemy.state === "patrol" && !(enemy.stunned > 0)) {
+      explorationPatrolStep(enemy, dt);
+      return;
+    }
     if (!target || enemy.stunned > 0) {
       enemy.velocity.multiplyScalar(Math.pow(.06, dt));
       return;
@@ -20023,6 +20276,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function updateExplorationEnemies(dt) {
     updateExplorationNpcs(dt);
+    const targets = explorationCombatTargets();
     let separationReady = false;
     for (const enemy of game.enemies) {
       if (enemy.dead) continue;
@@ -20031,15 +20285,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       tickEnemyCombat(enemy, dt);
       tickKitStatus(enemy, dt);
       updateEnemyBurn(enemy, dt);
-      if (enemy.dead || maybeResetAbandonedEnemyCombat(enemy)) {
+      if (enemy.dead || maybeResetAbandonedEnemyCombat(enemy, targets)) {
         if (separationReady) enemySeparationGrid.update(enemy);
         continue;
       }
 
-      const target = nearestCombatTarget(enemy);
+      const target = nearestCombatTarget(enemy, targets);
       enemy.targetId = target?.id || "";
       updateEnemyIntent(enemy, target, dt, enemyGroups);
-      const near = target && horizontalDistanceSq(enemy.position, target.position) < EXPLORATION_ENEMY_SEPARATION_DISTANCE ** 2;
+      if (enemy.state === "patrol") enemy.targetId = "";
+      const near = targets.some(t => horizontalDistanceSq(enemy.position, t.position) < EXPLORATION_ENEMY_SEPARATION_DISTANCE ** 2);
       if (enemy.type !== "dragon" && (near || enemy.state !== "patrol")) {
         if (!separationReady) {
           enemySeparationGrid.rebuild(game.enemies);
@@ -20613,13 +20868,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           game.potions.splice(i, 1);
           continue;
         }
+        const fullHeal = potionFullyHeals(potion, online.localId);
         const beforeHeal = player.health;
-        player.health = potion.fullHeal ? player.maxHealth : Math.min(player.maxHealth, player.health + potionValue(potion,player.potionHealing));
+        player.health = fullHeal ? player.maxHealth : Math.min(player.maxHealth, player.health + potionValue(potion,player.potionHealing));
         const healed = Math.ceil(player.health - beforeHeal);
         spawnImpact(player.position, potionPickupColor(potion), 18, "boon");
-        playSfx("potion", potion.fullHeal ? 1.25 : 0.95);
+        playSfx("potion", fullHeal ? 1.25 : 0.95);
         broadcastOnlineEffect({ type: "impact", x: player.position.x, y: 0, z: player.position.z, color: potionPickupColor(potion), count: 18, sfx: "potion" });
-        showBanner(potion.fullHeal ? "Fully recovered" : "Recovered +" + healed);
+        showBanner(fullHeal ? "Fully recovered" : "Recovered +" + healed);
         gathering.take(potion, player.group);
         scene.remove(potion.group);
         game.potions.splice(i, 1);
@@ -20649,7 +20905,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function firstPersonPitch() {
-    return clamp(game.cameraPitch + SIGHT_OFFSET, AIM_PITCH_MIN, AIM_PITCH_MAX);
+    return clamp(game.cameraPitch + sightPitchOffset, AIM_PITCH_MIN, AIM_PITCH_MAX);
   }
 
   function turnCamera(yawDelta, pitchDelta) {
@@ -20657,7 +20913,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.cameraYaw -= yawDelta * speed;
     const nextPitch = game.cameraPitch - pitchDelta * speed;
     game.cameraPitch = firstPersonActive()
-      ? clamp(nextPitch, AIM_PITCH_MIN - SIGHT_OFFSET, AIM_PITCH_MAX - SIGHT_OFFSET)
+      ? clamp(nextPitch, AIM_PITCH_MIN - sightPitchOffset, AIM_PITCH_MAX - sightPitchOffset)
       : clamp(nextPitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
   }
 
@@ -20699,7 +20955,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       : lerp(drawZoom, mounted ? .55 * pull : pull, 1 - Math.exp(-dt * (pull > drawZoom ? 12 : 6)));
     if (first !== eyeView) {
       eyeView = first;
-      setPerspective(camera, reticleEl, first);
+      setPerspective(camera, reticleEl, first, graphics.fov);
       if (!first) {
         // Discard the old orbit after moving or turning in first person.
         followCamera = shoulderRig();
@@ -20727,8 +20983,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const blend = stage ? Math.abs((falling ? 0 : 1) - smoothstep(0, passageDuration[stage.kind], stage.time)) : 0;
     const air=game.exploration.sky?.air;
     const soaring=air && mounted ? 1 : 0;
-    const headHeight = 3.24*soaring + lerp(1.35, 1.85, seat) + 2.85 * Math.tan(SIGHT_OFFSET) * drawZoom - (falling ? .62 : .22) * blend;
-    const orbitDistance = 4.3*soaring + lerp(8.18, 9.69, seat) - 2.85 * drawZoom + (arrival ? 4 : -2.3) * blend;
+    const headHeight = 3.24*soaring + lerp(1.35, 1.85, seat) + 2.85 * Math.tan(sightPitchOffset) * drawZoom - (falling ? .62 : .22) * blend;
+    const baseDistance = lerp(8.18, 9.69, seat) - 2.85 * drawZoom;
+    const orbitDistance = 4.3*soaring + baseDistance + (arrival ? 4 : -2.3) * blend;
+    // Keep the cinematic endpoints and the extra clearance for flight.
+    const offset = baseDistance * (cameraDistance.scale - 1) * (1 - blend);
     const shoulderX = lerp(CAMERA_SHOULDER_X, CAMERA_SHOULDER_X_MOUNTED, seat) * (1 - blend);
     // Look a little farther down the lane from the saddle so a small
     // ground target stays in sight over the crest of the mount.
@@ -20771,7 +21030,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const cave=currentCave();
     const ground=cave ? (x,z)=>insideCave(cave,{x,z},.65) ? explorationGroundWorldY(x,z) : Infinity
       : inValley ? valleyCameraFloor : null;
-    const reach = followCamera(camera, look, desired, anchor, eye, bounds, ground, dt);
+    const reach = followCamera(camera, look, desired, anchor, eye, bounds, ground, dt,
+      offset, sightPitchOffset, anchorY + .75);
     nearView = reach < lerp(1.73, 3.8, seat) + (nearView ? .25 : 0);
   }
 
@@ -20793,7 +21053,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       for (const site of game.exploration.delves) site.art.update(sceneryTime,quietMotion.checked ? 1 : dt);
       game.exploration.lightGates?.(game.exploration.windRun,game.exploration.discovered);
       game.exploration.verge?.focus(player.position);
-      game.exploration.woodland?.focus(player.position,economyMode.checked);
+      game.exploration.woodland?.focus(player.position,!graphics.grass);
       for (const rotor of game.exploration.landmarkRotors) rotor.rotation.z=quietMotion.checked ? .34 : .34+sceneryTime*.37;
       for (const mark of game.exploration.lookouts) {
         if (mark.rotor) mark.rotor.rotation.z = elapsed * .42 + .18 * Math.sin(elapsed * .83);
@@ -20878,7 +21138,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
     // Hide the moment the cloud deck passes the camera in a bank of mist.
     const mist=air ? 1-smoothstep(1,10,air.rising ? 0 : Math.abs(air.y-cloudLine)) : 0;
-    scene.fog.density=VALLEY_FOG_DENSITY+mist*.079;
+    scene.fog.density=VALLEY_FOG_DENSITY * (520 / graphics.distance) + mist*.079;
     game.ridgeline.visible=!(air?.y>=cloudLine && !air.rising);
     game.ridgeline.material.color.copy(materials.cloud.color);
     if (daylightReadout && dayPhaseLabel) {
@@ -20901,8 +21161,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     let boltDistance = Infinity, boltBlocked = false, guardRecovering = false;
     const key = player.character;
     const horse = isPlayerMounted() && !game.exploration.sky?.air && game.exploration.horse;
-    const thrustBase = key === "sentinel" && sweepProfile("thrust", tuning);
-    const thrust = horse ? mountedSweep(thrustBase, "thrust") : thrustBase;
+    chargeCue.hidden = !horse;
+    if (horse) {
+      const gift = charges[horse.mountId];
+      const fullRun = horse.run?.fill === 1;
+      const label = fullRun ? "Ram ready · " + gift.name : "Gallop " + runDistance + " m to ram";
+      if (chargeText.textContent !== label) chargeText.textContent = label;
+      chargeCue.style.color = "#" + gift.color.toString(16);
+      chargeFill.style.transform = "scaleX(" + (horse.run?.fill || 0).toFixed(2) + ")";
+      combatCue.hidden = true;
+      attackIcon.classList.toggle("empowered", fullRun);
+      reticleEl.classList.remove("drawing","full-draw","overload");
+      return;
+    }
+    const thrust = key === "sentinel" && sweepProfile("thrust", tuning);
     const f = forwardFromYaw(game.cameraYaw, tmpVec);
     const deck=game.exploration.sky?.combat;
     for (const enemy of deck?.targets ?? game.enemies) {
@@ -20943,25 +21215,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const ranged = key === "wizard" || key === "ranger";
     const grounded = !atBell() && (!game.exploration.sky?.air || !!deck);
-    const fullRun = horse?.run?.fill === 1;
-    const spent = (key === "wizard" && player.mana < tuning.lightningManaCost) ||
-      (key === "ranger" && player.mana < tuning.arrowFocusCost);
-    chargeCue.hidden = !horse;
-    if (horse) {
-      const gift = charges[horse.mountId];
-      const label = !fullRun ? "Gallop " + runDistance + " m to strike" : spent ? "Weak shot · Rest" : gift.name + " · Ready";
-      if (chargeText.textContent !== label) {
-        chargeText.textContent = label;
-        chargeCue.style.color = "#" + gift.color.toString(16);
-      }
-      chargeFill.style.transform = "scaleX(" + (horse.run?.fill || 0).toFixed(2) + ")";
-    }
     const fighting = grounded && (localPlayerInSharedActivity() || nearest < (ranged ? 22 : 15) || player.riposteTime > 0);
     combatCue.hidden = !fighting;
     const charged = key === "knight" ? player.riposteTime > 0
       : key === "ranger" ? player.draw?.power === 1 : key === "sentinel" && tip;
-    const overload = !horse && key === "wizard" && inBurst && player.mana >= tuning.burstManaCost && !player.secondaryCooldown;
-    attackIcon.classList.toggle("empowered", horse ? fullRun && !spent : key === "ranger" ? charged && player.draw.kind === "arrow" : fighting && charged);
+    const overload = key === "wizard" && inBurst && player.mana >= tuning.burstManaCost && !player.secondaryCooldown;
+    attackIcon.classList.toggle("empowered", key === "ranger" ? charged && player.draw.kind === "arrow" : fighting && charged);
     potionIcon.classList.toggle("empowered", charged && player.draw?.kind === "pierce");
     payoffIcon.classList.toggle("empowered", charged && player.draw?.kind === "heartseeker");
     blockIcon.classList.toggle("empowered", player.parryWindow > 0 || overload);
@@ -20973,11 +21232,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!fighting) return;
 
     let label, fill = 1, tone = "ready";
-    if (horse) {
-      label = player.draw ? "Release to shoot" : "Dismount for skills";
-      fill = player.draw?.power ?? 1;
-      tone = "base";
-    } else if (key === "knight" && charged) {
+    if (key === "knight" && charged) {
       label = "Riposte · Strike now";
       fill = player.riposteTime / RIPOSTE_TIME;
     } else if (overload) {
@@ -21014,7 +21269,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       const blocked = player.draw?.blocked && player.draw.tension === 1;
       const basic = player.draw?.kind === "arrow";
-      label = !player.draw ? "Hold to draw" : charged ? (basic ? "Full draw · Free" : "Full draw")
+      label = !player.draw ? "Hold to draw" : charged ? (basic ? "Full draw · Free"
+        : player.draw.kind === "pierce" ? "Full draw · +" + FULL_FLAME_BONUS + " damage" : "Full draw")
         : blocked ? "Stand still for full draw" : basic && player.mana < tuning.arrowFocusCost ? "Hold for free shot" : "Release to fire";
       fill = player.draw?.power || 0;
       if (!charged) tone = blocked ? "caution" : "base";
@@ -21083,32 +21339,36 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     guardText.textContent = wizard || ranger ? Math.floor(resourceValue) : Math.ceil(resourceValue);
     const inside = currentDelve();
     const cave=currentCave();
-    trialReadout.hidden = !localPlayerInArenaActivity() && !inside && !cave;
-    if (cave) {
+    const ring = localPlayerInArenaActivity() ? game.exploration.arenaActivity : null;
+    setUiHidden(crownringHud, ring?.phase !== "wave");
+    if (ring) {
+      const sigil = sigils[ring.sigils.at(-1)];
+      const wave = "Wave " + ring.wave;
+      if (ringWave.textContent !== wave) ringWave.textContent = wave;
+      if (sigil && ringSigil.textContent !== sigil.name) {
+        ringSigil.textContent = sigil.name;
+        ringIcon.setAttribute("d", sigil.icon);
+      }
+      const status = [];
+      if (ring.sigils.includes("ward") && !ring.ward) status.push("Ward spent");
+      if (ring.sigils.includes("echo") && !isJoinedClient()) status.push("Thunder " + ((ring.strikes.get(online.localId) || 0) % 3) + "/3");
+      if (ring.oath) status.push("Oath");
+      if (ring.untouched) status.push("Flawless");
+      trialReadout.textContent = status.join("  ·  ");
+    } else if (cave) {
       trialReadout.textContent = raidText(cave,caveGuardian(cave));
     } else if (inside) {
       trialReadout.textContent = delveStatus(inside);
-    } else if (!trialReadout.hidden) {
-      const ring = game.exploration.arenaActivity;
-      const names = ring.sigils.map(id => {
-        if (id === "ward" && !ring.ward) return "Ward spent";
-        if (id === "echo" && !isJoinedClient()) return "Thunder " + ((ring.strikes.get(online.localId) || 0) % 3) + "/3";
-        return sigils[id].name;
-      });
-      if (ring.oath) names.push("Oath");
-      if (ring.untouched) names.push("Flawless");
-      trialReadout.textContent = names.join("  ·  ");
     }
-    waveLabel.textContent = localPlayerInArenaActivity()
-      ? "Crownring " + Math.max(1, game.wave)
-      : cave ? cave.plan.name
+    trialReadout.hidden = ring ? !trialReadout.textContent : !inside && !cave;
+    waveLabel.textContent = cave ? cave.plan.name
       : inside ? inside.plan.shortName
       : game.mode === "exploration" ? "Explore" : "Wave " + Math.max(1, game.wave);
     const level = getCharacterLevel();
-    waveLabel.hidden = game.mode === "exploration" && !localPlayerInArenaActivity() && !cave && !inside;
+    waveLabel.hidden = game.mode === "exploration" && !cave && !inside;
     levelText.textContent = level;
     xpReadout.hidden = game.mode !== "exploration";
-    kitReadout.hidden = game.mode !== "exploration";
+    kitReadout.hidden = game.mode !== "exploration" || isPlayerMounted();
     updatePotionInventoryUi();
     const tuning = combatTuningFor();
     if (game.mode === "exploration") {
@@ -21133,7 +21393,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     utilityIcon.classList.toggle("queued", player.queuedSkill === "utility");
     payoffIcon.classList.toggle("queued", player.queuedSkill === "payoff");
     const onFoot = !isPlayerMounted();
-    attackIcon.classList.toggle("active", player.draw?.kind === "arrow" || player.attacking && (player.attackKind === "slash" || player.attackKind === "lightning" || player.attackKind === "arrow" || player.attackKind === "thrust"));
+    attackIcon.classList.toggle("active", player.draw?.kind === "arrow" || player.attacking && ["ram","slash","lightning","arrow","thrust"].includes(player.attackKind));
     blockIcon.classList.toggle("active", wizard ? player.attacking && player.attackKind === "burst" : ranger ? player.rollTimer > 0 : sentinel ? player.attacking && player.attackKind === "shove" : player.blocking);
     blockIcon.classList.toggle("ready", onFoot && ((wizard && hasAbility("burst") && !player.attacking && player.secondaryCooldown <= 0 && player.mana >= tuning.burstManaCost)
       || (ranger && hasAbility("roll") && player.secondaryCooldown <= 0 && player.mana >= tuning.rollFocusCost)
@@ -21252,6 +21512,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (!document.hidden || !online.connected || !simulationActive()) return;
         const dt = Math.min(clock.getDelta(), .15);
         updateDayNightClock();
+        advanceTrialClock(dt);
         stepCombat(dt);
         if (game.mode === "exploration") updateDelves(dt);
         updateOnline(dt);
@@ -21259,9 +21520,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function tick() {
-    const frameStartedAt = networkDebug.visible ? performance.now() : 0;
+  function tick(now = performance.now()) {
     requestAnimationFrame(tick);
+    const active = game.state !== "menu" && !sessionLoad.active;
+    if (!frameDue(now, active ? graphics.fpsLimit : 0)) return;
+    const frameStartedAt = networkDebug.visible || graphics.showFps ? performance.now() : 0;
     // Use bounded substeps to keep attacks responsive at low frame rates.
     // Bound catch-up to avoid skipping telegraphs after a suspended tab.
     const dt = Math.min(clock.getDelta(), 0.1);
@@ -21285,6 +21548,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     handheldInput?.update();
     updateHandheldVisibility();
 
+    advanceTrialClock(dt);
     syncBell();
     if (game.state === "playing") {
       if (game.arenaGroup.visible && !quietMotion.checked) game.crowd.update(dt, game.kills, game.wave);
@@ -21390,7 +21654,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (signs.active && localPlayerInSharedActivity()) signs.close(false);
     if (visit.active && localPlayerInSharedActivity()) leaveInterior(false);
     if (visit.active) {
+      const start = frameStartedAt ? performance.now() : 0;
       visit.tick(dt, camera.aspect, quietMotion.checked, padLabels ? padInput.indoor : null, padLabels);
+      if (frameStartedAt) recordFramePerformance(frameStartedAt, performance.now() - start);
       return;
     }
     const renderStartedAt = frameStartedAt ? performance.now() : 0;
@@ -21416,7 +21682,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     stampShadows(game,player,online,game.explorationGroup?.visible ? explorationGroundWorldY : null);
     brush.draw(camera);
     let equipment;
-    if (eyeView && (!sky?.air || sky.air.foot) && !game.exploration.horse?.vault) {
+    if (eyeView && !mount && (!sky?.air || sky.air.foot) && !game.exploration.horse?.vault) {
       hands ??= createFirstPersonHands({ materials, makeBox, makeCylinder, makeCone, buildWeaponModel });
       hands.update(player, equippedWeapon(), camera.aspect, game.state === "playing" ? dt : 0,
         sceneryTime, quietMotion.checked);
@@ -21424,7 +21690,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const hideValley=game.explorationGroup?.visible && sky?.air?.y>=cloudLine && !sky.air.rising;
     if (hideValley) game.explorationGroup.visible=false;
-    printScene(scene, camera, economyMode.checked, equipment);
+    printScene(scene, camera, !graphics.ink, equipment);
     if (hideValley) game.explorationGroup.visible=true;
     for (const group of foreground) group.visible = true;
     foreground.length = 0;
@@ -21453,12 +21719,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     handheldMode = true;
     document.documentElement.classList.add("handheld");
     document.exitPointerLock?.();
-    const sun = game.atmosphereLights?.sun;
-    if (sun && sun.shadow.mapSize.x !== 1024) {
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-      sun.shadow.mapSize.set(1024, 1024);
-    }
+    configureSun(game.atmosphereLights.sun);
     onResize();
     syncHandheldViewport();
     syncHandheldOrientation();
@@ -21507,8 +21768,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.state === "playing") openSessionMenu();
     closeHandheldJournal();
     closeHelpPanel();
-    fullscreenHint.textContent = message;
-    fullscreenHint.hidden = false;
+    const hint = settings.dialog.open ? document.getElementById("settingsFullscreenHint") : fullscreenHint;
+    hint.textContent = message;
+    hint.hidden = false;
   }
 
   function handleFullscreenBlocked() {
@@ -21532,6 +21794,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       }
       fullscreenHint.hidden = true;
+      document.getElementById("settingsFullscreenHint").hidden = true;
     } catch {
       handleFullscreenBlocked();
     }
@@ -21548,7 +21811,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.queuedSkill = action;
       return;
     }
-    if (action === "kit") cycleEquippedWeapon();
+    if (/^weapon[1-5]$/.test(action)) useWeaponSlot(Number(action.at(-1)) - 1);
+    else if (action === "kit") cycleEquippedWeapon();
     else if (action === "mount") cycleActiveMount();
     else if (action === "ride") toggleHorseMount();
     else if (game.exploration.sky?.air && (action==="rise" || action==="dive")) {
@@ -21615,9 +21879,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (riseLabel.textContent !== rise) riseLabel.textContent = rise;
     const dodge = air?.foot && air.dodge > 0 ? (Math.ceil(air.dodge * 10) / 10).toFixed(1) : "";
     if (dodgeTimer.textContent !== dodge) dodgeTimer.textContent = dodge;
-    const activity = document.getElementById("handheldActivity");
-    setUiHidden(activity, !localPlayerInSharedActivity());
-    activity.textContent = waveLabel.textContent;
     if (!touchInteractButton.hidden) {
       const action = talkAction.textContent;
       const target = action === "Ride" || action === "Dismount" ? "" : talkTarget.textContent;
@@ -21685,6 +21946,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function closeHandheldJournal() {
     if (handheldJournal.hidden) return;
     if (gearBook.contains(previewCanvas)) marketPreview.close();
+    rewardOrigin = null;
     heroPage = null;
     for (const { node, parent, next } of journalHomes) parent.insertBefore(node, next?.parentNode === parent ? next : null);
     handheldJournal.hidden = true;
@@ -21713,7 +21975,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const phase = game.menuPhase, client = online.client;
     const fresh = phase === "soloSetup";
     const trials = phase === "trialSetup";
-    if (fresh && savedActiveGame() && !confirmReplace.checked) return;
+    if (!mayStartJourney(phase)) return;
     if (online.role && !online.connected) {
       updateOnlineStatus("Waiting for connection");
       return;
@@ -21731,11 +21993,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         : online.role === "join" ? "Joining your party…" : "Preparing your journey…",
       quiet: quietMotion.checked,
       build() {
-        if (game.menuPhase !== phase || online.client !== client || (online.role && !online.connected) || handheldIsPortrait()) {
+        if (game.menuPhase !== phase || online.client !== client || (online.role && !online.connected) ||
+            handheldIsPortrait() || !mayStartJourney(phase)) {
           document.exitPointerLock?.();
           return false;
         }
-        if (fresh) resetLocalProgression();
+        if (fresh && LOCAL_GOD_MODE) resetLocalProgression();
         game.pausedFromPlay = false;
         resetGame();
         if (trials) startCrownringArenaActivity();
@@ -21867,7 +22130,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       shortcut.hidden = active && !padLabels.Map;
       shortcut.querySelector("kbd").textContent = padLabels?.Map || "M";
       document.getElementById("journalShortcut").textContent = padLabels?.View || "Tab";
-      document.querySelector(".potion-inventory-head strong").textContent = active ? "↑" : "1";
+      document.querySelector(".potion-inventory-head strong").textContent = active ? "↑" : "H";
       setPromptText(document.getElementById("benchDialogHint"), active
         ? "D-pad Choose · " + padLabels.A + " Brew · " + padLabels.B + " Leave"
         : "W/S select · Enter brew · Esc close");
@@ -21970,7 +22233,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     window.addEventListener("pointerdown", unlockAudio, { once: true });
     window.addEventListener("keydown", unlockAudio, { once: true });
     window.addEventListener("keydown", event => {
-      if (sessionLoad.active || padMenu.editing) return;
+      if (sessionLoad.active || padMenu.editing || settings.dialog.open) return;
       if (chat.open) {
         // Chat input is focused: let it own the keyboard so typing never
         // moves, attacks, or triggers abilities. The input's own listener
@@ -22058,7 +22321,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (event.code === "KeyY") {
           event.preventDefault();
           endCrownringArenaActivity("yield");
-        } else if (/^Digit[123]$/.test(event.code)) {
+        } else if (!sigilChoice.hidden && /^Digit[123]$/.test(event.code)) {
           event.preventDefault();
           sigilCards.children[Number(event.code.at(-1)) - 1]?.click();
         }
@@ -22217,6 +22480,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
 
+    window.addEventListener("wheel", event => {
+      // Pointer lock sends wheel events to body. Menus and browser zoom keep their own scrolling.
+      if (event.target !== renderer.domElement && event.target !== document.body) return;
+      if (firstPersonMode.checked || player.passage || !canUseHandheldControls() ||
+          !helpPanel.hidden || !journeyTutorial.hidden || document.querySelector("dialog[open]")) return;
+      cameraDistance.wheel(event);
+    }, {passive:false});
+
     window.addEventListener("mousemove", event => {
       if (chat.open || atBell() || padLabels) return;
       if (document.pointerLockElement === document.body) {
@@ -22312,9 +22583,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       setPlayerCharacter(savedActiveGame()?.character || "knight", true);
       setMenuPhase("trialSetup");
     });
+    keepSigil.addEventListener("click", () => ringBell(game.exploration.arenaActivity.sigils.at(-1)));
     redraw.addEventListener("click", () => {
       const ring = game.exploration.arenaActivity;
-      if (!atBell() || isJoinedClient() || ring.redraws <= 0 || ring.redrawn) return;
+      if (!atBell() || isJoinedClient() || ring.nextWaveIn > 0 || ring.redraws <= 0 || ring.redrawn) return;
       ring.redraws--;
       ring.redrawn = true;
       playSfx("redraw", 0.8);
@@ -22332,7 +22604,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     document.getElementById("bankTrial").addEventListener("click", () => {
       if (atBell()) endCrownringArenaActivity("yield");
     });
-    startSessionButton.addEventListener("click", startSoloSetup);
+    startSessionButton.addEventListener("click", () => startSoloSetup());
     confirmReplace.addEventListener("change", updateSessionMenu);
     window.addEventListener("online", updateSessionMenu);
     window.addEventListener("offline", updateSessionMenu);
@@ -22341,11 +22613,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     lookSpeed.addEventListener("input", () => {
       updateLookSpeed();
       writeSetting("ironhold-look", lookSpeed.value);
-    });
-    economyMode.addEventListener("change", () => {
-      writeSetting("ironhold-economy", economyMode.checked);
-      renderer.shadowMap.enabled = !economyMode.checked;
-      onResize();
     });
     resumeGameButton.addEventListener("click", resumeSavedGameFlow);
     joinSessionButton.addEventListener("click", startJoinSessionFlow);
@@ -22407,10 +22674,29 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function onResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(renderPixelRatio());
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    resizeRenderer();
+    settings.showResolution();
   }
 
+  function applyGraphics(previous) {
+    if (graphics.scale !== previous.scale) resizeRenderer();
+    if (graphics.shadows !== previous.shadows) configureSun(game.atmosphereLights.sun);
+    printScene.configure(graphics);
+    createMaterialDetailTexture.setFiltering(graphics.filter);
+    renderer.toneMappingExposure = 1.05 * graphics.brightness / 100;
+    if (graphics.fov !== previous.fov || graphics.distance !== previous.distance) {
+      sightPitchOffset = sightOffset(graphics.fov);
+      camera.far = graphics.distance;
+      setPerspective(camera, reticleEl, eyeView, graphics.fov);
+    }
+    if (graphics.showFps !== previous.showFps) {
+      framePerformance.start = framePerformance.frames = framePerformance.cpuTotal = framePerformance.renderTotal = 0;
+      frameRate.textContent = "";
+      frameRate.hidden = !graphics.showFps;
+    }
+  }
+
+  frameRate.hidden = !graphics.showFps;
   setupLighting();
   setupArena();
   game.ringBounds = indexScenery(game.arenaGroup);
@@ -22430,28 +22716,34 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   setMenuPhase("landing");
   setupInput();
   if (!LOCAL_GOD_MODE) {
-    document.getElementById("saveAccount").hidden = false;
     saveMenu = setupSaveMenu({
       checkpoint: saveProgress,
-      guest: () => readSetting(saveKey) ? loadProgression() : null,
+      guest: () => guestCheckpoint() ? loadProgression() : null,
+      guestCheckpoint,
+      eraseGuest(expected) {
+        if (guestCheckpoint() !== expected) return false;
+        // Preserve the migration marker so Fable's separate save cannot be imported again.
+        localStorage.setItem(saveKey, "null");
+        return true;
+      },
       fresh: defaultProgression,
+      update() {
+        if (game.state === "menu" && saveMenu) updateSessionMenu();
+      },
       canApply: () => !sessionLoad.active && game.menuPhase === "landing" && !sessionIsActive() && !roomIsOpen(),
       apply(save) {
         progression = normalizeProgression(save);
         setPlayerCharacter(savedActiveGame()?.character || "knight", true);
         updateSessionMenu();
       },
-      describe(save) {
-        const id = characterKey(save.activeGame?.character);
-        const done = Object.values(save.exploration.quests || {}).filter(q => q?.state === "done").length;
-        return characterDisplayName(id) + " Lv " + levelFromXp(save.characters[id].xp) + " · " + done + " quests";
-      },
+      describe: describeSave,
       hint(text, warning) {
         saveHint.textContent = text;
         saveHint.hidden = !warning;
         if (game.state === "paused") updatePause();
       }
     });
+    updateSessionMenu();
   }
   window.addEventListener("resize", onResize);
   window.addEventListener("beforeunload", saveProgress);

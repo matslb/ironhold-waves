@@ -1,5 +1,7 @@
 export const TAU = Math.PI * 2;
 export const arenaRadius = 25;
+export const SIGIL_WAVES = 5;
+export const WAVE_COUNTDOWN = 5;
 
 // A full valley day lasts twelve minutes of active play. New rooms begin
 // in daylight; the host shares the transient phase through world snapshots.
@@ -21,7 +23,8 @@ export const ROADWARDEN_TACK_QUEST_ID = "roadwardenTack";
 export const EXPLORATION_NPC_UPDATE_DISTANCE_SQ = 70 * 70;
 export const EXPLORATION_NPC_VISIBLE_DISTANCE_SQ = 145 * 145;
 export const EXPLORATION_ITEM_VISIBLE_DISTANCE_SQ = 92 * 92;
-export const EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ = 85 * 85;
+export const ENEMY_CUE_DISTANCE_SQ = 40 * 40;
+export const EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ = 50 * 50;
 export const EXPLORATION_ENEMY_SEPARATION_DISTANCE = 46;
 
 // Global tuning knob applied to every enemy's base speed at spawn. Bumping this
@@ -38,9 +41,9 @@ export const PLAYER_REGEN_RATE = 1.8;
 export const PLAYER_REGEN_THREAT_RADIUS = 18;
 export const POTION_INVENTORY_CAPACITY = 3;
 export const POTION_SLOT_UNLOCK_LEVELS = [2, 11, 21];
-// Gatherable valley herbs: personal counted material capped low so the pouch
-// stays a light first inventory boundary instead of loot spam.
-export const HERB_POUCH_CAP = 9;
+export function herbSlotsForLevel(level) {
+  return 10 + Math.floor(level / 5);
+}
 // A wizard Healing Draught must sit on the ground this long before a
 // full-health player may pocket it, so the caster cannot vacuum a support
 // drop back up the moment it lands.

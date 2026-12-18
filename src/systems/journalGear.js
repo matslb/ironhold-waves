@@ -1,12 +1,13 @@
+import { comparedValue, weaponHighlights } from "./weaponHighlights.js";
 import { setPromptText } from "./gamepadPrompts.js";
 import { actionIcons } from "../content/help.js?v=20261216-duel";
 import { abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, trainingFor } from "../content/rpg.js?v=20261216-duel";
-import { runDistance } from "./mountedCombat.js";
+import { unguardedRamDamage, runDistance } from "./mountedCombat.js";
 import { marketIcon } from "./marketView.js";
-import { kitColors } from "../content/marketKits.js";
 
 // Small engraved silhouettes use the same 32-unit grid as the action icons.
 const engravings = {
+  tack:"M6 4h6v5l-2 1c-3 8 0 13 6 13s9-5 6-13l-2-1V4h6c7 12 3 25-10 25S-1 16 6 4ZM6 14h1m18 0h1M8 21h1m14 0h1m-8 5h.1",
   horse:"M7 29q-1-8 5-13l-6 3-3-4 6-8 1-5 4 4 5-3-1 5q10 4 10 21zM17 8q7 7 2 15l5 6M6 12l5 4m0-6h1M6 25h14",
   drake:"M6 29q7-8 9-13L4 19l-2-4 7-6-3-6 8 4 8-5-3 7 10-2-6 7 6 2-5 4 4 8zM11 11l3 1m6 0-3 9 6 7M5 15l1-1",
   courser:"M12 29q7-10 2-14L3 17q1-7 8-9L7 3l10 3 9-3-4 7q7 10 4 19zM9 10l5 5m2-5h2m4 5-4 8 6-2-5 6",
@@ -21,26 +22,6 @@ const engravings = {
   bracers: "M5 7l5-4 14 3 2 5-4 14-6 4-8-4L5 7zm1 3 19 3M8 21l14 2M16 12l3 5-4 4-3-5z",
   tide: "M10 4h12l7 23-7-2-6 3-6-3-7 2L10 4zm0 0q6 8 12 0M9 19q3-4 7 0t7 0M15 9l-3 4 4 3 4-3-3-4",
   sun: "M6 4h13v11l6 4 4 2v6H4v-7l3-5zM7 9h12M5 23h23M13 11l-3 4 3 3 3-3z",
-  knight_rimeguard_falchion: "M8 19Q17 12 19 4l10-2-3 10-13 11M4 16l12 12M11 21l-6 6m-2-2 4 4M13 18l9-9",
-  wizard_rimeglass_staff: "M4 28l13-13m-5-5q1 9 10 10M18 8l10-4-4 10-6 1zM16 16l-2-12m2 12 12 2M6 23l3 3",
-  ranger_snowfin_bow: "M4 4q12 3 15 8l7 1-2 4q2 2 4 11L4 4zm7 2-2 4m14 13 4-2M4 28 23 9l-5 1m5-1-1 5",
-  sentinel_glacier_trident: "M4 28l16-16m-7 0 4-7-2 7 5 5 7-2-7 4-8-8zM17 15 29 3M21 9l7-6-5 8",
-  knight_arming_sword: "M9 19 23 5l5-1-1 5-14 14M6 16l10 10M11 21l-6 6m-2-2 4 4M13 19l9-9",
-  knight_roadwarden_blade: "M9 19 26 3h3v3L13 23M4 15l4 3 1 3 3 1 5 6M10 22l-5 5m-2-2 4 4M15 16l9-9",
-  knight_crownring_maul: "M4 26l13-13 2 2L6 28zM9 8l5-5 15 15-5 5zM12 11l5-5m4 14 5-5M18 11l3 3",
-  knight_briarfall_hookblade: "M9 19 23 5l6-2-2 9-7 1 1 5-8 5M7 16l9 9M11 21l-6 6m-2-2 4 4M13 19l6-6",
-  wizard_oak_staff: "M4 28 18 14M14 11q1 7 8 7l6-7-2-6-6-1-4 5 5 4 2-4M6 23l3 3",
-  wizard_wayfinder_focus: "M4 28 17 15m-4-5 4 5 5 4M13 10 26 4l2 2-6 13M17 15l6-6M6 23l3 3",
-  wizard_briar_focus: "M4 28 17 15M16 16c-5-1-5-6-3-11l2 6 5 1 1 5 6 2c-5 2-10 2-11-3ZM20 8l7-4-3 7zM7 22l3 3",
-  wizard_stormcall_rod: "M4 28 16 16M12 12l8 8M20 3l-4 9 5-1-2 5 10-10-6 1 2-4zM6 23l3 3",
-  ranger_ash_bow: "M5 6q17-1 21 20L5 6ZM5 27 24 8m-5 1 5-1-1 5M4 23l5 5",
-  ranger_roadwarden_bow: "M4 5q11-1 17 6t6 16L4 5ZM11 3l-1 5m13 14 5-1M5 27 24 8m-5 1 5-1-1 5M4 23l5 5",
-  ranger_crownring_recurve: "M3 9l3-5 10 3 9 9 3 10-5 3M6 4l22 22M5 27 24 8m-6 1 6-1-1 6M4 23l5 5",
-  ranger_briarstring_bow: "M5 5q12 0 13 6l5-1-1 5q6 3 5 12L5 5ZM5 27 24 8m-4 0h4v4M4 23l5 5",
-  sentinel_ironshod_halberd: "M4 28 26 6m-7 3 9-5-5 9M14 13l-3-6 7 3m3 3 6 3-10 9 1-9M6 23l3 3",
-  sentinel_roadwarden_glaive: "M4 28 17 15M14 15Q13 4 28 4l-5 9-6 4zM17 12l6-5M6 23l3 3",
-  sentinel_briarfall_bill: "M4 28 23 9l5-5-3 8q4 7-7 8l4-5-5-1M16 10l6 6M6 23l3 3",
-  sentinel_crownring_partisan: "M4 28 15 17M14 10l2 6 6 2M16 15l3-7 9-4-4 9-7 3M16 16l7-7M6 23l3 3"
 };
 
 function element(tag, className, text) {
@@ -70,10 +51,9 @@ function button(className, text, choose) {
   return b;
 }
 
-function heading(parent, title, link, action) {
+function heading(parent, title) {
   const row = element("div", "gear-heading");
   row.append(element("h3", "", title));
-  if (link) row.append(button("gear-link", link + " ›", action));
   parent.append(row);
 }
 
@@ -82,11 +62,19 @@ function note(parent, text) {
 }
 
 function iconFor(item) {
-  const mark = item.affix || item.marketIcon;
-  const icon = mark ? marketIcon(mark) : engraving(item.id);
-  const color = item.affix ? kitColors[item.affix] : item.color;
+  const icon = item.marketIcon ? marketIcon(item.marketIcon) : engraving(item.id);
+  const color = item.color;
   if (color) icon.style.stroke = "#" + color.toString(16).padStart(6, "0");
   return icon;
+}
+
+function itemCopy(item) {
+  const copy = element("span", "gear-copy");
+  const name = element("strong", "", item.name);
+  if (item.ramDamage) name.append(element("b", "mount-damage", item.ramDamage + " ram damage"));
+  copy.append(name, element("span", "", item.summary));
+  if (item.detail) copy.append(element("small", "", item.detail));
+  return copy;
 }
 
 function itemButton(item, active, action, select, blocked) {
@@ -97,11 +85,8 @@ function itemButton(item, active, action, select, blocked) {
   if (active) row.setAttribute("aria-disabled", "true");
   else if (blocked || item.disabled) row.disabled = true;
   else row.addEventListener("click", () => select(item.id));
-  const copy = element("span", "gear-copy");
-  copy.append(element("strong", "", item.name), element("span", "", item.summary));
-  if (item.detail) copy.append(element("small", "", item.detail));
   const label = !active && blocked && !item.disabled ? "Unavailable" : action;
-  row.append(iconFor(item), copy, element("span", "gear-action", label));
+  row.append(iconFor(item), itemCopy(item), element("span", "gear-action", label));
   return row;
 }
 
@@ -126,6 +111,11 @@ export function journalVitals(player) {
 }
 
 export function updateJournalVitals(root, player) {
+  const health = root.querySelector(".pouch-health");
+  if (health) {
+    const text = Math.max(0, Math.ceil(player.health)) + " / " + player.maxHealth + " HP";
+    if (health.textContent !== text) health.textContent = text;
+  }
   const stats = root.querySelector(".gear-stats");
   if (!stats) return;
   const values = journalVitals(player);
@@ -169,50 +159,183 @@ function skillIcon(id) {
   return mark;
 }
 
-function loadout(left, right, data) {
-  const { apparel, worn, outfits, outfit, stable, activeMount, companions, companion,
-    next, kits, equipped, blocked, equip, go, skills } = data;
-  profile(left, data);
-  note(left, next && "Next · " + next);
-  const find = (list, id) => list.find(item => item.id === id);
-  if (apparel.length) slot(left, "Apparel", find(apparel, worn), "Select apparel", () => go("attire"));
-  slot(left, "Outfit", find(outfits, outfit), "House colors", () => go("attire", "outfits"));
-  slot(left, "Mount", find(stable, activeMount), "Find a mount", () => go("mounts"));
-  slot(left, "Familiar", find(companions, companion), "Traveling alone", () => go("familiars"));
+function weaponTraits(item) {
+  if (!item.effect) {
+    const traits = element("div", "weapon-traits");
+    for (const trait of item.summary.split(" · ")) traits.append(element("span", "", trait));
+    return traits;
+  }
+  const { affix, name, total } = item.effect;
+  const effect = element("div", "weapon-effect");
+  effect.dataset.affix = affix;
+  const copy = element("div", "effect-copy");
+  const heading = element("div", "effect-heading");
+  heading.append(element("strong", "", name));
+  if (total) heading.append(element("b", "effect-total", total));
+  copy.append(heading, element("span", "", item.summary));
+  effect.append(marketIcon(affix), copy);
+  return effect;
+}
 
-  heading(right, "Equipped weapon");
-  const alternatives = kits.filter(item => item.id !== equipped);
-  const current = itemButton(find(kits, equipped), true, alternatives.length ? "Change" : "Equipped");
-  right.append(current);
-  if (alternatives.length) {
-    const list = element("div", "gear-alternatives");
-    list.id = "otherWeapons";
-    list.hidden = true;
-    current.removeAttribute("aria-disabled");
-    current.removeAttribute("aria-pressed");
-    current.setAttribute("aria-controls", list.id);
-    current.setAttribute("aria-expanded", "false");
-    current.addEventListener("click", () => {
-      list.hidden = !list.hidden;
-      current.setAttribute("aria-expanded", String(!list.hidden));
-      current.lastElementChild.textContent = list.hidden ? "Change" : "Close";
+function weaponShortcuts(data) {
+  const names = new Map(data.kits.map(kit => [kit.id, kit.name]));
+  let slots = data.weaponSlots;
+  let selected;
+  const root = element("section", "weapon-shortcuts");
+  const title = element("div", "shortcut-title");
+  title.append(element("strong", "", "Weapon shortcuts"),
+    element("span", "shortcut-keyboard", "1–5 to equip · G to cycle"),
+    element("span", "shortcut-pad", "D-pad ← cycles assigned weapons"));
+  const hint = element("p", "");
+  hint.setAttribute("role", "status");
+  const row = element("div", "shortcut-row");
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Weapon shortcuts");
+  const keys = slots.map((_, index) => {
+    const key = button("weapon-key", "", () => {
+      slots = data.assignSlot(index, selected.id);
+      update(selected);
     });
-    for (const item of alternatives) list.append(itemButton(item, false, "Equip", equip, blocked));
-    right.append(list);
+    key.append(element("kbd", "", String(index + 1)), element("span", ""));
+    row.append(key);
+    return key;
+  });
+  root.append(title, hint, row);
+  function update(item) {
+    selected = item;
+    const previous = slots.indexOf(item.id);
+    hint.textContent = previous < 0 ? "Choose a slot below for " + item.name + "."
+      : "Select the highlighted slot to clear it or another slot to move " + item.name + ".";
+    keys.forEach((key, index) => {
+      const name = names.get(slots[index]);
+      const action = index === previous ? "Clear " + item.name
+        : !name ? "Assign " + item.name
+        : previous < 0 ? "Replace " + name + " with " + item.name
+        : "Swap " + name + " and " + item.name;
+      key.title = action;
+      key.setAttribute("aria-label", "Slot " + (index + 1) + ". " + action);
+      key.setAttribute("aria-pressed", String(index === previous));
+      key.querySelector("span").textContent = name || "Empty";
+      key.classList.toggle("empty", !name);
+    });
   }
-  note(right, blocked || (!alternatives.length ? "Find weapons in chests, complete quests or visit a merchant." : ""));
-  heading(right, "Skill bar", "View skills", () => go("skills"));
-  const bar = element("div", "gear-bar");
-  for (const [index, skill] of skills.entries()) {
-    const key = button("gear-shortcut", "", () => go("skills", skill.id));
-    key.title = abilityDisplayNames[skill.id];
-    key.classList.toggle("is-locked", skill.locked);
-    key.append(skillIcon(skill.id), element("strong", "", data.guide.abilities[index].touch), element("span", "", skill.locked ? "Lv " + abilityUnlockLevels[skill.id] : skill.control));
-    if (!skill.locked) key.lastElementChild.dataset.binding = index;
-    bar.append(key);
+  return { root, update };
+}
+
+function weaponPanel(panel, item, equipped, blocked, equip) {
+  const active = item.id === equipped.id;
+  const header = element("div", "weapon-header");
+  const title = element("div", "weapon-title");
+  const origin = element("div", "weapon-origin");
+  origin.append(element("strong", "", "Weapon Lv " + item.level), element("span", "", item.source));
+  title.append(origin, element("h3", "", item.name));
+  header.append(title);
+  if (active) {
+    header.append(element("span", "weapon-equipped", "✓ Equipped"));
+  } else {
+    const use = button("weapon-equip", "Equip", () => equip(item.id));
+    use.disabled = !!blocked;
+    use.setAttribute("aria-label", "Equip " + item.name);
+    header.append(use);
   }
-  right.append(bar);
-  note(right, data.guide.lesson);
+  const upgrade = element("div", "weapon-upgrade");
+  if (item.upgrade) {
+    upgrade.append(element("strong", "", item.trained ? "Upgrade active" : "Upgrade at hero Lv " + item.upgrade.level),
+      element("span", "", item.upgrade.summary));
+  } else upgrade.hidden = true;
+
+  const info = element("details", "weapon-info");
+  info.open = !!panel.querySelector(".weapon-info")?.open;
+  info.append(element("summary", "", "Stats & trait guide"));
+  if (item.detail) note(info, item.detail);
+  if (item.traitGuide) note(info, item.traitGuide);
+  if (!active) note(info, "Comparing " + equipped.name + " → " + item.name + " with your current gear and perks.");
+  for (const [i, row] of item.rows.entries()) {
+    const before = equipped.rows[i];
+    if (i >= 3 && !row.relevant && !before.relevant && row.value === before.value) continue;
+    const line = element("div", "weapon-explanation");
+    const values = element("div", "weapon-values");
+    if (row.value !== before.value) values.append(element("span", "", before.value + " → "));
+    values.append(comparedValue("b", row, before));
+    line.append(element("strong", "", row.name), values, element("span", "", row.hint));
+    info.append(line);
+  }
+  note(info, "Weapon level shows progression. You can equip any weapon you own. Stats include active upgrades.");
+  info.addEventListener("toggle", () => {
+    if (info.open && info.firstElementChild === document.activeElement) {
+      info.querySelector(".weapon-explanation").scrollIntoView({block:"nearest"});
+    }
+  });
+  panel.replaceChildren(header, weaponTraits(item), weaponHighlights(item, equipped), upgrade, info);
+  if (blocked) note(panel, blocked);
+}
+
+function armory(left, right, data) {
+  const { kits, equipped, blocked, equip } = data;
+  const shortcuts = weaponShortcuts(data);
+  const current = kits.find(k => k.id === equipped);
+  const gallery = element("div", "weapon-gallery");
+  const stage = element("div", "gear-stage");
+  const strip = element("div", "weapon-strip");
+  strip.setAttribute("role", "group");
+  strip.setAttribute("aria-label", "Preview owned weapons");
+  const panel = element("div", "weapon-panel");
+  panel.setAttribute("aria-live", "polite");
+  let selected;
+  function inspect(item) {
+    if (selected === item) return;
+    selected = item;
+    const canvas = data.preview(item.id, "Kits");
+    canvas.setAttribute("aria-label", item.name + " preview");
+    stage.replaceChildren(canvas, element("span", "gear-turn", data.pad ? "Right stick to turn" : "Drag to turn"));
+    for (const tile of strip.children) tile.setAttribute("aria-pressed", String(tile.dataset.kit === item.id));
+    weaponPanel(panel, item, current, blocked, equip);
+    shortcuts.update(item);
+  }
+  const sorted = kits.slice().sort((a,b) => a.level - b.level || a.name.localeCompare(b.name));
+  for (const item of sorted) {
+    const tile = button("weapon-tile", "", () => inspect(item));
+    tile.dataset.kit = item.id;
+    tile.title = item.name + " · Weapon Lv " + item.level + (item === current ? " · Equipped" : "");
+    tile.setAttribute("aria-label", "Preview " + tile.title);
+    tile.append(data.thumbnail(item.id), element("span", "", item.name), element("small", "", "Lv " + item.level));
+    if (item === current) tile.append(element("b", "", "✓"));
+    strip.append(tile);
+  }
+  const rack = element("div", "weapon-rack");
+  function arrow(direction) {
+    const key = button("weapon-arrow", direction < 0 ? "‹" : "›", () => {
+      const index = (sorted.indexOf(selected) + direction + sorted.length) % sorted.length;
+      inspect(sorted[index]);
+      strip.children[index].scrollIntoView({block:"nearest", inline:"center"});
+    });
+    key.setAttribute("aria-label", direction < 0 ? "Previous weapon" : "Next weapon");
+    return key;
+  }
+  if (kits.length > 1) rack.append(arrow(-1), strip, arrow(1));
+  else rack.append(strip);
+  gallery.append(stage, rack);
+  left.append(gallery);
+  right.append(panel, shortcuts.root);
+  inspect(kits.find(item => item.id === data.inspected) || current);
+}
+
+function apparelList(panel, { apparel, worn, equip, blocked }, preview) {
+  heading(panel, "Apparel");
+  if (preview) note(panel, blocked || (apparel.length
+    ? "Wear one piece per hero for its bonus."
+    : "Find apparel in dungeon chests or visit a merchant."));
+  for (const item of apparel) {
+    const active = item.id === worn;
+    const row = itemButton(item, active, active ? "Worn" : "Wear", equip, blocked);
+    panel.append(row);
+    if (active && preview) equippedSlot(preview, "Apparel", item, row);
+  }
+}
+
+function loadout(left, right, data) {
+  armory(left, right, data);
+  if (data.apparel.length) apparelList(right, data);
 }
 
 function training(left, right, data) {
@@ -228,7 +351,7 @@ function training(left, right, data) {
     left.append(row);
   }
   heading(right, guide.name + " skills");
-  for (const [index, {id, hint, control, locked, cost, cooldown}] of skills.entries()) {
+  for (const [index, {id, hint, control, locked, cost, cooldown, damage}] of skills.entries()) {
     const entry = element("details", "gear-skill");
     entry.dataset.skill = id;
     entry.classList.toggle("is-locked", locked);
@@ -242,6 +365,16 @@ function training(left, right, data) {
     summary.append(skillIcon(id), copy, element("kbd", "", control));
     summary.lastElementChild.dataset.binding = index;
     entry.append(summary);
+    if (damage.length) {
+      const row = element("div", "skill-damage");
+      row.append(element("span", "", "Damage"));
+      for (const [label, value] of damage) {
+        const stat = element("span", "", label);
+        stat.append(element("strong", "", String(value)));
+        row.append(stat);
+      }
+      entry.append(row);
+    }
     note(entry, abilityDescriptions[id]);
     right.append(entry);
   }
@@ -266,13 +399,27 @@ function buffs(left, right, data) {
   const live = element("div", "gear-active");
   left.append(live);
   updateJournalEffects(left, data.active);
-  heading(right, "Equipment bonuses", "Loadout", () => data.go("gear"));
+  heading(right, "Equipment bonuses");
   for (const entry of data.bonuses) effect(right, entry.label, entry.value);
   if (!data.bonuses.length) note(right, "Equip weapons or apparel with bonuses to see their effects here.");
   heading(right, "Perks & boons");
   for (const perk of data.perks) effect(right, perk.name + " · Rank " + perk.rank, perk.summary);
   for (const entry of data.boons) effect(right, entry.label, entry.value);
-  if (!data.perks.length && !data.boons.length) note(right, "Finish quests and clear dungeons to earn lasting bonuses.");
+  if (data.questSources?.length) {
+    const sources = element("details", "quest-sources");
+    sources.append(element("summary", "", "Bonuses by quest"));
+    for (const {id, title, bonus} of data.questSources) {
+      const row = element("div", "quest-source");
+      row.dataset.reward = id;
+      if (data.inspected === id) {
+        row.classList.toggle("is-inspected", true);
+        sources.open = true;
+      }
+      row.append(element("strong", "", title), element("span", "", bonus));
+      sources.append(row);
+    }
+    right.append(sources);
+  } else if (!data.perks.length && !data.boons.length) note(right, "Finish quests and clear dungeons to earn lasting bonuses.");
 }
 
 // Share the preview canvas and its rotation controls between equipment pages.
@@ -293,19 +440,10 @@ function equippedSlot(left, label, item, row) {
 }
 
 function attire(left, right, data) {
-  const { apparel, worn, outfits, outfit, blocked, equip, dress } = data;
+  const { outfits, outfit, blocked, dress } = data;
   const current = outfits.find(o => o.id === outfit);
   if (current) showcase(left, data, current, "Outfits");
-  heading(right, "Apparel");
-  note(right, blocked || (apparel.length
-    ? "Wear one piece per hero for its bonus."
-    : "Find apparel in dungeon chests or visit a merchant."));
-  for (const item of apparel) {
-    const active = item.id === worn;
-    const row = itemButton(item, active, active ? "Worn" : "Wear", equip, blocked);
-    right.append(row);
-    if (active) equippedSlot(left, "Apparel", item, row);
-  }
+  apparelList(right, data, left);
   heading(right, "Outfits");
   note(right, "Colors are shared by all heroes and leave stats unchanged.");
   for (const item of outfits) {
@@ -332,11 +470,22 @@ function mounts(left, right, data) {
     note(left, "Visit Rowan in East Meadow and complete his quest to earn a horse.");
   }
   heading(right, "Mounts · " + owned.length + " / " + stable.length);
-  note(right, mountBlocked || "Gallop " + runDistance + " m to charge a strike.");
+  note(right, mountBlocked || "Gallop " + runDistance + " m to ram one foe. Damage shown is for an unguarded hit.");
   for (const item of [...owned, ...stable.filter(m => m.disabled)]) {
     const active = item.id === activeMount;
     const action = active ? "Active" : item.disabled ? "Locked" : "Select";
-    right.append(itemButton(item, active, action, chooseMount, mountBlocked));
+    const row = { ...item, ramDamage:unguardedRamDamage(item.id) };
+    right.append(itemButton(row, active, action, chooseMount, mountBlocked));
+    // Tack stays on the horse when another mount is called. It has no swap action.
+    if (item.tack) {
+      const fitted = element("div", "mount-tack");
+      fitted.dataset.reward = item.tack.id;
+      const copy = element("span", "gear-copy");
+      copy.append(element("strong", "", item.tack.name),
+        element("span", "", item.tack.summary + " · " + item.tack.detail));
+      fitted.append(engraving("tack"), copy, element("span", "mount-fitted", "Equipped on Horse"));
+      right.append(fitted);
+    }
   }
   if (!current) return;
   for (const category of ["Coats", "Armor"]) {
@@ -353,22 +502,32 @@ function mounts(left, right, data) {
 
 function familiars(left, right, data) {
   const { companions, companion, call, blocked } = data;
-  const current = companions.find(c => c.id === companion);
-  const banner = element("div", "gear-emblem");
-  banner.append(iconFor(current || {id:"glowroot"}));
-  left.append(banner);
+  const rescued = companions.filter(c => c.owned);
+  const current = rescued.find(c => c.id === companion);
+  if (current) {
+    const banner = element("div", "gear-emblem");
+    banner.append(iconFor(current));
+    left.append(banner);
+  }
   heading(left, current?.name || "Traveling alone");
-  note(left, current ? current.summary : "Gather both fragments in a cavern, defeat its guardian and rescue a familiar at the last ladder.");
+  note(left, current ? current.summary : rescued.length ? "Choose a rescued familiar to travel with you."
+    : "Rescue a familiar on your travels to call it to your side.");
   if (current) {
     const dismiss = button("secondary", "Dismiss familiar", () => call("alone"));
     dismiss.disabled = !!blocked;
     left.append(dismiss);
   }
-  heading(right, "Familiars · " + companions.filter(c => c.owned).length + " / " + companions.length);
+  heading(right, "Familiars · " + rescued.length + " / " + companions.length);
   note(right, blocked || "One familiar can follow you at a time.");
   for (const pet of companions) {
+    if (!pet.owned) {
+      const row = element("div", "gear-kit");
+      row.append(iconFor(pet), itemCopy(pet));
+      right.append(row);
+      continue;
+    }
     const active = companion === pet.id;
-    const action = active ? "Following" : pet.owned ? "Call" : pet.tracked ? "Clear route" : pet.disabled ? "Locked" : "Route";
+    const action = active ? "Following" : "Call";
     right.append(itemButton(pet, active, action, call, blocked));
   }
 }
@@ -380,4 +539,17 @@ export function renderJournalGear(root, data) {
   const right = element("div", "gear-list");
   pages[root.id](left, right, data);
   root.replaceChildren(left, right);
+  if (root.id === "gearPage") {
+    if (data.potionInventory) {
+      // Reuse the HUD's live slots and drink actions, outside the equipment list.
+      const pouch = element("div", "gear-pouch");
+      const header = element("header");
+      header.append(element("h3", "", "Potion pouch"), element("span", "pouch-health"));
+      pouch.append(header, data.potionInventory);
+      root.append(pouch);
+      updateJournalVitals(pouch, data.player);
+    }
+    const selected = left.querySelector('[data-kit][aria-pressed="true"]');
+    if (selected) selected.parentElement.scrollLeft = selected.offsetLeft - (selected.parentElement.clientWidth - selected.offsetWidth) / 2;
+  }
 }

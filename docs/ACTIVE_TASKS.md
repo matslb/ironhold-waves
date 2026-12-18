@@ -25,7 +25,7 @@ Completion rules:
 
 - Exploration is the primary frame of the game.
 - Crownring trials use the same exploration save. Players can enter through Steward Bryn, a safe solo travel stop or the title shortcut.
-- The bell waits for a sigil choice or retirement. The host chooses for the team. A mid-wave withdrawal forfeits bonuses.
+- The host chooses one team sigil at entry and can keep or replace it every five waves. The countdown waits for that choice. A mid-wave withdrawal forfeits bonuses.
 - Fallen players rise in a churchyard. Visiting a settlement changes the valley checkpoint. A trial or dungeon uses the churchyard nearest its exit.
 - Arena rewards support Exploration with XP, supplies, future reputation, and unlock hooks. Keep exploration quest rewards distinct.
 - Model proportions should be normalized around the player as the scale anchor.
@@ -1051,7 +1051,7 @@ Task checklist:
 - [x] Tag arena enemies, projectiles, fireballs, effects, and potions with `activityType: "arena"` and `activityId`.
 - [x] Make arena cleanup remove only matching activity actors.
 - [x] Keep roaming Exploration mobs, quests, mounts, saves, and NPCs intact.
-- [x] Offer retirement, sigils and optional Blood oaths at each bell.
+- [x] Offer retirement and optional Blood oaths at each bell. Offer sigils every five waves.
 - [x] Add mid-wave yield behavior with reduced current-wave reward.
 - [x] On arena defeat, stop the activity, clear arena actors, restore the player at the infirmary, and continue Exploration.
 

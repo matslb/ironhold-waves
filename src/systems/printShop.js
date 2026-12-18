@@ -5,8 +5,8 @@ import { seededRandom } from "../core/math.js";
 // still be dyed independently without changing its UVs or its batch key.
 export function makePrintShop(renderer) {
   const papers = new Map();
-  const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  return function detail(seed, style, repeatX = 1, repeatY = 1) {
+  let anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  function detail(seed, style, repeatX = 1, repeatY = 1) {
     const id = [style, repeatX, repeatY].join(":");
     if (papers.has(id)) return papers.get(id);
     const canvas = document.createElement("canvas");
@@ -153,5 +153,14 @@ export function makePrintShop(renderer) {
     texture.anisotropy = anisotropy;
     papers.set(id, texture);
     return texture;
+  }
+  detail.setFiltering = value => {
+    if (value === anisotropy) return;
+    anisotropy = value;
+    for (const texture of papers.values()) {
+      texture.anisotropy = value;
+      texture.needsUpdate = true;
+    }
   };
+  return detail;
 }

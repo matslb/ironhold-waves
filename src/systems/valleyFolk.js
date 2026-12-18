@@ -23,6 +23,8 @@ const portraits = {
   "Edda Thorn": ["garland", "long", 4, "herbs", 0],
   "Quartermaster Pell": ["cap", "beard", 0, "tack", 2],
   "Watchkeeper Linn": ["beret", "braids", 3, "bell", 1],
+  Tilda: ["beret", "braids", 1, "ledger", 3],
+  Farid: ["veil", "beard", 0, "ledger", 2],
   Pippa: ["hat", "bun", 2, "ledger", 2],
   "Captain Orrin": ["circlet", "short", 1, "rule", 0],
   "Marshal Rowan Vale": ["circlet", "beard", 4, "ledger", 0],

@@ -1,3 +1,4 @@
+import { setSkyHealth } from "./difficulty.js";
 import { newTrial } from "./skyTrials.js";
 import { wildIslands, hatch, hunt, rimRadius, keepOnDeck } from "./skyWilds.js";
 
@@ -163,14 +164,16 @@ export function islandWatch(plan) {
 // A perfect Moonwake flight can unlock the Starwhale early. Scale once
 // when the watch wakes, using the same tapered levels as hero vitality.
 // Mounted shots have fixed power, while ground heroes also gain kit damage.
-function trainWatch(site,level) {
+function trainWatch(site,level,healthRate) {
   const ranks=clamp((Number.isFinite(level) ? level : 1)-1,0,49);
   const growth=(ranks+Math.min(ranks,6))/55;
   site.growth=growth;
   for(const f of site.foes) {
+    f.level=ranks+1;
     const full=f.hp===f.health;
     f.health=Math.round(f.health*(1+growth*(site.plan.pack ? .82 : .18)));
     if(full) f.hp=f.health;
+    setSkyHealth(f,healthRate);
     f.power=Math.round(f.power*(1.06+1.96*growth));
     if (!site.plan.pack) {
       f.speed*=1.06+.22*growth;
@@ -284,7 +287,7 @@ function aim(foes,air,yaw) {
   return best;
 }
 
-export function fight(site,air,dt,yaw,fire,whale,events,level=1) {
+export function fight(site,air,dt,yaw,fire,whale,events,level=1,healthRate=100) {
   const {plan,foes,shots}=site;
   const present=air && !air.rising && air.y>=cloudLine && range(air,plan)<(plan.pack?56:66);
   if (!present) {
@@ -303,7 +306,7 @@ export function fight(site,air,dt,yaw,fire,whale,events,level=1) {
     if (site.reset>0 && (site.reset-=dt)<=0) Object.assign(site,islandWatch(plan));
     return;
   }
-  if (site.growth===null) trainWatch(site,level);
+  if (site.growth===null) trainWatch(site,level,healthRate);
   site.active=true;
   site.reset=0;
   // Never reset an occupied island. A dismounted explorer needs a safe way back.

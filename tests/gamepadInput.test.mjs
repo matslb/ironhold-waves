@@ -188,8 +188,8 @@ test("only the touch interaction button can double as a ride control", () => {
 });
 
 test("keyboard combat and gear controls are accessible from WASD", () => {
-  assert.deepEqual(["ShiftLeft","KeyQ","KeyF","KeyC","Space","KeyE","KeyR","Digit1","Digit2","Digit3"]
-    .map(key => keyboardActions[key]), ["secondary","special","utility","payoff","rise","interact","ride","drink","kit","mount"]);
+  assert.deepEqual(["ShiftLeft","KeyQ","KeyF","KeyC","Space","KeyE","KeyR","KeyH","KeyG","KeyT","Digit1","Digit2","Digit3","Digit4","Digit5"]
+    .map(key => keyboardActions[key]), ["secondary","special","utility","payoff","rise","interact","ride","drink","kit","mount","weapon1","weapon2","weapon3","weapon4","weapon5"]);
 });
 
 test("a resting or unavailable pad cannot take focus, real activity selects the prompt set", () => {

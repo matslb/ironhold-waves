@@ -22,7 +22,12 @@ export const villagerLeads = {
   Rowan: {
     role: "Horse trainer",
     greeting: "Give her the open road and a loose rein. She’ll show you what those legs can do.",
-    leads: ["Quartermaster Pell", "Saffa"]
+    leads: ["Tilda", "Saffa"]
+  },
+  Tilda: {
+    role: "Meadow provisioner",
+    greeting: "The cart came in this morning. Have a look before the riders take their pick.",
+    leads: ["Quartermaster Pell", "Torren"]
   },
   Borin: {
     role: "Hay farmer",
@@ -83,7 +88,12 @@ export const villagerLeads = {
   Amara: {
     role: "Well keeper",
     greeting: "A clean rope and a full bucket. That’s a good morning in Amber Dunes.",
-    leads: ["Saffa", "Ilyas"]
+    leads: ["Saffa", "Farid"]
+  },
+  Farid: {
+    role: "Caravan outfitter",
+    greeting: "Rest in the shade. I’ve got fresh gear for the long road past the wells.",
+    leads: ["Amara", "Ilyas"]
   },
   Zala: {
     role: "Herd tender",

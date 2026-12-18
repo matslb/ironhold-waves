@@ -4,9 +4,13 @@ The September 30, 2026 performance pass reduces scene submission, shadow work, r
 
 ## Rendering And Simulation Contracts
 
-- Desktop render resolution is capped at device pixel ratio 1.5 and three million drawing-buffer pixels. Phones/tablets use DPR 1.25 and 1.2 million pixels, detected through coarse-pointer/touch capability or the first touch gesture. These caps do not scale the CSS viewport or touch targets.
-- Use one directional sun shadow map, focused around the player with a ±50-unit orthographic extent: 2048×2048 on desktop and 1024×1024 on touch devices. Torch point lights do not cast shadows. Mobile panels omit backdrop blur.
-- Static scenery batches use 32-unit cells in Exploration and 24-unit cells in the arena and dungeon. Preserve source materials, geometry, transforms, shadow flags, and render ordering. Exclude mutable or live-raycast roots: NPCs, quest items, herb nodes, mounts, animated torch flames, and Bellwater's ribbon, back sheet, and foam. Transparent and unsupported art remains separate.
+- Settings → Graphics is available from the title and pause menus. Graphics preferences stay in this browser, independent of cloud saves. The previous Performance mode maps to the Performance preset.
+- Auto render scale caps desktop at DPR 1.5 and three million pixels, and touch devices at DPR 1.25 and 1.2 million pixels. Low power uses up to 800,000 pixels. Manual scales use a percentage of native resolution, subject to GPU limits. The viewport aspect ratio, HUD and touch targets stay fixed.
+- Use one directional sun shadow map, focused around the player with a ±50-unit orthographic extent. Auto uses 2048×2048 on desktop and 1024×1024 on touch devices where supported. Torch point lights do not cast shadows. Mobile panels omit backdrop blur.
+- Static scenery batches use 96-unit cells in Exploration and 24-unit cells in the arena and dungeon. Preserve source materials, geometry, transforms, shadow flags, and render ordering. Exclude mutable or live-raycast roots: NPCs, quest items, herb nodes, mounts, animated torch flames, and Bellwater's ribbon, back sheet, and foam. Transparent and unsupported art remains separate.
+- The fixed scene and valley roots let Three skip hidden enemy rigs, inactive worlds, and static batches during matrix updates. Recompute batch transforms if the valley origin moves.
+- The valley floor uses 70×70-cell tiles with independent bounds and shared positions, normals, colors and UVs. Movement still samples the full height grid. Dispose the tiles together when leaving a valley.
+- The minimap clears newly surveyed tiles from its cached fog layer. Changes to width, scale or pixel ratio rebuild that layer.
 - Dispose generated batch geometry before rebuilding a world. Original cached geometry and shared materials remain owned by their existing systems; batch disposal restores the original hierarchy.
 - Enemy visibility is a local rendering decision. Distance and activity culling must not disable authoritative AI, combat, rewards, or snapshots for other players.
 - Enemy separation builds its broad phase lazily. Below 128 living eligible enemies it uses a direct scan; larger populations use the spatial grid. Sequential position updates and neighbor force order preserve the original simulation result.
@@ -16,7 +20,8 @@ The September 30, 2026 performance pass reduces scene submission, shadow work, r
 
 ## Suncrest rendering
 
-- Standard rendering adds one fullscreen ink pass. It reads depth and half-float color from the same scene render. Both paths mix exponential fog in display space. Performance mode and unsupported WebGL contexts skip the pass. Performance mode also disables shadow maps and caps the drawing buffer at 800,000 pixels.
+- Ink, sharpening, ambient occlusion and MSAA share one half-float scene target with depth. Only MSAA levels supported by both attachments are offered. Turning all four off renders directly, as on unsupported contexts. Both paths mix exponential fog in display space.
+- Presets retain the chosen brightness, field of view, FPS counter and frame limit. Reset graphics restores all graphics defaults. The frame limiter skips frames before consuming the simulation clock.
 - Surface patterns use shared 256² textures and a 512² ground texture. The sky uses a 4096 × 512 panorama. The 2048² Crownring floor includes its decorative inlay. Menu art stays in CSS.
 - Near actors share one instanced contact-shadow draw. Roadside flowers share one instanced draw within 72 m, refreshed after 4 m of movement. The camera index uses individual static parts before batching and ignores terrain decals.
 

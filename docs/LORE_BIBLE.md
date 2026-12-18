@@ -22,7 +22,7 @@ Ironhold is a low-poly, grounded-fantasy valley. Travel, weather, and danger are
 - The **Crownring** stands east of Crownford. Fighters may retire between waves and keep their bonus. The fallen wake in a churchyard outside the walls.
 - The **dunes** northwest of the homestead hold buried cisterns and well-stones; man-sized dune spiders web the water paths shut.
 - **Bellwater Underworks** lies northeast of Crownford. **Siltwell Cistern** lies southeast of Amber Dunes. **Rimehorn Sanctum** lies west of Dragonspine village. Each holds an altar and a sealed cache.
-- **Merchants** sell kits, outfits, apparel, mount coats and armor for crowns. Track Pippa in Crownford or Quartermaster Pell in Crownring under Map → Merchants.
+- **Merchants** sell kits, outfits, apparel, mount coats and armor for crowns. Track Tilda in East Meadow, Farid in Amber Dunes, Pippa in Crownford or Quartermaster Pell in Crownring under Map → Merchants.
 - The **Dragonspine Peaks** rise in ridges and passes; dragons roost on the high shelves.
 - **Mistfen** is a plank-road swamp where pale wisps drift against the wind to lure travelers off the boards. Old shrine bells glow in its sunken pools.
 - Travelers fight as knights, wizards, rangers or sentinels. A good **horse** makes the valley small.
@@ -75,6 +75,7 @@ The [portraits](../src/systems/valleyFolk.js) guide the performances. The table 
 | --- | --- | --- |
 | Borin | `bm_daniel` ×0.91 | Bearded farmer. Slow, protective of the crop. |
 | Nessa | `bm_fable` ×0.94 | Hooded, bearded baker. Count off the shortages in a warm, low grumble. |
+| Tilda | `bf_alice` ×0.98 | A brisk welcome from the cart, one eye on the riders. |
 | Calder | `am_echo` ×0.98 | Hat tipped back. A carter’s dry complaint about a heavy load. |
 | Ira | `af_bella` ×0.96 | Apron and long hair. Laugh at her own grumbling, then soften for Amara. |
 | Pavel | `am_michael` ×0.98 | Easy and conversational. Draw a careful distinction between the flowers. |
@@ -82,6 +83,7 @@ The [portraits](../src/systems/valleyFolk.js) guide the performances. The table 
 | Ingrid | `bf_isabella` ×0.98 | A shepherd’s clear warning across a windy slope. |
 | Sten | `am_eric` ×0.97 | Matter of fact. Stress the short time between braziers. |
 | Zala | `af_nova` ×1.01 | Light, observant. Point out the herd’s ears with a smile. |
+| Farid | `bm_daniel` ×0.96 | Offer shade first, then a quiet invitation to browse. |
 | Omid | `am_liam` ×0.99 | Broad hat and beard. Count the waterskins with a generous lilt. |
 | Ilyas | `bm_lewis` ×0.96 | Veil, grey beard and lantern. Give the order of the seals very distinctly. |
 | Vessa | `am_fenrir` ×0.93 | Beard and work apron. A reed cutter’s low, practical caution. |

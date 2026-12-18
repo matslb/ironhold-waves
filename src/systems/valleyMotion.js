@@ -1,4 +1,5 @@
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
+import { ram } from "./mountedCombat.js";
 
 const { sin, cos, PI } = Math;
 const { clamp, smoothstep, lerp } = THREE.MathUtils;
@@ -140,7 +141,7 @@ function step(leg, phase, run, bird, rise, gallop) {
 
 // Drive local and online mounts from the same phase. Only a single clock
 // advances per rendered frame, and the saddle samples this exact pose.
-export function advanceMount(mount, speed, dt, yaw, direction = 1, jump = null) {
+export function advanceMount(mount, speed, dt, yaw, direction = 1, jump = null, drive = 0) {
   const bird = mount.locomotion === "stride";
   const hover = mount.locomotion === "hover";
   // A waiting mount often faces the rider. Turn into the new heading
@@ -164,7 +165,9 @@ export function advanceMount(mount, speed, dt, yaw, direction = 1, jump = null) 
     state.contactIndex = Math.floor(t * 2.4 / (2 * PI));
     state.bob = .08 * state.beat;
     mount.swim(t);
-    mount.group.rotation.set(-.045 * run, yaw, .64 * lean, "YXZ");
+    // The whale dives nose-first and thrusts its flukes up behind it.
+    mount.group.rotation.set(-.045 * run - .27 * drive, yaw, .64 * lean, "YXZ");
+    state.bob -= .19 * drive;
     return mount.hoverLift + state.bob;
   }
   const neck = mount.neck;
@@ -181,18 +184,18 @@ export function advanceMount(mount, speed, dt, yaw, direction = 1, jump = null) 
     state.planted = null;
     state.bob = .058 * cos(stroke - .54) + .032 * breath;
     for (const wing of mount.wings) {
-      wing.rotation.z = wing.baseFold + wing.side * flap;
+      wing.rotation.z = wing.baseFold + wing.side * (flap - .42 * drive);
       wing.rotation.x = -.141 + .121 * cos(stroke) + .067 * run;
-      wing.rotation.y = -wing.side * (.103 * run + .04 * sin(stroke - .66));
+      wing.rotation.y = -wing.side * (.53 * drive + .103 * run + .04 * sin(stroke - .66));
     }
-    mount.group.rotation.set(-.094 * run + .028 * state.beat, yaw, .46 * lean, "YXZ");
+    mount.group.rotation.set(-.094 * run + .028 * state.beat - .15 * drive, yaw, .46 * lean, "YXZ");
     for (const leg of mount.legs) {
       leg.rotation.x = leg.baseTuck - .16 * run + .064 * sin(stroke - leg.position.z);
     }
     mount.tail.rotation.x = -.082 * sin(stroke - .83) - .09 * run;
     mount.fin.rotation.x = -.137 * sin(stroke - 1.76);
     mount.fin.rotation.y = .18 * sin(3.44 * t - .94) - lean;
-    neck.rotation.x = .027 * breath + .047 * sin(stroke - .99) - .089 * look;
+    neck.rotation.x = -.38 * drive + .027 * breath + .047 * sin(stroke - .99) - .089 * look;
     return mount.hoverLift + state.bob;
   }
 
@@ -215,6 +218,10 @@ export function advanceMount(mount, speed, dt, yaw, direction = 1, jump = null) 
   neck.rotation.x = (mount.neckBaseTilt || 0) + .022 * breath - .11 * look
     + (bird ? -.089 : .059) * state.beat - (bird ? .091 : .024) * run;
   mount.tail.rotation.x = .06 * breath + run * (bird ? -.163 : -.39) + .107 * state.beat;
+  // Lower the antlers, thrust the beak or tuck the muzzle for a shoulder check.
+  // Leave the hoof solver in charge of foot placement throughout the pass.
+  neck.rotation.x -= drive * (bird ? .88 : mount.mountId === "stag" ? .83 : .49);
+  mount.tail.rotation.x -= .27 * drive;
   const fold = jump?.rise ? sin(PI * jump.phase) : 0;
   mount.group.rotation.x = fold ? fold * (.22 - .44 * jump.phase) : 0;
   if (fold) {
@@ -253,11 +260,10 @@ export function advanceVault(mount, position, dt) {
   position.y = height + (vault.quiet ? .085 : .48) * arc;
 }
 
-export function ridePosture(actor, mount, dt, twist = 0) {
+export function ridePosture(actor, mount, dt, twist = 0, quiet = false) {
   const { run = 0, lean = 0, beat = 0 } = mount?.motion || {};
   const ease = damp(14, dt);
   const rise = mount?.vault && !mount.vault.quiet ? sin(PI * clamp(mount.vault.elapsed / mount.vault.duration, 0, 1)) : 0;
-  // Keep the aimed weapon and shoulder line together above the saddle.
   // Absorb the rising saddle in the waist while keeping both boots seated.
   const m = actor.motion;
   const hover = mount?.locomotion === "hover";
@@ -265,22 +271,27 @@ export function ridePosture(actor, mount, dt, twist = 0) {
   const bank = lean * (hover ? .58 : .34);
   const seal = actor.burstRing || actor.resolveAura;
   if (seal?.visible) seal.position.y -= mount.seatHeight + (mount.hoverLift || 0) + (mount.motion?.bob || 0);
-  const braced = actor.attacking || actor.actionAnim || actor.draw || actor.blocking;
+  // Rider and mount share one contact clock, including the network delay
+  // correction. Gather, drive through the hit, then settle back into stride.
+  const action = actor.attacking ? actor.attackKind : actor.actionAnim;
+  const t = action !== "ram" ? 0 : actor.attacking ? actor.attackTimer / actor.attackDuration
+    : actor.actionAnimTimer / actor.actionAnimDuration;
+  const drive = m.ram = (quiet ? .32 : 1) * (pulse(t,.15,ram.contact,.45,.81)
+    - .24 * pulse(t,0,.12,.15,.29) - .13 * pulse(t,.67,.82,.83,1));
   const dodge = actor.rollTimer > 0 ? sin(PI * actor.rollTimer / .38) : 0;
   const fold = actor.jump?.rise ? sin(PI * actor.jump.phase) : 0;
   // The horse finishes a reversal over several frames. Keep the spine
   // within a seated turn while the hips catch up.
-  m.waist.rotation.y += clamp(twist, -1.57, 1.57);
-  m.waist.rotation.x += pitch * (braced ? .32 : 1) - .31 * dodge - .24 * fold;
+  m.waist.rotation.y += clamp(twist, -.36, .36);
+  m.waist.rotation.x += pitch - .36 * drive - .31 * dodge - .24 * fold;
   m.waist.rotation.z += bank;
   m.waist.position.y -= .029 * beat + .094 * rise;
-  m.neck.rotation.x -= pitch * .62;
+  m.neck.rotation.x += .22 * drive - pitch * .62;
   m.neck.rotation.z -= bank * .54;
   m.mantle.rotation.x = lerp(m.mantle.rotation.x, -.22 - run * .312 - .065 * beat, ease);
   m.mantle.rotation.z = lerp(m.mantle.rotation.z, -lean * .72, ease);
   m.drape.morphTargetInfluences[0] = (.29 + .64 * run) * (.53 + .44 * sin((mount?.motion?.time || 0) * 9));
   if (m.plume) m.plume.rotation.x -= .33 * run + .115 * beat;
-  if (braced) return;
   for (const side of [-1, 1]) {
     const arm = side < 0 ? actor.leftArm : actor.rightArm;
     arm.rotation.x += .18 + .15 * run - .066 * beat + .29 * rise;

@@ -1,3 +1,4 @@
+import { setEnemyHealth } from "../src/systems/difficulty.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { raidSites,cavePoint } from "../src/systems/caverns.js";
@@ -14,6 +15,7 @@ const descent=(id,size=1)=>{
   function spawn(s) {
     const foe={...s,position:cavePoint(site,s),maxHealth:100,xpMul:1,delveRoom:site};
     tuneCaveFoe(foe,site,s.type===plan.guardian);
+    assert.equal(foe.level,plan.level);
     foes.push(foe);
   }
   for (const s of site.plan.spawns) if (!plan.raid || s.type!==plan.guardian) spawn(s);
@@ -161,6 +163,26 @@ test("veteran repeats reward the weakest returning party level and spare new her
   const boss={maxHealth:100,xpMul:1};
   beginDescent(hero,"vale",1,50);
   tuneCaveFoe(boss,hero,true);
+  assert.equal(boss.level,50);
   assert.ok(boss.maxHealth>=1100 && boss.xpMul>6 && boss.damageMul>2);
   assert.equal(raidSnapshot([hero])[plan.id].veteran,50);
+});
+
+test("raid party changes apply difficulty once, after the party bonus",()=>{
+  const {party,tick,unlock}=descent("zenith",2);
+  const boss=unlock();
+  setEnemyHealth(boss,{rate:85});
+  boss.health*=.8;
+  const guest=party.pop();
+  tick(.1);
+  assert.equal(boss.maxHealth,Math.round(boss.soloHealth*.85));
+  assert.ok(Math.abs(boss.health/boss.maxHealth-.8)<1e-6);
+  party.push(guest);
+  tick(.1);
+  const base=Math.round(boss.soloHealth*1.58);
+  assert.equal(boss.maxHealth,Math.round(base*.85));
+  setEnemyHealth(boss,{rate:100});
+  tick(.1);
+  assert.equal(boss.maxHealth,base);
+  assert.ok(Math.abs(boss.health/boss.maxHealth-.8)<1e-6);
 });

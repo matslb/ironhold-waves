@@ -1,4 +1,6 @@
 import * as T from "../vendor/three-0.160.0.module.min.js";
+import { ENEMY_CUE_DISTANCE_SQ, EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ } from "../config/gameplay.js";
+import { healthFrame, updateHealthBar } from "./enemyLevel.js";
 import { workshop } from "./moonArt.js";
 import { beast } from "./skyBestiary.js";
 
@@ -7,27 +9,38 @@ const clamp=t=>Math.max(0,Math.min(1,t));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 function healthBar(root,width,y) {
-  const bar=new T.Mesh(new T.PlaneGeometry(width*1.07,width*.108),new T.MeshBasicMaterial({color:ink}));
-  const fill=new T.Mesh(new T.PlaneGeometry(width,width*.054),new T.MeshBasicMaterial());
-  bar.add(fill);
+  const bar=new T.Group();
+  const frame=healthFrame(width);
+  bar.userData.frame=frame;
+  frame.scale.y=width*.108;
+  const fill=new T.Mesh(new T.PlaneGeometry(width,1),new T.MeshBasicMaterial({color:0xff7259,toneMapped:false}));
+  // Put temporary cues outside the dark track so missing HP stays legible.
+  const rim=new T.Mesh(frame.geometry,new T.MeshBasicMaterial());
+  fill.scale.y=width*.078;
+  rim.scale.x=1.034;
+  rim.position.z=-.013;
+  bar.add(fill,rim,frame);
   bar.position.y=y;
   fill.position.z=.013;
   root.add(bar);
   const point=new T.Vector3(),inverse=new T.Quaternion();
-  return (foe,air,cam,show=true)=>{
+  return (foe,air,cam,heroLevel,show=true)=>{
     // A flanking beast may pass between the follow camera and hero.
     // Keep its meter from obscuring the attack coming from the far side.
     const depth=-bar.getWorldPosition(point).sub(cam.position)
       .applyQuaternion(inverse.copy(cam.quaternion).invert()).z;
-    bar.visible=show && depth>1.5;
+    const distanceSq=(air.x-foe.x)**2+(air.z-foe.z)**2;
+    bar.visible=show && depth>1.5 && distanceSq<EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ;
     if (!bar.visible) return;
-    bar.scale.setScalar(Math.min(1,depth*.31/width));
+    const baseScale=Math.min(1,depth*.31/width);
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion);
+    const detailed=distanceSq<=ENEMY_CUE_DISTANCE_SQ;
+    updateHealthBar(bar,fill,foe.level,heroLevel,cam,depth,baseScale);
+    rim.scale.y=frame.scale.y*1.34;
     fill.scale.x=foe.hp/foe.health;
     fill.position.x=width*(fill.scale.x-1)*.5;
-    // A bright gold rim closes as soon as the recovery bonus is spent.
-    bar.material.color.setHex(foe.open ? 0xffbd41 : ink);
-    fill.material.color.setHex(foe.open ? 0xfffadd : air.target===foe ? 0xffd565 : 0xff7259);
+    rim.visible=detailed && (!!foe.open || air.target===foe);
+    if (rim.visible) rim.material.color.setHex(foe.open ? 0xffbd41 : 0x74fff0);
   };
 }
 
@@ -127,7 +140,7 @@ export function prowler(type) {
   }));
   shadow.rotation.x=-Math.PI/2;
   root.add(model.root,shadow);
-  function animate(foe,t,air,cam) {
+  function animate(foe,t,air,cam,heroLevel) {
     root.visible=foe.hp>0;
     if(!root.visible) return;
     // Use deck coordinates for the shadow and the warning. Only the body
@@ -143,7 +156,7 @@ export function prowler(type) {
     model.animate(foe,t,load);
     motion?.(foe,t);
     warn(foe);
-    meter(foe,air,cam,air.foot || distance(foe,air)<22);
+    meter(foe,air,cam,heroLevel,air.foot || distance(foe,air)<22);
   }
   return {root,animate};
 }
@@ -170,7 +183,7 @@ export function sentinel(type) {
   }
   const sight=lock.mesh(true);
   root.add(model.root,warning,sight);
-  function animate(foe,t,air,cam) {
+  function animate(foe,t,air,cam,heroLevel) {
     root.visible=foe.hp>0;
     if (!root.visible) return;
     root.position.set(foe.x,foe.y,foe.z);
@@ -180,7 +193,7 @@ export function sentinel(type) {
     model.root.rotation.x=foe.dive ?? pitch*(eye ? .9 : .28+.41*load);
     model.root.rotation.z=foe.bank || 0;
     model.animate(foe,t,load);
-    meter(foe,air,cam);
+    meter(foe,air,cam,heroLevel);
     sight.visible=air.target===foe;
     sight.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion);
     sight.scale.setScalar(1+.05*Math.sin(6*t));

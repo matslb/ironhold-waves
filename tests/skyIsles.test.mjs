@@ -9,6 +9,7 @@ import {
   islands, islandWatch, takeOff, valleyClearance, fly, ceiling, cloudLine, fight, walkDeck, distance,
   recoverChime, readChimes
 } from "../src/systems/skyIsles.js";
+import { sentinel } from "../src/systems/skyCreatures.js";
 import { cloudArt, starwhaleMount } from "../src/systems/skyArt.js";
 
 const dt=1/30;
@@ -230,11 +231,56 @@ test("sky render hides the islands from below, updates threats and disposes its 
   art.render(air,2,dt,camera,[]);
   assert.equal(art.root.visible,true);
   art.root.updateMatrixWorld();
-  art.root.traverse(obj=>assert.ok(obj.matrixWorld.elements.every(Number.isFinite)));
+  const bars=[];
+  art.root.traverse(obj=>{
+    assert.ok(obj.matrixWorld.elements.every(Number.isFinite));
+    assert.equal(obj.userData.levelBadge,undefined);
+    if(obj.userData.frame && obj.visible && obj.parent.visible) bars.push(obj);
+  });
+  assert.ok(bars.length>0);
+  for (const bar of bars) {
+    const [fill]=bar.children;
+    assert.equal(fill.material.color.getHexString(),"ffe349");
+    assert.ok(bar.userData.frame.scale.y > fill.scale.y);
+  }
   art.render(null,3,dt,camera,[]);
   assert.equal(art.root.visible,false);
   art.dispose();
   assert.equal(parent.children.length,0);
+});
+
+test("sky targeting and recovery highlight the rim without masking difficulty or missing health",()=>{
+  const air=takeOff(0,0,0), camera=new PerspectiveCamera();
+  camera.position.z=20;
+  const guard=sentinel("kite");
+  const foe={x:0,y:0,z:0,level:12,wait:1,hp:20,health:80};
+  guard.animate(foe,0,air,camera,1);
+  const bar=guard.root.children.find(c=>c.userData.frame);
+  const [fill,rim]=bar.children;
+  const initial=fill.material.color.getHexString();
+  for (const [target,open,heroLevel,color] of [[null,false,1,null],[foe,false,1,0x74fff0],[foe,true,1,0xffbd41],[null,false,12,null]]) {
+    air.target=target;
+    foe.open=open;
+    guard.animate(foe,0,air,camera,heroLevel);
+    assert.equal(rim.visible,color!==null);
+    if (color) assert.equal(rim.material.color.getHex(),color);
+    assert.equal(fill.scale.x,.25);
+    assert.equal(fill.material.color.getHexString(),heroLevel===1?"c474ff":"ffe349");
+    assert.equal(fill.material.color.getHexString()===initial,heroLevel===1);
+  }
+  foe.open=true;
+  for (const x of [40,40.01,49.99,50,70,30]) {
+    air.x=x;
+    guard.animate(foe,0,air,camera,12);
+    assert.equal(bar.visible,x<50);
+    if (bar.visible) {
+      assert.equal(bar.userData.levelBadge,undefined);
+      assert.equal(rim.visible,x<=40);
+      assert.equal(fill.material.color.getHexString(),"ffe349");
+      assert.equal(fill.scale.x,.25);
+    }
+    assert.ok(guard.root.visible);
+  }
 });
 
 test("Starwhale animation, coat and fitted armor are independent per mount",()=>{

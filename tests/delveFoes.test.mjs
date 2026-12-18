@@ -33,7 +33,7 @@ for (const [type,distance,delveId="vault"] of [["bellDiver",4],["sunScorpion",8]
   test(delveId + " " + type + " keeps its rig, dungeon, attack and terrain markings on a late join", () => {
     const host = context.createEnemyOfType(type,12,2,1);
     assert.equal(host.type,type);
-    Object.assign(host,{delveId,exploration:true,tier:3,cooldown:0,yaw:.8});
+    Object.assign(host,{delveId,exploration:true,tier:3,level:34,cooldown:0,yaw:.8});
     host.radius *= 1.16;
     host.group.scale.setScalar(1.16);
     const move = nextEnemyMove(host,distance);
@@ -45,6 +45,7 @@ for (const [type,distance,delveId="vault"] of [["bellDiver",4],["sunScorpion",8]
     const remote = context.createEnemyFromSnapshot(state);
     context.applyEnemySnapshot(remote,state,true);
     assert.equal(remote.delveId,delveId);
+    assert.equal(remote.level,host.level);
     assert.equal(!!remote.mantle,delveId!=="vault");
     assert.equal(enemyMove(remote),move);
     assert.equal(remote.group.scale.x,host.group.scale.x);

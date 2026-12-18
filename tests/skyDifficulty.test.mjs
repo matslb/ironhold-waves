@@ -21,15 +21,18 @@ test("all nine watches scale once per spawn, with a lighter health curve for fix
       assert.ok(ratio>1 && ratio<=(p.pack ? 1.85 : 1.2),f.name);
       assert.ok(f.power>2*base[i].power);
       assert.equal(f.hp,f.health);
+      assert.equal(f.level,50);
       f.hp-=20;
     }
     const before=site.foes.map(f=>f.hp);
     step(null,50,1);
     step(air,1);
     assert.deepEqual(site.foes.map(f=>f.hp),before);
+    assert.ok(site.foes.every(f=>f.level===50));
     step(null,1,61);
     step(air,1);
     assert.deepEqual(site.foes.map(f=>f.hp),base.map(f=>f.health));
+    assert.ok(site.foes.every(f=>f.level===1));
   }
 });
 
@@ -105,5 +108,18 @@ test("both mounts retain enough damage against late guardians and every warning 
       assert.ok(site.foes.filter(f=>f.hp && f.wait<=.8).length<=1);
     }
     assert.ok(site.clear,p.name);
+  }
+});
+
+test("sky enemies lose health after level scaling, once for the whole encounter",()=>{
+  for (const p of summits) {
+    const base=islandWatch(p),easy=islandWatch(p),air=takeOff(p.x,p.y+4,p.z);
+    fight(base,air,dt,0,false,false,{},28,100);
+    fight(easy,air,dt,0,false,false,{},28,85);
+    fight(easy,air,dt,0,false,false,{},28,85);
+    for(const [i,foe] of easy.foes.entries()) {
+      assert.equal(foe.health,Math.round(base.foes[i].health*.85));
+      assert.equal(foe.hp,foe.health);
+    }
   }
 });

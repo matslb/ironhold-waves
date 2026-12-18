@@ -1,6 +1,7 @@
 // Useful leads, short enough to read while the world is still in view.
-// The live quest supplies progress, title and XP. The reward summaries
-// mirror grantQuestReward and include both immediate and permanent gains.
+// Generic offers are also used by villagers without a selected hero.
+import { helpClassGuide } from "./help.js?v=20261216-duel";
+import { questRewards } from "./questRewards.js";
 import { villagerLeads } from "./villagerLeads.js";
 
 export const drakeTrials = [
@@ -36,6 +37,17 @@ export const requests = {
   citySanctuary: ["The storm took our light. Relight three lamps for me in the church district.", "+8 max HP · Full heal · 34 HP potion", "Light the sanctuary"],
   crownringTrial: ["Clear one Crownring wave for me. When the bell rings, bank your bonus or fight on.", "4 Crownring kits · +5 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Try Crownring"]
 };
+
+export function questRewardRows(quest, character, level) {
+  const hero = helpClassGuide.find(entry => entry.character === character);
+  if (hero) return questRewards(quest, hero, level);
+  const text = requests[quest.id]?.[1] || quest.reward;
+  return text ? [{text}] : [];
+}
+
+export function questRewardText(quest, character, level) {
+  return questRewardRows(quest, character, level).map(row => row.text).join(" · ");
+}
 
 export function briefQuest(quest, locked) {
   if (locked) return "You’ll need a horse first. Visit Rowan at the East Meadow stables.";

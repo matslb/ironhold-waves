@@ -1,3 +1,4 @@
+import { ARC_DAMAGE, GALE_GAIN, galeRange } from "../content/marketKits.js";
 import { crestRaised } from "./combat.js";
 
 const primer = { knight:"slash", wizard:"burst", ranger:"arrow", sentinel:"shove" };
@@ -46,9 +47,9 @@ export function resolveKitStrike(enemy, attack, reward, distance, sourceId, worl
       label = "Burn";
       break;
     case "gale":
-      if (distance > (character === "knight" || character === "sentinel" ? 2 : 5)) return;
-      reward[character === "knight" ? "guard" : "mana"] += 4;
-      label = "Gale +4";
+      if (distance > galeRange(character)) return;
+      reward[character === "knight" ? "guard" : "mana"] += GALE_GAIN;
+      label = "Gale +" + GALE_GAIN;
       break;
     case "storm":
     case "void": {
@@ -69,7 +70,7 @@ export function resolveKitStrike(enemy, attack, reward, distance, sourceId, worl
         label = "Vortex";
       } else {
         secondary = other;
-        label = "Arc +10";
+        label = "Arc +" + ARC_DAMAGE;
       }
       break;
     }

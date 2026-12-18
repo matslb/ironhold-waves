@@ -243,6 +243,7 @@ test("valley danger and rematches raise enemy stats without inflating XP on repe
     assert.equal(enemy.maxHealth, enemy.health);
     return enemy;
   });
+  assert.deepEqual(tiers.map(e => e.level), [1,9,19,22]);
   assert.deepEqual(tiers.map(e => e.xpMul), [1,1.6,2.4,2.4]);
   assert.deepEqual(tiers.map(e => e.health), [95,148,215,273]);
   for (let i=1; i<tiers.length; i++) assert.ok(tiers[i].damageMul > tiers[i-1].damageMul);
@@ -380,4 +381,18 @@ test("raiders split around a stationary hero and close for staggered, punishable
 
 test("a lone raider keeps its direct pursuit and attack timing with group tactics enabled", () => {
   assert.deepEqual(meleeApproach(60, [0], new EnemyGroups()), meleeApproach(60, [0]));
+});
+
+test("wild levels reflect the spawn roll and outer valley growth without overriding authored guards", () => {
+  function spawn(spawnWave, veteran, level) {
+    const foe = { maxHealth:88, speed:3, spawnWave, level };
+    tactics.scaleValleyEnemy(foe, 3, 0, veteran);
+    return foe;
+  }
+  assert.equal(spawn(3,0).level, 21);
+  const wild = spawn(3,1), guard = spawn(3,1,48);
+  assert.equal(wild.level, 46);
+  assert.equal(guard.level, 48);
+  assert.equal(guard.maxHealth,wild.maxHealth);
+  assert.equal(guard.damageMul,wild.damageMul);
 });

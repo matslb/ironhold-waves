@@ -1,0 +1,150 @@
+/* The sigil sits in a brass seal between the two wings of the wave banner. */
+#hud:has(#crownringHud:not([hidden])) {
+  --ring-top: var(--top, var(--edge));
+  --seal: 48px;
+  --ring-width: 316px;
+  --ring-left: max(50%, calc(var(--vitals) + 2 * var(--edge) + var(--ring-width) / 2));
+}
+
+#crownringHud:not([hidden]) {
+  position: fixed;
+  top: var(--ring-top);
+  left: var(--ring-left);
+  translate: -50% 0;
+  display: grid;
+  grid-template-columns: 1fr var(--seal) 1fr;
+  align-items: center;
+  width: var(--ring-width);
+  text-align: center;
+  white-space: nowrap;
+  color: var(--paper);
+  font: bold 18px/1 Georgia, serif;
+  filter: drop-shadow(0 3px 4px #040e2299);
+}
+#crownringHud::before, #crownringHud::after {
+  content: "";
+  position: absolute;
+  inset: 9% 0;
+  background: var(--brass);
+  clip-path: polygon(0 0,100% 0,97% 50%,100% 100%,0 100%,3% 50%);
+  z-index: -1;
+}
+#crownringHud::after {
+  inset: calc(9% + 1px) 2px;
+  background: var(--carving), linear-gradient(90deg,#081b32 0%,#16415a 50%,#081b32);
+  box-shadow: inset 0 0 0 3px #0b2138, inset 0 0 0 4px #d8ac6145;
+}
+#ringWave { padding-left: 8px; letter-spacing: .035em; }
+#ringSigil { padding-right: 8px; color: #fff1ce; }
+#crownringHud svg {
+  width: var(--seal);
+  height: var(--seal);
+  padding: 18%;
+  background: radial-gradient(circle,#0d2339 54%,transparent 55%), repeating-conic-gradient(#d4984b 0deg 2deg,#522923 2deg 12deg);
+  border: 2px solid #efc478;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #071c30;
+  stroke: #ffda83;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  fill: #ffb44127;
+}
+#hud:has(#crownringHud:not([hidden])) #questLog { display: none; }
+#hud:has(#crownringHud:not([hidden])) :is(#compass:not([hidden]), #banner) {
+  position: fixed;
+  inset: calc(var(--ring-top) + var(--seal) + 4px) auto auto var(--ring-left);
+  translate: -50% 0;
+  min-height: 0;
+  padding: 5px 10px;
+  max-width: var(--ring-width);
+  width: max-content;
+}
+#hud:has(#crownringHud:not([hidden])) #compass:not([hidden]) {
+  border-radius: 2px 2px 10px 10px;
+  font-size: 13px;
+}
+#keepSigil {
+  padding: 0 15px;
+  flex: none;
+  font: bold 16px/1.1 Georgia, serif;
+  text-transform: none;
+  min-height: 36px;
+  color: #20160d;
+  background: var(--carving), linear-gradient(#ffe6a3, #dfa852);
+}
+#bell[data-mode="countdown"] .bell-sheet { width: min(580px,100%); }
+#bell .bell-sheet footer button { flex: none; white-space: nowrap; }
+#waveCountdown {
+  color: #ffda83;
+  margin: 8px auto 16px;
+  font: bold 21px/1.1 Georgia, serif;
+}
+#waveSeconds {
+  display: inline-block;
+  min-width: 1.3em;
+  font: bold 1.2em/1 Georgia, serif;
+  color: #fff2c7;
+}
+.bell-track {
+  position: relative;
+  margin: 12px auto 0;
+  width: min(260px,80%);
+  height: 6px;
+  background: #071428;
+  border-block: 1px solid #c8954d88;
+}
+.bell-track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg,#c6873f,#ffe798,#c6873f);
+}
+.bell-track::before, .bell-track::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: -7px;
+  width: 8px;
+  height: 8px;
+  background: var(--brass);
+  rotate: 45deg;
+}
+.bell-track::after { left: auto; right: -7px; }
+@media (prefers-reduced-motion: no-preference) {
+  #crownringHud:not([hidden]) svg { animation: stamp-seal .34s ease-out; }
+  #bell:not([hidden]) #bellTitle { animation: pull-print .42s ease-out; }
+  #waveCountdown:not([hidden]) { animation: settle-ink .3s ease-out; }
+  .bell-track i { transition: transform .08s linear; }
+}
+@media (max-width: 940px), (max-height: 550px) {
+  #hud:has(#crownringHud:not([hidden])) {
+    --seal: 36px;
+    --ring-width: 234px;
+  }
+  #crownringHud:not([hidden]) { grid-template-columns: 88px var(--seal) 1fr; font-size: 14px; }
+  #hud:has(#crownringHud:not([hidden])) :is(#compass:not([hidden]), #banner) {
+    padding: 3px 7px;
+    top: calc(var(--ring-top) + var(--seal) + 1px);
+    font-size: 11px;
+  }
+  #hud:has(#crownringHud:not([hidden])) #compassArrow { width: 14px; }
+}
+@media (max-width: 670px), (max-height: 450px) {
+  .draft-tools { gap: 6px; }
+  #keepSigil { padding-inline: 9px; font-size: 13px; min-height: 32px; }
+  #waveCountdown { font-size: 17px; margin-block: 4px 8px; }
+  .bell-track { margin-top: 6px; }
+  #bell .bell-sheet footer button { min-width: 0; padding-inline: 9px; }
+  #bell .bell-sheet header { margin-bottom: 0; }
+  #bell .bell-sheet { padding-inline: 14px; }
+  #bell .bell-kicker { letter-spacing: .12em; }
+}
+@media (max-height: 360px) and (min-width: 551px) {
+  #bell .bell-sheet header { margin-bottom: -16px; }
+  #bell[data-mode="choice"] #sigilCards button { padding: 6px; }
+  #bell[data-mode="choice"] .bell-oath { margin-block: 4px; padding-block: 5px; }
+  #bell[data-mode="choice"]:has(#keepSigil:not([hidden])) #bellHint { display: none; }
+}
+@media (max-width: 480px) {
+  #hud:has(#crownringHud:not([hidden])) { --ring-top: 105px; --ring-left: 50%; }
+  .draft-tools, #bell footer { flex-wrap: wrap; justify-content: center; }
+}

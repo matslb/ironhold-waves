@@ -1,6 +1,7 @@
 // Cosmetic motion shared by the controlled hero and co-op players. Pose
 // clocks come from the combat simulation. No time scaling or simulation writes.
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
+import { ram } from "./mountedCombat.js";
 import { createRangerBowPoseSystem } from "./rangerBowPose.js";
 
 const bow = createRangerBowPoseSystem({ THREE });
@@ -15,6 +16,7 @@ const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 // Local and remote casts share the same contact beats. A held preparation,
 // short cutting stroke and longer recovery keep each silhouette distinct.
 export const contactBeat = Object.freeze({
+  ram: ram.contact,
   slash: .34, sweep: .4, bash: .26,
   lightning: .28, burst: .36, frostbind: .32, stormcrown: .45,
   arrow: .3, pierce: .42, heartseeker: .6,
@@ -211,6 +213,14 @@ export function settleRoll(actor) {
   turn.position.y += floor - bottom + .035 * Math.abs(sin(turn.rotation.x));
 }
 
+export function stowWeapons(actor, riding) {
+  const pivot = actor.weaponPivot || actor.staffPivot || actor.bowPivot || actor.swordPivot;
+  pivot.visible = !riding;
+  if (actor.shieldPivot) actor.shieldPivot.visible = !riding;
+  if (actor.quiver) actor.quiver.visible = !riding;
+  return pivot;
+}
+
 export function poseHero(actor, dt, time, dx, dz, mounted = false) {
   const m = actor.motion;
   const root = actor.rider || actor.group;
@@ -219,7 +229,7 @@ export function poseHero(actor, dt, time, dx, dz, mounted = false) {
   const seal = actor.burstRing || actor.resolveAura;
   if (seal?.visible) seal.position.y = .08 - (actor.jump?.rise || 0);
   const style = stride[actor.character] || stride.knight;
-  const pivot = actor.weaponPivot || actor.staffPivot || actor.bowPivot || actor.swordPivot;
+  const pivot = stowWeapons(actor, mounted);
   const yaw = actor.group.rotation.y;
   const distance = Math.hypot(dx, dz);
   const speed = min(8, distance / max(.001, dt));
@@ -279,10 +289,12 @@ export function poseHero(actor, dt, time, dx, dz, mounted = false) {
   m.neck.rotation.set(.037 * breath - .135 * m.hurt, .072 * sin(time * .98) * (1 - weight), .018 * sin(time * 2.5));
   actor.leftArm.rotation.set(0, 0, 0);
   actor.rightArm.rotation.set(0, 0, 0);
-  if (actor.character === "knight") knightPose(actor, pivot, m, kind, t, wind, drive, swing, breath);
-  if (actor.character === "wizard") wizardPose(actor, pivot, m, kind, wind, drive, swing, breath, aim);
-  if (actor.character === "sentinel") sentinelPose(actor, pivot, m, kind, t, wind, drive, swing, breath);
-  if (actor.character === "ranger") rangerPose(actor, pivot, m, kind, t, swing, breath, tuck, aim);
+  if (!mounted) {
+    if (actor.character === "knight") knightPose(actor, pivot, m, kind, t, wind, drive, swing, breath);
+    if (actor.character === "wizard") wizardPose(actor, pivot, m, kind, wind, drive, swing, breath, aim);
+    if (actor.character === "sentinel") sentinelPose(actor, pivot, m, kind, t, wind, drive, swing, breath);
+    if (actor.character === "ranger") rangerPose(actor, pivot, m, kind, t, swing, breath, tuck, aim);
+  }
   m.neck.rotation.y += .34 * turnLead - .66 * m.waist.rotation.y;
   m.neck.rotation.z -= .53 * m.waist.rotation.z;
   if (m.plume) m.plume.rotation.x = -.15 * swing + .14 * drive + .045 * sin(time * 4.1);
@@ -308,20 +320,6 @@ export function poseHero(actor, dt, time, dx, dz, mounted = false) {
     cape.rotation.x = damp(cape.rotation.x, -lift, 12, dt);
     cape.rotation.z = damp(cape.rotation.z, .16 * swing + .53 * turnLead + .14 * m.strafe * m.gait - .24 * m.waist.rotation.y, 10, dt);
   } else {
-    // Cut down beside the neck. A mounted moulinet turns the weapon
-    // around the shoulders while both boots stay planted in the stirrups.
-    if (kind === "moulinet") {
-      pivot.rotation.y += m.turn.rotation.y;
-      m.turn.rotation.y = 0;
-      pivot.position.y += .38 * drive;
-    } else if (actor.character === "knight" || actor.character === "sentinel") {
-      pivot.rotation.x -= (kind === "slash" ? .64 : .45) * drive;
-      pivot.position.x += .20 * drive;
-      pivot.position.y -= .19 * drive;
-      m.waist.rotation.z -= .15 * drive;
-    }
-    if (kind === "shove") offHand(actor, m, .69 + .08 * drive, ease(.86, 1, drive));
-    else if (m.offHand && !kind) offHand(actor, m, .68);
     actor.leftLeg.userData.ankle.rotation.set(0, 0, 0);
     actor.rightLeg.userData.ankle.rotation.set(0, 0, 0);
   }

@@ -8,7 +8,8 @@ export const padActions = {
 // Keep the original keyboard-only attacks available alongside the WASD layout.
 export const keyboardActions = {
   Space:"rise", KeyE:"interact", KeyR:"ride", KeyQ:"special", KeyF:"utility", KeyC:"payoff",
-  Digit1:"drink", Digit2:"kit", Digit3:"mount", ShiftLeft:"secondary", ShiftRight:"secondary",
+  Digit1:"weapon1", Digit2:"weapon2", Digit3:"weapon3", Digit4:"weapon4", Digit5:"weapon5",
+  KeyT:"mount", ShiftLeft:"secondary", ShiftRight:"secondary",
   KeyI:"attack", KeyK:"secondary", KeyJ:"special", KeyL:"special", KeyH:"drink", KeyG:"kit"
 };
 

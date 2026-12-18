@@ -5,7 +5,7 @@ import { stepTrial, trialTarget } from "./skyTrials.js";
 import { islandCombat } from "./skyCombat.js";
 import { flightPanel } from "./skyPanel.js";
 
-export function createSkyFlight({parent, player, ground, safe, obstacleTop, chimes, reward, impact, weaponHit, sound, daylight, effect=()=>{}, damage, banner, quiet=()=>false, level=()=>1}) {
+export function createSkyFlight({parent, player, ground, safe, obstacleTop, chimes, reward, impact, weaponHit, sound, daylight, effect=()=>{}, damage, banner, quiet=()=>false, level=()=>1, difficulty}) {
   const origin=parent.position, sites=summits.map(islandWatch), gates=windways();
   const panel=flightPanel();
   let air=null, art=null, combat=null, yaw=0;
@@ -208,7 +208,7 @@ export function createSkyFlight({parent, player, ground, safe, obstacleTop, chim
     }
     const riderLevel=air ? level() : 1;
     for (const site of sites) {
-      if (air || site.active || site.reset>0) fight(site,air,dt,yaw,!air?.foot && (fire || air?.buffer>0),horse?.mountId==="starwhale",events,riderLevel);
+      if (air || site.active || site.reset>0) fight(site,air,dt,yaw,!air?.foot && (fire || air?.buffer>0),horse?.mountId==="starwhale",events,riderLevel,difficulty?.healthRate);
     }
     combat?.update(dt);
   }
@@ -274,7 +274,7 @@ export function createSkyFlight({parent, player, ground, safe, obstacleTop, chim
   function render(t,dt,camera,horse) {
     document.body.classList.toggle("above-clouds",!!air && air.y>=cloudLine);
     const reduced=quiet();
-    art?.render(air,t,dt,camera,chimes(),reduced,horse);
+    art?.render(air,t,dt,camera,chimes(),reduced,horse,air ? level() : 1);
     const site=air && air.y>=cloudLine && !air.rising ? destination() : null;
     panel.render({air,dt,camera,origin,quiet:reduced,site,sites,gates,yaw,chimes:chimes()});
   }

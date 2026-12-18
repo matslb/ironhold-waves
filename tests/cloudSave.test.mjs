@@ -7,6 +7,7 @@ const payload = xp => JSON.stringify({
   exploration: { drops: [], mount: null }
 });
 const record = revision => ({ revision, payload: payload(revision), updatedAt: revision });
+const deleted = revision => ({ revision, updatedAt: revision, deleted: true });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 function mockClock(t) {
@@ -283,4 +284,68 @@ test("manual saves respect offline state and unresolved device conflicts", async
   assert.equal(sync.status(), "conflict");
   assert.equal(writes.length, 1);
   assert.equal(sync.local.dirty, true);
+});
+
+test("only an exact revisioned deletion record represents an empty cloud slot", () => {
+  const tombstone = deleted(2);
+  assert.equal(readSave(tombstone), null);
+  for (const override of [
+    { revision: 0 }, { revision: 2.5 }, { updatedAt: null }, { deleted: false },
+    { payload: payload(1) }, { extra: true }
+  ]) {
+    assert.throws(() => readSave({ ...tombstone, ...override }), /Invalid save/);
+  }
+});
+
+test("a deleted slot cannot revive stale offline progress and can hold a new journey", async () => {
+  const { sync, applied, stored, writes, send, play } = setup({ ...record(1), payload: payload(7), dirty: true });
+  play(true);
+  sync.connect(send);
+  sync.receive(deleted(2));
+  assert.equal(sync.status(), "deleted");
+  assert.equal(sync.hasPendingDeletion(), true);
+  assert.deepEqual(stored.at(-1), deleted(2));
+  sync.save(payload(8));
+  sync.saveNow();
+  sync.resolve(true);
+  assert.equal(writes.length, 0);
+  assert.equal(applied.length, 0);
+
+  play(false);
+  sync.reconcile();
+  assert.equal(sync.hasPendingDeletion(), false);
+  assert.equal(sync.status(), "synced");
+  assert.deepEqual(applied, [null]);
+  assert.deepEqual(sync.local, deleted(2));
+  sync.save(payload(9));
+  assert.equal(writes[0].revision, 3);
+  assert.equal(writes[0].data, payload(9));
+  writes[0].resolve();
+  await tick();
+  assert.equal(sync.status(), "synced");
+  assert.equal(Object.hasOwn(sync.local, "deleted"), false);
+});
+
+test("an in-flight save cannot restore deleted progress after another device reuses the slot", async () => {
+  const { sync, stored, applied, writes, send, play } = setup();
+  sync.connect(send);
+  sync.receive(record(1));
+  play(true);
+  sync.save(payload(8));
+  assert.equal(writes[0].revision, 2);
+  sync.receive(deleted(3));
+  sync.receive(record(4));
+  assert.equal(sync.hasPendingDeletion(), true);
+  assert.equal(!!sync.hasConflict(), false);
+  play(false);
+  sync.resolve(true);
+  assert.equal(applied.length, 0);
+  sync.reconcile();
+  assert.equal(applied[0].characters.knight.xp, 4);
+  writes[0].resolve();
+  await tick();
+  assert.equal(writes.length, 1);
+  assert.equal(sync.status(), "synced");
+  assert.equal(sync.local.revision, 4);
+  assert.equal(stored.at(-1).payload, payload(4));
 });

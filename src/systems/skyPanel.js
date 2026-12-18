@@ -42,7 +42,7 @@ function instructions(air,site,claimed,whale,handheld,pad,yaw) {
     const height=Math.round(foe.y-air.y);
     const range=Math.ceil(Math.hypot(distance(air,foe),height));
     const approach=Math.abs(height)>18 ? (height>0?"Climb ":"Dive ")+Math.abs(height)+" m" : "Face the arrow";
-    const title=air.target ? foe.name+" · "+foe.hp+" HP" : count+" guarding · "+approach;
+    const title=air.target ? foe.name+" · "+Math.ceil(foe.hp)+" HP" : count+" guarding · "+approach;
     if (danger) {
       const split=danger.type==="ray" && danger.volley%2===1;
       const column=danger.type==="eye" && danger.volley%2===1;

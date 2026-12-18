@@ -156,6 +156,31 @@ const effects = {
     if (take === 1) jingle(.092,.082);
     return .107;
   },
+  // The windup belongs to the animal. Only a confirmed hit adds the collision.
+  ram_horse({rub,wood,jingle}) {
+    wood(0,.7,193); jingle(.044,.23);
+    rub(.016,.31,1260,224,2.6,.38,.38); rub(.09,.19,480,155,2.4,.34); return .135;
+  },
+  ram_courser({cut,ring,scatter}) {
+    cut(.01,.21,1.1,1.18); scatter(0,.24,16,2700,.42);
+    for (let i=0;i<3;i++) ring(.018+i*.042,.11,880-i*123,.65,.55,.006);
+    return .121;
+  },
+  ram_stag({rub,wood,strike}) {
+    rub(0,.26,480,183,3,.56); wood(.055,.73,405); wood(.1,.44,513);
+    strike("glass",.124,967,.52,.32); return .132;
+  },
+  ram_drake({growl,crackle,cut}) {
+    growl(0,.33,72,1.4); cut(.018,.25,.85,.48); crackle(.115,.26,.67); return .142;
+  },
+  ram_starwhale({ring,rub,drops}) {
+    ring(0,.84,123,1.3,-.37,.069); ring(.054,.68,246,.81,-.28,.056);
+    rub(.02,.32,740,113,2.3,.52); drops(.12,.3,9,.27); return .146;
+  },
+  ramImpact({thud,wood,scatter}) {
+    thud(0,1.55,63); wood(.008,.78,156); thud(.041,.54,105);
+    scatter(.01,.21,16,2260,.52); return .202;
+  },
   hover({cut,rub}) { cut(0,.34,1,.45); rub(.08,.38,290,103,3,.23); return .068; },
   mount({thud,jingle,rub,wood}) {
     rub(0,.28,560,1650,1,.35,.31); wood(.08,.48); thud(.21,.55); jingle(.22,.57); return .117;

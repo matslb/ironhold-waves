@@ -3,10 +3,10 @@ import { frontiers } from "./frontiers.js";
 import { raidRoles } from "../content/raids.js";
 import { islands } from "./skyIsles.js";
 import { observatory } from "./moonwake.js";
-import { familiars } from "./familiars.js";
+import { familiars, selectedFamiliar } from "./familiars.js";
 import { isAcquiredQuest } from "./journal.js";
 import { treasureCount, questPay } from "./market.js";
-import { requests, travelHint } from "../content/localHelp.js";
+import { questRewardRows, travelHint } from "../content/localHelp.js";
 import { crafts, houseStampProgress } from "./lodgings.js";
 import { roadBonus } from "./windTrails.js";
 
@@ -30,7 +30,27 @@ function entry(parent, key, title, subtitle, tag, active, select, selectedTag = 
   return button;
 }
 
-export function renderQuests({ quests, completed, guide, route, trackedId = route?.questId, select, xp }) {
+const rewardTabs = {gearTab:"Loadout", buffsTab:"Buffs", mountsTab:"Mounts"};
+
+function completedQuest(parent, quest, rewards, viewReward) {
+  const card = line(parent, "article", "", "quest-receipt");
+  const header = line(card, "header", "");
+  line(header, "strong", quest.title);
+  line(header, "small", quest.giver);
+  // Saves record completion, not the temporary XP multiplier at the time.
+  line(header, "b", quest.rewardXp + " base XP · " + questPay + " crowns");
+  for (const {text, tab, item, instant, story} of rewards) {
+    const row = line(card, "div", "", instant || story ? "quest-instant" : "quest-gain");
+    line(row, "span", instant ? "On completion · " + text : text);
+    if (!tab) continue;
+    const link = line(row, "button", rewardTabs[tab], "secondary");
+    link.type = "button";
+    link.setAttribute("aria-label", "View " + text + " in " + rewardTabs[tab]);
+    link.addEventListener("click", () => viewReward(tab, item, card));
+  }
+}
+
+export function renderQuests({ quests, completed, guide, route, trackedId = route?.questId, select, xp, character, level, viewReward }) {
   const list = document.getElementById("questEntries");
   const acquired = quests.filter(isAcquiredQuest);
   const offers = quests.filter(q => q.state === "available" && q.heard);
@@ -48,7 +68,12 @@ export function renderQuests({ quests, completed, guide, route, trackedId = rout
       line(list, "p", "Ask a villager about work.");
     }
   }
-  const reward = q => "+" + xp(q.rewardXp) + " XP · " + questPay + " crowns · " + (requests[q.id]?.[1] || q.reward).split(" · ")[0];
+  function preview(row, q) {
+    const payout = line(row, "em", "+" + xp(q.rewardXp) + " XP · " + questPay + " crowns");
+    for (const reward of questRewardRows(q, character, level)) {
+      line(payout, "b", reward.text, reward.instant || reward.story ? "quest-once" : "quest-bonus");
+    }
+  }
   for (const q of acquired) {
     const tracked = trackedId === q.id;
     const ready = q.state === "ready";
@@ -60,7 +85,7 @@ export function renderQuests({ quests, completed, guide, route, trackedId = rout
       const bar = line(row, "i", "", "task-progress");
       bar.style.setProperty("--done", Math.min(100, 100*q.progress/q.target) + "%");
     }
-    if (tracked) line(row, "em", reward(q));
+    preview(row, q);
   }
   if (offers.length) {
     // Reuse the disclosure so pinning a giver keeps the list open and focusable.
@@ -72,19 +97,17 @@ export function renderQuests({ quests, completed, guide, route, trackedId = rout
       const row = entry(book, q.id, q.title, "Offered by " + q.giver, "Find giver", pinned,
         () => select(pinned ? null : {questId:q.id}), "Pinned");
       row.dataset.state = q.state;
-      if (pinned) {
-        line(row, "small", q.objective);
-        line(row, "em", reward(q));
-      }
+      if (pinned) line(row, "small", q.objective);
+      preview(row, q);
     }
     list.append(book);
   }
   const archive = document.getElementById("completedBook");
   archive.hidden = !completed.length;
-  archive.querySelector("summary").textContent = "Completed · " + completed.length;
+  archive.querySelector("summary").textContent = "Completed quests & rewards · " + completed.length;
   const done = document.getElementById("completedList");
   done.replaceChildren();
-  for (const q of completed) line(done, "p", q.title + " · " + q.giver);
+  for (const q of completed) completedQuest(done, q, questRewardRows(q, character, level), viewReward);
 }
 
 export function renderMerchants({ merchants, player, route, select }) {
@@ -146,7 +169,7 @@ export function renderPlaces({world, places, save, player, route, select, follow
   for (const poi of places.dungeons) {
     if (poi.cave) {
       const status = save.dungeonClears[poi.id] ? "Cleared" : poi.cave.raid ? "Raid" : "Cavern";
-      road(list,{id:poi.id,name:poi.name,point:recovery(poi.id)},status+" · Lv "+poi.cave.level+" · "+poi.cave.depth+" m · "+(familiars[poi.id]?.name || poi.cave.boss));
+      road(list,{id:poi.id,name:poi.name,point:recovery(poi.id)},status+" · Lv "+poi.cave.level+" · "+poi.cave.depth+" m · "+(familiars[selectedFamiliar(save, poi.id)]?.name || poi.cave.boss));
       continue;
     }
     const site = world.delves.find(entry => entry.plan.id === poi.id);
@@ -171,7 +194,7 @@ export function renderPlaces({world, places, save, player, route, select, follow
 
   const lights = document.getElementById("trailList");
   lights.replaceChildren();
-  document.getElementById("trailSection").hidden = !places.beacons.length;
+  document.getElementById("trailSection").hidden = !places.beacons.length && !redraws;
   if (redraws) line(lights, "p", redraws + (redraws === 1 ? " redraw" : " redraws") + " per trial");
   for (const mark of places.beacons) {
     const label = found(mark) ? "Lit" : "Unlit";

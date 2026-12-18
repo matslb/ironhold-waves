@@ -133,7 +133,7 @@ body:has(#overlay[data-phase="pause"]:not(.hidden)) #hud { visibility: hidden; }
 }
 #resumeButton:is(:hover,:focus-visible) { filter: brightness(1.1); }
 #pausePlayers svg, #pauseCount { color: var(--paper); }
-#pauseMenu:has(#pauseHome[hidden]) #pausePlayers, #pauseLiveNote { display: none; }
+#pauseMenu:has(#pauseHome[hidden]) #pausePlayers { display: none; }
 #pauseMenu #pausePlayers { min-height: 44px; }
 #pauseMenu #pauseExit {
   margin-top: auto;
@@ -223,38 +223,10 @@ body:has(#overlay[data-phase="pause"]:not(.hidden)) #hud { visibility: hidden; }
   border:none; background:none; box-shadow:none;
 }
 #pauseParty .room-roster > strong { display:none; }
-#pauseParty .roster-row:has(button), #gearPage .roster-row:has(button) { grid-template-columns: minmax(0,1fr) auto auto; }
+#pauseParty .roster-row:has(button), #handheldJournal .roster-row:has(button) { grid-template-columns: minmax(0,1fr) auto auto; }
 #pauseParty .roster-row { padding: 5px 12px; min-height: 42px; font-size: 14px; }
 #pauseMenu .kick-button { min-height: 36px; }
 #pauseMenu #pauseAccept { margin-top: 22px; }
-#playSettings {
-  display:grid;
-  grid-template-columns: 1fr 1.12fr;
-  gap: var(--gutter);
-}
-#playSettings fieldset { border: 0; padding: 0; min-width: 0; margin: 0; }
-#playSettings fieldset + fieldset { margin-top: 12px; }
-#playSettings legend { font: bold 19px Georgia,serif; color: var(--paper); margin-bottom: 6px; padding: 0; }
-#playSettings label {
-  display:flex;
-  align-items:center;
-  gap: 9px;
-  min-height: 40px;
-  font-weight: 600;
-  font-size: 13px;
-}
-#playSettings input { accent-color: #edbd69; cursor:pointer; }
-#playSettings input[type="range"] { margin:0; min-width:0; flex:1; height: 32px; }
-#playSettings input[type="checkbox"] { width: 18px; height: 18px; margin:0; }
-#playSettings output { font-weight: 600; color: var(--paper); width: 40px; text-align: right; }
-#playSettings #mix legend { width:100%; display:flex; align-items:center; justify-content:space-between; }
-#pauseMenu #playSettings #mixMute { width:auto; min-width: 80px; margin:0; }
-#playSettings #mix label { display: grid; grid-template-columns: 75px minmax(0,1fr) auto; }
-#controllerPrompts { max-width: 48%; min-height: 36px; margin-left:auto; }
-#playSettings button { margin-top: 7px; width: 100%; }
-#mixMute[aria-pressed="true"] { color: var(--night); background: var(--paper); }
-#overlay[data-phase="pause"] #fullscreenHint { margin: 10px 16px; }
-
 @media (max-height:540px), (max-width:720px) {
   #overlay[data-phase="pause"] { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
   #pauseMenu { --gutter: 14px; }
@@ -277,22 +249,7 @@ body:has(#overlay[data-phase="pause"]:not(.hidden)) #hud { visibility: hidden; }
   #pauseStats dd { font-size:18px; }
   #pauseMenu button { min-height:36px; font-size: 13px; padding: 6px 8px; }
   .pause-heading { padding-block: 8px; margin-bottom: 10px; }
-  #playSettings label { min-height: 36px; }
   #pauseMenu .pad-guide { margin-bottom: 4px; }
-  #pauseMenu:has(#playSettings:not([hidden])) #pauseLiveNote { display:block; color: #ffbf98; font-size:12px; }
-  #pauseMenu:has(#playSettings:not([hidden])) .pause-banner,
-  #pauseMenu:has(#playSettings:not([hidden])) .pad-guide { display:none; }
-  #playSettings fieldset + fieldset { margin-top: 7px; }
-  #playSettings legend { font-size: 17px; margin:0; }
-  #pauseMenu #playSettings button { margin-top: 4px; }
-  #playSettings fieldset + fieldset { display:grid; grid-template-columns: minmax(0,1fr) auto; }
-  #playSettings fieldset + fieldset label { grid-column: 1 / -1; }
-  #playSettings fieldset + fieldset label:first-of-type { grid-column: 1; }
-  #pauseMenu #playSettings [data-fullscreen-toggle] { grid-column: 2; grid-row: 1; margin: 0; min-height: 32px; padding: 4px 8px; }
-  #playSettings label { font-size: 12px; gap: 6px; }
-  #playSettings #mix label { grid-template-columns: 64px minmax(0,1fr) auto; }
-  #playSettings #mix input { width:100%; }
-  #controllerPrompts { font-size: 12px; }
 }
 @media (max-height: 390px) and (min-width: 541px) {
   #overlay[data-phase="pause"] .start-card { padding-block:4px; }
@@ -312,30 +269,11 @@ body:has(#overlay[data-phase="pause"]:not(.hidden)) #hud { visibility: hidden; }
   #pauseMenu .pause-state { line-height:1.2; }
   #pauseMenu #pauseHome { padding-block: 3px; }
   #pauseMenu .pause-actions button, #pauseMenu #resumeButton { min-height: 36px; }
-  #playSettings label { min-height: 33px; }
-  #pauseMenu #playSettings button { min-height: 32px; }
   #pauseMenu .pause-focus h3 { font-size: 17px; }
   #pauseMenu #pauseStats { margin-top:4px; }
 }
-/* Share the two column headings with the navigation on short phones. */
-@media (max-height: 359px) and (min-width: 541px) {
-  #pausePage:has(#playSettings:not([hidden])) {
-    display:grid;
-    grid-template-columns: 1fr 1.12fr;
-    gap:var(--gutter);
-    padding-bottom:0;
-  }
-  #pausePage:has(#playSettings:not([hidden])) .pause-heading { display:contents; }
-  #pausePage:has(#playSettings:not([hidden])) #pausePageTitle { display:none; }
-  #pauseBack { grid-area:1 / 2; place-self:start end; z-index:1; }
-  #pauseLiveNote { grid-area:1 / 1; place-self:end center; }
-  #playSettings { grid-area:1 / 1 / 2 / -1; }
-  #playSettings > div fieldset:first-child legend { line-height:44px; }
-  #playSettings fieldset + fieldset { margin:0; }
-  #playSettings fieldset + fieldset legend { line-height:19px; }
-}
 @media (max-width: 540px) {
-  #pauseHome, #playSettings { grid-template-columns: 1fr; }
+  #pauseHome { grid-template-columns: 1fr; }
   .pause-banner { flex-wrap:wrap; }
   .pause-summary { border:0; padding:0; }
   #pauseHero { padding-top: 10px; border-top:1px solid #dfb76852; }
@@ -343,8 +281,6 @@ body:has(#overlay[data-phase="pause"]:not(.hidden)) #hud { visibility: hidden; }
 
 /* Keep finger targets generous even on landscape phones. */
 .handheld #pauseMenu :is(#pauseHome, #pausePage) button,
-.handheld #pauseMenu #playSettings button,
-.handheld #pauseMenu #playSettings label,
 .handheld #pauseMenu select { min-height: 44px; }
 .handheld #pauseMenu input[type=checkbox] { width: 20px; height: 20px; }
 @media (max-height: 390px) {

@@ -2,7 +2,7 @@
 
 Ironhold is a browser-based fantasy action game with arena waves, online rooms, open-world exploration, quests, mounts, and procedural Three.js visuals.
 
-Run `npm run serve` and open [Ironhold locally](http://127.0.0.1:8765/). Start a new journey or choose Crownring for a trial with saved progress. A bell lets you bank bonus XP or draft another sigil. Tab or Journal opens your loadout. Use the Field Journal tabs to check skills and buffs, change mounts and attire, or call a familiar. M opens the map. Speaking to villagers adds quests. Follow directions to learn routes and visit places to unlock fast travel. Read a roadside sign to follow a route, or enter a house on foot to rest and print a map.
+Run `npm run serve` and open [Ironhold locally](http://127.0.0.1:8765/). Start a new journey or choose Crownring for a trial with saved progress. Retire between waves to bank bonus XP. Every five waves, keep your sigil or replace it. Tab or Journal opens your loadout. Use the Field Journal tabs to check skills and buffs, change mounts and attire, or call a familiar. M opens the map. Speaking to villagers adds quests. Follow directions to learn routes and visit places to unlock fast travel. Read a roadside sign to follow a route, or enter a house on foot to rest and print a map.
 
 The valley now moves through daylight, golden dusk, moonlit nights, and morning over twelve minutes of play. Stars and fireflies emerge after dusk, and online players share the host's sky.
 

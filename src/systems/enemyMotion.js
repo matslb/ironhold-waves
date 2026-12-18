@@ -443,7 +443,8 @@ export function createEnemyMotion(THREE) {
       const at = DRAGON_VOLLEY_TIMES[i];
       gem.visible = burning && t < at;
       if (gem.visible) {
-        gem.position.set((i-1)*.26, .286 + .06*sin(t*8+i),0);
+        const top = e.healthRoot.userData.frame.scale.y / 2;
+        gem.position.set((i-1)*.26, top + .24 + .06*sin(t*8+i),0);
         gem.scale.setScalar(ease(.012*i,.15,t) * (.72 + .66 * ease(at-.17,at,t)));
       }
     }

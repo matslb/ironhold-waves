@@ -83,3 +83,35 @@ for (const type of ["horse", "drake", "courser", "stag"]) {
     assert.equal(additions().length, 0);
   });
 }
+
+test("each mount drives into the ram on contact and returns to its normal stride", async () => {
+  const {starwhaleMount} = await import("../src/systems/skyArt.js");
+  const {ram} = await import("../src/systems/mountedCombat.js");
+  const {effectNames} = await import("../src/systems/foley.js");
+  const {mountIds} = await import("../src/systems/mounts.js");
+  const {ridePosture} = await import("../src/systems/valleyMotion.js");
+  const joint = () => new THREE.Group();
+  const actor = { attacking:true, attackKind:"ram", attackDuration:ram.duration,
+    motion:{waist:joint(), neck:joint(), mantle:joint(), drape:{morphTargetInfluences:[0]}},
+    leftArm:joint(),rightArm:joint() };
+  for (const mountId of mountIds) {
+    const make = () => Object.assign(mountId === "starwhale" ? starwhaleMount() : folk[mountId](), {mountId});
+    const mount = make(), baseline = make();
+    assert.ok(effectNames.includes("ram_" + mountId));
+    for (const t of [.13,ram.contact,.82,1]) {
+      actor.attackTimer = t*ram.duration;
+      ridePosture(actor,mount,1/60);
+      advanceMount(mount,10,1/60,0,1,null,actor.motion.ram);
+      advanceMount(baseline,10,1/60,0);
+      const angle = rig => (rig.neck || rig.group).rotation.x;
+      const delta = angle(mount) - angle(baseline);
+      if (t === 1) assert.equal(delta,0);
+      else if (t === ram.contact) assert.ok(delta < -.24,mountId);
+      else assert.ok(delta > 0,mountId);
+    }
+    actor.attackTimer = ram.contact*ram.duration;
+    ridePosture(actor,mount,1/60,0,true);
+    assert.ok(actor.motion.ram > 0 && actor.motion.ram < .4);
+  }
+  assert.ok(effectNames.includes("ramImpact"));
+});

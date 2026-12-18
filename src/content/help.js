@@ -22,7 +22,7 @@ export const helpClassGuide = [
     abilities: [
       { id: "lightning", keys: "LMB", touch: "Bolt", hint: "Mark a foe and recover 8 Magica." },
       { id: "burst", keys: "RMB / Shift", touch: "Burst", hint: "Detonate marks and scatter foes." },
-      { id: "potion", keys: "Q / MMB", touch: "Draught", hint: "Drop a potion for you or an ally." },
+      { id: "potion", keys: "Q / MMB", touch: "Draught", hint: "Drop a potion that fully heals others or restores some of your HP." },
       { id: "frostbind", keys: "F", touch: "Frost", hint: "Freeze a line of foes and break shields." },
       { id: "stormcrown", keys: "C", touch: "Storm", hint: "Detonate marks through shields." }
     ]
@@ -54,6 +54,7 @@ export const helpClassGuide = [
 ];
 
 export const actionIcons = {
+  ram: '<svg viewBox="0 0 32 32"><path d="M3 8h8l8 8-8 8H3l8-8zM16 6l10 10-10 10M24 6l3-3M26 10l4-1M24 26l3 3M26 22l4 1"/></svg>',
   burst: '<svg viewBox="0 0 32 32"><path d="M16 4v5M16 23v5M4 16h5M23 16h5M8.5 8.5l3.5 3.5M20 20l3.5 3.5M23.5 8.5L20 12M12 20l-3.5 3.5"/><circle cx="16" cy="16" r="5"/></svg>',
   roll: '<svg viewBox="0 0 32 32"><path d="M6 16c4-7 16-7 20 0-4 7-16 7-20 0z"/><path d="M10 16h12M16 10v12"/></svg>',
   shove: '<svg viewBox="0 0 32 32"><path d="M10 6v20"/><path d="M16 11h10M26 11l-4-3M26 11l-4 3"/><path d="M16 21h10M26 21l-4-3M26 21l-4 3"/></svg>',
@@ -175,10 +176,10 @@ export const helpSourceLabels = {
   tide: "Bellwater Underworks",
   sun: "Siltwell Cistern",
   ...Object.fromEntries(Object.values(frostKits).map(id => [id, "Rimehorn Sanctum"])),
-  knight_arming_sword: "starting kit",
-  wizard_oak_staff: "starting kit",
-  ranger_ash_bow: "starting kit",
-  sentinel_ironshod_halberd: "starting kit",
+  knight_arming_sword: "Starting kit",
+  wizard_oak_staff: "Starting kit",
+  ranger_ash_bow: "Starting kit",
+  sentinel_ironshod_halberd: "Starting kit",
   sentinel_crownring_partisan: "First Bell of the Crownring",
   knight_roadwarden_blade: "Quiet the Road",
   wizard_wayfinder_focus: "Quiet the Road",

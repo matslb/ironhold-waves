@@ -88,7 +88,6 @@
   margin-left: 6px;
   font-size: 10px;
 }
-.handheld #handheldActivity:not([hidden]) { display: block; color: #f7df9a; }
 
 /* Compass, timer and flight instruments share a single row, including
    the local bearing on island hunts. Sky effects still span the viewport. */

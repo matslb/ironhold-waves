@@ -11,6 +11,7 @@ export const burstRadius = 3.35;
 export const DRAW_TIME = .9;
 export const STEADY_TIME = .18;
 const FULL_ARROW = 2.2;
+export const FULL_FLAME_BONUS = 16;
 export const MOVING_DRAW = .88;
 const movingLimit = kind => kind === "arrow" ? MOVING_DRAW : .97;
 const NOCK_TIME = .14;
@@ -158,6 +159,7 @@ export function drawDamage({ action, technique, shotPower: power }, damage) {
     }
   } else if (power !== undefined) {
     damage *= .65 + .35 * power ** 1.65;
+    if (action === "pierce" && power === 1) damage += FULL_FLAME_BONUS;
   }
   return damage;
 }

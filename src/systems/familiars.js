@@ -19,6 +19,10 @@ export function selectedFamiliar(save, id = save.familiar) {
   return familiarId(id) && save.dungeonClears[id] === true ? id : "";
 }
 
+export function rescuedFamiliarIds(save) {
+  return Object.keys(familiars).filter(id => selectedFamiliar(save, id));
+}
+
 export function claimBond(save, site, guardian) {
   const id = familiarId(site.plan.id);
   if (!id || save.dungeonClears[id] || !site.stocked || site.mask !== 3 || guardian) return false;

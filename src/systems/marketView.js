@@ -1,6 +1,9 @@
+import { comparedValue, weaponHighlights } from "./weaponHighlights.js";
+
 // The shop only previews and requests purchases. Inventory, prices and
 // whether an item can be worn always come back from the current save.
 const marks = {
+  lock: "M8 14h16v14H8zM11 14V9a5 5 0 0 1 10 0v5M16 20v3",
   shop: "M3 12l4-8h18l4 8M4 12q3 7 8 0 4 7 8 0 4 7 8 0M13 4l-1 8m7-8 1 8M6 16v12h20V16M6 21h20",
   coin: "M16 2a14 14 0 1 0 0 28 14 14 0 1 0 0-28ZM6 12l6 3 4-7 4 7 6-3-3 9H9zM10 24h12",
   turn: "M10 9C-2 11 0 21 12 23h10M9 5l3 4-5 4M22 23c12-2 10-12-2-14h-8m10 18-3-4 5-4",
@@ -79,7 +82,7 @@ function button(className, action) {
   return el;
 }
 
-export function createMarketView({ root, preview, select, trade, close }) {
+export function createMarketView({ root, preview, select, readWeapon, trade, close }) {
   let state, item;
   const head = node("header", "market-head");
   const purse = node("span", "market-purse");
@@ -95,13 +98,17 @@ export function createMarketView({ root, preview, select, trade, close }) {
   preview.setAttribute("role", "img");
   const turn = node("span", "market-turn", "Drag to turn");
   turn.prepend(icon("turn"));
-  const kitIndex = node("span", "market-index");
-  stage.append(preview, turn, kitIndex);
+  const level = node("strong", "market-level");
+  stage.append(preview, turn, level);
   const caption = node("div", "market-caption");
   const name = node("h3", "market-name");
   const summary = node("p", "market-summary");
   const detail = node("p", "market-detail");
-  caption.append(name, summary, detail);
+  const effect = node("div", "market-effect");
+  effect.append(summary, detail);
+  const fitting = node("div", "market-fitting");
+  fitting.append(stage, caption);
+  caption.append(name, effect);
   caption.setAttribute("aria-live", "polite");
 
   const tabs = node("div", "market-tabs");
@@ -112,7 +119,7 @@ export function createMarketView({ root, preview, select, trade, close }) {
   const action = button("market-action", () => trade(item.id));
   const note = node("div", "market-note");
   note.setAttribute("role", "status");
-  root.replaceChildren(head, stage, caption, tabs, stock, action, note);
+  root.replaceChildren(head, fitting, tabs, stock, action, note);
 
   function show(selected, notice = "") {
     const changed = item?.category !== selected.category;
@@ -121,6 +128,7 @@ export function createMarketView({ root, preview, select, trade, close }) {
     if (changed) {
       for (const tab of tabs.children) tab.setAttribute("aria-pressed", tab.dataset.category === item.category);
       stock.classList.toggle("market-kits", kit);
+      fitting.classList.toggle("market-weapons", kit);
       stock.setAttribute("aria-label", item.category);
       stock.replaceChildren(...state.items.filter(entry => entry.category === item.category).map(entry => {
         const row = button("market-item", () => show(state.items.find(i => i.id === entry.id)));
@@ -137,35 +145,53 @@ export function createMarketView({ root, preview, select, trade, close }) {
       const entry = state.items.find(i => i.id === row.dataset.item);
       row.setAttribute("aria-pressed", entry.id === item.id);
       const price = row.lastElementChild;
-      row.setAttribute("aria-label", entry.name + ", " +
-        (entry.equipped ? "equipped" : entry.owned ? "owned" : entry.price + " crowns" + (entry.locked ? ", level " + entry.level : "")));
-      price.textContent = entry.equipped ? "Equipped" : entry.owned ? "Owned" : entry.locked ? "Lv " + entry.level : entry.price;
-      if (!entry.owned && !entry.locked) price.prepend(icon("coin"));
+      const owned = entry.equipped ? "Equipped" : entry.owned ? "Owned" : "";
+      const rating = kit ? ", weapon level " + entry.weaponLevel : "";
+      const requirement = entry.locked ? ", unlocks at hero level " + entry.level : "";
+      row.setAttribute("aria-label", entry.name + rating + ", " + (owned || entry.price + " crowns" + requirement));
+      price.classList.toggle("market-locked", kit && entry.locked);
+      if (owned) price.textContent = owned;
+      else if (kit && entry.locked) price.replaceChildren(icon("lock"));
+      else if (entry.locked) price.textContent = "Lv " + entry.level;
+      else price.replaceChildren(icon("coin"), String(entry.price));
+      if (kit) price.prepend(node("span", "market-rating", "Lv " + entry.weaponLevel));
       price.classList.toggle("market-worn", entry.equipped);
     }
 
     name.textContent = item.name;
-    summary.textContent = item.summary;
-    detail.textContent = item.detail || "";
-    const selectedRow = stock.querySelector('[aria-pressed="true"]');
     if (kit) {
-      stage.dataset.affix = item.affix;
-      const rows = [...stock.children];
-      kitIndex.textContent = state.character + " · " + (rows.indexOf(selectedRow) + 1) + " / " + rows.length;
+      const card = readWeapon(item.id);
+      const equipped = item.equipped ? card : readWeapon();
+      stage.dataset.affix = summary.dataset.affix = item.affix;
+      level.textContent = "Weapon Lv " + card.level;
+      summary.replaceChildren(icon(item.affix), node("span", "", item.summary));
+      detail.textContent = card.effect.total;
+      // Show secondary modifiers at their effective values. Static catalog
+      // penalties are relative to the starter weapon, not the equipped one.
+      card.rows.forEach((row, i) => {
+        if (i < 3 || !row.relevant) return;
+        if (detail.textContent) detail.append(" · ");
+        detail.append(row.name + " ", comparedValue("b", row, equipped.rows[i]));
+      });
+      caption.replaceChildren(name, effect, weaponHighlights(card, equipped, "vs "));
     } else {
       delete stage.dataset.affix;
-      kitIndex.textContent = "";
+      delete summary.dataset.affix;
+      level.textContent = "";
+      summary.textContent = item.summary;
+      detail.textContent = item.detail || "";
+      caption.replaceChildren(name, effect);
     }
-    preview.setAttribute("aria-label", item.name + " preview");
+    const selectedRow = stock.querySelector('[aria-pressed="true"]');
+    preview.setAttribute("aria-label", item.name + (kit ? ", weapon level " + item.weaponLevel : "") + " preview");
     balance.textContent = state.balance;
     const short = item.price - state.balance;
     action.disabled = !!(item.equipped || item.blocked || (!item.owned && short > 0));
     action.textContent = item.blocked ? item.blocked + (item.locked ? " · " + item.price + " crowns" : "") : (item.equipped ? "Equipped"
       : item.owned ? "Equip" : short > 0 ? "Need " + short + " more crown" + (short === 1 ? "" : "s")
       : "Buy & equip · " + item.price + " crowns");
-    if (kit && !item.equipped && !notice && state.equippedName) {
+    if (kit && !notice && state.equippedName) {
       note.replaceChildren("Equipped · ", node("strong", "", state.equippedName));
-      if (state.equippedSummary) note.append(" — " + state.equippedSummary);
     } else {
       note.textContent = notice || "Earn crowns from fallen enemies, quests, treasure and arena wins.";
     }

@@ -1,3 +1,4 @@
+import { healthFrame, updateHealthBar } from "./enemyLevel.js";
 import { delveWorkshop } from "./delveFoes.js";
 import { createEnemyMotion } from "./enemyMotion.js?v=20261216-duel";
 
@@ -106,12 +107,13 @@ export function createBestiary(THREE, shared) {
 
   // Twin green notches replace the single blue ally cue while a partner
   // can follow up. Both leave the space above the bar for status diamonds.
+  const chevronInset = dragon => dragon ? .62 : .53;
   function allyChevrons(dragon, follow) {
     const key = (dragon ? "royal-" : "foe-") + (follow ? "follow" : "focus");
     return carve(key, ({ triangle }) => {
       for (const side of [-1, 1]) {
         for (let i = 0; i < (follow ? 2 : 1); i++) {
-          const x = ((dragon ? .62 : .53) + .19 * i) * side;
+          const x = (chevronInset(dragon) + .19 * i) * side;
           triangle(ink, [x,0,.012], [x+.19*side,.16,.012], [x+.19*side,-.16,.012]);
           triangle(follow ? 0x85ffc0 : 0x78edff, [x+.035*side,0,.02], [x+.17*side,.113,.02], [x+.17*side,-.113,.02]);
           triangle(ink, [x+.116*side,0,.023], [x+.2*side,.087,.023], [x+.2*side,-.087,.023]);
@@ -120,8 +122,13 @@ export function createBestiary(THREE, shared) {
     }, false);
   }
 
-  function updateInlays(enemy, allyTime = 0, followTime = 0, covered = false) {
+  function updateInlays(enemy, allyTime = 0, followTime = 0, covered = false, camera, heroLevel, detailed) {
     const root = enemy.healthRoot;
+    updateHealthBar(root, enemy.hpFill, enemy.level, heroLevel, camera);
+    const cues = root.userData.cues;
+    cues.visible = detailed;
+    if (!detailed) return;
+    const cueY = root.userData.frame.scale.y / 2 + .2;
     if (covered && !root.userData.shield) {
       const shield = carve("guard-badge", ({fold, gem}) => {
         for (const [size, z, colour] of [[1,0,ink],[.85,.005,0x90edff],[.64,.01,0x1856a1]]) {
@@ -132,18 +139,18 @@ export function createBestiary(THREE, shared) {
         gem(bone,0,0,.016,.04,.07,-.005);
       }, false);
       root.userData.shield = shield;
-      root.add(shield);
+      cues.add(shield);
     }
     if (root.userData.shield) {
       root.userData.shield.visible = covered;
-      root.userData.shield.position.set(enemy.sparkTime > 0 ? -.27 : 0, .254, .02);
+      root.userData.shield.position.set(enemy.sparkTime > 0 ? -.27 : 0, cueY, .02);
     }
     for (const key of ["ally", "followUp"]) {
       const time = key === "followUp" ? followTime : followTime > 0 ? 0 : allyTime;
       if (!root.userData[key]) {
         if (!(time > 0)) continue;
         root.userData[key] = allyChevrons(enemy.type === "dragon", key === "followUp");
-        root.add(root.userData[key]);
+        cues.add(root.userData[key]);
       }
       const badge = root.userData[key];
       badge.visible = time > 0;
@@ -154,11 +161,12 @@ export function createBestiary(THREE, shared) {
       const spark = key === "sparkTime";
       if (!root.userData[key]) {
         root.userData[key] = statusInlay(spark);
-        root.add(root.userData[key]);
+        cues.add(root.userData[key]);
       }
       const badge = root.userData[key];
       badge.visible = enemy[key] > 0;
       if (badge.visible) {
+        badge.position.y = cueY;
         badge.position.x = (covered || enemy.openTime > 0) && enemy.sparkTime > 0 ? (spark ? .27 : -.27) : 0;
         badge.scale.setScalar(.6 + .4 * Math.min(1, enemy[key] * 3));
       }
@@ -170,20 +178,15 @@ export function createBestiary(THREE, shared) {
     const healthRoot = new THREE.Group();
     healthRoot.position.y = y;
     const w = dragon ? 0.505 : 0.41;
-    const frame = carve(dragon ? "royal-frame" : "foe-frame", ({ panel, gem }) => {
-      panel(ink, [-w, -0.055, 0], [w, -0.055, 0], [w, 0.055, 0], [-w, 0.055, 0]);
-      for (const side of [-1, 1]) {
-        const x = side * (w + 0.022), y = side * 0.044;
-        panel(brass, [-w, y, 0.001], [w, y, 0.001], [w, y * 0.82, 0.001], [-w, y * 0.82, 0.001]);
-        gem(ink, x, 0, 0.004, 0.074, 0.083, -0.002);
-        gem(bone, x, 0, 0.008, 0.043, 0.048, -0.002);
-        gem(crimson, x, 0, 0.012, 0.02, 0.025, -0.002);
-      }
-    }, false);
-    const geometry = cached("fill-" + w, () => new THREE.PlaneGeometry(2 * w, 0.052));
-    const hpFill = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: colour }));
+    const frame = healthFrame(2 * w);
+    healthRoot.userData.cues = new THREE.Group();
+    healthRoot.userData.frame = frame;
+    frame.scale.y = .11;
+    const geometry = cached("fill-" + w, () => new THREE.PlaneGeometry(2 * w, 1));
+    const hpFill = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: colour, toneMapped:false }));
+    hpFill.scale.y = .08;
     hpFill.position.z = 0.003;
-    healthRoot.add(frame, hpFill);
+    healthRoot.add(frame, hpFill, healthRoot.userData.cues);
     return { healthRoot, hpFill };
   }
 

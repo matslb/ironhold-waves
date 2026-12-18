@@ -1,10 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
-import { draft, encounter, payout, sigils, sigilStrike } from "../src/systems/crownring.js";
+import { chooseSigil, draft, encounter, openWaveBreak, payout, sigils, sigilStrike, waveHealing } from "../src/systems/crownring.js";
 import { beaconAt, beacons, ridgeRoads } from "../src/systems/beacons.js";
 import { bearingTo, mapPin, travelRestriction, waypointFor } from "../src/systems/wayfinding.js";
 import { groundHeight, paintValley } from "../src/systems/terrain.js";
+
+test("one sigil lasts five waves, then the bell waits for a keep or replacement", () => {
+  const ring = { phase: "intermission", wave: 0, sigils: [], nextWaveIn: 0, seed: 31, participants: ["host"] };
+  assert.equal(chooseSigil(ring, "fang"), true);
+  assert.equal(ring.nextWaveIn, 0);
+  for (let wave = 1; wave <= 10; wave++) {
+    Object.assign(ring, { wave, phase: "wave", exitOpen: false, nextWaveIn: 0 });
+    assert.equal(openWaveBreak(ring), true);
+    assert.equal(ring.exitOpen, true);
+    assert.equal(openWaveBreak(ring), false);
+    assert.deepEqual(ring.sigils, ["fang"]);
+    if (wave === 5 || wave === 10) {
+      assert.equal(ring.nextWaveIn, 0);
+      assert.equal(chooseSigil(ring, "unknown"), false);
+      const choice = wave === 5 ? "fang" : draft(11, ring.sigils, ring.seed)[0];
+      assert.equal(chooseSigil(ring, choice), true);
+      assert.deepEqual(ring.sigils, [choice]);
+    }
+    assert.equal(ring.nextWaveIn, 5);
+    assert.equal(chooseSigil(ring, "fang"), false, "the countdown locks the choice");
+  }
+  assert.ok(!ring.sigils.includes("fang"));
+  assert.equal(waveHealing(6, ["bloom"]), 32);
+});
 
 test("a seeded draft is reproducible and always offers three fresh sigils", () => {
   const offered = new Set();
