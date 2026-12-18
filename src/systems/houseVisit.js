@@ -1,3 +1,4 @@
+import { setPromptText } from "./gamepadPrompts.js";
 import { learnPlace } from "./journal.js";
 import { crafts, chartFor, pressChart, sealReach, HOUSE_STAMP_XP, houseStampProgress } from "./lodgings.js";
 import { roomArt } from "./roomArt.js";
@@ -162,7 +163,7 @@ export function createVisit({ THREE, player, game, keys, art, pose, print, progr
         : i>=0 ? (pad ? pad.X+" · " : "E · ")+actions[i].querySelector("strong").textContent
         : pad ? "Left stick to walk · D-pad and "+pad.A+" for stations · "+pad.B+" to leave"
         : "Walk or tap to move · 1 or 2 to use a station";
-      if (status.textContent!==cue) status.textContent=cue;
+      setPromptText(status, cue);
     }
     room.draw(position,time,Math.sin(beat/.55*Math.PI),aspect);
     const body=player.group, parent=body.parent, yaw=body.rotation.y;

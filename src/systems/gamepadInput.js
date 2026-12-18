@@ -27,7 +27,7 @@ function read(pad) {
 
 // A control held across a screen change belongs to the old screen until
 // released. In particular, confirming a journey must never jump or fire.
-export function createGamepadInput({ navigator, screen, onMode, onLoss, onCancel, onRelease,
+export function createGamepadInput({ navigator, screen, onMode, onConnection, onLoss, onCancel, onRelease,
     onAction, onLook, onMenu }) {
   const held = new Set();
   const indoor = { x: 0, z: 0 };
@@ -55,6 +55,7 @@ export function createGamepadInput({ navigator, screen, onMode, onLoss, onCancel
     const playing = active && lastScreen === null;
     deactivate();
     index = null;
+    onConnection?.(null);
     previous.clear();
     blocked.clear();
     if (playing) onLoss();
@@ -72,18 +73,21 @@ export function createGamepadInput({ navigator, screen, onMode, onLoss, onCancel
       const pad = pads[i];
       if (!pad?.connected || pad.mapping !== "standard") continue;
       const state = read(pad);
-      if (i === index) sample = state;
-      if (!state.active) continue;
+      // The browser can expose a pad after its first tap has already
+      // ended. Show its menu hints without moving focus or taking input.
+      if (!state.active && index !== null && i !== index) continue;
       if (i !== index || controllerId !== pad.id) {
-        cancel();
+        if (active && !state.active) deactivate();
+        else cancel();
         index = i;
         controllerId = pad.id;
+        onConnection?.(controllerId);
         active = false;
         previous.clear();
         lastScreen = undefined;
       }
       sample = state;
-      break;
+      if (state.active) break;
     }
     if (!sample) return;
     const { down, left, right } = sample;

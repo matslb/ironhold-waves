@@ -1,3 +1,4 @@
+import { setPromptText } from "./gamepadPrompts.js";
 import { actionIcons } from "../content/help.js?v=20261216-duel";
 import { abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, trainingFor } from "../content/rpg.js?v=20261216-duel";
 import { runDistance } from "./mountedCombat.js";
@@ -45,7 +46,7 @@ const engravings = {
 function element(tag, className, text) {
   const node = document.createElement(tag);
   node.className = className;
-  if (text) node.textContent = text;
+  if (text) setPromptText(node, text);
   return node;
 }
 

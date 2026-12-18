@@ -1,3 +1,4 @@
+import { setPromptText } from "./gamepadPrompts.js";
 // Native modality keeps focus and pointer events inside the open sheet.
 // A row invokes the same action for a tap, a number key or Enter.
 export function createConversation(dialog, { leave, back, ask, move }) {
@@ -89,10 +90,12 @@ export function createConversation(dialog, { leave, back, ask, move }) {
     const typing = view.asking && !form.hidden && document.activeElement === input;
     for (const [id, text] of Object.entries({
       speakerRole: view.role, speakerState: view.state, questDialogTitle: view.name,
-      questDialogBody: view.line, questDialogPlayerLine: view.query,
+      questDialogPlayerLine: view.query,
       taskTitle: view.task, taskXp: view.xp, questDialogStatus: view.reward,
-      choicesTitle: view.heading, dialogueHint: view.hint
+      choicesTitle: view.heading
     })) find(id).textContent = text || "";
+    setPromptText(find("questDialogBody"), view.line || "");
+    setPromptText(find("dialogueHint"), view.hint || "");
     find("questDialogPlayerLine").hidden = !view.query;
     find("questTerms").hidden = !view.task && !view.reward;
     form.hidden = !view.asking;

@@ -46,6 +46,8 @@ function sheet(t, id) {
   function createElement(tag) {
     return {
       tag, children:[], dataset:{}, classList:{toggle(){}}, style:{setProperty(){}},
+      get textContent() { return this.text ?? this.children.map(child => child.textContent).join(""); },
+      set textContent(text) { this.text = text; this.children = []; },
       append(...children) {
         for (const child of children) {
           child.parentElement = this;
@@ -54,7 +56,11 @@ function sheet(t, id) {
           this.children.push(child);
         }
       },
-      replaceChildren(...children) { this.children = []; this.append(...children); },
+      replaceChildren(...children) {
+        this.text = undefined;
+        this.children = [];
+        this.append(...children.map(child => typeof child === "string" ? Object.assign(createElement("#text"),{textContent:child}) : child));
+      },
       setAttribute(key, value) { this[key] = value; },
       removeAttribute(key) { delete this[key]; },
       addEventListener(key, handler) { this[key] = handler; },
@@ -106,6 +112,9 @@ test("Skills exposes the bindings for the current device and a disclosure per ab
   const data = knight();
   renderJournalGear(root, data);
   assert.deepEqual(root.querySelectorAll("kbd").map(key=>key.textContent),["R2","L2","R1","○","L1"]);
+  const face = root.querySelectorAll("kbd")[3].querySelector("span");
+  assert.equal(face["aria-label"], "Circle");
+  assert.equal(face.role, "img");
   assert.deepEqual(root.querySelectorAll("details").map(row=>row.dataset.skill), data.skills.map(s=>s.id));
   assert.equal(root.querySelectorAll("em").length,data.skills.filter(skill=>skill.locked).length);
 });

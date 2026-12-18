@@ -1,3 +1,4 @@
+import { setPromptText } from "./gamepadPrompts.js";
 import { mounts } from "./mounts.js";
 import { cloudArt } from "./skyArt.js";
 import { islands, takeOff, cloudLine, fly, fight, distance, islandWatch, walkDeck, recoverChime } from "./skyIsles.js";
@@ -137,7 +138,7 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
     const height=air ? Math.round(air.y)+" m" : "↑";
     if (altitude.textContent!==height) altitude.textContent=height;
     if (label.textContent!==title) label.textContent=title;
-    if (tip.textContent!==detail) tip.textContent=detail;
+    setPromptText(tip, detail);
   }
   function render(t,dt,camera) {
     document.body.classList.toggle("above-clouds",!!air && air.y>=cloudLine);

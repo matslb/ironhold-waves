@@ -2,15 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { controllerLabels, keyboardActions, padActions, skillButtons } from "../src/core/controls.js";
 import { createGamepadInput } from "../src/systems/gamepadInput.js";
+import { plainPrompt, setPromptText } from "../src/systems/gamepadPrompts.js";
 import { neighbor } from "../src/systems/gamepadMenu.js";
 
 function setup() {
-  const actions = [], released = [], cancelled = [], menus = [], looks = [], modes = [];
+  const actions = [], released = [], cancelled = [], menus = [], looks = [], modes = [], connections = [];
   const pad = { connected:true, mapping:"standard", id:"Xbox", axes:[0,0,0,0], buttons:[] };
   const navigator = { getGamepads: () => [null, pad] };
   let root = null, losses = 0;
   const input = createGamepadInput({
-    navigator, screen: () => root, onMode: (active, id) => modes.push(active && controllerLabels(id).name),
+    navigator, screen: () => root, onConnection: id => connections.push(id),
+    onMode: (active, id) => modes.push(active && controllerLabels(id).name),
     onCancel: held => cancelled.push([...held]), onRelease: action => released.push(action),
     onAction(action) {
       actions.push(action);
@@ -24,7 +26,7 @@ function setup() {
     pad.buttons = Array.from({length:17}, (_,i) => ({pressed:buttons.includes(i)}));
     input.update(dt);
   }
-  return { pad, navigator, frame, input, actions, released, cancelled, looks, menus, modes,
+  return { pad, navigator, frame, input, actions, released, cancelled, looks, menus, modes, connections,
     get losses() { return losses; }, screen(el) { root = el; } };
 }
 
@@ -39,6 +41,52 @@ test("PlayStation names, USB IDs and overrides label the same physical controls 
   assert.equal(controllerLabels("DualSense","xbox").Y,"Y");
   assert.deepEqual(skillButtons.map(b=>padActions[b]), ["attack","secondary","special","utility","payoff"]);
   assert.deepEqual(skillButtons.map(b=>sony[b]), ["R2","L2","R1","○","L1"]);
+});
+
+test("a DualSense exposed between frames shows menu prompts before taking focus", () => {
+  const f = setup();
+  f.screen({id:"overlay", dataset:{phase:"landing"}});
+  f.pad.id = "DualSense Wireless Controller (STANDARD GAMEPAD)";
+  f.frame();
+  f.frame();
+  assert.deepEqual(f.connections, [f.pad.id]);
+  assert.equal(controllerLabels(f.connections[0]).View, "Create");
+  assert.deepEqual(f.menus, []);
+  assert.equal(f.input.active, false);
+  f.frame([0]);
+  assert.deepEqual(f.modes, ["PlayStation"]);
+  assert.equal(f.menus[0].confirm, true);
+  f.input.deactivate();
+  f.frame();
+  assert.deepEqual(f.connections, [f.pad.id]);
+  f.pad.connected = false;
+  f.frame();
+  assert.deepEqual(f.connections, [f.pad.id, null]);
+  assert.equal(f.losses, 0);
+});
+
+test("all four PlayStation faces have named icons, including mixed hints and plain text", t => {
+  const previous = globalThis.document;
+  t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
+  globalThis.document = {createElement: () => ({setAttribute(name, value) { this[name] = value; }})};
+  const hint = {replaceChildren(...items) {
+    this.items = items;
+    this.textContent = items.map(item => item.textContent ?? item).join("");
+  }};
+  const labels = controllerLabels("DualSense");
+  const text = [labels.A, labels.B, labels.X, labels.Y].join(" · ");
+  setPromptText(hint, text);
+  const icons = hint.items.filter(item => item.role === "img");
+  assert.deepEqual(icons.map(item => item["aria-label"]), ["Cross","Circle","Square","Triangle"]);
+  assert.deepEqual(icons.map(item => item.className), ["pad-face pad-cross","pad-face pad-circle","pad-face pad-square","pad-face pad-triangle"]);
+  assert.equal(hint.textContent, text);
+  assert.equal(plainPrompt(text), "Cross · Circle · Square · Triangle");
+  assert.equal(plainPrompt("A"), "A");
+  const original = hint.items;
+  setPromptText(hint, text);
+  assert.equal(hint.items, original);
+  setPromptText(hint, "E");
+  assert.equal(hint.textContent, "E");
 });
 
 test("keyboard combat and gear controls are accessible from WASD", () => {

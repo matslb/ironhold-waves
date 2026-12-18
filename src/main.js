@@ -173,6 +173,7 @@ import { createArmGripSolver } from "./systems/characterGrip.js";
 import { contactBeat, poseHero, settleRoll } from "./systems/heroMotion.js";
 import { controllerLabels, keyboardActions, skillButtons } from "./core/controls.js";
 import { createGamepadInput } from "./systems/gamepadInput.js";
+import { setPromptText, plainPrompt } from "./systems/gamepadPrompts.js";
 import { createGamepadMenu } from "./systems/gamepadMenu.js";
 import { createHandheldInput, detectHandheldInput } from "./systems/handheldInput.js";
 
@@ -7683,7 +7684,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const air=game.exploration.sky?.air;
     if (air) {
       game.activeNpc=null;
-      talkKey.textContent=padLabels?.Y || "R";
+      setPromptText(talkKey, padLabels?.Y || "R");
       talkAction.textContent=air.foot ? "Ride" : "Dismount";
       talkTarget.textContent="";
       talkPrompt.hidden=!air.foot && !game.exploration.sky.sites.some(s=>s.plan===air.deck && s.clear);
@@ -7691,7 +7692,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if ((handheldMode || padLabels) && game.exploration.horse?.firstRide && nearObservatory() && nearestHorse()) {
       game.activeNpc=null;
-      talkKey.textContent=padLabels?.Y || "R";
+      setPromptText(talkKey, padLabels?.Y || "R");
       talkAction.textContent="Ride";
       talkTarget.textContent="Starwhale";
       talkPrompt.hidden=false;
@@ -7700,7 +7701,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const start=nearStart();
     if (start) {
       game.activeNpc=null;
-      talkKey.textContent=padLabels?.X || "E";
+      setPromptText(talkKey, padLabels?.X || "E");
       talkAction.textContent="Race";
       talkTarget.textContent=start.name+" · ★ "+start.gold+"s";
       talkPrompt.hidden=false;
@@ -7709,7 +7710,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const sign = signs.near();
     if (sign) {
       game.activeNpc = null;
-      talkKey.textContent = padLabels?.X || "E";
+      setPromptText(talkKey, padLabels?.X || "E");
       talkAction.textContent = "Read";
       talkTarget.textContent = "Road sign";
       talkPrompt.hidden = false;
@@ -7719,13 +7720,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       game.activeNpc = null;
       const delivery=game.exploration.wildQuests?.prompt(player.position);
       if (delivery && !game.exploration.windRun) {
-        talkKey.textContent=padLabels?.X || "E";
+        setPromptText(talkKey, padLabels?.X || "E");
         talkAction.textContent=delivery;
         talkTarget.textContent="";
         talkPrompt.hidden=false;
         return;
       }
-      talkKey.textContent = padLabels?.Y || "R";
+      setPromptText(talkKey, padLabels?.Y || "R");
       talkAction.textContent = "Dismount";
       talkTarget.textContent = activeMountDisplayName();
       talkPrompt.hidden = false;
@@ -7733,7 +7734,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (nearObservatory()) {
       game.activeNpc = null;
-      talkKey.textContent = padLabels?.X || "E";
+      setPromptText(talkKey, padLabels?.X || "E");
       talkAction.textContent = "Read stars";
       talkTarget.textContent = "Moonwake";
       talkPrompt.hidden = false;
@@ -7742,7 +7743,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const action = delveAction();
     if (action) {
       game.activeNpc = null;
-      talkKey.textContent = padLabels?.X || "E";
+      setPromptText(talkKey, padLabels?.X || "E");
       talkAction.textContent = action.action;
       talkTarget.textContent = action.label;
       talkPrompt.hidden = false;
@@ -7752,7 +7753,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const door = atDoor(doors, player.position);
     if (door) {
       game.activeNpc = null;
-      talkKey.textContent = padLabels?.X || "E";
+      setPromptText(talkKey, padLabels?.X || "E");
       talkAction.textContent = "Enter";
       talkTarget.textContent = door.name;
       talkPrompt.hidden = false;
@@ -7772,7 +7773,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const npc = nearestNpc();
     game.activeNpc = npc;
     if (npc) {
-      talkKey.textContent = padLabels?.X || "E";
+      setPromptText(talkKey, padLabels?.X || "E");
       const quest = npc.questId && getQuest(npc.questId);
       const prompt = quest?.state === "ready" ? "Claim reward"
         : quest?.state === "available" && questPrerequisiteMet(quest) ? "New quest"
@@ -7785,7 +7786,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const bench = nearestPotionBench();
     if (bench) {
-      talkKey.textContent = padLabels?.X || "E";
+      setPromptText(talkKey, padLabels?.X || "E");
       talkAction.textContent = "Brew";
       talkTarget.textContent = "Potion Bench";
       talkPrompt.hidden = false;
@@ -7793,7 +7794,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const task = game.exploration.wildQuests?.prompt(player.position);
     if (task && !game.exploration.windRun) {
-      talkKey.textContent = padLabels?.X || "E";
+      setPromptText(talkKey, padLabels?.X || "E");
       talkAction.textContent = task;
       talkTarget.textContent = "";
       talkPrompt.hidden = false;
@@ -7801,7 +7802,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     const horse = nearestHorse();
     if (horse) {
-      talkKey.textContent = padLabels?.Y || "R";
+      setPromptText(talkKey, padLabels?.Y || "R");
       talkAction.textContent = "Ride";
       talkTarget.textContent = activeMountDisplayName();
       talkPrompt.hidden = false;
@@ -12394,10 +12395,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateCharacterUi();
   }
 
-  function abilityMarkup(svg, keybind) {
-    return svg + '<span class="keybind">' + keybind + '</span>';
-  }
-
   function utilityAbilityId(key = characterKey(player.character)) {
     return key === "wizard" ? "frostbind" : key === "ranger" ? "parting" : key === "sentinel" ? "hook" : "resolve";
   }
@@ -12486,7 +12483,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const [i, { id, keys, touch }] of abilities.entries()) {
       const svg = actionIcons[id];
       const cooldown = i ? '<span class="cooldown-fill"></span><span class="cooldown-time"></span>' : "";
-      icons[i].innerHTML = abilityMarkup(svg, padLabels ? padLabels[skillButtons[i]] : keys) + cooldown;
+      icons[i].innerHTML = svg + '<span class="keybind"></span>' + cooldown;
+      setPromptText(icons[i].querySelector(".keybind"), padLabels ? padLabels[skillButtons[i]] : keys);
       const button = touchButtons.find(button => button.dataset.touchAction === slots[i]);
       button.innerHTML = svg + '<span class="touch-label">' + touch + '</span><span class="touch-state"></span>' + cooldown;
     }
@@ -13485,7 +13483,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function chatPlaceholder() {
-    return padLabels ? padLabels.A + " to type a party message" : handheldMode ? "Message your party" : "Message your party - Enter to send, Esc to cancel";
+    return padLabels ? plainPrompt(padLabels.A) + " to type a party message" : handheldMode ? "Message your party" : "Message your party - Enter to send, Esc to cancel";
   }
 
   function openChatInput() {
@@ -16941,7 +16939,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function showBanner(text, duration = 1.8) {
-    banner.textContent = text;
+    setPromptText(banner, text);
     banner.classList.add("visible");
     game.bannerTime = duration;
   }
@@ -21267,24 +21265,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
     const prompts = document.getElementById("controllerPrompts");
     prompts.value = readSetting("ironhold-controller-prompts") || "auto";
-    let controllerId = "";
+    let controllerId = null;
+    function showController(id) {
+      controllerId = id;
+      document.documentElement.classList.toggle("pad-connected", id != null);
+      prompts.options[0].textContent = id == null ? "Auto" : "Auto · " + controllerLabels(id).name;
+      if (id == null) return;
+      const labels = controllerLabels(id, prompts.value);
+      for (const node of document.querySelectorAll("[data-pad]")) setPromptText(node, labels[node.dataset.pad]);
+    }
     function updatePrompts(active) {
       padLabels = active ? controllerLabels(controllerId, prompts.value) : null;
       document.documentElement.classList.toggle("gamepad", active);
-      prompts.options[0].textContent = active ? "Auto · " + controllerLabels(controllerId).name : "Auto";
-      if (padLabels) {
-        for (const node of document.querySelectorAll("[data-pad]")) node.textContent = padLabels[node.dataset.pad];
-        const compass = journalMap.parentElement;
-        compass.dataset.pin = padLabels.A + "  Place marker";
-        compass.dataset.aim = "Left stick Aim · " + padLabels.A + " Mark · " + padLabels.B + " Cancel";
-      }
-      if (questDialog.open && !questChoice) document.getElementById("dialogueHint").textContent = conversationHint();
+      if (questDialog.open && !questChoice) setPromptText(document.getElementById("dialogueHint"), conversationHint());
       if (chat.open) chatInput.placeholder = chatPlaceholder();
       document.querySelector(".map-key").textContent = (padLabels?.View || "Tab") + " · Field journal";
       document.querySelector(".potion-inventory-head strong").textContent = active ? "↑" : "1";
-      document.getElementById("benchDialogHint").textContent = active
+      setPromptText(document.getElementById("benchDialogHint"), active
         ? "D-pad Choose · " + padLabels.A + " Brew · " + padLabels.B + " Leave"
-        : "W/S select · Enter brew · Esc close";
+        : "W/S select · Enter brew · Esc close");
       updateCharacterUi();
       updateHandheldHud();
       if (!helpPanel.hidden) fieldGuide.setInput(handheldMode, padLabels);
@@ -21294,7 +21293,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         for (const key of heroPage.querySelectorAll("[data-binding]")) {
           const i = Number(key.dataset.binding);
           const ability = guide.abilities[i];
-          key.textContent = padLabels ? padLabels[skillButtons[i]] : handheldMode ? ability.touch : ability.keys;
+          setPromptText(key, padLabels ? padLabels[skillButtons[i]] : handheldMode ? ability.touch : ability.keys);
         }
         const hint = heroPage.querySelector(".gear-turn");
         if (hint) hint.textContent = padLabels ? "Right stick to turn" : "Drag to turn";
@@ -21302,6 +21301,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     prompts.addEventListener("change", () => {
       writeSetting("ironhold-controller-prompts", prompts.value);
+      showController(controllerId);
       if (padLabels) updatePrompts(true);
     });
     padMenu = createGamepadMenu({ back, placePin: placeMapPin, rotate: marketPreview.rotate, station: houses.interact });
@@ -21317,8 +21317,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (held.has("secondary")) releaseGuard();
         if (player.draw && held.has(bowButton[player.draw.kind])) player.draw = null;
       },
-      onMode(active, id) {
-        controllerId = id || "";
+      onConnection: showController,
+      onMode(active) {
         updatePrompts(active);
         if (active) {
           unlockAudio();

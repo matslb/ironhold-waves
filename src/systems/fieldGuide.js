@@ -1,3 +1,4 @@
+import { setPromptText } from "./gamepadPrompts.js";
 import { runDistance } from "./mountedCombat.js";
 import { skillButtons } from "../core/controls.js";
 import { actionIcons, helpClassGuide, helpSourceLabels } from "../content/help.js?v=20261216-duel";
@@ -13,7 +14,7 @@ const partyIcon = '<svg viewBox="0 0 32 32"><circle cx="12" cy="10" r="5"/><path
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
-  if (text) node.textContent = text;
+  if (text) setPromptText(node, text);
   return node;
 }
 

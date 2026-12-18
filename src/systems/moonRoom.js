@@ -1,3 +1,4 @@
+import { setPromptText } from "./gamepadPrompts.js";
 import { charts, chartGuide, traceLight, turnLens, slantsDown, stars, newFlight, steerFlight, landFlight, flightGoal, flightLength } from "./moonwake.js";
 import { skyVoyage } from "./moonArt.js";
 
@@ -267,8 +268,8 @@ export function createMoonwake({progress, save, award, leave, tone, print, keys,
         tone(result.hit ? 392*2**(Math.min(12,run.chain)/12) : 171,.48,{gain:.055});
       }
       score.textContent="✦ "+run.score+" / "+stars.length+"   ·   "+Math.ceil(flightLength-run.time)+"s";
-      guide.textContent=run.time<3.5?(pad?"Left stick to steer into the ring · "+pad.B+" to land":"Drag or use arrows to steer into the ring"):run.time<until?message:
-        run.tide>0?"Wide tide · "+Math.ceil(run.tide)+"s":"";
+      setPromptText(guide, run.time<3.5?(pad?"Left stick to steer into the ring · "+pad.B+" to land":"Drag or use arrows to steer into the ring"):run.time<until?message:
+        run.tide>0?"Wide tide · "+Math.ceil(run.tide)+"s":"");
       track.style.width=100*run.time/flightLength+"%";
       if(run.time>=flightLength) harbor(true);
     }
