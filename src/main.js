@@ -76,7 +76,7 @@ import { cityActivities, lapLimit } from "./systems/cityActivities.js";
 import { cityGrounds } from "./systems/cityGrounds.js";
 import { settlement, villagePlot, footprint, wallDistance, gateWaypoint, inSettlement } from "./systems/settlementScale.js";
 import { createFieldGoods, animateBench, animateBottle, animateRelic, swayHerb, createGathering } from "./systems/fieldGoods.js";
-import { compactBearing, createMinimap } from "./systems/minimap.js";
+import { compactBearing, createMinimap, drawFieldBuildings } from "./systems/minimap.js";
 import { EYE_HEIGHT, RETICLE_NDC_Y, SHOULDER_FOV, SIGHT_OFFSET, placeEyes, setPerspective } from "./systems/firstPerson.js";
 import { createFirstPersonHands } from "./systems/firstPersonHands.js";
 import { raidRoles } from "./content/raids.js";
@@ -209,9 +209,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const levelText = document.getElementById("levelText");
   const xpReadout = document.getElementById("xpReadout");
   const xpFill = document.getElementById("xpFill");
+  const xpPercent = document.getElementById("xpPercent");
   const kitReadout = document.getElementById("kitReadout");
   const kitText = document.getElementById("kitText");
-  const kitStats = document.getElementById("kitStats");
   const potionInventory = document.getElementById("potionInventory");
   const potionSlots = document.getElementById("potionSlots");
   const herbReadout = document.getElementById("herbReadout");
@@ -309,7 +309,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const handheldChatButton = document.getElementById("handheldChatButton");
   const handheldJournal = document.getElementById("handheldJournal");
   const journalDetails = document.getElementById("journalDetails");
-  const handheldLevel = document.getElementById("handheldLevel");
   const orientationNotice = document.getElementById("orientationNotice");
   const orientationHelp = document.getElementById("orientationHelp");
   const fullscreenButtons = [...document.querySelectorAll("[data-fullscreen-toggle]")];
@@ -1899,7 +1898,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         effects[key] = value;
       }
     }
-    return definition.name + "\n" + (definition.detail ? definition.summary + "\n" + definition.detail + "\n" : "") + formatTuningSummary(effects).replaceAll("; ", "\n");
+    return definition.name + "\n" + (definition.summary ? definition.summary + "\n" : "") + (definition.detail ? definition.detail + "\n" : "") + formatTuningSummary(effects).replaceAll("; ", "\n");
   }
 
   function defaultProgression() {
@@ -2174,10 +2173,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       localStorage.setItem(saveKey, payload);
       if (saveHint) {
         saveHint.textContent = "Saved locally";
+        saveHint.hidden = true;
       }
     } catch (error) {
       if (saveHint) {
         saveHint.textContent = "Local save unavailable";
+        saveHint.hidden = false;
       }
     }
   }
@@ -8915,7 +8916,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       compassText.textContent = duty.label;
       return;
     }
-    const visible = waypoint && game.state === "playing"
+    // Once the named person is in reach, the interaction prompt takes over.
+    const npc = game.activeNpc;
+    const offer = npc && route?.questId && getQuest(route.questId);
+    const atPerson = npc && !run && (route?.person === npc.name ||
+      (offer?.giver === npc.name && (offer.state === "ready" || offer.state === "available")));
+    const visible = waypoint && !atPerson && game.state === "playing"
       && questDialog.hidden && benchDialog.hidden && completionScreen.hidden && !chat.open;
     setUiHidden(compass, !visible);
     if (!visible) return;
@@ -9441,7 +9447,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function drawWaypoint(ctx, project, playerPoint, compact) {
+  function drawWaypoint(ctx, project, playerPoint, local) {
     const target = project(waypoint);
     const road = !game.exploration.windRun && route?.road;
     const trail = road && trailAhead(road, player.position);
@@ -9467,11 +9473,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ctx.strokeStyle="#ffda67";
     }
     ctx.lineTo(target.x, target.y);
-    if (compact) ctx.lineWidth = 3.5;
+    if (local) ctx.lineWidth = handheldMode ? 3.5 : 2.5;
     ctx.stroke();
     ctx.setLineDash([]);
     // Keep the next turn visible even when the destination is off the dial.
-    if (compact) {
+    if (local) {
       const { city, arenaCity } = game.exploration;
       const aim = trail?.aim || waypoint;
       const next = project(game.exploration.windRun ? waypoint : gateWaypoint(player.position, aim, [city, arenaCity]));
@@ -9722,9 +9728,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ctx.restore();
   }
 
-  // The local view magnifies the valley by nearly 4x. Keep the static
-  // roads and survey mask sharp without enlarging the rotating canvas.
-  const atlasDpr = MINIMAP_DPR * 2;
+  // Keep the roads and survey mask sharp without enlarging the rotating canvas.
+  const atlasDpr = MINIMAP_DPR * (handheldMode ? 2 : 3);
   const minimapBase = { key: "", canvas: null };
 
   function minimapWorldKey() {
@@ -9733,7 +9738,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   // Static world layer (terrain, lakes, roads, discovered settlements) cached
   // offscreen so the 0.16s refresh only blits and draws dynamic markers.
-  function buildMinimapBaseLayer(size, center, mapRadius, scale) {
+  function buildMinimapBaseLayer(size, center, mapRadius, scale, detail) {
     if (!minimapBase.canvas) {
       minimapBase.canvas = document.createElement("canvas");
       minimapBase.canvas.width = size * atlasDpr;
@@ -9743,7 +9748,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const originX = game.exploration.origin.x;
     const originZ = game.exploration.origin.z;
     const localPoint = (localX, localZ) => ({ x: center + localX * scale, y: center + localZ * scale });
-    ctx.setTransform(atlasDpr, 0, 0, atlasDpr, 0, 0);
+    // Draw the close view on a larger logical grid so settlement symbols
+    // and strokes stay small enough to make out individual streets.
+    size *= detail;
+    center *= detail;
+    mapRadius *= detail;
+    scale *= detail;
+    ctx.setTransform(atlasDpr / detail, 0, 0, atlasDpr / detail, 0, 0);
     ctx.clearRect(0, 0, size, size);
     ctx.save();
     ctx.beginPath();
@@ -9967,19 +9978,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const cave=currentCave();
     if (!cave && game.state==="playing" && game.exploration.surveyReady)
       atlas?.uncover(player.position.x-origin.x, player.position.z-origin.z, surveyRadius());
-    const worldKey = minimapWorldKey();
+    const local = game.state === "playing";
+    const compact = local && handheldMode;
+    const detail = local && !compact ? 3 : 1;
+    const worldKey = minimapWorldKey() + ":" + detail;
     if (minimapBase.key !== worldKey) {
-      buildMinimapBaseLayer(size, center, mapRadius, scale);
+      buildMinimapBaseLayer(size, center, mapRadius, scale, detail);
       minimapBase.key = worldKey;
     }
     ctx.setTransform(MINIMAP_DPR, 0, 0, MINIMAP_DPR, 0, 0);
     ctx.clearRect(0, 0, size, size);
     // Cache all world-aligned layers together, including the dungeon and allies.
-    const local = game.state==="playing";
     const site = local && currentDelve();
     minimapPanel.classList.toggle("inside-vault",!!site || !!cave);
-    const compact = local && handheldMode;
-    const zoom = local ? game.exploration.radius / (cave ? 42 : site ? 33 : compact ? 86 : 125) : 1;
+    const zoom = local ? game.exploration.radius / (cave ? 42 : site ? 33 : compact ? 86 : 64) : 1;
     const focus = site ? site.bounds : local ? player.position : origin;
     const project = point => ({
       x:center+(point.x-focus.x)*scale*zoom,
@@ -10009,6 +10021,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else if (site) {
       drawDelveMap(ctx,site,project,scale*zoom,game.enemies);
     } else if (local && atlas) {
+      if (!compact && !game.exploration.sky?.air) drawFieldBuildings(ctx, game.exploration, focus, project, scale * zoom);
       // Nearby sprigs only, on surveyed ground. Quest greenfire is mint,
       // and ordinary potion herbs have a cream blossom with a gold heart.
       const sprig = (point, color) => {
@@ -10064,7 +10077,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     }
     const playerPoint = project(player.position);
-    if (waypoint && !site && !cave) drawWaypoint(ctx, project, playerPoint, compact);
+    if (waypoint && !site && !cave) drawWaypoint(ctx, project, playerPoint, local);
     ctx.restore();
     const shops = [];
     if (local && !site && !cave && !game.exploration.sky?.air) {
@@ -12738,6 +12751,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const svg = actionIcons[id];
       const cooldown = i ? '<span class="cooldown-fill"></span><span class="cooldown-time"></span>' : "";
       icons[i].innerHTML = svg + '<span class="keybind"></span>' + cooldown;
+      icons[i].dataset.label = abilityDisplayName(id);
+      icons[i].dataset.shortLabel = touch;
       setPromptText(icons[i].querySelector(".keybind"), padLabels ? padLabels[skillButtons[i]] : keys);
       const button = touchButtons.find(button => button.dataset.touchAction === slots[i]);
       button.innerHTML = svg + '<span class="touch-label">' + touch + '</span><span class="touch-state"></span>' + cooldown;
@@ -21077,12 +21092,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       : inside ? inside.plan.shortName
       : game.mode === "exploration" ? "Explore" : "Wave " + Math.max(1, game.wave);
     const level = getCharacterLevel();
+    waveLabel.hidden = game.mode === "exploration" && !localPlayerInArenaActivity() && !cave && !inside;
     levelText.textContent = level;
     xpReadout.hidden = game.mode !== "exploration";
     kitReadout.hidden = game.mode !== "exploration";
-    if (saveHint) {
-      saveHint.hidden = game.mode !== "exploration";
-    }
     updatePotionInventoryUi();
     const tuning = combatTuningFor();
     if (game.mode === "exploration") {
@@ -21093,21 +21106,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const xpSpan = Math.max(1, nextLevelXp - levelBaseXp);
       const xpPct = Number.isFinite(xpSpan) ? clamp(xpIntoLevel / xpSpan, 0, 1) : 1;
       xpFill.style.transform = "scaleX(" + xpPct.toFixed(3) + ")";
+      xpPercent.textContent = level === maxLevel ? "Max" : Math.floor(xpPct * 100) + "%";
       xpReadout.title = level === maxLevel ? "Max level" : xpIntoLevel + " / " + xpSpan + " XP to level " + (level + 1);
       kitText.textContent = currentKitText();
-      const kitDefinition = equipmentDefs[equippedWeapon()];
-      if (kitStats) {
-        kitStats.hidden = !kitDefinition || !kitDefinition.summary;
-        kitStats.textContent = kitDefinition && kitDefinition.summary ? kitDefinition.summary : "";
-      }
       kitReadout.title = currentKitTooltip(tuning);
     } else {
       xpFill.style.transform = "scaleX(0)";
       kitText.textContent = "";
-      if (kitStats) {
-        kitStats.hidden = true;
-        kitStats.textContent = "";
-      }
       kitReadout.title = "";
     }
     updateAbilityLocks();
@@ -21597,7 +21602,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (riseLabel.textContent !== rise) riseLabel.textContent = rise;
     const dodge = air?.foot && air.dodge > 0 ? (Math.ceil(air.dodge * 10) / 10).toFixed(1) : "";
     if (dodgeTimer.textContent !== dodge) dodgeTimer.textContent = dodge;
-    handheldLevel.textContent = "Lv " + getCharacterLevel();
     const activity = document.getElementById("handheldActivity");
     setUiHidden(activity, !localPlayerInSharedActivity());
     activity.textContent = waveLabel.textContent;
@@ -21828,7 +21832,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (active) handheldJournal.classList.remove("map-focus");
       if (questDialog.open && !questChoice) setPromptText(document.getElementById("dialogueHint"), conversationHint());
       if (chat.open) chatInput.placeholder = chatPlaceholder();
-      document.querySelector(".map-key").textContent = (padLabels?.View || "Tab") + " · Field journal";
+      const shortcut = document.getElementById("mapShortcut");
+      shortcut.hidden = active && !padLabels.Map;
+      shortcut.querySelector("kbd").textContent = padLabels?.Map || "M";
+      document.getElementById("journalShortcut").textContent = padLabels?.View || "Tab";
       document.querySelector(".potion-inventory-head strong").textContent = active ? "↑" : "1";
       setPromptText(document.getElementById("benchDialogHint"), active
         ? "D-pad Choose · " + padLabels.A + " Brew · " + padLabels.B + " Leave"
@@ -22412,8 +22419,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const done = Object.values(save.exploration.quests || {}).filter(q => q?.state === "done").length;
         return characterDisplayName(id) + " Lv " + levelFromXp(save.characters[id].xp) + " · " + done + " quests";
       },
-      hint(text) {
+      hint(text, warning) {
         saveHint.textContent = text;
+        saveHint.hidden = !warning;
         if (game.state === "paused") updatePause();
       }
     });

@@ -170,32 +170,8 @@ canvas {
   text-align: right;
 }
 
-.readout {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 14px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.readout strong {
-  color: var(--ink);
-  font-size: 15px;
-}
-
-.readout[hidden] {
+#xpReadout[hidden], .wave-pill[hidden] {
   display: none;
-}
-
-.xp-readout {
-  align-items: center;
-}
-
-.xp-meter {
-  flex: 1;
-  min-width: 120px;
 }
 
 #xpFill {
@@ -229,17 +205,6 @@ canvas {
 .kit-panel strong {
   color: var(--ink);
   font-size: 15px;
-}
-
-.kit-stats {
-  color: rgba(244, 239, 228, 0.62);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.kit-stats[hidden] {
-  display: none;
 }
 
 .kit-panel[hidden] {
@@ -1285,7 +1250,7 @@ button[hidden] {
   display: none;
 }
 
-#touchControls, #handheldToolbar, #handheldJournal, #handheldLevel, #handheldActivity,
+#touchControls, #handheldToolbar, #handheldJournal, #handheldActivity,
 #chatSendButton, #chatCloseButton { display: none; }
 
 .talk-prompt {
@@ -1441,7 +1406,6 @@ button[hidden] {
 }
 
 .minimap-panel {
-  /* Leave space for the centered abilities and the XP readout. */
   width: clamp(130px, min(50vw - 206px, 100dvh - 192px), 204px);
   position: fixed;
   right: 18px;
@@ -1973,11 +1937,6 @@ body button:is(#startButton,#resumeButton,#handheldJournalResume,#travelTrial,#c
     background: radial-gradient(circle,#071928 52%,transparent 53%),repeating-conic-gradient(#fff2 0deg 2deg,transparent 2deg 12deg);
   }
   #sigilCards strong { font-size: 23px; }
-}
-@media (min-width: 980px) {
-  body:not(.handheld) #hud .status { padding: 12px 14px 12px 95px; gap: 8px; min-width: 285px; }
-  body:not(.handheld) #hud .crest { position: absolute; top: 12px; left: 14px; width: 65px; height: 65px; outline: 1px solid var(--brass); outline-offset: 3px; }
-  body:not(.handheld) #hud .meter-row { grid-template-columns: 44px 1fr 28px; gap: 5px; }
 }
 @media (min-width: 980px) and (max-width: 1100px) {
   #hud .mark { font-size: 15px; letter-spacing: .035em; }

@@ -1,6 +1,41 @@
 import { drawMerchantSign } from "./merchantMap.js";
 import { MINIMAP_DPR, MINIMAP_LOGICAL_SIZE, TAU } from "../config/gameplay.js";
 
+const mapRadius = MINIMAP_LOGICAL_SIZE / 2 - 16;
+const buildingsByAtlas = new WeakMap();
+
+// Use the same oriented footprints as movement. The valley rebuilds its
+// atlas on each generation, so we only sift through scenery once per map.
+export function drawFieldBuildings(ctx, world, focus, project, scale) {
+  const { atlas, colliders, origin } = world;
+  if (!atlas || !colliders?.length) return;
+  let buildings = buildingsByAtlas.get(atlas);
+  if (!buildings) {
+    // Omit thin walls, porches and small props.
+    buildings = colliders.filter(({ kind, box }) =>
+      kind === "structure" && box && box.halfX >= 2 && box.halfZ >= 2);
+    buildingsByAtlas.set(atlas, buildings);
+  }
+  const range = mapRadius / scale;
+  for (const building of buildings) {
+    const { x, z, box } = building;
+    if (building.disabled || (x - focus.x) ** 2 + (z - focus.z) ** 2 > (range + building.radius) ** 2
+        || !atlas.known(x - origin.x, z - origin.z)) continue;
+    const point = project(building);
+    const w = box.halfX * scale, h = box.halfZ * scale;
+    ctx.save();
+    ctx.transform(box.cos, -box.sin, box.sin, box.cos, point.x, point.y);
+    ctx.fillStyle = "#d5ad79";
+    ctx.fillRect(-w, -h, 2 * w, h);
+    ctx.fillStyle = "#966344";
+    ctx.fillRect(-w, 0, 2 * w, h);
+    ctx.strokeStyle = "#112132";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-w, -h, 2 * w, 2 * h);
+    ctx.restore();
+  }
+}
+
 // A direction marker needs room between the arrowhead and the north label.
 // The full map retains the exact position for placing and clearing pins.
 export function compactBearing(player, target, radius) {
@@ -15,7 +50,7 @@ export function compactBearing(player, target, radius) {
 // Turning only needs a rotated copy of that layer and the upright labels.
 export function createMinimap(canvas) {
   const size = MINIMAP_LOGICAL_SIZE;
-  const center = size / 2, mapRadius = center - 16;
+  const center = size / 2;
   const layer = canvas.ownerDocument.createElement("canvas");
   canvas.width = canvas.height = layer.width = layer.height = size * MINIMAP_DPR;
   const ctx = layer.getContext("2d");
@@ -35,8 +70,8 @@ export function createMinimap(canvas) {
       const x = shop.x - center, y = shop.y - center;
       const distance = Math.hypot(x, y);
       if (distance > mapRadius) continue;
-      const radius = compactView ? 16 : 10;
-      const offset = Math.max(compactView ? 33 : 21, Math.min(mapRadius - radius - 10, distance));
+      const radius = compactView ? 16 : 12;
+      const offset = Math.max(compactView ? 33 : 25, Math.min(mapRadius - radius - 10, distance));
       view.save();
       view.translate(distance ? x * offset / distance : 0, distance ? y * offset / distance : -offset);
       view.rotate(-angle);
@@ -47,13 +82,11 @@ export function createMinimap(canvas) {
     // position with the room before turning the arrow itself upright.
     view.translate(playerPoint.x - center, playerPoint.y - center);
     view.rotate(-yaw);
-    if (compactView) {
-      view.fillStyle = "#051426bf";
-      view.beginPath();
-      view.arc(0, 0, 16, 0, TAU);
-      view.fill();
-      view.scale(1.9, 1.9);
-    }
+    view.fillStyle = "#051426bf";
+    view.beginPath();
+    view.arc(0, 0, compactView ? 16 : 11, 0, TAU);
+    view.fill();
+    if (compactView) view.scale(1.9, 1.9);
     drawPlayer(view);
     view.restore();
     drawCompass(view, center, mapRadius, angle, compactView);
@@ -75,7 +108,7 @@ export function createMinimap(canvas) {
 }
 
 function drawPlayer(ctx) {
-  ctx.fillStyle = "#f4efe4";
+  ctx.fillStyle = "#fffaf0";
   ctx.strokeStyle = "rgba(5, 9, 10, 0.9)";
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -91,21 +124,21 @@ function drawPlayer(ctx) {
 function drawMapFrame(ctx, center, mapRadius, compact) {
   ctx.save();
   ctx.strokeStyle = "#0b1b30";
-  ctx.lineWidth = compact ? 12 : 9;
+  ctx.lineWidth = compact ? 12 : 11;
   ctx.beginPath();
   ctx.arc(center, center, mapRadius + 2, 0, TAU);
   ctx.stroke();
-  ctx.lineWidth = compact ? 2.5 : 1;
+  ctx.lineWidth = compact ? 2.5 : 1.6;
   ctx.strokeStyle = "#efc16a";
   ctx.beginPath();
   ctx.arc(center, center, mapRadius - 2, 0, TAU);
   ctx.stroke();
   // At phone size the fine tick marks merge into a single fuzzy band.
-  const ticks = compact ? 8 : 40;
+  const ticks = compact ? 8 : 24;
   for (let i = 1; i < ticks; i++) {
-    if (!compact && i % 10 === 0) continue;
+    if (!compact && i % 6 === 0) continue;
     const a = TAU * i / ticks;
-    const end = mapRadius + (compact || i % 5 === 0 ? 3.8 : .7);
+    const end = mapRadius + (compact || i % 3 === 0 ? 3.8 : .7);
     ctx.beginPath();
     ctx.moveTo(center + Math.sin(a) * (mapRadius - 2), center - Math.cos(a) * (mapRadius - 2));
     ctx.lineTo(center + Math.sin(a) * end, center - Math.cos(a) * end);
@@ -115,13 +148,13 @@ function drawMapFrame(ctx, center, mapRadius, compact) {
 }
 
 function drawCompass(ctx, center, mapRadius, angle, compact) {
-  const radius = mapRadius + (compact ? 2 : 7);
+  const radius = mapRadius + (compact ? 2 : 4);
   const labels = compact ? "N" : "NESW";
-  ctx.font = compact ? "900 22px system-ui, sans-serif" : "800 12px 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
+  ctx.font = compact ? "900 22px system-ui, sans-serif" : "800 15px 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.strokeStyle = "#081322";
-  ctx.lineWidth = compact ? 6 : 3;
+  ctx.lineWidth = compact ? 6 : 4;
   for (let i = 0; i < labels.length; i++) {
     const a = angle + i * Math.PI / 2;
     const x = center + Math.sin(a) * radius;

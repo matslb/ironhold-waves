@@ -43,8 +43,8 @@
 }
 .handheld #hud #statusPanel .mark { position: relative; }
 .handheld #hud #statusPanel .crest { position: static; width: 32px; height: 32px; outline: none; }
-.handheld #classLabel { display: none; }
-.handheld #handheldLevel {
+.handheld #classLabel, .handheld #xpReadout { display: none; }
+.handheld #levelReadout {
   position: absolute;
   display: block;
   bottom: -4px;

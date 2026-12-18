@@ -55,7 +55,7 @@ export function setupSaveMenu({ checkpoint, guest, fresh, apply, describe, canAp
         : (requested && feedback[state]) || "Save to cloud";
     }
     button.dataset.warning = String(conflict || !!problem || !cached);
-    hint(sync ? text : "Saved locally");
+    hint(sync ? text : "Saved locally", conflict || !cached || state === "error" || state === "offline");
     byId("saveIdentity").textContent = name() || (sync ? "Google account" : "Play on another device");
     byId("saveInfo").textContent = conflict ? "Two devices made progress. Choose which journey to keep on both."
       : state === "pending" && cached ? "Saved on this device. Use Save to cloud to upload now, or wait for the next automatic save."

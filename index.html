@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="styles/gamepad.css">
   <link rel="stylesheet" href="styles/pause.css">
   <link rel="stylesheet" href="styles/handheld.css">
+  <link rel="stylesheet" href="styles/desktop.css">
 </head>
 <body>
   <div id="game"></div>
@@ -109,12 +110,15 @@
     <div class="topbar">
       <section class="status panel" id="statusPanel" aria-label="Knight status">
         <div class="title-row">
-          <div class="mark"><span class="crest"></span><span id="classLabel">Knight</span><span id="handheldLevel">Lv 1</span></div>
+          <div class="mark">
+            <span class="crest"></span>
+            <span id="levelReadout">Lv <strong id="levelText">1</strong></span>
+          </div>
+          <span id="classLabel">Knight</span>
           <span class="crown-count" id="hudPurse">
             <svg viewBox="0 0 24 24" aria-hidden="true"><g id="crownCoin"><circle cx="12" cy="12" r="10"/><path d="M6 9l3.5 2 2.5-5 2.5 5L18 9l-2 7H8z"/></g></svg>
             <span id="hudCrowns"><span id="crownAmount">0</span><span id="crownUnit"> crowns</span></span>
           </span>
-          <div class="wave-pill" id="waveLabel">Wave 1</div>
         </div>
         <div class="meter-group">
           <div class="meter-row">
@@ -127,7 +131,13 @@
             <div class="meter"><span id="guardFill"></span></div>
             <span id="guardText">100</span>
           </div>
+          <div class="meter-row" id="xpReadout" hidden>
+            <span>XP</span>
+            <div class="meter"><span id="xpFill"></span></div>
+            <span id="xpPercent"></span>
+          </div>
         </div>
+        <div class="wave-pill" id="waveLabel" hidden>Wave 1</div>
         <div id="chargeCue" hidden><span></span><i></i></div>
         <div id="combatCue" hidden><span></span><i></i></div>
         <div id="trialReadout" hidden></div>
@@ -137,10 +147,8 @@
 
       <div id="banner" class="panel" role="status"></div>
 
-      <section class="rightbox panel" aria-label="Expedition status">
-        <div class="readout" id="levelReadout"><span>LV</span><strong id="levelText">1</strong></div>
-        <div class="readout xp-readout" id="xpReadout" hidden><span>XP</span><div class="meter xp-meter"><span id="xpFill"></span></div></div>
-        <div class="save-hint" id="saveHint">Local save</div>
+      <section class="rightbox" aria-label="Expedition status">
+        <div class="save-hint" id="saveHint" role="status" hidden>Local save</div>
         <section class="quest-log" id="questLog" hidden aria-label="Tracked quest">
           <strong>Tracking</strong>
           <div id="questLogItems"></div>
@@ -211,7 +219,10 @@
         </svg>
         <span id="dayPhaseLabel">Daylight</span>
       </div>
-      <span class="map-key">Tab · Field journal</span>
+      <div class="map-key">
+        <span id="mapShortcut"><kbd>M</kbd> Map</span>
+        <span><kbd id="journalShortcut">Tab</kbd> Journal</span>
+      </div>
       <canvas class="minimap-canvas" id="questMap" aria-label="Minimap with rotating compass"></canvas>
     </div>
 
@@ -220,7 +231,6 @@
         <span>Kit</span>
         <strong id="kitText">Arming Sword</strong>
       </div>
-      <div class="kit-stats" id="kitStats" hidden></div>
     </div>
 
     <section class="potion-inventory panel" id="potionInventory" hidden aria-label="Stored potions">
