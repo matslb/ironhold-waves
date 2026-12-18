@@ -922,7 +922,9 @@ button:disabled { opacity: .52; cursor: default; }
 }
 #replaceSave, #playSettings { margin: 12px 0 18px; }
 #replaceSave { color: #ffd09f; }
-.handheld #playSettings .perspective-option { display: none; }
+.handheld #playSettings .perspective-option { min-height: 44px; }
+.handheld .perspective-option .shortcut { display: none; }
+.handheld #firstPersonMode { width: 19px; height: 19px; }
 #playSettings input, #replaceSave input { accent-color: #e4b362; }
 #replaceSave input { width: 19px; height: 19px; }
 #lookSpeed { width: 105px; }
@@ -1826,6 +1828,7 @@ button { touch-action: manipulation; }
 .handheld #compass:not([hidden]) { top: calc(58px + env(safe-area-inset-top)); font-size: 11px; max-width: 40vw; padding: 4px 8px; }
 .handheld #compassArrow { width: 14px; }
 @media (max-width: 600px) {
+  #handheldToolbar button { padding-inline: 4px; letter-spacing: normal; }
   .start-card { padding: 16px; }
 
   .character-select { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -1833,6 +1836,23 @@ button { touch-action: manipulation; }
   .character-card strong { font-size: 14px; }
   .character-card span { font-size: 10px; }
   .completion-card { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+}
+/* On short screens the interaction prompt would cover the centered sight.
+   Leave room for the stick on the left and the three action columns on the right. */
+@media (max-height: 540px) and (min-width: 480px) {
+  #touchInteractButton {
+    --stick-space: calc(156px + env(safe-area-inset-left));
+    --action-space: calc(230px + env(safe-area-inset-right));
+    left: var(--stick-space);
+    right: var(--action-space);
+    bottom: calc(44px + env(safe-area-inset-bottom));
+    width: fit-content;
+    max-width: calc(100% - var(--stick-space) - var(--action-space));
+    transform: none;
+    margin-inline: auto;
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
+  }
 }
 @media (max-height: 500px) and (min-width: 480px) {
   .start-card { padding: 12px 18px; }

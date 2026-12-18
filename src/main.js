@@ -265,6 +265,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const touchButtons = [...document.querySelectorAll(".touch-actions [data-touch-action]")];
   const touchInteractButton = document.getElementById("touchInteractButton");
   const handheldToolbar = document.getElementById("handheldToolbar");
+  const handheldViewButton = document.getElementById("handheldViewButton");
   const handheldChatButton = document.getElementById("handheldChatButton");
   const handheldJournal = document.getElementById("handheldJournal");
   const journalDetails = document.getElementById("journalDetails");
@@ -372,7 +373,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   const lookSpeed = document.getElementById("lookSpeed");
   const firstPersonMode = document.getElementById("firstPersonMode");
-  firstPersonMode.checked = readSetting("ironhold-first-person") === "true";
+  syncPerspectiveControls(readSetting("ironhold-first-person") === "true");
   const economyMode = document.getElementById("economyMode");
   const confirmReplace = document.getElementById("confirmReplace");
   lookSpeed.value = readSetting("ironhold-look") || "100";
@@ -19309,7 +19310,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   let hands;
 
   function firstPersonActive() {
-    return !handheldMode && firstPersonMode.checked && !player.passage
+    return firstPersonMode.checked && !player.passage
       && (game.state === "playing" || game.state === "paused");
   }
 
@@ -19317,8 +19318,23 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return clamp(game.cameraPitch + SIGHT_OFFSET, AIM_PITCH_MIN, AIM_PITCH_MAX);
   }
 
-  function changePerspective(enabled) {
+  function turnCamera(yawDelta, pitchDelta) {
+    const speed = lookSpeed.valueAsNumber / 100;
+    game.cameraYaw -= yawDelta * speed;
+    const nextPitch = game.cameraPitch - pitchDelta * speed;
+    game.cameraPitch = firstPersonActive()
+      ? clamp(nextPitch, AIM_PITCH_MIN - SIGHT_OFFSET, AIM_PITCH_MAX - SIGHT_OFFSET)
+      : clamp(nextPitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+  }
+
+  function syncPerspectiveControls(enabled) {
     firstPersonMode.checked = enabled;
+    handheldViewButton.textContent = enabled ? "3rd person" : "1st person";
+    handheldViewButton.setAttribute("aria-label", enabled ? "Switch to third person" : "Switch to first person");
+  }
+
+  function changePerspective(enabled) {
+    syncPerspectiveControls(enabled);
     writeSetting("ironhold-first-person", enabled);
     updateCamera(0);
     camera.updateMatrixWorld();
@@ -20115,6 +20131,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const controls = canUseHandheldControls();
     setUiHidden(touchControls, !controls);
     setUiHidden(handheldToolbar, game.state !== "playing" || handheldIsPortrait());
+    setUiHidden(handheldViewButton, !controls || !!player.passage);
     setUiHidden(handheldChatButton, !online.connected);
     setUiHidden(touchInteractButton, !controls || talkPrompt.hidden);
   }
@@ -20233,8 +20250,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       lookSurface: renderer.domElement, buttons: document.querySelectorAll("[data-touch-action]"),
       enabled: handheldMode, canPlay: canUseHandheldControls, onEnable: enableHandheldMode,
       onLook: (dx, dy) => {
-        game.cameraYaw -= dx * 0.006 * (lookSpeed.valueAsNumber / 100);
-        game.cameraPitch = clamp(game.cameraPitch - dy * 0.004 * (lookSpeed.valueAsNumber / 100), CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+        turnCamera(dx * 0.006, dy * 0.004);
         if (dx || dy) document.getElementById("touchLookHint").hidden = true;
       },
       onAction: performHandheldAction, onSecondaryRelease: releaseGuard,
@@ -20373,7 +20389,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (game.state !== "playing") {
         return;
       }
-      if (event.code === "KeyP" && !handheldMode && completionScreen.hidden
+      if (event.code === "KeyP" && completionScreen.hidden
           && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         changePerspective(!firstPersonMode.checked);
@@ -20542,11 +20558,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     window.addEventListener("mousemove", event => {
       if (chat.open || atBell()) return;
       if (document.pointerLockElement === document.body) {
-        game.cameraYaw -= event.movementX * 0.0026 * (lookSpeed.valueAsNumber / 100);
-        const nextPitch = game.cameraPitch - event.movementY * 0.0022 * (lookSpeed.valueAsNumber / 100);
-        game.cameraPitch = firstPersonActive()
-          ? clamp(nextPitch, AIM_PITCH_MIN - SIGHT_OFFSET, AIM_PITCH_MAX - SIGHT_OFFSET)
-          : clamp(nextPitch, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+        turnCamera(event.movementX * 0.0026, event.movementY * 0.0022);
       }
     });
 
@@ -20669,6 +20681,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     window.addEventListener("online", updateSessionMenu);
     window.addEventListener("offline", updateSessionMenu);
     hostSessionButton.addEventListener("click", startHostSessionFlow);
+    handheldViewButton.addEventListener("click", () => changePerspective(!firstPersonMode.checked));
     firstPersonMode.addEventListener("change", () => changePerspective(firstPersonMode.checked));
     lookSpeed.addEventListener("input", () => {
       updateLookSpeed();

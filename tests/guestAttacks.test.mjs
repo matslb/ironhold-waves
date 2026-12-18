@@ -28,7 +28,7 @@ const actions = [
   "applyRemoteAction", "triggerRemoteActionPose", "releaseRemoteContact", "updateRemoteActionPose", "endRemoteActionPose",
   "broadcastOnlineEffect", "applyOnlineEffect", "applyEnemyImpact", "showStrikeCue", "applyRemoteActionToEnemies", "releaseAttack", "damageEnemy",
   "enemyMatchesActiveCombat", "forwardFromYaw", "launchShot", "aimDirectionFromYawPitch", "nextNetworkId",
-  "isProjectileAction", "captureRangedAim", "resolveReticleTarget", "firstPersonActive", "firstPersonPitch",
+  "isProjectileAction", "captureRangedAim", "resolveReticleTarget", "firstPersonActive", "firstPersonPitch", "turnCamera",
   "createArrowProjectile", "createLightningProjectile",
   "tagActiveCombatActor", "updatePlayerProjectiles", "findLightningTarget", "getEnemyAimPosition",
   "enemyBodyHeight", "projectileSegmentHitsEnemy", "removeProjectile", "igniteEnemyBurn", "updateEnemyBurn",
@@ -46,7 +46,7 @@ const noop = () => {};
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const materials = new Proxy({}, { get: (obj, name) => obj[name] ||= new THREE.MeshStandardMaterial() });
 
-function peer(id, character, queue, trial) {
+function peer(id, character, queue, trial, handheldMode = false) {
   const effects = [], confirmations = [], notices = [], xp = [], drops = [];
   const quests = {
     spiders: { state: "active", progress: 0, target: 5 },
@@ -81,7 +81,8 @@ function peer(id, character, queue, trial) {
     clock: { elapsedTime: 1 }, scene: new THREE.Group(), brush: { burst: noop, scatter: noop }, up: v(0,1,0),
     burnTickDirection: v(), clamp: THREE.MathUtils.clamp, REMOTE_LAG_COMP_MAX: .35, ROADWARDEN_TACK_ID: "",
     AIM_PITCH_MIN: -1.15, AIM_PITCH_MAX: 1, questDialog: { hidden: true }, hasAbility: () => true,
-    playerAimPitch: () => 0, firstPersonMode, camera, handheldMode: false, EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET,
+    CAMERA_PITCH_MIN: -1.05, CAMERA_PITCH_MAX: .61, lookSpeed: { valueAsNumber: 100 },
+    playerAimPitch: () => 0, firstPersonMode, camera, handheldMode, EYE_HEIGHT, RETICLE_NDC_Y, SIGHT_OFFSET,
     aimRayOrigin: v(), aimRayDir: v(), aimRayTmp: v(), aimTargetVec: v(),
     huntPay,
     equippedWeapon: () => player.weapon, getCharacterProgress: () => ({ perks: [] }), getCharacterLevel: () => player.level ?? 15,
@@ -212,6 +213,28 @@ test("guest arrows use recorded pitch, flight time and owner, including a second
   assert.match(guest.notices[0], /Full draw/);
   assert.equal(guest.confirmations.length, 1);
   assert.equal(host.confirmations.length, 0);
+});
+
+test("handheld look uses the full first-person pitch range and fires along the centered sight", () => {
+  const guest = peer("guest", "ranger", [], false, true);
+  guest.game.cameraPitch = 0;
+  guest.turnCamera(0, -2);
+  assert.equal(guest.game.cameraPitch, .61);
+  guest.firstPersonMode.checked = true;
+  for (const [dy, pitch] of [[-2, 1], [3, -1.15]]) {
+    guest.turnCamera(.25, dy);
+    guest.captureRangedAim();
+    assert.equal(guest.player.attackFirstPerson, true);
+    assert.equal(guest.player.attackAimYaw, guest.game.cameraYaw);
+    assert.equal(guest.player.attackAimPitch, pitch);
+    // No dead travel when reversing a swipe at the edge of the view.
+    guest.turnCamera(0, -Math.sign(dy) * .1);
+    assert.ok(Math.abs(guest.firstPersonPitch() - pitch - Math.sign(dy) * .1) < 1e-8);
+  }
+  guest.player.passage = { kind: "arrival" };
+  assert.equal(guest.firstPersonActive(), false);
+  guest.player.passage = null;
+  assert.equal(guest.firstPersonActive(), true);
 });
 
 test("first-person shots keep the close-range sight line on every peer through a camera change", () => {

@@ -263,6 +263,7 @@
 
     <div id="handheldToolbar" hidden>
       <button id="handheldWorldButton" type="button" aria-label="Map, quests and gear">World</button>
+      <button id="handheldViewButton" type="button">1st person</button>
       <button id="handheldChatButton" type="button" hidden>Chat</button>
       <button id="handheldFullscreenButton" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
       <button id="handheldMenuButton" type="button" aria-label="Pause and session menu">Menu</button>
@@ -427,7 +428,7 @@
           <label>Voices <input id="voiceVolume" type="range" min="0" max="100" step="5" value="80"></label>
         </fieldset>
         <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
-        <label class="perspective-option"><input type="checkbox" id="firstPersonMode" aria-keyshortcuts="P"> First person · P</label>
+        <label class="perspective-option"><input type="checkbox" id="firstPersonMode" aria-keyshortcuts="P"> <span>First person<span class="shortcut"> · P</span></span></label>
         <label><input type="checkbox" id="economyMode"> Performance mode</label>
         <label><input type="checkbox" id="quietMotion"> Reduce motion</label>
       </div>

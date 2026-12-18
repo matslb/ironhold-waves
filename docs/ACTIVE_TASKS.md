@@ -34,7 +34,7 @@ Completion rules:
 
 - [x] Players choose what to track after accepting or discovering a quest and can switch in the journal. Verified both choices, touch controls, background progress and offline resume in Chrome.
 - [x] The larger minimap turns with the view and keeps compass labels upright. Checked valley and vault bearings in Chrome and touch layouts down to 568×320.
-- [x] Desktop players can press P to switch to first person. Checked all four classes, riding, revival and offline resume in Chrome. Guest combat tests cover aim across views.
+- [x] Switch views with P, the handheld toolbar or the pause menu. The device remembers the choice. Checked all four classes, riding, revival and offline resume in Chrome. Touch emulation covered simultaneous movement and aim, riding and layouts down to 568×320. Guest combat tests cover aim across views.
 
 ## Dungeon roads and the Valley Market
 
