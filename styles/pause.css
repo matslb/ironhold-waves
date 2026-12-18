@@ -1,0 +1,354 @@
+/* A single sheet over the world. The journal and guide still use their own panels. */
+body:has(#overlay[data-phase="pause"]:not(.hidden)) #hud { visibility: hidden; }
+#overlay[data-phase="pause"] {
+  background: radial-gradient(ellipse, #09223b4f, #040c1bd6);
+  backdrop-filter: blur(4px);
+}
+#overlay[data-phase="pause"] .start-card {
+  width: min(740px, 100%);
+  text-align: left;
+  padding: 6px;
+  scrollbar-color: #997b48 #081a30;
+}
+#overlay[data-phase="pause"] .start-card > :is(h1, .pad-guide, #overlayCopy, .button-row),
+#pauseMenu [hidden], .handheld #pauseMenu .shortcut { display:none; }
+#pauseMenu {
+  --gutter: clamp(18px, 3vw, 30px);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+#pauseMenu button {
+  text-transform: none;
+  font-size: 14px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 7px 14px;
+}
+#pauseMenu button[hidden] { display: none; }
+#pauseMenu button.secondary:is(:hover,:focus-visible) {
+  border-color: var(--brass);
+  color: #fff1cf;
+  background-color: #23465a;
+}
+#pauseMenu :is(button, input, select):focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+#pauseMenu kbd {
+  margin-left:auto;
+  font: 700 11px/1.5 system-ui, sans-serif;
+  padding: 0 5px;
+  border: 1px solid;
+  border-radius: 3px;
+  opacity: .8;
+}
+.pause-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 23px var(--gutter);
+  background: linear-gradient(94deg, #08192afa 5%, #10263791 46%, #0b1c3085 58%, #071729ed 98%),
+    url("../assets/textures/suncrest.jpg") 50% 47% / cover;
+  border-bottom: 1px solid #dfb768aa;
+}
+.pause-caption {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 800 11px/1.4 system-ui, sans-serif;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: #ffd384;
+}
+.pause-caption::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 2px #061b33, 0 0 0 3px #dfae6266;
+  margin-left: 2px;
+}
+#pauseMenu :is(h2,h3) {
+  margin: 4px 0 0;
+  font: bold 36px/1.1 Georgia, serif;
+  text-shadow: 0 2px 6px #04102399;
+  overflow-wrap: anywhere;
+}
+#pauseMenu h3 { font-size: 25px; margin-top: 8px; }
+.pause-state { margin-left:auto; text-align: right; color: #bce8d9; font-size: 13px; font-weight: 600; }
+#pauseStatus::before {
+  content:"";
+  display:inline-block;
+  width:7px;
+  height:7px;
+  margin-right:7px;
+  border-radius:50%;
+  background:currentColor;
+}
+#pauseRoom:not([hidden]) {
+  display:block;
+  font: bold 21px/1.5 Georgia,serif;
+  color:var(--ink);
+}
+.live #pauseStatus { color:#ffbf98; }
+#pauseHome {
+  padding: var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(205px, 2fr) minmax(0, 3fr);
+  gap: var(--gutter);
+}
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+#pauseMenu .pause-actions button {
+  justify-content: flex-start;
+  min-height: 46px;
+  padding-inline: 17px;
+  font-size: 16px;
+  gap: 13px;
+}
+.pause-actions svg, #pausePlayers svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pause-actions .secondary svg { color: var(--brass); }
+#pauseMenu #resumeButton {
+  font-weight: 800;
+  min-height: 52px;
+  margin-bottom: 3px;
+}
+#resumeButton:is(:hover,:focus-visible) { filter: brightness(1.1); }
+#pausePlayers svg, #pauseCount { color: var(--paper); }
+#pauseMenu:has(#pauseHome[hidden]) #pausePlayers, #pauseLiveNote { display: none; }
+#pauseMenu #pausePlayers { min-height: 44px; }
+#pauseMenu #pauseExit {
+  margin-top: auto;
+  color: #ffbaa1;
+  background: transparent;
+  border-color: transparent;
+  border-top-color: #dfb76848;
+}
+#pauseMenu #pauseExit svg { color:inherit; }
+#pauseMenu #pauseExit:is(:hover,:focus-visible), #pauseMenu #pauseAccept {
+  color: #ffd6cb;
+  background: #642d33a1;
+  border-color: #de816e99;
+}
+
+.pause-summary {
+  padding-left: var(--gutter);
+  border-left: 1px solid #dfb76852;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+#pauseHero {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 4px 0 19px;
+  border-bottom: 1px solid #dfb76852;
+  font-size: 13px;
+  color: var(--muted);
+}
+#pauseHero .crest {
+  flex: none;
+  margin-left: 4px;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  border: 2px solid #ffcf7b;
+  outline: 1px solid #d3a052;
+  outline-offset: 3px;
+}
+#pauseClass { font: bold 21px Georgia, serif; color: var(--paper); }
+#pauseLevel { color: #e6c98b; white-space:nowrap; margin-left: 5px; font-weight: 700; }
+#pauseHealth, #pauseWeapon { display: block; margin-top: 2px; }
+#pauseHealth { color: #b4e2d4; font-weight: 650; }
+#pauseMenu #pauseEffects { padding: 5px 10px; min-height: 36px; margin-left:auto; font-size: 13px; }
+.pause-focus { margin-block: auto; }
+#pauseMenu p { margin: 6px 0 0; line-height: 1.5; font-size: 14px; color: #cadbe0; }
+.pause-tools { display: flex; flex-wrap:wrap; gap: 6px; }
+#pauseMenu .pause-tools button { flex: auto; }
+#pauseMenu #pauseScores {
+  color: #ffdf9c;
+  border-color: #e1af68;
+  background-image: linear-gradient(120deg,#7036286b,#b174323b);
+}
+#pauseStats {
+  display:grid;
+  grid-template-columns: repeat(4,1fr);
+  margin: 14px 0 0;
+  text-align:center;
+}
+#pauseStats div { display:flex; flex-direction:column-reverse; gap: 2px; }
+#pauseStats div + div { border-left: 1px solid #ddbb794d; }
+#pauseStats dt { font-size:12px; color:#c3d7de; font-weight:600; }
+#pauseStats dd { margin:0; color:var(--paper); font: bold 23px Georgia,serif; }
+#pauseMenu .pad-guide { text-align: center; margin: 0 0 12px; }
+
+#pausePage { padding: 0 var(--gutter) var(--gutter); }
+.pause-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top:-6px;
+  z-index:1;
+  margin-bottom: 15px;
+  padding: 14px 0;
+  border-bottom: 1px solid #dfb76852;
+  background: linear-gradient(105deg,#15334b,#112a42);
+}
+#pauseMenu .pause-heading h3 { margin:0; }
+#pauseMenu #pauseBack { min-width: 88px; }
+#pauseParty #roomRoster:not([hidden]) {
+  position: static; display: grid;
+  width: 100%; padding:0; margin: 18px 0 0;
+  border:none; background:none; box-shadow:none;
+}
+#pauseParty .room-roster > strong { display:none; }
+#pauseParty .roster-row:has(button), #gearPage .roster-row:has(button) { grid-template-columns: minmax(0,1fr) auto auto; }
+#pauseParty .roster-row { padding: 5px 12px; min-height: 42px; font-size: 14px; }
+#pauseMenu .kick-button { min-height: 36px; }
+#pauseMenu #pauseAccept { margin-top: 22px; }
+#playSettings {
+  display:grid;
+  grid-template-columns: 1fr 1.12fr;
+  gap: var(--gutter);
+}
+#playSettings fieldset { border: 0; padding: 0; min-width: 0; margin: 0; }
+#playSettings fieldset + fieldset { margin-top: 12px; }
+#playSettings legend { font: bold 19px Georgia,serif; color: var(--paper); margin-bottom: 6px; padding: 0; }
+#playSettings label {
+  display:flex;
+  align-items:center;
+  gap: 9px;
+  min-height: 40px;
+  font-weight: 600;
+  font-size: 13px;
+}
+#playSettings input { accent-color: #edbd69; cursor:pointer; }
+#playSettings input[type="range"] { margin:0; min-width:0; flex:1; height: 32px; }
+#playSettings input[type="checkbox"] { width: 18px; height: 18px; margin:0; }
+#playSettings output { font-weight: 600; color: var(--paper); width: 40px; text-align: right; }
+#playSettings #mix legend { width:100%; display:flex; align-items:center; justify-content:space-between; }
+#pauseMenu #playSettings #mixMute { width:auto; min-width: 80px; margin:0; }
+#playSettings #mix label { display: grid; grid-template-columns: 75px minmax(0,1fr) auto; }
+#controllerPrompts { max-width: 48%; min-height: 36px; margin-left:auto; }
+#playSettings button { margin-top: 7px; width: 100%; }
+#mixMute[aria-pressed="true"] { color: var(--night); background: var(--paper); }
+#overlay[data-phase="pause"] #fullscreenHint { margin: 10px 16px; }
+
+@media (max-height:540px), (max-width:720px) {
+  #overlay[data-phase="pause"] { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+  #pauseMenu { --gutter: 14px; }
+  .pause-banner { padding-block: 10px; }
+  #pauseMenu h2 { font-size: 25px; }
+  #pauseMenu h3 { font-size: 20px; margin-top: 4px; }
+  .pause-caption { font-size: 10px; }
+  #pauseRoom:not([hidden]) { font-size: 17px; }
+  .pause-state { font-size: 12px; }
+  #pauseHome { grid-template-columns: minmax(156px, 2fr) minmax(0, 3fr); padding-block: 10px; }
+  .pause-actions { gap: 4px; }
+  #pauseMenu .pause-actions button, #pauseMenu #resumeButton { padding: 6px 10px; min-height: 38px; font-size:14px; margin:0; gap:8px; }
+  .pause-summary { gap:8px; }
+  #pauseHero { gap:11px; padding: 1px 0 8px; font-size:12px; }
+  #pauseHero .crest { width: 42px; height: 42px; }
+  #pauseClass { font-size:17px; }
+  #pauseLevel, #pauseStats dt { font-size: 11px; }
+  #pauseMenu p { font-size: 12px; margin-top: 4px; }
+  #pauseStats { margin-top: 6px; }
+  #pauseStats dd { font-size:18px; }
+  #pauseMenu button { min-height:36px; font-size: 13px; padding: 6px 8px; }
+  .pause-heading { padding-block: 8px; margin-bottom: 10px; }
+  #playSettings label { min-height: 36px; }
+  #pauseMenu .pad-guide { margin-bottom: 4px; }
+  #pauseMenu:has(#playSettings:not([hidden])) #pauseLiveNote { display:block; color: #ffbf98; font-size:12px; }
+  #pauseMenu:has(#playSettings:not([hidden])) .pause-banner,
+  #pauseMenu:has(#playSettings:not([hidden])) .pad-guide { display:none; }
+  #playSettings fieldset + fieldset { margin-top: 7px; }
+  #playSettings legend { font-size: 17px; margin:0; }
+  #pauseMenu #playSettings button { margin-top: 4px; }
+  #playSettings fieldset + fieldset { display:grid; grid-template-columns: minmax(0,1fr) auto; }
+  #playSettings fieldset + fieldset label { grid-column: 1 / -1; }
+  #playSettings fieldset + fieldset label:first-of-type { grid-column: 1; }
+  #pauseMenu #playSettings [data-fullscreen-toggle] { grid-column: 2; grid-row: 1; margin: 0; min-height: 32px; padding: 4px 8px; }
+  #playSettings label { font-size: 12px; gap: 6px; }
+  #playSettings #mix label { grid-template-columns: 64px minmax(0,1fr) auto; }
+  #playSettings #mix input { width:100%; }
+  #controllerPrompts { font-size: 12px; }
+}
+@media (max-height: 390px) and (min-width: 541px) {
+  #overlay[data-phase="pause"] .start-card { padding-block:4px; }
+  #pauseMenu .pad-guide { display:none; }
+  #pauseMenu .pause-banner { padding-block: 5px; }
+  #pauseMenu #pauseHome { padding-block: 7px; }
+  .pause-actions { gap: 3px; }
+  #pauseMenu .pause-heading { top: -4px; padding-block: 3px; margin-bottom: 3px; }
+  #pausePage { padding-bottom: 4px; }
+  #pauseMenu .pause-state { font-size: 11px; }
+  #pauseRoom:not([hidden]) { font-size: 15px; }
+  .pause-tools { gap:4px; }
+}
+@media (max-height: 340px) and (min-width: 541px) {
+  #pauseMenu .pause-banner { padding-block: 1px; }
+  #pauseMenu h2 { font-size: 21px; margin:0; }
+  #pauseMenu .pause-state { line-height:1.2; }
+  #pauseMenu #pauseHome { padding-block: 3px; }
+  #pauseMenu .pause-actions button, #pauseMenu #resumeButton { min-height: 36px; }
+  #playSettings label { min-height: 33px; }
+  #pauseMenu #playSettings button { min-height: 32px; }
+  #pauseMenu .pause-focus h3 { font-size: 17px; }
+  #pauseMenu #pauseStats { margin-top:4px; }
+}
+/* Share the two column headings with the navigation on short phones. */
+@media (max-height: 359px) and (min-width: 541px) {
+  #pausePage:has(#playSettings:not([hidden])) {
+    display:grid;
+    grid-template-columns: 1fr 1.12fr;
+    gap:var(--gutter);
+    padding-bottom:0;
+  }
+  #pausePage:has(#playSettings:not([hidden])) .pause-heading { display:contents; }
+  #pausePage:has(#playSettings:not([hidden])) #pausePageTitle { display:none; }
+  #pauseBack { grid-area:1 / 2; place-self:start end; z-index:1; }
+  #pauseLiveNote { grid-area:1 / 1; place-self:end center; }
+  #playSettings { grid-area:1 / 1 / 2 / -1; }
+  #playSettings > div fieldset:first-child legend { line-height:44px; }
+  #playSettings fieldset + fieldset { margin:0; }
+  #playSettings fieldset + fieldset legend { line-height:19px; }
+}
+@media (max-width: 540px) {
+  #pauseHome, #playSettings { grid-template-columns: 1fr; }
+  .pause-banner { flex-wrap:wrap; }
+  .pause-summary { border:0; padding:0; }
+  #pauseHero { padding-top: 10px; border-top:1px solid #dfb76852; }
+}
+
+/* Keep finger targets generous even on landscape phones. */
+.handheld #pauseMenu :is(#pauseHome, #pausePage) button,
+.handheld #pauseMenu #playSettings button,
+.handheld #pauseMenu #playSettings label,
+.handheld #pauseMenu select { min-height: 44px; }
+.handheld #pauseMenu input[type=checkbox] { width: 20px; height: 20px; }
+@media (max-height: 390px) {
+  .handheld #pauseMenu .pause-tools { gap:4px; }
+  .handheld #pauseMenu .pause-tools button { padding-inline: 6px; }
+  .handheld #pauseMenu .pause-actions button { margin-block:0; }
+}

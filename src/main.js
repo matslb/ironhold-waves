@@ -5,6 +5,7 @@ import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
 import { followSample } from "./systems/netMotion.js";
 import { roomEvents } from "./systems/roomEvents.js";
 import { createPvpLedger, validPvpLife, PVP_ASSIST_LIMIT } from "./core/pvpLedger.js";
+import { createPauseMenu } from "./systems/pauseMenu.js";
 import { createPvpView } from "./systems/pvpView.js";
 import { roomCombatModes, receivedRoomCombat, roomCombatProtected, roomContactDamage,
   roomHealthAfterHit, cylinderContact } from "./systems/roomCombat.js";
@@ -205,8 +206,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const potionSlots = document.getElementById("potionSlots");
   const herbReadout = document.getElementById("herbReadout");
   const herbCountText = document.getElementById("herbCountText");
-  const buffsPanel = document.getElementById("buffsPanel");
-  const buffsList = document.getElementById("buffsList");
   const saveHint = document.getElementById("saveHint");
   const attackIcon = document.getElementById("attackIcon");
   const blockIcon = document.getElementById("blockIcon");
@@ -306,7 +305,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const orientationHelp = document.getElementById("orientationHelp");
   const fullscreenButtons = [...document.querySelectorAll("[data-fullscreen-toggle]")];
   const fullscreenHint = document.getElementById("fullscreenHint");
-  const handheldMenuButtons = ["Journal", "Kit", "Mount"].map(name => document.getElementById("handheld" + name + "Button"));
   const journalNodes = [potionInventory, roomRoster];
   const journalHomes = journalNodes.map(node => ({ node, parent: node.parentNode, next: node.nextSibling }));
   let handheldMode = detectHandheldInput(window, navigator);
@@ -477,6 +475,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const reference = Number(control.defaultValue);
     control.value = readSetting("ironhold-gain-" + bus) ?? control.defaultValue;
     function mix() {
+      control.nextElementSibling.value = control.value + "%";
       audio.levels[bus] = level * control.valueAsNumber / reference;
       const playing = bus === "master" ? !audio.muted : bus === "sfx" || bus === "voice" || !audio.paused;
       if (audio.context && playing) {
@@ -12515,10 +12514,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return game.state === "playing" || (game.state === "paused" && online.connected);
   }
 
-  function modeDisplayName(mode = game.mode) {
-    return "Exploration";
-  }
-
   function sanitizeRoomPhase(phase) {
     return [
       "lobby",
@@ -12598,7 +12593,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (helpPanel.hidden) return;
     helpPanel.hidden = true;
     startCard.hidden = false;
-    if (!helpButton.hidden) (handheldIsPortrait() ? orientationHelp : helpButton).focus({ preventScroll: true });
+    const trigger = game.menuPhase === "pause" ? document.getElementById("pauseHelp") : helpButton;
+    if (!trigger.hidden) (handheldIsPortrait() ? orientationHelp : trigger).focus({ preventScroll: true });
   }
 
   function addRosterRow(name, detail, id = "") {
@@ -12607,17 +12603,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const label = document.createElement("span");
     label.textContent = name;
     row.appendChild(label);
+    const role = document.createElement("em");
+    role.textContent = detail;
+    row.appendChild(role);
     if (online.role === "host" && id) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "kick-button";
       button.textContent = "Kick";
+      button.setAttribute("aria-label", "Kick " + name);
       button.addEventListener("click", () => kickRemotePlayer(id));
+      if (game.menuPhase !== "pause") role.remove();
       row.appendChild(button);
-    } else {
-      const role = document.createElement("em");
-      role.textContent = detail || "";
-      row.appendChild(role);
     }
     roomRosterList.appendChild(row);
   }
@@ -12627,12 +12624,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     roomRosterList.replaceChildren();
     addRosterRow(player.name || "Player", online.role === "host" ? "Host" : "You");
     for (const [id, remote] of online.remotePlayers) {
-      addRosterRow(remote.nameTag ? remote.nameTag.text : "Player", characterDisplayName(remote.character), id);
+      const host = game.menuPhase === "pause" && id === online.hostId ? "Host · " : "";
+      addRosterRow(remote.nameTag ? remote.nameTag.text : "Player", host + characterDisplayName(remote.character), id);
     }
     const showRoster = !overlay.classList.contains("hidden")
       && (game.menuPhase === "hostSetup" || game.menuPhase === "joinReady" || game.menuPhase === "pause" || online.remotePlayers.size > 0)
       && (roomIsOpen() || online.remotePlayers.size > 0);
     roomRoster.hidden = !showRoster;
+    if (handheldJournal.hidden) {
+      const parent = game.menuPhase === "pause" ? document.getElementById("pauseParty") : startCard;
+      if (roomRoster.parentNode !== parent) parent.append(roomRoster);
+    }
+    if (game.state === "paused") updatePause();
   }
 
   function activeCombatEffects() {
@@ -12693,25 +12696,70 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return entries;
   }
 
-  // Rebuilt only when the pause menu opens or changes phase; no per-frame cost.
-  function updateActiveBuffsPanel(visible) {
-    if (!buffsPanel || !buffsList) {
-      return;
+  const pauseMenu = createPauseMenu(document, {
+    exit() {
+      if (online.role === "host") closeRoomAndReturn();
+      else if (online.role === "join") leaveRoomToMenu();
+      else returnToLanding();
+    },
+    yieldTrial() {
+      if (!localPlayerInArenaActivity()) return;
+      resumeSession();
+      endCrownringArenaActivity("yield");
+    },
+    journal(tab) {
+      openHandheldJournal();
+      turnPage(document.getElementById(tab), true);
+    },
+    scores: openPvpBoard, help: openHelpPanel
+  });
+
+  function pauseActivity() {
+    const cave = currentCave();
+    if (cave) return {
+      topic: (cave.plan.raid ? "Raid" : "Cavern") + " · Lv " + cave.plan.level,
+      objective: cave.plan.name, detail: raidText(cave, caveGuardian(cave))
+    };
+    const delve = currentDelve();
+    if (delve) return {
+      topic: "Dungeon", objective: delve.plan.name, detail: delveStatus(delve)
+    };
+    const { windRun, sky } = game.exploration;
+    if (windRun) return {
+      topic:"Wind trail", objective:windRun.trail.name,
+      detail:windRun.seconds.toFixed(1) + " s · Gold time " + windRun.trail.gold + " s", map:true
+    };
+    if (sky?.air) {
+      const target = sky.route();
+      return { topic:"Sky islands", objective:target?.name || "Above the valley",
+        detail:target ? target.meters + " m to target" : "Climb above the clouds to find the islands." };
     }
-    const entries = visible ? activeEffectEntries() : [];
-    buffsList.textContent = "";
-    for (const entry of entries) {
-      const row = document.createElement("div");
-      row.className = "buff-row";
-      const label = document.createElement("span");
-      label.textContent = entry.label;
-      const value = document.createElement("span");
-      value.className = "buff-value";
-      value.textContent = entry.value;
-      row.append(label, value);
-      buffsList.append(row);
-    }
-    buffsPanel.hidden = entries.length === 0;
+  }
+
+  function updatePause() {
+    if (game.state !== "paused" || startCard.hidden || game.menuPhase !== "pause") return;
+    const {role, connected, roomCode, combatRules, localId, remotePlayers} = online;
+    const ring = localPlayerInArenaActivity() ? game.exploration.arenaActivity : null;
+    const level = getCharacterLevel();
+    const earned = getCharacterProgress().xp - xpForLevel(level);
+    const span = xpForLevel(level + 1) - xpForLevel(level);
+    pauseMenu.render({
+      role, connected, code:roomCode, mode:combatRules[0], localId,
+      board:pvpBoardAvailable() ? online.pvpBoard : null,
+      protectedHere:role && combatRules[0] !== "coop" && !roomCombatant(localId),
+      hero:{key:player.character, name:characterDisplayName()}, level,
+      hp:Math.ceil(player.health) + " / " + player.maxHealth, weapon:equipmentDefs[equippedWeapon()]?.name || "Starter kit",
+      save:saveHint.textContent, count:remotePlayers.size + 1,
+      ring:ring && {phase:ring.phase, wave:ring.wave, localXpEarned:ring.localXpEarned, pot:ring.pot, oath:ring.oath},
+      activity:!ring && pauseActivity(),
+      route:getQuest(route?.questId)?.title || route?.person || route?.label || waypoint?.label,
+      distance:waypoint && travelHint(player.position, waypoint),
+      progress:level === maxLevel ? "Max level" : earned + " / " + span + " XP to level " + (level + 1)
+    });
+    setUiHidden(document.getElementById("handheldKitButton"),
+      !handheldMode || kitChangeBlocked() || availableEquipmentForCharacter(player.character).length < 2);
+    setUiHidden(document.getElementById("handheldMountButton"),
+      !handheldMode || !!mountChangeReason() || ownedMountIds().length < 2);
   }
 
   function pvpBoardAvailable() {
@@ -12762,10 +12810,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.pvpHits = [];
   }
 
-  function updateRoomCombatMenu(hostPhase, joinReady, pausePhase) {
+  function updateRoomCombatMenu(hostPhase, joinReady) {
     const mode = roomCombatModes[online.combatRules[0]];
     const canEdit = hostPhase && online.connected && online.role === "host" && !sessionIsActive();
-    roomCombatPanel.hidden = !hostPhase && !joinReady && !(pausePhase && roomIsOpen());
+    roomCombatPanel.hidden = !hostPhase && !joinReady;
     roomCombatSelect.hidden = !canEdit;
     roomCombatSelect.value = online.combatRules[0];
     roomCombatLabel.hidden = canEdit;
@@ -12807,16 +12855,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const joinPhase = phase === "joinSetup";
     const joinReady = phase === "joinReady";
     const pausePhase = phase === "pause";
-    const activeSessionMenu = pausePhase && sessionIsActive();
-    const showOnlinePanel = hostPhase || joinPhase || joinReady || (pausePhase && roomIsOpen());
+    const showOnlinePanel = hostPhase || joinPhase || joinReady;
     const activeGame = savedActiveGame();
     const roomPhase = currentRoomPhase();
     const roomPhaseText = roomPhaseLabel(roomPhase);
 
     overlay.dataset.phase = phase;
-    overlay.classList.toggle("active-session-menu", activeSessionMenu);
-    onlinePanel.classList.toggle("session-management", activeSessionMenu);
-    sessionSelect.hidden = phase !== "landing" || activeSessionMenu;
+    sessionSelect.hidden = phase !== "landing";
     sessionSelect.classList.toggle("has-resume", !!activeGame);
     if (phase === "landing") {
       hostSessionButton.disabled = joinSessionButton.disabled = !navigator.onLine;
@@ -12832,7 +12877,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     backMenuButton.hidden = phase === "landing" || pausePhase;
     onlinePanel.hidden = !showOnlinePanel;
-    updateRoomCombatMenu(hostPhase, joinReady, pausePhase);
+    updateRoomCombatMenu(hostPhase, joinReady);
     characterSelect.hidden = !(trialPhase || soloPhase || hostPhase || joinReady);
     startButton.hidden = characterSelect.hidden;
     document.getElementById("replaceSave").hidden = !soloPhase || !activeGame;
@@ -12846,26 +12891,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const unlocked = guide.abilities.filter(skill => abilityUnlockLevel(skill.id) <= level || LOCAL_GOD_MODE);
       preview.textContent = "Level " + level + "  ·  " + unlocked.map(skill => abilityDisplayName(skill.id)).join("  ·  ") + " — " + guide.tagline;
     }
-    document.getElementById("playSettings").hidden = !pausePhase;
-    document.getElementById("handheldJournalButton").hidden = !pausePhase;
-    resumeButton.hidden = !pausePhase;
+    startCard.querySelector(".button-row").hidden = pausePhase;
     helpButton.hidden = !pausePhase && phase !== "landing" && characterSelect.hidden;
     orientationHelp.hidden = helpButton.hidden;
     helpButton.textContent = "How to play";
     if (helpButton.hidden && !helpPanel.hidden) {
       closeHelpPanel();
     }
-    closeRoomButton.hidden = !((online.role === "host" && (pausePhase || hostPhase)) || (pausePhase && !online.role));
-    leaveRoomButton.hidden = !(online.role === "join" && (pausePhase || joinReady));
+    closeRoomButton.hidden = !(online.role === "host" && hostPhase);
+    leaveRoomButton.hidden = !(online.role === "join" && joinReady);
     restartButton.hidden = true;
-    closeRoomButton.textContent = pausePhase && online.role !== "host" ? "Close Session" : "Close Room";
-
-    joinControls.hidden = activeSessionMenu || !joinPhase;
+    joinControls.hidden = !joinPhase;
     const joining = joinPhase && !online.retryCode && !!(online.loading || online.client);
     joinButton.disabled = roomCodeInput.disabled = joining;
     joinButton.textContent = joining ? "Joining…" : online.retryCode ? "Retry" : "Join";
     retryRoomButton.hidden = !hostPhase || !online.retryCode;
-    roomCodeCard.hidden = !(online.connected && online.role === "host" && online.roomCode && (hostPhase || pausePhase));
+    roomCodeCard.hidden = !(online.connected && online.role === "host" && online.roomCode && hostPhase);
 
     if (phase === "landing") {
       overlayCopy.textContent = LOCAL_GOD_MODE ? "Sandbox  ·  Separate save" : "The Crownford Valley";
@@ -12896,21 +12937,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
       setSessionNote("Room " + (online.roomCode || "----") + " - " + roomPhaseText);
     } else if (pausePhase) {
-      overlayCopy.textContent = online.role === "join"
-        ? "Combat continues while this menu is open. Leave to disconnect."
-        : online.role === "host" ? "Combat continues. Closing the room ends play for everyone."
-        : "Solo journey  ·  " + saveHint.textContent;
-      if (online.role === "host" && online.roomCode) {
-        setSessionNote("Room " + online.roomCode + " - " + roomPhaseText);
-      } else if (online.role === "join" && online.roomCode) {
-        setSessionNote("Joined room " + online.roomCode + " - " + roomPhaseText);
-      } else {
-        setSessionNote(modeDisplayName());
-      }
+      setSessionNote("");
     }
 
     startButton.textContent = getStartButtonText();
-    updateActiveBuffsPanel(pausePhase);
     updateRoomRoster();
   }
 
@@ -12918,6 +12948,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (phase !== "pause") closeHandheldJournal();
     startCard.scrollTop = 0;
     game.menuPhase = phase;
+    fullscreenHint.hidden = true;
+    pauseMenu.setVisible(phase === "pause");
     if (phase === "landing") saveMenu?.landing();
     updateSessionMenu();
     updateHandheldHud();
@@ -12997,8 +13029,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // is frozen by the browser when the tab is hidden/blurred, which is the most
     // common way to enter pause, so relying on it would leave music playing.
     setMusicPaused(true);
-    setMenuPhase("pause");
+    syncBell();
     updateQuestMap();
+    setMenuPhase("pause");
   }
 
   function pauseForControlLoss() {
@@ -20552,6 +20585,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     cueFill.style.transform = "scaleX(" + clamp(fill, 0, 1).toFixed(3) + ")";
   }
 
+  function delveStatus(inside) {
+    const foes = inside.remaining ? inside.remaining + (inside.remaining === 1 ? " foe" : " foes") : inside.paid ? "Cleared" : "Claim altar";
+    const secret = inside.mask === 3 ? hasDelveGear(inside.plan.theme) ? "Cache found" : "Vault open"
+      : (inside.mask ? "1" : "0") + "/2 seals" + (inside.seconds ? " · " + Math.ceil(inside.seconds) + "s" : "");
+    return (inside.rank ? "Rematch " + inside.rank + " · " : "") + foes + " · " + secret;
+  }
+
   function updateHud() {
     const mode = online.combatRules[0];
     roomCombatHud.hidden = !online.connected || mode === "coop";
@@ -20590,10 +20630,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (cave) {
       trialReadout.textContent = raidText(cave,caveGuardian(cave));
     } else if (inside) {
-      const foes = inside.remaining ? inside.remaining+(inside.remaining === 1 ? " foe" : " foes") : inside.paid ? "Cleared" : "Claim altar";
-      const secret = inside.mask === 3 ? hasDelveGear(inside.plan.theme) ? "Cache found" : "Vault open"
-        : (inside.mask ? "1" : "0")+"/2 seals"+(inside.seconds ? " · "+Math.ceil(inside.seconds)+"s" : "");
-      trialReadout.textContent = (inside.rank ? "Rematch "+inside.rank+" · " : "")+foes+" · "+secret;
+      trialReadout.textContent = delveStatus(inside);
     } else if (!trialReadout.hidden) {
       const ring = game.exploration.arenaActivity;
       const names = ring.sigils.map(id => {
@@ -20682,7 +20719,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateHandheldHud();
   }
 
-  let hudUpdateIn = 0;
+  let hudUpdateIn = 0, pauseUpdateIn = 0;
 
   function simulateCombat(dt) {
     brush.advance(dt);
@@ -20847,6 +20884,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (game.mode === "exploration") updateDelves(dt);
         updateOnline(dt);
         updateRoomJournal(dt);
+        pauseUpdateIn -= dt;
+        if (pauseUpdateIn <= 0) {
+          pauseUpdateIn = .25;
+          updatePause();
+        }
         updateEnemyHealthBillboards();
       }
       talkPrompt.hidden = true;
@@ -21072,8 +21114,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateHandheldHud() {
-    setUiHidden(document.getElementById("handheldYieldButton"),
-      !(handheldMode || padLabels) || game.state !== "paused" || !localPlayerInArenaActivity());
     if (!handheldMode) return;
     updateHandheldVisibility();
     const horse = game.exploration.horse;
@@ -21087,10 +21127,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const label = talkAction.textContent + (talkTarget.textContent ? " · " + talkTarget.textContent : "");
       if (touchInteractButton.textContent !== label) touchInteractButton.textContent = label;
     }
-    const paused = game.state === "paused";
-    for (const button of handheldMenuButtons) setUiHidden(button, !paused);
-    setUiHidden(document.getElementById("handheldKitButton"), !paused || availableEquipmentForCharacter(player.character).length < 2);
-    setUiHidden(document.getElementById("handheldMountButton"), !paused || ownedMountIds().length < 2);
     const icons = { attack: attackIcon, secondary: blockIcon, special: potionIcon, utility: utilityIcon, payoff: payoffIcon };
     for (const button of touchButtons) {
       const source = icons[button.dataset.touchAction];
@@ -21154,7 +21190,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const { node, parent, next } of journalHomes) parent.insertBefore(node, next?.parentNode === parent ? next : null);
     handheldJournal.hidden = true;
     startCard.hidden = false;
-    updateActiveBuffsPanel(game.state === "paused");
+    updateRoomRoster();
   }
 
   function openJourneyTutorial() {
@@ -21250,7 +21286,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else if (root === stars) stars.querySelector('[data-action="leave"]').click();
       else if (root === house) leaveInterior();
       else if (game.state === "playing") openSessionMenu();
-      else if (game.state === "paused") resumeSession();
+      else if (game.state === "paused" && (menu || !pauseMenu.back())) resumeSession();
       else if (game.state === "menu" && game.menuPhase !== "landing") backToSessionLanding();
     }
 
@@ -21518,11 +21554,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         } else if (game.state === "paused") {
           if (!handheldJournal.hidden) {
             closeHandheldJournal();
-          } else {
+          } else if (!pauseMenu.back()) {
             resumeSession();
           }
         }
         return;
+      }
+      if (game.state === "paused" && pauseMenu.atHome && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.code === "KeyB" && pvpBoardAvailable()) openPvpBoard();
+        if (event.code === "KeyM" && !localPlayerInArenaActivity()) {
+          openHandheldJournal();
+          turnPage(document.getElementById("placesTab"), true);
+        }
       }
       if (game.state !== "playing") {
         return;
@@ -21702,11 +21745,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     document.getElementById("handheldJournalResume").addEventListener("click", resumeSession);
     document.getElementById("handheldKitButton").addEventListener("click", () => { resumeSession(); cycleEquippedWeapon(); });
     document.getElementById("handheldMountButton").addEventListener("click", () => { resumeSession(); cycleActiveMount(); });
-    document.getElementById("handheldYieldButton").addEventListener("click", () => {
-      resumeSession();
-      if (localPlayerInArenaActivity()) endCrownringArenaActivity("yield");
-    });
-
     for (const card of characterCards) {
       card.addEventListener("click", () => {
         playSfx("ui", .68);
@@ -21862,7 +21900,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       },
       hint(text) {
         saveHint.textContent = text;
-        if (game.menuPhase === "pause" && !online.role) overlayCopy.textContent = "Solo journey  ·  " + text;
+        if (game.state === "paused") updatePause();
       }
     });
   }

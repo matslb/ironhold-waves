@@ -912,7 +912,7 @@ button:disabled { opacity: .52; cursor: default; }
 }
 #overlay:not([data-phase="landing"]) .start-card h1 { font-size: clamp(26px, 5vh, 44px); }
 #heroPreview { color: #f7d698; }
-#replaceSave:not([hidden]), #playSettings:not([hidden]), #playSettings label {
+#replaceSave:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -920,15 +920,10 @@ button:disabled { opacity: .52; cursor: default; }
   gap: 10px;
   font-size: 13px;
 }
-#replaceSave, #playSettings { margin: 12px 0 18px; }
+#replaceSave { margin: 12px 0 18px; }
 #replaceSave { color: #ffd09f; }
-.handheld #playSettings .perspective-option { min-height: 44px; }
-.handheld .perspective-option .shortcut { display: none; }
-.handheld #firstPersonMode { width: 19px; height: 19px; }
-#playSettings input, #replaceSave input { accent-color: #e4b362; }
+#replaceSave input { accent-color: #e4b362; }
 #replaceSave input { width: 19px; height: 19px; }
-#lookSpeed { width: 105px; }
-#lookValue { min-width: 38px; }
 .session-select[hidden], .character-select[hidden], .menu-back[hidden], .session-note[hidden] { display: none; }
 @media (max-width: 860px) {
   #overlay[data-phase="landing"] .start-card { margin-left: 1vw; width: min(50vw, 380px); }
@@ -1034,16 +1029,6 @@ button:disabled { opacity: .52; cursor: default; }
   margin: 0 0 18px;
   display: grid;
   gap: 8px;
-}
-
-.online-panel.session-management {
-  margin: 12px 0 18px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.online-panel.session-management .name-entry {
-  display: none;
 }
 
 .online-panel[hidden] {
@@ -1179,121 +1164,11 @@ button:disabled { opacity: .52; cursor: default; }
   text-align: center;
 }
 
-.online-panel.session-management .online-status {
-  color: #7ae8ff;
-}
-
 .session-note {
   color: #f7df9a;
   font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
-}
-
-/* ---- Pause / session menu layout ----
-   Scoped to #overlay[data-phase="pause"] (set by updateSessionMenu) so the
-   landing, host, and join phases keep the wide card untouched. */
-
-#overlay[data-phase="pause"] .start-card {
-  width: min(480px, 100%);
-  padding: 26px 28px 22px;
-}
-
-#overlay[data-phase="pause"] .start-card h1 {
-  font-size: clamp(24px, 3vw, 32px);
-  letter-spacing: 0.05em;
-}
-
-#overlay[data-phase="pause"] .start-card > p {
-  max-width: 44ch;
-  margin: 4px auto 14px;
-  font-size: 12.5px;
-}
-
-#overlay[data-phase="pause"] .online-panel.session-management {
-  margin: 14px 0 0;
-  padding-top: 14px;
-  gap: 10px;
-}
-
-#overlay[data-phase="pause"] .session-note {
-  display: inline-block;
-  margin: 12px auto 0;
-  padding: 5px 14px;
-  border: 1px solid rgba(213, 170, 80, 0.32);
-  border-radius: 999px;
-  background: rgba(213, 170, 80, 0.1);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-}
-
-#overlay[data-phase="pause"] .session-note[hidden] {
-  display: none;
-}
-
-/* Primary action on its own row; Help and the destructive room action
-   share the row below a separator. */
-#overlay[data-phase="pause"] .start-card .button-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-#overlay[data-phase="pause"] #resumeButton, #overlay[data-phase="pause"] #closeRoomButton {
-  grid-column: 1 / -1;
-  min-height: 54px;
-  font-size: 16px;
-}
-
-#overlay[data-phase="pause"] #closeRoomButton,
-#overlay[data-phase="pause"] #leaveRoomButton,
-#overlay[data-phase="pause"] #restartButton {
-  color: #ffd4cc;
-  border-color: rgba(255, 112, 92, 0.36);
-  background: rgba(120, 35, 28, 0.22);
-}
-
-.buffs-panel {
-  position: fixed;
-  left: 24px;
-  bottom: 24px;
-  width: min(300px, calc(100vw - 48px));
-  padding: 12px;
-  display: grid;
-  gap: 8px;
-  text-align: left;
-  pointer-events: auto;
-}
-
-.buffs-panel[hidden] {
-  display: none;
-}
-
-.buffs-panel > strong {
-  color: #f7df9a;
-  font-size: 12px;
-  text-transform: uppercase;
-}
-
-.buffs-list {
-  display: grid;
-  gap: 6px;
-}
-
-.buff-row {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  gap: 10px;
-  font-size: 12.5px;
-}
-
-.buff-row .buff-value {
-  color: rgba(244, 236, 215, 0.72);
-  text-align: right;
 }
 
 .room-roster {
@@ -1308,8 +1183,7 @@ button:disabled { opacity: .52; cursor: default; }
   pointer-events: auto;
 }
 
-/* Keep the party and effects clear of Play and Leave on compact screens.
-   Wide layouts anchor the two panels to the viewport. */
+/* Keep the lobby roster clear of Play and Leave on compact screens. */
 .start-card { backdrop-filter: none; }
 @media (max-width: 1580px) {
   #overlay:not([data-phase="pause"]) .start-card .room-roster {
@@ -1318,14 +1192,6 @@ button:disabled { opacity: .52; cursor: default; }
     width: min(100%, 420px);
   }
 }
-@media (max-width: 1160px), (max-height: 540px) {
-  #overlay[data-phase="pause"] .start-card :is(.room-roster, .buffs-panel) {
-    position: static;
-    margin: 12px auto 0;
-    width: 100%;
-  }
-}
-
 .room-roster[hidden] {
   display: none;
 }
@@ -1647,9 +1513,7 @@ button[hidden] {
 }
 
 /* Room chat: a compact transient log anchored upper-left, below the status
-   panel. This corner stays clear during play (kit panel is lower-left,
-   minimap lower-right) and while paused (buffs lower-left, roster
-   lower-right), so it never collides with HUD chrome. */
+   panel. The kit and minimap occupy the lower corners. */
 .chat-panel {
   position: fixed;
   left: 16px;
@@ -1776,7 +1640,7 @@ button { touch-action: manipulation; }
   .handheld:has(#handheldActivity:not([hidden]), .minimap-panel.inside-vault:not([hidden])) #banner { width: clamp(136px, 100vw - 370px, 36vw); }
 }
 .handheld .rightbox, .handheld .action-dock, .handheld .kit-panel, .handheld .minimap-panel,
-.handheld .potion-inventory, .handheld .buffs-panel, .handheld .room-roster { display: none; }
+.handheld .potion-inventory, .handheld .room-roster { display: none; }
 /* The floor plan fits above the action buttons on landscape phones. */
 @media (min-height: 320px) and (orientation: landscape) {
   .handheld .minimap-panel.inside-vault:not([hidden]) {
@@ -2238,20 +2102,6 @@ body button:is(#startButton,#resumeButton,#handheldJournalResume,#travelTrial,#c
 #overlay[data-phase="landing"]:has(#helpPanel[hidden]) #titleSound { display: grid; place-items: center; }
 #titleSound svg { width: 25px; stroke: currentColor; fill: none; stroke-width: 2; }
 #titleSound[aria-pressed=true] .sound-waves, #titleSound[aria-pressed=false] .sound-off { display: none; }
-#mix {
-  display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 8px;
-  width: 100%; border: 1px solid #e4b36266;
-}
-#mix legend { font: 16px Georgia, serif; color: var(--paper); padding-inline: 12px; }
-#playSettings #mix label { font-size: 12px; gap: 4px; }
-#mix input { width: 82px; cursor: pointer; }
-#mix #mixMute { min-height: 36px; margin-left: 8px; padding: 5px 11px; font-size: 11px; }
-#mix #mixMute[aria-pressed="true"] { color: var(--night); background: var(--paper); }
-@media (max-width: 725px) {
-  #mix { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); min-width: 0; }
-  #playSettings #mix label { justify-content: space-between; }
-  #mix input { width: min(87px,50%); }
-}
 #hud .potion-slot.locked { opacity: 1; }
 #hud .potion-slot.locked .potion-slot-label { color: #d9cbaa; }
 #hud .potion-slot.locked .potion-slot-icon { opacity: .7; }
@@ -2326,25 +2176,6 @@ body.quiet-motion *, body.quiet-motion ::after, body.quiet-motion ::before {
   transition: none !important;
 }
 body.quiet-motion .character-card.selected { transform: none; }
-
-/* Landscape phones need the live settings and Resume in the same view.
-   A long party roster can still scroll in the existing panel. */
-@media (max-height: 540px) and (min-width: 560px) {
-  #overlay[data-phase="pause"] .start-card { width: min(740px, 100%); padding: 12px 16px; }
-  #overlay[data-phase="pause"] .start-card > p { margin-block: 2px 6px; }
-  #overlay[data-phase="pause"] .session-note { margin-top: 3px; padding-block: 3px; }
-  #overlay[data-phase="pause"] #playSettings { margin: 3px 0; gap: 5px 14px; }
-  #overlay[data-phase="pause"] #mix { display: flex; padding: 6px; gap: 5px 12px; }
-  #overlay[data-phase="pause"] #mix input { width: clamp(61px, 10vw, 92px); }
-  #overlay[data-phase="pause"] .start-card .button-row {
-    margin-top: 8px; padding-top: 8px;
-    grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
-  }
-  #overlay[data-phase="pause"] .start-card .button-row button {
-    min-height: 42px; padding: 6px; font-size: 12px;
-  }
-  #overlay[data-phase="pause"] .start-card .button-row #resumeButton { font-size: 15px; }
-}
 
 /* Technique readout and matching inlaid action buttons. */
 #chargeCue, #combatCue {

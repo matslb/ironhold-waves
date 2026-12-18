@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="styles/skyFlight.css">
   <link rel="stylesheet" href="styles/pvp.css">
   <link rel="stylesheet" href="styles/gamepad.css">
+  <link rel="stylesheet" href="styles/pause.css">
 </head>
 <body>
   <div id="game"></div>
@@ -495,37 +496,11 @@
       <p id="heroPreview" hidden></p>
       <label id="replaceSave" hidden><input type="checkbox" id="confirmReplace"> Replace my saved journey when I start</label>
       <div class="session-note" id="sessionNote" hidden></div>
-      <div id="playSettings" hidden>
-        <fieldset id="mix"><legend>Sound <button id="mixMute" class="secondary" type="button" aria-pressed="false">Mute</button></legend>
-          <label>Master <input id="masterVolume" type="range" min="0" max="100" step="5" value="100"></label>
-          <label>Music <input id="musicVolume" type="range" min="0" max="100" step="5" value="75"></label>
-          <label>Ambience <input id="ambienceVolume" type="range" min="0" max="100" step="5" value="75"></label>
-          <label>Effects <input id="sfxVolume" type="range" min="0" max="100" step="5" value="75"></label>
-          <label>Voices <input id="voiceVolume" type="range" min="0" max="100" step="5" value="80"></label>
-        </fieldset>
-        <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
-        <label class="perspective-option"><input type="checkbox" id="firstPersonMode" aria-keyshortcuts="V P"> <span>First person<span class="shortcut"> · V</span></span></label>
-        <label><input type="checkbox" id="economyMode"> Performance mode</label>
-        <label><input type="checkbox" id="quietMotion"> Reduce motion</label>
-        <label>Controller prompts
-          <select id="controllerPrompts">
-            <option value="auto">Auto</option>
-            <option value="xbox">Xbox</option>
-            <option value="ps4">PlayStation 4</option>
-            <option value="ps5">PlayStation 5</option>
-          </select>
-        </label>
-      </div>
       <p id="fullscreenHint" class="fullscreen-hint" hidden role="status"></p>
       <div class="button-row">
         <button id="startButton" hidden>Start Exploration</button>
-        <button id="resumeButton" hidden>Resume</button>
         <button id="trialsButton" class="secondary" type="button" hidden>Crownring</button>
         <button id="helpButton" class="secondary" hidden>Help</button>
-        <button id="handheldJournalButton" class="secondary" type="button" hidden>Field journal</button>
-        <button id="handheldKitButton" class="secondary" type="button" hidden>Change kit</button>
-        <button id="handheldMountButton" class="secondary" type="button" hidden>Change mount</button>
-        <button id="handheldYieldButton" class="secondary" type="button" hidden>Yield activity</button>
         <button id="fullscreenMenuButton" class="secondary" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
         <button id="closeRoomButton" class="secondary" hidden>Close Room</button>
         <button id="leaveRoomButton" class="secondary" hidden>Leave Room</button>
@@ -535,9 +510,116 @@
         <strong>Players</strong>
         <div class="roster-list" id="roomRosterList"></div>
       </section>
-      <section class="buffs-panel panel" id="buffsPanel" hidden aria-label="Active effects">
-        <strong>Active Effects</strong>
-        <div class="buffs-list" id="buffsList"></div>
+      <section id="pauseMenu" aria-labelledby="pauseTitle" hidden>
+        <header class="pause-banner">
+          <div>
+            <span id="pauseMode" class="pause-caption"></span>
+            <h2 id="pauseTitle"></h2>
+          </div>
+          <div class="pause-state">
+            <strong id="pauseRoom" hidden></strong>
+            <span id="pauseStatus" role="status"></span>
+          </div>
+          <button id="pausePlayers" type="button" class="secondary" aria-controls="pauseParty" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 7m2 2q4 1 4 6"/></svg>
+            Players <span id="pauseCount"></span>
+          </button>
+        </header>
+        <div id="pauseHome">
+          <nav class="pause-actions" aria-label="Game menu">
+            <button id="resumeButton" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l14 9-14 9z" fill="currentColor"/></svg>
+              Resume <kbd class="shortcut">Esc</kbd>
+            </button>
+            <button id="handheldJournalButton" type="button" class="secondary">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15M6 8l2 .5M6 12l2 .5"/></svg>
+              Field journal
+            </button>
+            <button id="pauseSettings" type="button" class="secondary" aria-controls="playSettings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+              Settings
+            </button>
+            <button id="pauseHelp" type="button" class="secondary">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.3 2.7Q12 12.4 12 14m0 3v.1"/></svg>
+              How to play
+            </button>
+            <button id="pauseExit" type="button" class="secondary">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h12m-5-5 5 5-5 5"/></svg>
+              <span id="pauseExitLabel"></span>
+            </button>
+          </nav>
+          <section class="pause-summary" aria-label="Current session">
+            <div id="pauseHero">
+              <span class="crest" aria-hidden="true"></span>
+              <div>
+                <div><strong id="pauseClass"></strong> <span id="pauseLevel"></span></div>
+                <span id="pauseHealth"></span>
+                <span id="pauseWeapon"></span>
+              </div>
+              <button type="button" class="secondary" id="pauseEffects" aria-label="View active buffs">Buffs</button>
+            </div>
+            <div class="pause-focus">
+              <span class="pause-caption" id="pauseTopic"></span>
+              <h3 id="pauseObjective"></h3>
+              <p id="pauseDetail"></p>
+              <dl id="pauseStats" hidden>
+                <div><dt>KOs</dt><dd id="pauseKos"></dd></div>
+                <div><dt>Assists</dt><dd id="pauseAssists"></dd></div>
+                <div><dt>Deaths</dt><dd id="pauseDeaths"></dd></div>
+                <div><dt>Streak</dt><dd id="pauseStreak"></dd></div>
+              </dl>
+            </div>
+            <div class="pause-tools">
+              <button id="pauseScores" class="secondary" type="button" aria-keyshortcuts="B" hidden><span></span><kbd class="shortcut">B</kbd></button>
+              <button id="pauseMap" class="secondary" type="button" hidden>View map <kbd class="shortcut">M</kbd></button>
+              <button id="handheldYieldButton" class="secondary" type="button" hidden></button>
+              <button id="handheldKitButton" class="secondary" type="button" hidden>Change kit</button>
+              <button id="handheldMountButton" class="secondary" type="button" hidden>Change mount</button>
+            </div>
+          </section>
+        </div>
+        <div id="pausePage" hidden>
+          <div class="pause-heading">
+            <h3 id="pausePageTitle"></h3>
+            <span id="pauseLiveNote"></span>
+            <button type="button" id="pauseBack" class="secondary">Back</button>
+          </div>
+          <div id="playSettings" hidden>
+            <fieldset id="mix">
+              <legend>Sound <button id="mixMute" class="secondary" type="button" aria-pressed="false">Mute</button></legend>
+              <label>Master <input id="masterVolume" type="range" min="0" max="100" step="5" value="100"><output for="masterVolume"></output></label>
+              <label>Music <input id="musicVolume" type="range" min="0" max="100" step="5" value="75"><output for="musicVolume"></output></label>
+              <label>Ambience <input id="ambienceVolume" type="range" min="0" max="100" step="5" value="75"><output for="ambienceVolume"></output></label>
+              <label>Effects <input id="sfxVolume" type="range" min="0" max="100" step="5" value="75"><output for="sfxVolume"></output></label>
+              <label>Voices <input id="voiceVolume" type="range" min="0" max="100" step="5" value="80"><output for="voiceVolume"></output></label>
+            </fieldset>
+            <div>
+              <fieldset><legend>Controls</legend>
+                <label>Look speed <input type="range" id="lookSpeed" min="40" max="200" step="10" value="100"><output id="lookValue" for="lookSpeed">100%</output></label>
+                <label>Controller prompts
+                  <select id="controllerPrompts">
+                    <option value="auto">Auto</option>
+                    <option value="xbox">Xbox</option>
+                    <option value="ps4">PlayStation 4</option>
+                    <option value="ps5">PlayStation 5</option>
+                  </select>
+                </label>
+              </fieldset>
+              <fieldset><legend>Display</legend>
+                <label><input type="checkbox" id="firstPersonMode" aria-keyshortcuts="V P"> First person</label>
+                <label><input type="checkbox" id="economyMode"> Performance mode</label>
+                <label><input type="checkbox" id="quietMotion"> Reduce motion</label>
+                <button class="secondary" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
+              </fieldset>
+            </div>
+          </div>
+          <div id="pauseParty" hidden><p id="pauseRules"></p></div>
+          <div id="pauseConfirm" hidden>
+            <p id="pauseWarning"></p>
+            <button id="pauseAccept" class="secondary" type="button"></button>
+          </div>
+        </div>
+        <div class="pad-guide">D-pad Move · <b data-pad="A"></b> Choose · <b data-pad="B"></b> Back · R stick Scroll</div>
       </section>
     </section>
     <section id="handheldJournal" class="panel" hidden tabindex="-1" role="dialog" aria-modal="true" aria-label="Field journal">
