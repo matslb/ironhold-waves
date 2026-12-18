@@ -147,7 +147,7 @@ function renderControls(body, touch, pad) {
     }
     grid.append(col);
   }
-  body.append(grid, el("p", "guide-note", pad
+  body.append(grid, el("p", "guide-note", "Tap an attack skill during a basic attack to use it next. A gold diamond marks the queued skill."), el("p", "guide-note", pad
     ? "Select the map with " + pad.A + ", aim with the left stick and press " + pad.A + " to mark it. Hold a bow shot to draw, release to fire."
     : touch ? "Play in landscape. Rangers can drag a held shot to aim, then lift to fire."
     : "Click the game to aim with the mouse. Rangers hold to draw and release to shoot."));

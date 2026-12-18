@@ -81,6 +81,14 @@ test("offers quote the real XP, stat increases, gear, perks and potion drops", (
   }
 });
 
+test("prompts use adjusted XP and the service that remains after a claim", () => {
+  const coach = {name:"Captain Orrin",serviceType:"drill"};
+  const quest = {id:"quickstep",state:"ready",rewardXp:60};
+  assert.equal(offerFor(coach,quest,false,75),"Claim 75 XP");
+  assert.equal(offerFor(coach,{...quest,state:"done"}),"Run Quickstep again");
+  assert.equal(offerFor({name:"Quartermaster Pell",serviceType:"market"},quest,true),"Requires a horse");
+});
+
 test("mount speed labels match actual riding speeds relative to an untacked horse", () => {
   const speed = (id, tack = false) => rideSpeed(id, tack, "");
   for (const [quest, mount] of [["roadwardenTack", "horse"], ["skyDrake", "drake"], ["duneCourser", "courser"]]) {

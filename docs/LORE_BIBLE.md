@@ -19,10 +19,10 @@ Ironhold is a low-poly, grounded-fantasy valley. Travel, weather, and danger are
 - The valley's heart is open **meadow**: farmsteads, hearth-villages, lakes, and tree lines that hide raiders at dusk.
 - **Old roads** connect the settlements. Carved waymarks and roadside supply stops keep travelers honest and alive.
 - **Crownford** is a civic river-and-castle city — pale stone, timber upper floors, tiled roofs, broad disciplined streets. It runs on stone, bell, and writ rather than promise.
-- The **Crownring** is an arena built into Crownford's outer wall district. Fighters face waves and may yield by bell without shame. The fallen wake in the **infirmary** beside the church; nobody dies for sport in Crownford.
-- The southern **dunes** hold buried cisterns and well-stones; man-sized dune spiders web the water paths shut.
+- The **Crownring** stands east of Crownford. Fighters may retire between waves and keep their bonus. The fallen wake in a churchyard outside the walls.
+- The **dunes** northwest of the homestead hold buried cisterns and well-stones; man-sized dune spiders web the water paths shut.
 - **Bellwater Underworks** lies northeast of Crownford. **Siltwell Cistern** lies southeast of Amber Dunes. **Rimehorn Sanctum** lies west of Dragonspine village. Each holds an altar and a sealed cache.
-- **Valley Market** accepts crowns for hero outfits, apparel, mount coats and armor. Visit Quartermaster Pell or open the journal.
+- **Valley Market** accepts crowns for hero outfits, apparel, mount coats and armor. Visit Pippa in Crownford, Quartermaster Pell at the Crownring gate or open the journal.
 - The **Dragonspine Peaks** rise in ridges and passes; dragons roost on the high shelves.
 - **Mistfen** is a plank-road swamp where pale wisps drift against the wind to lure travelers off the boards. Old shrine bells glow in its sunken pools.
 - Travelers fight as knights, wizards, rangers or sentinels. A good **horse** makes the valley small.
@@ -45,32 +45,57 @@ Lead with a task, its reward and the next action. Players can accept and track w
 
 The full roster lives in [villagerLeads.js](../src/content/villagerLeads.js). [localHelp.js](../src/content/localHelp.js) contains the task and reward summaries. Keep these in sync with the live quest grants.
 
-## NPC Voice Sheets (Summary)
+## Casting and delivery
 
-Full sheets, including writer-only secrets, live in `npcVoiceSheets` in `src/content/dialogue.js`. Secrets are never exported into lore packets.
+Play the exchange as a traveller stopping beside someone at work. Let the first line give them a reason to help. On a return visit, give one practical clue. Let the reward line land while the player reads the receipt.
 
-| NPC | Quest | Biome | Faction | Voice in one line |
-| --- | --- | --- | --- | --- |
-| Mira | herbs | meadow | Hearthfolk | Warm kitchen-table sentences; plant names before pleasantries. |
-| Torren | raiders | meadow | Hearthfolk | Blunt; talks in cargo and casualties, counts out loud. |
-| Sella | villages | meadow | Hearthfolk | Precise and curious; speaks in routes and landmarks. |
-| Rowan | horse | meadow | Hearthfolk | Calm, brief, no sudden moves — talks to people like horses. |
-| Amara | spiders | desert | Hearthfolk | Measures words like water; the dunes are a living neighbor. |
-| Kael | dragons | mountain | Hearthfolk | Reads wind and smoke first; sentences arrive like reports. |
-| Mirel | wisps | swamp | Hearthfolk | Quiet, even; gives survival rules as gifts, not warnings. |
-| Noll | bogRelics | swamp | Hearthfolk | Wry; talks in trades and owed favors, jokes to cover reverence. |
-| Quartermaster Pell | roadwardenTack | city | Roadwardens | Exacting; compliments disguised as inventory notes. |
-| Marshal Rowan Vale | cityWrits | city | Civic Order | Measured, formal, soldier's economy; quotes waystones. |
-| Sister Edda | citySanctuary | city | Sanctuary | Soft, deliberate; speaks of light like masons speak of stone. |
-| Steward Bryn | crownringTrial | city | Crownring Stewards | Arena cadence: short rules, long pauses, grim jokes. |
-| Mason Vale | — | city | Civic Order | Every subject becomes masonry within two sentences. |
-| Physicker Maud | — | city | Sanctuary | Triage speech: symptoms first, sympathy implied. |
+The [portraits](../src/systems/valleyFolk.js) guide the performances. The table gives each [Kokoro](ASSET_POLICY.md#dialogue-audio) preset and speed multiplier. The public voice sheets in [dialogue.js](../src/content/dialogue.js) supply motives and speech patterns.
 
-Unnamed villagers use the per-biome voices in `biomeVillagerVoices`.
+| Quest giver | Voice | Direction |
+| --- | --- | --- |
+| Sella | `bf_emma` ×0.97 | Braids under a beret, map in hand. Bright, precise. A little delight when the traveller is ahead of her. |
+| Mira | `af_heart` ×0.96 | Flowers and spectacles. Warm and brisk, as if examining a patient while she talks. |
+| Torren | `am_eric` ×0.98 | Beard, cap and ledger. Count the carts under his breath, then look up to name the price. |
+| Rowan | `am_fenrir` ×0.98 | Broad hat, tack in hand. Low, even and patient. Leave the mare time to sniff the oats. |
+| Amara | `af_sarah` ×0.99 | Veil and flask. Save breath in the heat. A full bucket is cause for quiet celebration. |
+| Saffa | `af_aoede` ×0.97 | Riding veil and tack. Keep a loose, rolling rhythm. Smile when she mentions her fastest courser. |
+| Kael | `am_onyx` ×0.95 | Fur cap, heavy beard. A low lookout’s call with a clean pause before each warning. |
+| Brunna | `af_kore` ×0.92 | Fur and braids, egg tucked close. Start softly. Let the excitement build from the first tap to the race. |
+| Mirel | `af_nicole` ×1.13 | Hood and lantern. A close whisper on the planks. Give the words “lantern” and “wisp” space. |
+| Noll | `bm_daniel` ×0.93 | Grey beard and a bell. Wry, weathered, unexpectedly tender when the bells come back. |
+| Edda Thorn | `bf_isabella` ×0.925 | Grey hair and a woodland garland. Dry humour. Pause to listen for the missing saws. |
+| Watchkeeper Linn | `bf_lily` ×0.97 | Braids and a handbell. Carry across the square. Give each post its own beat. |
+| Marshal Rowan Vale | `bm_george` ×0.92 | Grey beard, circlet and ledger. Measured parade voice. Make praise sound earned. |
+| Sister Edda | `bf_alice` ×0.93 | Hood and lantern. Gentle and steady. Speak to a lone traveller at the door. |
+| Quartermaster Pell | `am_michael` ×0.95 | Cap, beard and leather straps. Inspect each buckle as he speaks. Satisfaction slips out at the end. |
+| Captain Orrin | `bm_lewis` ×1.04 | Circlet and measuring rule. Crisp calls at a runner’s pace. Grin between drills. |
+| Steward Bryn | `bm_fable` ×1.04 | Beret and arena bell. Project to the back row, then lean in to explain when to retire. |
+
+| Supporting cast | Voice | Direction |
+| --- | --- | --- |
+| Borin | `bm_daniel` ×0.91 | Bearded farmer. Slow, protective of the crop. |
+| Nessa | `bm_fable` ×0.94 | Hooded, bearded baker. Count off the shortages in a warm, low grumble. |
+| Calder | `am_echo` ×0.98 | Hat tipped back. A carter’s dry complaint about a heavy load. |
+| Ira | `af_bella` ×0.96 | Apron and long hair. Laugh at her own grumbling, then soften for Amara. |
+| Pavel | `am_michael` ×0.98 | Easy and conversational. Draw a careful distinction between the flowers. |
+| Lina | `bf_alice` ×1 | A quick aside from a courier already on the move. |
+| Ingrid | `bf_isabella` ×0.98 | A shepherd’s clear warning across a windy slope. |
+| Sten | `am_eric` ×0.97 | Matter of fact. Stress the short time between braziers. |
+| Zala | `af_nova` ×1.01 | Light, observant. Point out the herd’s ears with a smile. |
+| Omid | `am_liam` ×0.99 | Broad hat and beard. Count the waterskins with a generous lilt. |
+| Ilyas | `bm_lewis` ×0.96 | Veil, grey beard and lantern. Give the order of the seals very distinctly. |
+| Vessa | `am_fenrir` ×0.93 | Beard and work apron. A reed cutter’s low, practical caution. |
+| Hollis | `am_adam` ×0.94 | Smoke in the voice. Casual pride in the kiln. |
+| Wren | `am_liam` ×1.04 | Bearded roofer in an apron. Look up at the pass, then laugh at the height. |
+| Pippa | `af_bella` ×1.01 | Bright market call from behind the ledger. |
+| Mason Vale | `am_echo` ×0.95 | Bearded mason with a measuring rule. Weigh the stonework before giving directions. |
+| Bellwater Scout | `af_jessica` ×0.98 | Hood and folded map. A sharp field briefing, eyes already on the sluices. |
+| Physicker Maud | `af_kore` ×0.97 | Garland, spectacles and flask. Dry triage humour with a firm finish. |
 
 ## Dialogue Tagging Scheme
 
-- **Quest dialogue** is keyed by quest state — `available`, `active`, `ready`, `done` — plus `readyStatus` / `doneStatus` for the status line, matching what `questDialogueLine()` / `questStatusLine()` in `src/main.js` consume. `conversationTags` (max 8) tie a quest to lore facts.
+- **Spoken lines** come from [villagerLeads.js](../src/content/villagerLeads.js), [localHelp.js](../src/content/localHelp.js) and [npcVoices.js](../src/systems/npcVoices.js). `questSpeech` selects the offer, reminder or hand-in. Brunna follows the five trials of one egg. Pell checks horse ownership. Sella recognizes prior journeys. After a claim, the next visit opens with a greeting or service.
+- **Questions** use the current quest, route and reward. Keep changing numbers and free-text answers in the interface. Re-record a changed spoken line with the same cast and check its caption.
 - **Ambient barks** carry `biome` (meadow/desert/mountain/swamp/city), `mood` (`greeting`, `smalltalk`, `rumor`, `warning`), and `when` (`always` or `questActive`).
 - **Lore facts** carry tags matched against voice-sheet biome + quest `conversationTags` when building packets.
 - Selection is deterministic (`ambientLineFor` hashes npc/biome/mood/seed), so host and joiner render identical barks without extra network messages.

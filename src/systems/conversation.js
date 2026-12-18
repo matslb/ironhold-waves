@@ -91,10 +91,11 @@ export function createConversation(dialog, { leave, back, ask, move }) {
     for (const [id, text] of Object.entries({
       speakerRole: view.role, speakerState: view.state, questDialogTitle: view.name,
       questDialogPlayerLine: view.query,
-      taskTitle: view.task, taskXp: view.xp, questDialogStatus: view.reward,
+      taskTitle: view.task, taskXp: view.xp,
       choicesTitle: view.heading
     })) find(id).textContent = text || "";
     setPromptText(find("questDialogBody"), view.line || "");
+    setPromptText(find("questDialogStatus"), view.reward || "");
     setPromptText(find("dialogueHint"), view.hint || "");
     find("questDialogPlayerLine").hidden = !view.query;
     find("questTerms").hidden = !view.task && !view.reward;

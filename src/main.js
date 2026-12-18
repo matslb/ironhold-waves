@@ -1,5 +1,5 @@
 import { frontiers } from "./systems/frontiers.js";
-import { createVoicePlayer, thanks, trialInvitation, needsHorse } from "./systems/npcVoices.js";
+import { createVoicePlayer, alreadySurveyed, questSpeech, thanks, trialInvitation } from "./systems/npcVoices.js";
 import { partyArrival, placePartyMember } from "./systems/partyArrival.js";
 import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
 import { followSample } from "./systems/netMotion.js";
@@ -32,7 +32,7 @@ import { makeHoard } from "./systems/treasureArt.js";
 import { createCrownDrops, readCrownDrops } from "./systems/crownDrops.js";
 import {
   FOLLOW_TIME, FOLLOW_GAIN, OPEN_TIME, CREST_BURST_STUN, SPARK_TIME, beginDraw, advanceDraw, shotPower, RIPOSTE_TIME, TIP_DISTANCE, burstRadius,
-  commitPrimary, techniqueFor, advanceTechnique, resetTechnique, recoverResource, QUICK_RANGE,
+  commitPrimary, techniqueFor, advanceTechnique, resetTechnique, skillWaitsForPrimary, recoverResource, QUICK_RANGE,
   rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, crestCovers, resolveCrest
 } from "./systems/combat.js";
 import { startJump, advanceJump, readJump } from "./systems/jump.js";
@@ -1424,6 +1424,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     attackTimer: 0,
     attackDuration: 0.42,
     attackCooldown: 0,
+    queuedSkill: null,
     attackHitDone: false,
     blocking: false,
     blockHeld: false,
@@ -3476,8 +3477,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const signature = [key, ring.participants.length, ring.localXpEarned, ring.pot, ring.oath, ring.redraws, ring.redrawn].join("/");
     if (!bell.hidden && signature === bell.dataset.signature) return;
     if (bell.hidden) {
-      player.draw = null;
-      keys.clear();
+      clearAttackInput();
       player.blockHeld = player.blocking = false;
       handheldInput?.reset();
       if (chat.open) closeChatInput();
@@ -7268,6 +7268,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (game.exploration.sky?.air) {
       if (player.attacking || player.draw || player.rollTimer>0) return false;
       releaseGuard();
+      player.queuedSkill = null;
       game.exploration.sky.board(horse);
       updateTalkPrompt();
       return true;
@@ -7275,6 +7276,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (horse.vault || player.jump || player.attacking || player.rollTimer > 0 || localPlayerInSharedActivity()) return false;
     if (!horse.mounted && !nearestHorse()) return false;
     player.draw = null;
+    player.queuedSkill = null;
     releaseGuard();
     horse.run = null;
     if (horse.mounted) {
@@ -7485,8 +7487,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return changed;
   }
 
+  function objectiveProgress(quest) {
+    if (quest.id === "quickstep" && quest.state === "active") return game.exploration.duties?.marksCrossed || 0;
+    return Math.min(quest.progress, quest.target);
+  }
+
   function questProgressText(quest) {
-    return quest.objective + " " + Math.min(quest.progress, quest.target) + "/" + quest.target;
+    const count = objectiveProgress(quest) + "/" + quest.target;
+    return quest.id === "skyDrake" ? count + " trials complete · " + quest.objective : quest.objective + " " + count;
+  }
+
+  function questPayout(quest) {
+    return fieldXp(quest.rewardXp) + " XP · " + questPay + " crowns";
   }
 
   function updateQuestItems(dt) {
@@ -7663,8 +7675,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const signs = signReader({
     game, player,
     stop() {
-      player.draw = null;
-      keys.clear();
+      clearAttackInput();
       handheldInput?.reset();
       player.blockHeld = player.blocking = false;
       player.velocity.set(0,0,0);
@@ -7687,8 +7698,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       showBanner("Clear the doorstep before entering", 1.5);
       return;
     }
-    player.draw = null;
-    keys.clear();
+    clearAttackInput();
     handheldInput?.reset();
     player.blockHeld = player.blocking = false;
     player.velocity.set(0,0,0);
@@ -7704,8 +7714,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function leaveInterior(lock = true) {
     if (!visit.active) return;
     visit.close();
-    player.draw = null;
-    keys.clear();
+    clearAttackInput();
     saveProgress();
     updateHud();
     updateQuestMap();
@@ -7878,15 +7887,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function localOffer(npc) {
     const quest = getQuest(npc.questId);
-    if ((!quest || quest.state === "done") && !npcServiceType(npc)) {
+    const serviceType = npcServiceType(npc);
+    if ((!quest || quest.state === "done") && !serviceType) {
       return { supplies: "Brew remedies", mounts: "Visit stables", gear: "Kits & training", travel: "Get directions" }[specialty(npc.name)];
     }
-    return offerFor(npc, quest, !questPrerequisiteMet(quest));
+    return offerFor({name: npc.name, serviceType}, quest, !questPrerequisiteMet(quest), quest && fieldXp(quest.rewardXp));
   }
 
   function stopForDialog() {
-    player.draw = null;
-    keys.clear();
+    clearAttackInput();
     handheldInput?.reset();
     player.blockHeld = false;
     player.blocking = false;
@@ -7927,8 +7936,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function restoreGameplayControlAfterActivityEntry() {
-    player.draw = null;
-    keys.clear();
+    clearAttackInput();
     handheldInput?.reset();
     player.blockHeld = false;
     player.blocking = false;
@@ -7955,17 +7963,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const locked = !questPrerequisiteMet(quest);
     const jobs = game.npcs.filter(other => other.questId).map(other => {
       const job = getQuest(other.questId);
-      return { name: other.name, point: other.group.position, state: job.state, locked: !questPrerequisiteMet(job) };
+      return {
+        name: other.name, point: other.group.position, state: job.state, locked: !questPrerequisiteMet(job),
+        surveyed: alreadySurveyed(job), progress: questProgressText(job),
+        reminder: job.state === "active" ? questSpeech(job) : "",
+        remaining: job.target - objectiveProgress(job),
+        reward: questPayout(job) + " · " + (requests[job.id]?.[1] || job.reward)
+      };
     });
+    const current = jobs.find(job => job.name === npc.name);
     const employer = nextEmployer(npc.name, jobs, player.position);
     const response = respondToPlayerInput(query, {
-      employer, employerState: jobs.find(job => job.name === employer)?.state,
+      jobs, employer, employerState: jobs.find(job => job.name === employer)?.state,
       npcName: npc.name, role: villagerLeads[npc.name]?.role, biome: npc.biome,
       questId: quest?.id, questState: quest?.state || "generic", locked,
       questLine: quest && briefQuest(quest, locked), objective: quest?.objective,
-      trial: quest?.id === "skyDrake" && quest.state === "active" ? drakeTrials[quest.progress].line : "",
-      reward: quest && fieldXp(quest.rewardXp) + " XP · " + questPay + " crowns · " + (requests[quest.id]?.[1] || quest.reward),
-      progress: quest && questProgressText(quest), serviceType,
+      trial: quest?.id === "skyDrake" ? current?.reminder : "",
+      reminder: current?.reminder, remaining: current?.remaining, reward: current?.reward,
+      progress: current?.progress, surveyed: current?.surveyed, serviceType,
       serviceName: serviceType && serviceButtonLabel(serviceType, npc).replace(/^Enter /, ""),
       serviceBlocked: !!serviceType && serviceUnavailable(serviceType)
     });
@@ -8139,7 +8154,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     for (const id of sources) {
       const quest = getQuest(id);
       if (!quest || quest.state === "done") continue;
-      if (id === "raiders" && !["knight", "wizard"].includes(key)) continue;
       rows.push(trainerRow(quest.giver));
     }
     return rows.filter(Boolean).slice(0, 4);
@@ -8195,7 +8209,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (response.targetNpc) {
           const target = resident(response.targetNpc);
           const task = getQuest(target?.questId);
-          if (task?.state === "active" && response.matched === "lead") {
+          if (task?.state === "active" && task.id !== "crownringTrial" && response.matched === "lead") {
             rows.push(objectiveRow(task));
           }
           rows.push(personRow(response.targetNpc, true));
@@ -8205,6 +8219,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         if (response.matched === "person" && !response.targetNpc) {
           rows.push(personRow("Sister Edda", true), personRow("Edda Thorn", true));
+        }
+        if (response.matched === "mounts" && !response.targetNpc) {
+          rows.push(specialty(npc.name) === "mounts" ? tradeRow(npc) : personRow("Rowan", true));
         }
         if (response.matched === "supplies") {
           const brewer = nearestPlace(player.position, game.npcs.filter(other => specialty(other.name) === "supplies"), other => other.group.position);
@@ -8303,8 +8320,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function openBenchDialog(bench) {
     game.activeBench = bench;
     game.benchOptionIndex = 0;
-    player.draw = null;
-    keys.clear();
+    clearAttackInput();
     handheldInput?.reset();
     player.blockHeld = false;
     playSfx("ui", 0.7);
@@ -8498,13 +8514,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       view.nearby = nearbyInteraction(npc);
       if (job || notice) {
         view.state = locked ? "Requires horse" : ({ available: "New quest", active: "In progress", ready: "Complete", done: "Claimed" })[quest.state];
-        if (!notice && quest.state === "active") view.state = quest.progress + " / " + quest.target;
-        const script = locked ? needsHorse : quest.state === "ready" ? thanks[quest.id]
-          : quest.id === "skyDrake" && quest.state === "active" ? drakeTrials[quest.progress].line : requests[quest.id]?.[0];
-        view.line = notice || script || briefQuest(quest, locked);
-        view.task = quest.title;
-        view.xp = "+" + fieldXp(quest.rewardXp) + " XP · " + questPay + " crowns";
+        if (quest.state === "active") {
+          const count = objectiveProgress(quest) + " / " + quest.target;
+          view.state = quest.id === "skyDrake" ? "Trials " + count : count;
+        }
+        if (alreadySurveyed(quest)) view.state = "Already mapped";
+        // Keep the hand-in recording playing while the receipt changes underneath it.
+        view.line = (notice ? thanks[quest.id] : questSpeech(quest, locked)) || briefQuest(quest, locked);
+        view.task = quest.state === "active" ? quest.objective : quest.title;
+        view.xp = "+" + questPayout(quest);
         view.reward = requests[quest.id]?.[1] || quest.reward;
+        if (notice) view.reward += " · " + notice;
+        else if (quest.state === "active" && quest.id === "watchBells") {
+          const post = game.exploration.duties.target(quest);
+          if (post) view.task += " · " + post.name;
+        }
       } else if (service === "dungeon") {
         const def = dungeonDefinition(npc.dungeonId);
         view.line = profile.greeting;
@@ -8519,11 +8543,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else {
         view.line = profile.greeting;
       }
-      if (service === "drill") {
+      if (service === "drill" && !notice) {
         view.task = "Quickstep · Four marks in twelve seconds";
         view.reward = "Personal best · " + progression.exploration.quickstepBest.toFixed(2) + " s";
       }
-      if (blocked) view.state = "Entry closed";
+      if (blocked && !job && !notice) view.state = "Entry closed";
     }
 
     const taskAnswer = ["reward", "quest", "status", "role"].includes(response?.matched);
@@ -8575,7 +8599,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     dialogueVoice.stop();
     const current = trackedQuest();
     const task = quest.state === "ready" ? "Ready to claim from " + quest.giver
-      : quest.type === "wild" ? quest.body : quest.objective + " · " + quest.progress + "/" + quest.target;
+      : quest.type === "wild" ? quest.body : questProgressText(quest);
     conversation.render({
       choice: true, role: "Quest added", name: quest.title, line: task,
       reward: "Switch in Field Journal → Quests",
@@ -8616,10 +8640,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     saveProgress();
     updateQuestLog();
     updateQuestMarkers();
-    const mount = ["horse", "skyDrake", "duneCourser"].includes(quest.id);
-    const next = droppedPotion ? "Pick up your potion beside you." : mount ? "Your mount is ready. " + (padLabels ? "Press " + padLabels.Y + " to mount." : handheldMode ? "Tap Ride to mount." : "Press R to mount.")
-      : quest.id === "raiders" || quest.id === "cityWrits" ? "Check your kit and training here." : villagerLeads[npc.name].greeting;
-    showConversationPage("", next);
+    const tips = [];
+    if (droppedPotion) tips.push("Pick up the potion beside you.");
+    if (["horse", "skyDrake", "duneCourser"].includes(quest.id)) {
+      tips.push(padLabels ? "Press " + padLabels.Y + " to mount." : handheldMode ? "Tap Ride to mount." : "Press R to mount.");
+    }
+    if (questGear[quest.id]) tips.push("Check Kits & training here.");
+    showConversationPage("", tips.join(" ") || "Reward collected.");
     maybeCelebrateAllQuestsComplete();
   }
 
@@ -9446,7 +9473,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       row.style.setProperty("--quest-color", questColor(quest.id).hex);
       const hint = questLocationHint(quest);
       row.textContent = quest.title + " · " + (quest.state === "ready" ? "Return to " + quest.giver
-        : (quest.id === "quickstep" ? game.exploration.duties?.marksCrossed || 0 : quest.progress)
+        : objectiveProgress(quest)
           + "/" + quest.target + (hint ? " · " + hint : ""));
       questLogItems.appendChild(row);
     }
@@ -10015,9 +10042,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "herbs",
         "Greenfire Remedies",
         "Mira",
-        "Greenfire grows beside the cold lakes. Bring enough back and I can brew something stronger than ordinary field medicine.",
-        "Gather greenfire herbs",
-        "Health boon, XP, and a full heal",
+        "Six glowing stems of greenfire from the lakeshore, please. Save the cream flowers for the potion bench.",
+        "Gather lakeside greenfire",
+        "+12 max HP and a full heal",
         "collect",
         6
       ),
@@ -10025,9 +10052,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "raiders",
         "Quiet the Road",
         "Torren",
-        "The tracks are full of raiders and worse things now. Thin them out and the villages can trade again without carrying axes in both hands.",
+        "I’ve got grain to move and no one willing to drive the carts. Clear eight roaming threats. Any kind counts.",
         "Defeat roaming threats",
-        "Road kits for every class, resource boons and XP",
+        "A road kit for each class and +8 guard, magica, focus or vigor",
         "hunt",
         8
       ),
@@ -10035,21 +10062,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "villages",
         "Map the Hearths",
         "Sella",
-        "There are more settlements beyond the old hills. Find them, mark the routes, and the whole valley gets smaller.",
-        "Discover settlements",
-        "A full recovery potion and faster potion cooldown",
+        "My map needs three settlements. Villages and walled cities both count, even ones you’ve visited already.",
+        "Visit different settlements",
+        "Full restore, full recovery potion and up to 4s off the wizard’s Healing Draught cooldown",
         "discover",
         3,
         {
           rewardXp: 65,
           conversationTags: ["starter", "cartography", "settlements", "safe-roads"],
           dialogue: {
-            available: "If you want a first road worth walking, take my hearth-map. Mark three settlements and every later journey will feel less like wandering.",
-            alreadyComplete: "You've already found the smoke, bells, and well-stones I hoped to mark. Give me a moment and I will make your map official.",
-            active: "Follow the road bends and the chimney smoke. I only need three good marks before I can trust the routes.",
+            available: "I need three settlements for my map. Tell me where you’ve been and we’ll start with those.",
+            alreadyComplete: "You’ve visited three settlements already! Take the map and we can ink them in right here.",
+            active: "Follow the chimney smoke into a village, or step through a city gate. One mark per settlement.",
             ready: "These marks are clean. Now the valley has names instead of rumors.",
             readyStatus: "Map ready",
-            done: "Keep that map close. Roads are braver when someone has named what waits at the end.",
+            done: "Keep that map dry. Ink runs faster than a horse in the rain.",
             doneStatus: "Sella has copied your route notes into the hearth-map."
           }
         }
@@ -10058,9 +10085,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "spiders",
         "Silk in the Sand",
         "Amara",
-        "The old wells are webbed over. Clear out enough dune spiders and I can reopen the cistern paths.",
+        "Webs on every bucket rope. Clear five dune spiders in Amber Dunes and we can draw water again.",
         "Defeat dune spiders",
-        "Health boon, XP, and a field potion",
+        "+6 max HP, a full heal and a 28 HP potion",
         "hunt",
         5
       ),
@@ -10068,9 +10095,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "dragons",
         "Smoke on the Peaks",
         "Kael",
-        "The mountain nests are active again. Bring down a pair of dragons before they start hunting the roads.",
+        "Smoke above the pass. Bring down two dragons in the Dragonspine Peaks before I drive the flock through.",
         "Defeat mountain dragons",
-        "Magica and guard boons plus XP",
+        "+6 guard or +10 magica, focus or vigor",
         "hunt",
         2
       ),
@@ -10078,9 +10105,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "wisps",
         "Lights in the Mist",
         "Mirel",
-        "The fen lights have started circling the plank roads. Banish enough of them and travelers can cross Mistfen after dusk again.",
+        "I’ve pulled two travelers out of the reeds this week. Banish four wisps along the plank roads of Mistfen.",
         "Banish fen wisps",
-        "Magica and health boons plus XP",
+        "+5 max HP, +8 magica, focus or vigor and a full heal",
         "hunt",
         4
       ),
@@ -10088,18 +10115,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "briarStalkers",
         "Rootmaws on the Timber Road",
         "Edda Thorn",
-        "The Briarfall charcoal road is being hunted by briarback rootmaws. Break enough of their packs and the woodcutters can reopen the lane.",
+        "The woodcutters won’t take the timber road while the rootmaws hunt there. Clear six in Briarfall Woods.",
         "Defeat Briarfall rootmaws",
-        "Briarfall class kits, Pathcraft perk, boons, and XP",
+        "Briarfall kits, Pathcraft, health and resource boons, full restore and a 32 HP potion",
         "hunt",
         6,
         {
           rewardXp: 70,
           conversationTags: ["briar", "woods", "rootmaws", "gear", "roads"],
           dialogue: {
-            available: "Briarfall does not mind honest thorns. It is the rootmaws with teeth that trouble us. Clear six from the timber road and I will show you what our smiths make from rootwood and old iron.",
-            active: "They crawl where the lane bends under low branches. Keep your shield close, your spell short, or your bowstring dry.",
-            ready: "The road breathed easier this morning. Bring your hands here; I have kits that suit travelers who know how woods fight back.",
+            available: "Thorns I can cut. Rootmaws take more doing. Clear six from Briarfall and I’ll teach you Pathcraft.",
+            active: "Watch the timber road under the low branches. When a rootmaw charges, step to the side.",
+            ready: "Hear those axes? The cutters are back. Your kit’s ready, and I owe you a lesson in Pathcraft.",
             readyStatus: "Timber road cleared",
             done: "Rootwood remembers pressure. So should you. Use the Briarfall kits when control matters more than swagger.",
             doneStatus: "Edda Thorn has reopened the Briarfall timber road."
@@ -10110,8 +10137,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "bogRelics",
         "Relics Under Reed",
         "Noll",
-        "Old shrine bells sank into the black pools years ago. Find the ones still glowing and I will trade you our best field medicine.",
-        "Recover sunken relics",
+        "Three glowing shrine bells from Mistfen. Bring them back and I’ll see you fit for the road, with medicine to spare.",
+        "Recover Mistfen shrine bells",
         "A full recovery potion and full restore",
         "collect",
         3
@@ -10120,9 +10147,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "horse",
         "Hooves for the Long Road",
         "Rowan",
-        "A good horse will cross this valley faster than any pair of boots. Gather wild oats, and I will saddle one that already likes your shadow.",
+        "Bring four bundles of golden oats from the fields south of East Meadow. I’ll have a horse saddled by then.",
         "Gather wild oats south of East Meadow",
-        "A loyal horse mount",
+        "A horse that runs 20% faster on roads",
         "collect",
         4
       ),
@@ -10130,9 +10157,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         ROADWARDEN_TACK_QUEST_ID,
         "Shoes for the Long Road",
         "Quartermaster Pell",
-        "A road horse needs more than a saddle and optimism. Ride the posted waymarks from the Crownring gate out across the old roads, and I will fit your tack for real distance.",
-        "Ride through road waymarks",
-        ROADWARDEN_TACK_NAME + ", faster mounted travel, and XP",
+        "Ride past all four gold waymarks in any order. Any mount will do. I’ll fit the new tack to your horse.",
+        "Ride through the gold waymarks",
+        ROADWARDEN_TACK_NAME + " for 8% more horse speed",
         "collect",
         4,
         {
@@ -10140,11 +10167,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           prerequisite: "horseUnlocked",
           conversationTags: ["mount", "roads", "crownring", "waymarks"],
           dialogue: {
-            available: "That horse has legs enough. Now let us find out whether the straps do. Take the Crownring gate, Crownford road, meadow fork, and a threshold marker before the dust settles.",
-            active: "Ride the road marks, not the short grass. I need to see how the saddle takes turns, stones, and gate dust.",
-            ready: "Good. No slipped cinch, no panicked reins, no dramatic story from a ditch. I can work with that.",
+            available: "Four waymarks. Crownring gate, Crownford road, meadow fork, mountain approach. Your choice of route.",
+            active: "Look for a gold ring above three white arrows. Ride right up to it. Each post counts once.",
+            ready: "Four marks, no broken straps. Good. Let’s fit that horse for the long road.",
             readyStatus: "Route proven",
-            done: "Your tack is roadwarden-fit now. The horse should carry smoother, and other travelers will know you have taken the long road properly.",
+            done: "Your horse has the new tack. See how much ground you cover on the road home.",
             doneStatus: "Roadwarden Tack fitted."
           }
         }
@@ -10152,20 +10179,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       createQuest(
         "watchBells", "The Changing Watch", "Watchkeeper Linn",
         "The night watch needs a clear signal. Stand still on foot on the lit seal at the north gate, then the abbey garden, then the keep.",
-        "Sound the watch bells", "Full restore, full recovery potion and XP", "city", 3,
+        "Stand still on the lit seals", "Full restore and a full recovery potion", "city", 3,
         { rewardXp:55, conversationTags:["city","crownford","bells"], dialogue:{
-          available:"One note wakes the guard. Three tell the city the watch has changed.",
-          active:"Stand still on the lit seal for a beat. The next post answers in gold.",
+          available:"Three bells change the watch. Start at the north gate, then the abbey garden, then the keep.",
+          active:"On foot, stand still on the lit seal for one second. Listen for the bell before you move.",
           ready:"I heard every note from the keep steps.", done:"Even the old bell sounds sweet after your round."
         } }
       ),
       createQuest(
         "quickstep", "The Captain’s Quickstep", "Captain Orrin",
         "In the northeast yard, run across the four lit marks in order on foot. The first starts a twelve-second clock. Miss it and you can try again.",
-        "Cross the lit marks", "Field potion, repeatable timed drill and XP", "city", 4,
+        "Cross the marks on foot in 12 s", "A 32 HP potion and repeat runs to beat your time", "city", 4,
         { rewardXp:50, conversationTags:["city","crownring","training"], dialogue:{
-          available:"Think you can keep your feet in the sand? Start at the gold mark.",
-          active:"Four marks, twelve seconds. Watch for the light as you move.",
+          available:"Four marks on foot in twelve seconds. Cross the gold mark in the northeast yard to start.",
+          active:"Follow the light. Miss your time? Back to the gold mark for another run.",
           ready:"Even Bryn looked up from the lists for that one.", done:"The yard is yours whenever you want a faster time."
         } }
       ),
@@ -10173,9 +10200,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "cityWrits",
         "The Beacon Writs",
         "Marshal Rowan Vale",
-        "Crownford's Wayfinder Beacon keeps the old roads honest. Read the four carved waystones and I will mark you as a sworn guide of the high city.",
-        "Inspect beacon waystones",
-        "Crownford Drill perk, class-cost training, boons plus XP",
+        "Circle Crownford’s Wayfinder Beacon. Step up to the glowing writ at each of the four waystones, then report to me.",
+        "Inspect the four beacon writs",
+        "Crownford Drill and +6 guard, magica, focus or vigor",
         "collect",
         4
       ),
@@ -10183,9 +10210,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "citySanctuary",
         "Sanctuary Lamps",
         "Sister Edda",
-        "The church lamps went dark when the last storm rolled over the walls. Relight the sanctuary lamps and the city will keep a bed ready for you.",
-        "Relight sanctuary lamps",
-        "Health boon, XP, and a field potion",
+        "The storm blew out three lamps around the church in east Crownford. Step close to each blue flame to rekindle it.",
+        "Relight the lamps by the church",
+        "+8 max HP, a full heal and a 34 HP potion",
         "collect",
         3
       ),
@@ -10193,17 +10220,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         "crownringTrial",
         "First Bell of the Crownring",
         "Steward Bryn",
-        "Every traveler wants the purse. Fewer learn when to yield. Clear the first Crownring wave and come back with your name still attached to you.",
+        "Take the trial, clear one Crownring wave and come back to me. At the bell you can retire with your bonus.",
         "Clear one Crownring wave",
-        "Crownring class kits, training boon, XP, and a field potion",
+        "Crownring kits, health and resource boons, full restore and a 32 HP potion",
         "arena",
         1,
         {
           rewardXp: 55,
           conversationTags: ["arena", "training", "crownring", "waves"],
           dialogue: {
-            available: "The first bell is not about glory. It is about proving you can hear a second bell and still choose whether to stay.",
-            active: "Enter the Crownring from here, clear one wave, then yield if your knees start writing poetry.",
+            available: "One wave earns your kit. Sign up with me before you step into the ring.",
+            active: "Clear one wave. Retire at the bell to keep your bonus, or risk it on the next wave.",
             ready: "There. You heard the bell and answered it. That makes you more useful than most bold fools.",
             readyStatus: "First bell answered",
             done: "Come back whenever you want a purse, a bruise, or both. The ring remembers regulars.",
@@ -10233,27 +10260,22 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           }
         }
       ),
-      // Dialogue authored inline per the briarStalkers/skyDrake pattern.
-      // CREATIVE/NARRATIVE AGENT: please review Saffa's voice (Amber Dunes
-      // Hearthfolk well-rider register - measures words like water, practical,
-      // no new factions) and migrate/extend into questDialoguePacks + voice
-      // sheets if desired. src/content/dialogue.js was deliberately NOT edited.
       createQuest(
         "duneCourser",
         "The Well-Road Courser",
         "Saffa",
-        "My coursers run the buried well-road between the cisterns, but the dune spiders webbed the route and scattered my waterskin caches into the sand. Walk the dunes, bring all five caches home, and the steadiest runner of my string will take your saddle.",
-        "Recover waterskin caches",
-        "Dune Courser mount and XP",
+        "Five waterskin caches are missing across Amber Dunes. Bring them back to the oasis and I’ll saddle a courser for you.",
+        "Find waterskin caches in Amber Dunes",
+        "A Dune Courser that runs 20% faster in the dunes",
         "collect",
         5,
         {
           rewardXp: 85,
           conversationTags: ["desert", "mount", "wells", "roads"],
           dialogue: {
-            available: "Five waterskin caches are still out on the well-road, half-swallowed where the dunes drift. Bring them home before the sun splits the skins and I will fit a saddle to my steadiest courser for you.",
-            active: "Follow the dune line between the well-stones and watch for a pale gleam against the sand. Drink sparingly, keep moving, and mind the webs.",
-            ready: "Every cache home and not one burst skin. You walk the dunes like you were born under them. The dun courser is yours - she already paces when you pass the pen.",
+            available: "Five caches of water lost in the dunes. Bring them to the oasis and I’ll pay you with a Dune Courser.",
+            active: "Watch for a pair of leather skins with glowing stoppers. The caches lie well apart across the sand.",
+            ready: "Five caches, every drop accounted for. I’ll saddle my swiftest courser for you.",
             readyStatus: "Caches recovered",
             done: "She knows every well between here and the cisterns. Choose her in the journal when you need those long legs.",
             doneStatus: "Saffa's courser runs with you."
@@ -12579,6 +12601,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateCharacterUi();
   }
 
+  function specialAbilityId(key = characterKey(player.character)) {
+    return key === "wizard" ? "potion" : key === "ranger" ? "pierce" : key === "sentinel" ? "moulinet" : "bash";
+  }
+
   function utilityAbilityId(key = characterKey(player.character)) {
     return key === "wizard" ? "frostbind" : key === "ranger" ? "parting" : key === "sentinel" ? "hook" : "resolve";
   }
@@ -12606,7 +12632,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const key = characterKey(player.character);
     setAbilityLock(attackIcon, key === "wizard" ? "lightning" : key === "ranger" ? "arrow" : key === "sentinel" ? "thrust" : "slash");
     setAbilityLock(blockIcon, key === "wizard" ? "burst" : key === "ranger" ? "roll" : key === "sentinel" ? "shove" : "block");
-    setAbilityLock(potionIcon, key === "wizard" ? "potion" : key === "ranger" ? "pierce" : key === "sentinel" ? "moulinet" : "bash");
+    setAbilityLock(potionIcon, specialAbilityId(key));
     setAbilityLock(utilityIcon, utilityAbilityId(key));
     setAbilityLock(payoffIcon, payoffAbilityId(key));
   }
@@ -13206,8 +13232,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!questDialog.hidden) closeQuestDialog();
     closeBenchDialog();
     game.pausedFromPlay = true;
-    player.draw = null;
-    keys.clear();
+    clearAttackInput();
     handheldInput?.reset();
     player.blockHeld = false;
     player.blocking = false;
@@ -13258,8 +13283,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     finishPassage();
     game.state = "menu";
     game.pausedFromPlay = false;
-    player.draw = null;
-    keys.clear();
+    clearAttackInput();
     handheldInput?.reset();
     player.blockHeld = false;
     player.blocking = false;
@@ -13564,6 +13588,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // Capture the saddle on commitment, including offline play. Instant
   // defensive actions must not overwrite a pending weapon contact.
   function commitAttack(action) {
+    player.queuedSkill = null;
     const horse = game.exploration?.horse;
     player.ride = horse?.mounted
       ? saddleAttack(horse, horse.mountId, player.position, action, techniqueFor(action, player.technique))
@@ -13721,8 +13746,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     chatInput.value = "";
     chatInput.placeholder = chatPlaceholder();
     // Drop any held movement/attack so typing never leaks into gameplay.
-    player.draw = null;
-    keys.clear();
+    clearAttackInput();
     player.blockHeld = false;
     refreshChatFade();
     const focusChat = () => {
@@ -18076,10 +18100,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     commitAttack(kind);
   }
 
+  function clearAttackInput() {
+    player.secondaryBuffer = 0;
+    player.queuedSkill = null;
+    player.draw = null;
+    keys.clear();
+  }
+
   function startAttack() {
     const air=game.exploration?.sky?.air;
     if (air && !air.foot) return game.exploration.sky.trigger();
-    if (player.stunTime > 0 || player.rollTimer > 0 || player.secondaryBuffer > 0) return;
+    if (player.stunTime > 0 || player.rollTimer > 0 || player.secondaryBuffer > 0 || player.queuedSkill) return;
     if (!abilityReadyForUse(true) || player.attacking || player.attackCooldown > 0 || player.blocking) {
       return;
     }
@@ -18130,6 +18161,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function startSecondaryAbility() {
     if (!abilityReadyForUse()) return;
+    player.queuedSkill = null;
     // Buffer a defensive input during the short windup, then let it
     // cut the recovery of a basic attack. It never erases a contact.
     if (player.attacking && ["slash", "arrow", "lightning", "thrust"].includes(player.attackKind)) {
@@ -18538,6 +18570,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     player.rollTimer = Math.max(player.rollTimer, 0.3);
     player.invulnTimer = Math.max(player.invulnTimer || 0, DODGE_IFRAME_SECONDS);
     player.partingPoseTimer = 0.3;
+    player.queuedSkill = null;
     player.draw = null;
     playSfx("parting", 1.05);
     sendOnlineAction("parting");
@@ -20214,6 +20247,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.stunTime = Math.min(.6, stun) * (armor?.stun ?? 1);
       player.stunGrace = player.stunTime + 2.5;
       player.draw = null;
+      player.queuedSkill = null;
       player.secondaryBuffer = player.parryWindow = 0;
       player.blocking = false;
       showDefense("Stunned");
@@ -21025,6 +21059,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       kitReadout.title = "";
     }
     updateAbilityLocks();
+    potionIcon.classList.toggle("queued", player.queuedSkill === "special");
+    utilityIcon.classList.toggle("queued", player.queuedSkill === "utility");
+    payoffIcon.classList.toggle("queued", player.queuedSkill === "payoff");
     const onFoot = !isPlayerMounted();
     attackIcon.classList.toggle("active", player.draw?.kind === "arrow" || player.attacking && (player.attackKind === "slash" || player.attackKind === "lightning" || player.attackKind === "arrow" || player.attackKind === "thrust"));
     blockIcon.classList.toggle("active", wizard ? player.attacking && player.attackKind === "burst" : ranger ? player.rollTimer > 0 : sentinel ? player.attacking && player.attackKind === "shove" : player.blocking);
@@ -21064,19 +21101,34 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   let hudUpdateIn = 0, pauseUpdateIn = 0;
 
-  function simulateCombat(dt) {
-    brush.advance(dt);
-    kitEffects.update(dt);
-    if (player.bondCooldown > 0) player.bondCooldown -= dt;
-    for (const remote of online.remotePlayers.values()) if (remote.bondCooldown > 0) remote.bondCooldown -= dt;
+  function updateAttackInput() {
     if (player.secondaryBuffer > 0 && (!player.attacking || player.attackHitDone)) {
       player.secondaryBuffer = 0;
       if (canUseHandheldControls()) startSecondaryAbility();
+    }
+    const skill = player.queuedSkill;
+    if (skill) {
+      if (!canUseHandheldControls() || !abilityReadyForUse() || player.blocking || player.rollTimer > 0) {
+        player.queuedSkill = null;
+      } else if (!skillWaitsForPrimary(player, skill)) {
+        // Consume once, before held attack repeats. The original handler checks
+        // resources and aim at cast time and sends the only online action.
+        player.queuedSkill = null;
+        performPlayerAction(skill);
+      }
     }
     if (!player.draw && (handheldInput?.state.attackHeld || holdingBow("arrow"))
         && canUseHandheldControls() && !player.attacking && player.attackCooldown <= 0) {
       startAttack();
     }
+  }
+
+  function simulateCombat(dt) {
+    brush.advance(dt);
+    kitEffects.update(dt);
+    if (player.bondCooldown > 0) player.bondCooldown -= dt;
+    for (const remote of online.remotePlayers.values()) if (remote.bondCooldown > 0) remote.bondCooldown -= dt;
+    updateAttackInput();
     const joinedWorld = isJoinedClient();
     if (player.passage) advancePassage(dt);
     if (!player.passage) updatePlayer(dt);
@@ -21408,6 +21460,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function performPlayerAction(action, source) {
     if (!canUseHandheldControls()) return;
+    if ((player.attacking || player.attackCooldown > 0) && skillWaitsForPrimary(player, action)) {
+      if (!abilityReadyForUse() || player.blocking || player.secondaryBuffer > 0 || player.rollTimer > 0) return;
+      if ((action === "utility" && player.utilityCooldown > 0) || (action === "payoff" && player.payoffCooldown > 0)) return;
+      const ability = action === "utility" ? utilityAbilityId() : action === "payoff" ? payoffAbilityId() : specialAbilityId();
+      if (!hasAbility(ability)) return showAbilityLocked(ability);
+      player.queuedSkill = action;
+      return;
+    }
     if (action === "kit") cycleEquippedWeapon();
     else if (action === "mount") cycleActiveMount();
     else if (action === "ride") toggleHorseMount();
@@ -21505,7 +21565,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       button.title = source.title;
       setUiHidden(button, locked && source.dataset.lock !== "GALLOP");
       button.querySelector(".touch-state").textContent = locked ? source.dataset.lock : "";
-      for (const name of ["active", "ready", "empowered"]) button.classList.toggle(name, source.classList.contains(name));
+      for (const name of ["active", "ready", "empowered", "queued"]) button.classList.toggle(name, source.classList.contains(name));
       const fill = button.querySelector(".cooldown-fill");
       if (fill) {
         fill.style.transform = source.querySelector(".cooldown-fill").style.transform;
@@ -21744,6 +21804,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (action === "secondary") releaseGuard();
       },
       onCancel(held) {
+        if (held.has(player.queuedSkill)) player.queuedSkill = null;
         if (held.has("secondary")) releaseGuard();
         if (player.draw && held.has(bowButton[player.draw.kind])) player.draw = null;
       },
@@ -21785,6 +21846,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       onAction: action => performPlayerAction(action, "touch"), onSecondaryRelease: releaseGuard,
       canAimWith: action => action === "fire" || (!!player.draw && action === bowButton[player.draw.kind]),
       onCancel: action => {
+        if (action === player.queuedSkill) player.queuedSkill = null;
         if (player.draw && action === bowButton[player.draw.kind]) player.draw = null;
       }
     });
@@ -22075,8 +22137,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     });
 
     window.addEventListener("blur", () => {
-      player.draw = null;
-      keys.clear();
+      clearAttackInput();
       releaseGuard();
       pauseForControlLoss();
     });

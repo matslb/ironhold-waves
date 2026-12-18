@@ -7,7 +7,7 @@ import { createWildQuests, wildQuestDefs } from "../src/systems/wildQuests.js";
 // Exercise the handlers shared by NPC conversations, field discoveries and
 // journal entries. The fake view retains the same actions the user can select.
 const main = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
-const actions = ["acceptCurrentQuest", "tracksNpc", "trackedQuest", "getQuest", "promptQuestTracking",
+const actions = ["acceptCurrentQuest", "tracksNpc", "trackedQuest", "getQuest", "questProgressText", "objectiveProgress", "promptQuestTracking",
   "finishQuestChoice", "chooseRoute", "finishTracking", "restoreTracking", "resumeQuestRoute", "wildFeedback",
   "updateCompass", "canUpdateWildQuests", "setUiHidden", "questColor"];
 const handlers = actions.map(name => {

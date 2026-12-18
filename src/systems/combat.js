@@ -52,9 +52,19 @@ export function shotPower(action, state) {
 
 export function resetTechnique(actor) {
   actor.riposteTime = actor.secondaryBuffer = 0;
+  actor.queuedSkill = null;
   actor.technique = "";
   actor.draw = null;
   actor.shotPower = undefined;
+}
+
+// Buffer only behind a committed basic attack. A bow can be held indefinitely,
+// so the window starts on release. Utilities can act as soon as the pose ends.
+export function skillWaitsForPrimary(actor, slot) {
+  if (!["slash", "thrust", "lightning", "arrow"].includes(actor.attackKind)) return false;
+  if (slot === "utility") return actor.attacking && (actor.character === "wizard" || actor.character === "sentinel");
+  if (slot === "special" && actor.character === "wizard") return false;
+  return (slot === "special" || slot === "payoff") && (actor.attacking || actor.attackCooldown > 0);
 }
 
 export function advanceTechnique(actor, dt) {

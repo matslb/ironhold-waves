@@ -4,63 +4,63 @@ export const villagerLeads = {
   // The first hearth
   Sella: {
     role: "Cartographer",
-    greeting: "Before a long trip, see Mira for a remedy or Rowan for a horse.",
+    greeting: "I’ve ink on both sleeves again. Which road shall we put on your map?",
     leads: ["Mira", "Rowan"]
   },
   Mira: {
     role: "Herbalist",
-    greeting: "Sister Edda tends the sanctuary lamps. Noll knows the old bells in Mistfen.",
+    greeting: "Let me see those hands. Blisters, or have you brought me herbs for the pot?",
     leads: ["Sister Edda", "Noll"]
   },
   Torren: {
     role: "Road organizer",
-    greeting: "Ask the marshal about waystones or Edda Thorn about Briarfall's timber road.",
+    greeting: "A quiet road means a noisy market. I’ll take the noise. Let’s see to your kit.",
     leads: ["Marshal Rowan Vale", "Edda Thorn"]
   },
 
   // East Meadow
   Rowan: {
     role: "Horse trainer",
-    greeting: "Pell fits a horse for distance. Saffa raises coursers for the dunes.",
+    greeting: "Give her the open road and a loose rein. She’ll show you what those legs can do.",
     leads: ["Quartermaster Pell", "Saffa"]
   },
   Borin: {
     role: "Hay farmer",
-    greeting: "Four bundles of wild oats for Rowan's horse. Six stems of greenfire for Mira.",
+    greeting: "The oats grow south of Rowan’s stable. Mind where you put your boots.",
     leads: ["Rowan", "Mira"]
   },
   Nessa: {
     role: "Baker",
-    greeting: "Our flour comes by cart. Torren watches the road and Sella maps each village.",
+    greeting: "No carts, no flour. If you’ve a spare hour, see Torren about the roads.",
     leads: ["Torren", "Sella"]
   },
   Calder: {
     role: "Carter",
-    greeting: "I take the timber road to Edda Thorn or the gate road to Bryn's arena.",
+    greeting: "Briarfall timber’s heavy enough. Try hauling it past a rootmaw.",
     leads: ["Edda Thorn", "Steward Bryn"]
   },
 
   // West Meadow
   Ira: {
     role: "Well tender",
-    greeting: "Amara tends the dune wells. For the cistern itself, ask Ilyas at Siltwell.",
+    greeting: "One bucket of grit and I grumble. Amara keeps a whole village watered in the dunes.",
     leads: ["Amara", "Ilyas"]
   },
   Pavel: {
     role: "Beekeeper",
-    greeting: "Look for greenfire along the lakes for Mira. Noll's bells glow under the fen reeds.",
+    greeting: "My bees like the cream flowers. Leave the green ones by the lake for Mira.",
     leads: ["Mira", "Noll"]
   },
   Lina: {
     role: "Letter carrier",
-    greeting: "I use Sella's map on the open road. For the plank crossings, I trust Mirel.",
+    greeting: "Ink runs, you know. I wrap every letter twice before I cross Mistfen.",
     leads: ["Sella", "Mirel"]
   },
 
   // Dragonspine
   Kael: {
     role: "Pass watcher",
-    greeting: "Fork south off the west road for Rimehorn. Brunna’s red pennant marks Frostspire Pass.",
+    greeting: "See the red pennant at Frostspire Pass? That’s where Brunna keeps her roost.",
     leads: ["Brunna", "Torren"]
   },
   Ingrid: {
@@ -75,29 +75,29 @@ export const villagerLeads = {
   },
   Brunna: {
     role: "Roost keeper",
-    greeting: "Kael knows the high passes. For a mount that runs on sand, go to Saffa.",
+    greeting: "Hear that whistle? A young drake trying to roar. Don’t laugh, they know.",
     leads: ["Kael", "Saffa"]
   },
 
   // Amber Dunes
   Amara: {
     role: "Well keeper",
-    greeting: "Take the road southeast to Siltwell Cistern. Ilyas watches the entrance.",
+    greeting: "A clean rope and a full bucket. That’s a good morning in Amber Dunes.",
     leads: ["Saffa", "Ilyas"]
   },
   Zala: {
     role: "Herd tender",
-    greeting: "Find Amara by the village wells. Saffa keeps her coursers on the oasis edge.",
+    greeting: "See the ears go up? They know Saffa’s step before I can see her on the sand.",
     leads: ["Amara", "Saffa"]
   },
   Omid: {
     role: "Water carrier",
-    greeting: "For waterskins, ask Saffa. For the sun seals, find Ilyas at Siltwell.",
+    greeting: "Two skins for the road. One for you and one for whoever you meet out there.",
     leads: ["Saffa", "Ilyas"]
   },
   Saffa: {
     role: "Well rider",
-    greeting: "Amara knows the wells. Ilyas knows the secret of Siltwell’s sealed door.",
+    greeting: "Loose reins on the sand. A courser knows the way between the wells.",
     leads: ["Amara", "Ilyas"]
   },
   Ilyas: {
@@ -109,34 +109,34 @@ export const villagerLeads = {
   // Mistfen
   Mirel: {
     role: "Crossing warden",
-    greeting: "Noll knows which bells lie under these reeds. Sister Edda keeps the lamps in Crownford.",
+    greeting: "Keep your lantern low. You want to see where the next plank ends.",
     leads: ["Noll", "Sister Edda"]
   },
   Noll: {
     role: "Relic fisher",
-    greeting: "Mirel knows the planks. The Bellwater Scout knows the sluice channels.",
+    greeting: "Hear that little echo? Even the reeds remember the old shrine.",
     leads: ["Mirel", "Bellwater Scout"]
   },
   Vessa: {
     role: "Reed cutter",
-    greeting: "Pale lights over the planks? Ask Mirel. A glow under the reeds? That's Noll's business.",
+    greeting: "A sickle’s no use against a wisp. I take Mirel’s advice and stick to the planks.",
     leads: ["Mirel", "Noll"]
   },
 
   // Briarfall
   "Edda Thorn": {
     role: "Timber warden",
-    greeting: "Torren knows the meadow roads. For a steeper climb, ask Kael about Dragonspine.",
+    greeting: "Sit a moment. The charcoal carts won’t be along till the saws fall quiet.",
     leads: ["Torren", "Kael"]
   },
   Hollis: {
     role: "Charcoal burner",
-    greeting: "Edda Thorn looks after our charcoal road. Torren sees the carts through the meadows.",
+    greeting: "Smell the smoke? That’s my kiln. Edda Thorn keeps the timber road open for us.",
     leads: ["Edda Thorn", "Torren"]
   },
   Wren: {
     role: "Roof tender",
-    greeting: "Edda Thorn knows the timber road. Brunna knows the climb to the roost.",
+    greeting: "You can see Brunna’s red pennant from the pass. I’d hate to mend her roof.",
     leads: ["Edda Thorn", "Brunna"]
   },
 
@@ -153,17 +153,17 @@ export const villagerLeads = {
   },
   "Marshal Rowan Vale": {
     role: "City marshal",
-    greeting: "Mason Vale can mark Bellwater on your map. Bryn oversees the Crownring trials.",
+    greeting: "Shoulders down. Breathe. The drill saves strength for when you need it.",
     leads: ["Mason Vale", "Steward Bryn"]
   },
   "Sister Edda": {
     role: "Lamp keeper",
-    greeting: "The marshal guards the beacon. Linn keeps watch at the castle steps.",
+    greeting: "A little wick, a little oil. Enough to bring a traveller home in the dark.",
     leads: ["Marshal Rowan Vale", "Watchkeeper Linn"]
   },
   "Mason Vale": {
     role: "Stonemason",
-    greeting: "Look northeast of Crownford for Bellwater. The scout knows its sluices.",
+    greeting: "That stonework northeast of town? Bellwater. Ask the scout before you go below.",
     leads: ["Marshal Rowan Vale", "Ilyas"]
   },
   "Bellwater Scout": {
@@ -175,7 +175,7 @@ export const villagerLeads = {
   // The Crownring
   "Quartermaster Pell": {
     role: "Roadwarden",
-    greeting: "For a dune courser, see Saffa. For a skyhatched drake, see Brunna.",
+    greeting: "I fit tack to the horse. For armour to fit the rider, try the market here.",
     leads: ["Saffa", "Brunna"]
   },
   "Captain Orrin": {
@@ -185,12 +185,12 @@ export const villagerLeads = {
   },
   "Steward Bryn": {
     role: "Arena steward",
-    greeting: "Train with Captain Orrin in the east yard or take the marshal’s waystone test.",
+    greeting: "One ear on my bell, friend. Between waves you can take your winnings and walk.",
     leads: ["Captain Orrin", "Marshal Rowan Vale"]
   },
   "Physicker Maud": {
     role: "Infirmary keeper",
-    greeting: "For greenfire remedies, go to Mira. For the sanctuary lamps, see Sister Edda.",
+    greeting: "If you’re fit to argue, you’re fit to sit still. Show me where it hurts.",
     leads: ["Mira", "Sister Edda"]
   }
 };

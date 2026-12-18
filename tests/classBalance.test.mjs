@@ -9,13 +9,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY } from "../src/config/gameplay.js";
+import { PARRY_WINDOW, PARRY_RECOVERY, POTION_SLOT_UNLOCK_LEVELS, POTION_INVENTORY_CAPACITY } from "../src/config/gameplay.js";
 import {
   abilityDisplayNames, maxLevel, trainedTuning, trainingFor, perkAtLevel, abilityUnlockLevels,
   apparelDefs, frostKits, defaultCombatTuning, defaultWeaponByCharacter, equipmentDefs, perkDefs, questGear, xpForLevel
 } from "../src/content/rpg.js";
 import { helpClassGuide, formatTuningSummary, helpSourceLabels } from "../src/content/help.js";
-import { advanceDraw, beginDraw, shotPower, advanceTechnique, commitPrimary, recoverResource, resolveStrike, rollDamage, techniqueFor, tickEnemyCombat, sweepProfile, inSweep } from "../src/systems/combat.js";
+import { advanceDraw, beginDraw, shotPower, advanceTechnique, commitPrimary, recoverResource, resolveStrike, rollDamage, techniqueFor, tickEnemyCombat, sweepProfile, inSweep, skillWaitsForPrimary } from "../src/systems/combat.js";
 import { contactBeat } from "../src/systems/heroMotion.js";
 import { MathUtils, Vector3 } from "../src/vendor/three-0.160.0.module.min.js";
 
@@ -31,7 +31,7 @@ function setup(character = "knight", level = 1) {
     progression: { exploration: {} }, xpForLevel, abilityUnlockLevels, questGear,
     advanceDraw, beginDraw, shotPower, canUseHandheldControls: () => true,
     holdingBow: () => false, remoteDuration: { arrow:.34, pierce:.52, heartseeker:.7 },
-    advanceTechnique, commitPrimary, recoverResource, techniqueFor, contactBeat,
+    advanceTechnique, commitPrimary, recoverResource, techniqueFor, contactBeat, skillWaitsForPrimary, PARRY_WINDOW, PARRY_RECOVERY,
     keys: new Set(), handheldInput: null, padInput: null, padLabels: null, online: { localId: "test" }, clock: { elapsedTime: 0 },
     playerAimPitch: () => 0, movementInputX: () => 0, movementInputZ: () => 0,
     hasSigil: () => false, localPlayerInSharedActivity: () => false, arenaRadius: 45,
@@ -59,6 +59,8 @@ function setup(character = "knight", level = 1) {
     "grantPerkToCharacter", "grantRpgRewardForQuest", "numberOrZero", "getCharacterLevel", "levelFromXp",
     "applyProgressionStats", "levelRewardText", "awardExplorationXp", "progressionStatsFor", "wizardPotionTier", "hasAbility", "abilityUnlockLevel", "startAttack", "releaseBow", "startSecondaryAbility",
     "commitAttack", "abilityReadyForUse", "startPayoffAbility", "updatePlayer", "forwardFromYaw", "localAttack",
+    "updateAttackInput", "performPlayerAction", "clearAttackInput", "specialAbilityId", "utilityAbilityId", "payoffAbilityId",
+    "startKnightBash", "startRangerPierce", "startSentinelMoulinet", "startUtilityAbility",
     "normalizeCharacterProgress", "normalizeProgression", "defaultProgression"
   ]) {
     const start = source.indexOf("  function " + name + "(");
@@ -140,6 +142,120 @@ test("attacks, recovery and rolls lock manual swaps without losing a newly earne
     assert.equal(game.cycleEquippedWeapon(), true);
     assert.equal(game.equippedWeapon(), kit);
   }
+});
+
+function combo(character = "knight", level = 15) {
+  const g = setup(character, level), p = g.player, actions = [], hits = [];
+  g.game.exploration = {};
+  Object.assign(p, g.progressionStatsFor(), { guardRegen:0, manaRegen:0, parryRecovery:0, utilityCooldown:0 });
+  p.guard = p.maxGuard;
+  p.mana = p.maxMana;
+  g.sendOnlineAction = action => actions.push(action);
+  g.releaseAttack = attack => hits.push(attack.action);
+  g.startAttack();
+  function advance(frames, fps = 60) {
+    for (let i = 0; i < frames; i++) {
+      g.updateAttackInput();
+      g.updatePlayer(1 / fps);
+    }
+  }
+  return { g, p, actions, hits, advance, tap:g.performPlayerAction };
+}
+
+test("one bash beats held slash on the first available frame and spends guard once", () => {
+  for (const fps of [30, 60, 120]) {
+    const { g, p, actions, hits, advance, tap } = combo();
+    g.handheldInput = { state:{ attackHeld:true } };
+    const ready = Math.ceil(p.attackCooldown * fps);
+    advance(2, fps);
+    tap("special");
+    advance(ready - 2, fps);
+    assert.deepEqual(actions, ["slash"]);
+    assert.deepEqual(hits, ["slash"]);
+    assert.equal(p.guard, p.maxGuard);
+    advance(1, fps);
+    assert.deepEqual(actions, ["slash", "bash"]);
+    advance(fps, fps);
+    assert.deepEqual(hits, ["slash", "bash", "slash"]);
+    assert.equal(p.guard, p.maxGuard - g.combatTuningFor().bashGuardCost);
+  }
+});
+
+test("latest ready skill wins, with utilities available before primary cooldown ends", () => {
+  for (const [hero, skill] of [["wizard","frostbind"], ["sentinel","hook"]]) {
+    const { g, p, actions, advance, tap } = combo(hero);
+    const primary = p.attackKind;
+    tap("payoff");
+    tap("utility");
+    if (hero === "wizard") {
+      let dropped = false;
+      g.dropWizardHealthPotion = () => { dropped = true; };
+      tap("special");
+      assert.ok(dropped);
+    }
+    advance(Math.ceil(p.attackDuration * 60));
+    assert.ok(p.attackCooldown > 0);
+    assert.deepEqual(actions, [primary]);
+    advance(1);
+    assert.deepEqual(actions, [primary, skill]);
+  }
+  const { p, actions, advance, tap } = combo();
+  tap("special");
+  tap("payoff");
+  tap("utility");
+  assert.ok(p.resolveTimer > 0);
+  advance(60);
+  assert.deepEqual(actions, ["slash", "resolve", "sweep"]);
+});
+
+test("guard, input reset and stun cancel a queued skill but preserve primary contact", () => {
+  for (const cancel of ["guard", "clear", "stun"]) {
+    const { g, p, actions, hits, advance, tap } = combo();
+    tap("special");
+    assert.equal(p.queuedSkill, "special");
+    if (cancel === "guard") tap("secondary");
+    if (cancel === "clear") g.clearAttackInput();
+    if (cancel === "stun") p.stunTime = .2;
+    advance(60);
+    assert.equal(p.queuedSkill, null);
+    assert.deepEqual(actions, ["slash"]);
+    assert.deepEqual(hits, ["slash"]);
+    if (cancel === "guard") assert.ok(p.blocking);
+  }
+});
+
+test("locked and cooling skills cannot displace a bash, which still checks guard at cast time", () => {
+  for (const level of [3, 15]) {
+    const { p, actions, advance, tap } = combo("knight", level);
+    if (level === 15) p.payoffCooldown = .2;
+    tap("special");
+    tap("payoff");
+    assert.equal(p.queuedSkill, "special");
+    p.guard = 0;
+    advance(60);
+    assert.deepEqual(actions, ["slash"]);
+    assert.equal(p.queuedSkill, null);
+  }
+});
+
+test("a ranger can queue the next draw only after releasing the arrow", () => {
+  const { g, p, actions, advance, tap } = combo("ranger");
+  g.holdingBow = () => true;
+  advance(15);
+  tap("special");
+  assert.ok(!p.queuedSkill && p.draw.kind === "arrow");
+  g.holdingBow = kind => kind === "pierce";
+  advance(1);
+  const focus = p.mana;
+  tap("special");
+  assert.equal(p.queuedSkill, "special");
+  advance(36);
+  assert.equal(p.draw.kind, "pierce");
+  assert.equal(p.mana, focus);
+  g.holdingBow = () => false;
+  advance(1);
+  assert.deepEqual(actions, ["arrow", "pierce"]);
+  assert.equal(p.mana, focus - g.combatTuningFor().pierceFocusCost);
 });
 
 // Controlled single-target comparison at 60 Hz. Use the actual player loop and

@@ -64,7 +64,7 @@ export const loreBible = {
     { id: "crownring", tags: ["city", "arena", "crownring"], text: "The Crownring stands east of Crownford. Steward Bryn takes names at the arena. Retire between waves to keep your bonus." },
     { id: "infirmary", tags: ["city", "arena", "sanctuary"], text: "Fall in the Crownring and you wake in the churchyard outside the walls. Yield at the bell to keep your purse." },
     { id: "marshal", tags: ["city", "crownford", "arena"], text: "Marshal Rowan Vale, a former knight, keeps Crownford's roads and writs. He measures people by what they read and ride, not what they boast." },
-    { id: "desert", tags: ["desert", "spiders"], text: "The southern dunes hold buried cisterns and well-stones. Man-sized dune spiders web the water paths shut when no one fights back." },
+    { id: "desert", tags: ["desert", "spiders"], text: "Take the northwest road from the homestead to Amber Dunes. The spiders there can web a well shut overnight." },
     { id: "siltwell", tags: ["desert", "cistern", "siltwell", "dungeon"], text: "Walk into Siltwell Cistern southeast of Amber Dunes village. The sun seals hide a cache." },
     { id: "rimehorn", tags: ["mountain", "sanctum", "rimehorn", "dungeon"], text: "Two frost harts guard Rimehorn Sanctum west of Dragonspine village. Light both braziers before the first one goes dark." },
     { id: "mountains", tags: ["mountain", "dragons", "dragonspine"], text: "The Dragonspine Peaks rise in ridges and passes. Dragons roost on the high shelves and circle the passes when their nests stir." },
@@ -321,7 +321,7 @@ const residents = [
   ["meadow", "in East Meadow", "Borin", "Nessa", "Calder"],
   ["meadow", "in West Meadow", "Ira", "Pavel", "Lina"],
   ["mountain", "in Dragonspine village", "Kael", "Ingrid", "Sten"],
-  ["mountain", "at the roost in Dragonspine Peaks", "Brunna"],
+  ["mountain", "by the red pennant at Frostspire Pass", "Brunna"],
   ["desert", "in Amber Dunes village", "Amara", "Zala", "Omid"],
   ["desert", "at the Amber Dunes oasis", "Saffa"],
   ["desert", "at Siltwell Cistern southeast of Amber Dunes village", "Ilyas"],
@@ -336,13 +336,20 @@ const residents = [
   ["city", "at the Crownring gate", "Quartermaster Pell"],
   ["city", "by the Crownring infirmary", "Physicker Maud"]
 ];
-const localTasks = { "Watchkeeper Linn": "watchBells", "Captain Orrin": "quickstep", Brunna: "skyDrake", Saffa: "duneCourser", "Edda Thorn": "briarStalkers" };
+const localTasks = {
+  "Watchkeeper Linn": ["watchBells", "Clear, carrying voice. Names the posts in the rhythm of three bells."],
+  "Captain Orrin": ["quickstep", "Quick, clipped calls on the beat. A joke while the runner gets their breath back."],
+  Brunna: ["skyDrake", "Gentle near the egg. Her voice lifts as the drake finds its wings. Give one clear instruction at a time."],
+  Saffa: ["duneCourser", "Easy riding rhythm. Reads a courser’s ears and the glint of a waterskin at a distance."],
+  "Edda Thorn": ["briarStalkers", "Unhurried and dry. The sound of a saw or its absence tells her how the road fares."]
+};
 for (const [biome, place, ...names] of residents) {
   for (const name of names) {
     const { role, leads } = villagerLeads[name];
     const { faction, speechPattern } = biomeVillagerVoices[biome];
+    const [questId = null, delivery = speechPattern] = localTasks[name] || [];
     npcVoiceSheets[name] ??= {
-      name, role, biome, faction, speechPattern, questId: localTasks[name] || null,
+      name, role, biome, faction, speechPattern: delivery, questId,
       motives: "Guide travelers " + place + " to work and supplies.",
       personality: ["practical"], ties: leads.slice()
     };
@@ -375,9 +382,9 @@ export const questDialoguePacks = {
   raiders: {
     conversationTags: ["starter", "roads", "raiders", "trade"],
     dialogue: {
-      available: "I am not asking you to empty the wilds. Just thin the raiders enough that a cart can pass without a prayer and an axe in both hands.",
-      active: "They keep to the road bends and the tall grass past the fields. Hit them where they wait for carts, and watch your back at dusk.",
-      ready: "The road went quiet two days back, and quiet is the finest sound a trader knows. That was you.",
+      available: "My carters have started charging by the bruise. Clear eight threats for me. Any roaming foe counts.",
+      active: "Try the tall grass past the fields. The archers like the cover there. Any roaming foe counts.",
+      ready: "Quiet is the finest sound a trader knows. Eight in the ledger. I owe you a kit for every trade.",
       readyStatus: "Roads thinned",
       done: "Carts are moving again, and folk are arguing about trade instead of holding funerals. That is what better looks like out here.",
       doneStatus: "Torren has spread word that the roads are safer."
@@ -386,12 +393,12 @@ export const questDialoguePacks = {
   spiders: {
     conversationTags: ["desert", "spiders", "wells", "water"],
     dialogue: {
-      available: "The cistern paths are webbed shut and my buckets come up dry. Clear the dune spiders and the wells can breathe again.",
+      available: "I hauled up a bucket of web this morning. Clear five dune spiders from the wells in Amber Dunes.",
       active: "They nest where the sand stays cool — rock shade and the old well-stones. You will see legs before you see eyes.",
       ready: "The webs are already tearing loose in the wind. The wells will fill, and the dunes owe you water.",
-      readyStatus: "Cisterns cleared",
+      readyStatus: "Wells cleared",
       done: "We drew clean water this morning, first time in a season. Drink your fill before you cross the dunes again.",
-      doneStatus: "Amara has reopened the cistern paths."
+      doneStatus: "Amara has reopened the well paths."
     }
   },
   dragons: {
@@ -408,7 +415,7 @@ export const questDialoguePacks = {
   wisps: {
     conversationTags: ["swamp", "wisps", "mistfen", "planks"],
     dialogue: {
-      available: "The fen lights have learned to circle the plank roads, and travelers follow them into the black water. Banish enough and the dusk crossings are ours again.",
+      available: "The wisps circle the planks at dusk. One wrong step and you’re in black water. Banish four of them for me.",
       active: "Trust the planks, not the lights. A true lantern holds still. A wisp drifts against the wind.",
       ready: "The crossings stayed dark and honest last night. Out here, dark is the good news.",
       readyStatus: "Crossings cleared",
@@ -419,7 +426,7 @@ export const questDialoguePacks = {
   bogRelics: {
     conversationTags: ["swamp", "relics", "shrines", "mistfen"],
     dialogue: {
-      available: "Old shrine bells went under the black pools years back, and some still glow when the mist is right. Bring the bright ones up and our best field medicine is yours.",
+      available: "Three shrine bells went under in those pools. Look for a glow beneath the reeds. Bring all three back and I’ll see you right.",
       active: "Feel for the glow under the reed beds. If the water hums against your boots, you are standing on one.",
       ready: "Three bells, still warm with old blessing. The shrine keepers would have wept. I will settle for paying my debts.",
       readyStatus: "Relics recovered",
@@ -430,11 +437,11 @@ export const questDialoguePacks = {
   horse: {
     conversationTags: ["starter", "mount", "oats", "travel"],
     dialogue: {
-      available: "Boots will get you across this valley, but a horse will get you back before the bread cools. Gather wild oats and I will saddle one that already likes your shadow.",
-      active: "The oats grow wild in the fields just south of the stables. Pick them ripe — she can tell the difference, and she holds grudges.",
-      ready: "She has been watching you cross the yard all week. Hand over those oats and go meet your horse.",
+      available: "Four bundles of wild oats will win her over. Look for the golden stalks south of the East Meadow stables.",
+      active: "The oats grow just south of the stables. Pick them ripe. She can tell the difference, and she holds grudges.",
+      ready: "She’s had her nose over the rail all morning. Hand over those oats and go meet your horse.",
       readyStatus: "Oats gathered",
-      done: "Treat her well and keep your seat through the rough ground. The whole valley just got smaller for you.",
+      done: "Treat her well. She’ll make good time on the roads.",
       doneStatus: "Rowan still asks after the horse whenever you pass."
     }
   },
@@ -442,7 +449,7 @@ export const questDialoguePacks = {
     conversationTags: ["city", "crownford", "waystones", "writs"],
     dialogue: {
       available: "Crownford keeps its roads honest with stone, not promises. Read the four carved waystones in the Wayfinder Beacon's reach and I will mark you a sworn guide of the high city.",
-      active: "The waystones stand where the old roads bend. Read them properly — the carvings are oaths, not decoration.",
+      active: "Circle the Wayfinder Beacon in Crownford. Step close to each of the four stones to read its oath.",
       ready: "Four stones, four oaths, all read with your own eyes. That is how Crownford takes the measure of someone.",
       readyStatus: "Waystones read",
       done: "You carry a guide's writ now. Walk like the roads are partly yours, because as of today they are.",
@@ -452,12 +459,12 @@ export const questDialoguePacks = {
   citySanctuary: {
     conversationTags: ["city", "sanctuary", "lamps", "church"],
     dialogue: {
-      available: "The storm took our lamps, and a dark sanctuary is a door people stop knocking on. Relight them, and Crownford will always keep a bed ready for you.",
-      active: "The lamps stand in the sanctuary's quiet corners. Take your time with each one. Light that is rushed never lasts.",
+      available: "The storm took three of our lamps. Relight them for me and I’ll put a little strength back in you.",
+      active: "Walk up to each lamp in the church district. Look for the church east of Crownford’s beacon.",
       ready: "The sanctuary is glowing again, and the first travelers have already found their way in by it.",
       readyStatus: "Lamps relit",
-      done: "There is a bed here with your name over it, as promised. Even sworn guides need somewhere the wind cannot follow.",
-      doneStatus: "Sister Edda keeps a sanctuary bed ready for you."
+      done: "See that light on the paving stones? Even on a moonless night, folk can find their way here now.",
+      doneStatus: "Sister Edda’s lamps are lit. You’ve earned a lasting health boon."
     }
   }
 };
@@ -497,7 +504,7 @@ export const ambientBarks = [
   { biome: "briar", mood: "greeting", when: "always", text: "Smoke and shade to you. If you smell charcoal, you are close enough to shout for help." },
   { biome: "briar", mood: "smalltalk", when: "always", text: "The moss roofs held through last night's rain. That means the old oaks approve of us for one more day." },
   { biome: "briar", mood: "rumor", when: "always", text: "Walkers keep coming back from the Briar Arch with sun on their faces. I might leave the charcoal to cool and see it myself." },
-  { biome: "briar", mood: "rumor", when: "questActive", text: "Edda says the briarbacks have stopped testing the lane. The next charcoal burn may have a road again." },
+  { biome: "briar", mood: "rumor", when: "questActive", text: "Edda Thorn says the rootmaws have stopped testing the lane. The next charcoal burn may have a road again." },
   // City
   { biome: "city", mood: "warning", when: "always", text: "Keep to the paved streets near the ring. The castle bells make it easy to find your way back." },
   { biome: "city", mood: "greeting", when: "always", text: "Mind the cart lanes and keep one ear on the bells. You’ll find your way." },
@@ -537,14 +544,14 @@ export const npcRewardHints = {
     done: "You have a horse now. Take it to Pell near the Crownring if you want road-fit tack."
   },
   "Amara": {
-    text: "Clear the dune spiders from the cistern paths and the desert will repay you with a health boon and field medicine.",
+    text: "Clear five dune spiders from the well paths. I’ll heal you, strengthen you and send you on your way with a potion.",
     ready: "The wells can breathe. Come claim the desert's thanks before the sand changes the subject.",
     done: "You have the desert's health lesson. Other boons wait in Mistfen, the peaks, and Crownford."
   },
   "Kael": {
     text: "Bring down the dragons over the passes and the mountain folk can teach steadier guard and stronger magica.",
     ready: "The ridge is quiet. I have the mountain lesson ready for your hands.",
-    done: "The pass lesson is yours. Brunna at the roost can teach you to raise a Skyhatched Drake."
+    done: "The pass lesson is yours. Brunna tends the drakes by the red pennant at Frostspire Pass."
   },
   "Brunna": {
     text: "Rescue one warm egg on foot. A wild dragon’s ember will wake it. Then we’ll see if it trusts you enough to follow.",
@@ -572,23 +579,33 @@ export const npcRewardHints = {
     done: "Briarfall gear favors control over swagger. Crownring gear favors risk, and Crownford drill trims ability costs."
   },
   "Marshal Rowan Vale": {
-    text: "Read Crownford's four waystones around the beacon. Do it properly and I will record you for Crownford Drill: cleaner bash, burst, pierce, and parting-shot habits.",
+    text: "Read the four waystones around the beacon. My Crownford Drill will teach you to spend less on Bash, Burst, Pierce or Shove.",
     ready: "Four waystones, four oaths. Come be recorded and take the drill.",
     done: "Crownford Drill is already in your stance. For weapons, see the Crownring or Briarfall."
   },
   "Sister Edda": {
-    text: "Relight the sanctuary lamps and the city will keep a bed ready for you, with a health boon and field potion for the road.",
+    text: "Relight all three lamps. I’ll heal you, raise your maximum health and send you off with a field potion.",
     ready: "The lamps are lit again. Come in from the wind and take the sanctuary's blessing.",
-    done: "The sanctuary bed is yours when you need it. The ring nearby teaches harsher lessons."
+    done: "The lamps still burn and the blessing is yours. Bring me valley herbs if you need a potion."
+  },
+  "Watchkeeper Linn": {
+    text: "Sound all three bells for me. I’ll see you fully restored and give you a full recovery potion for the road.",
+    ready: "I heard all three notes. Come collect your potion.",
+    done: "The watch is yours. I can still hear that cracked bell."
+  },
+  "Captain Orrin": {
+    text: "Four marks in twelve seconds on foot. Finish the drill and I’ll give you a potion.",
+    ready: "You beat the clock. Your potion’s here.",
+    done: "The prize was for your first run. Come back any time to beat your best."
   },
   "Steward Bryn": {
     text: "Clear the first Crownring wave and return upright. I can mark you Crownring-proven with class kits, a training boon, and a field potion.",
     ready: "You answered the first bell. Come claim the Crownring mark before pride asks for another bruise.",
-    done: "Crownring kits hit harder and ask more of you. Keep using the yield bell when the lesson turns sour."
+    done: "Your Crownring kits are yours to keep. Retire between waves to bank your bonus."
   },
   "Quartermaster Pell": {
     text: "Bring a horse first, then ride the road waymarks from this gate. Prove the saddle and I will fit Roadwarden Tack for faster travel.",
-    ready: "The route is proven. Bring the horse close and I will fit the tack.",
+    ready: "Four marks, cleanly ridden. Come collect your tack.",
     done: "Roadwarden Tack is already fitted. Keep to the marked roads and it will earn its keep."
   },
   "Mason Vale": {
@@ -894,7 +911,7 @@ const errands = {
   },
   horse: {
     topic: /\b(horses?|oats?|saddle)\b/,
-    where: "Gather four bunches of wild oats south of East Meadow and return to the stables for a horse."
+    where: "Gather four bundles of wild oats south of East Meadow and return to the stables for a horse."
   },
   spiders: {
     topic: /\b(spiders?|webs?)\b/,
@@ -918,10 +935,10 @@ const errands = {
   },
   skyDrake: {
     topic: /\b(drakes?|eggs?|clutch|brood|hatchlings?|skyhatched|dragon embers?|hatch|hatching|feathers?)\b/,
-    where: "Rescue one warm egg from Dragonspine on foot. Slay a wild dragon for its ember, hatch the egg at my fire, lead the little one up the pass and race it home."
+    where: "Rescue one warm egg from Dragonspine on foot. Slay a wild dragon for its ember, hatch it at the red pennant on Frostspire Pass, lead the little one uphill and race it home."
   },
   duneCourser: {
-    topic: /\b(coursers?|water ?skins?|caches?|well road)\b/,
+    topic: /\b(coursers?|water ?skins?|well road)\b/,
     where: "Find five waterskin caches along the Amber Dunes well-road. Bring them to the oasis for a Dune Courser."
   },
   watchBells: {
@@ -929,12 +946,12 @@ const errands = {
     where: "Stand still on each lit seal on foot. Sound the north gate bell, then the garden bell, then the keep bell."
   },
   quickstep: {
-    topic: /\b(footwork|marks?|quickstep|practice)\b/,
+    topic: /\b(footwork|marks?|quickstep|practi[cs]e)\b/,
     where: "Start on the gold mark in the northeast yard, then follow the light. Cross all four on foot in twelve seconds. Return to the start to retry."
   },
   cityWrits: {
-    topic: /\b(waystones?|writs?|wayfinder beacon|drill)\b/,
-    where: "Walk around the Wayfinder Beacon in Crownford. Approach each of the four carved waystones and read the oath."
+    topic: /\b(waystones?|writs?|wayfinder beacon|crownford drill)\b/,
+    where: "Walk around the Wayfinder Beacon in Crownford. Step close to the glowing writ at each of the four waystones."
   },
   citySanctuary: {
     topic: /\b(lamps?|sanctuary|church)\b/,
@@ -946,7 +963,7 @@ const errands = {
   },
   crownringTrial: {
     topic: /\b(first bell|trial|wave one|first wave)\b/,
-    where: "Take the trial, enter the Crownring and clear one wave. Retire between bells and return for the arena kits."
+    where: "Enter the Crownring and clear one wave. Retire at the bell to keep your bonus, then return for the arena kits."
   }
 };
 
@@ -1003,11 +1020,11 @@ function delveReply(query, plan, wantsReward) {
     const { health, guard, mana } = plan.firstClearBoon;
     const next = delves[delves.indexOf(plan) + 1];
     return "Defeat all guardians. Each of you must claim the altar for " + plan.clearXp + " XP. First claim adds "
-      + health + " health, " + guard + " Guard and " + mana + " Magica."
+      + health + " health and " + (guard === mana ? guard + " to your class resource" : guard + " Guard or " + mana + " Magica, Focus or Vigor") + "."
       + (next ? " Check the Map for " + next.name + "." : "");
   }
   if (/\b(fall|lose|die|death)\b/.test(query)) {
-    return "Fall and you wake in a churchyard. You keep your gear but lose progress toward the next level.";
+    return "Fall and you wake in a churchyard. You keep your gear and levels, but lose a quarter of this level’s progress, up to 60 XP.";
   }
   if (/\b(inside|expect|down there|dangers?|monsters?|enemies|threats?|fight|beasts?|guardians?|diver|scorpions?|harts?)\b/.test(query)) {
     return tip.foes;
@@ -1015,17 +1032,24 @@ function delveReply(query, plan, wantsReward) {
   if (/\b(enter|entry|join|open|locked|closed|blocked|start|go in|get in|let me in|friends?|together|party|alone|solo|host|retreat|out|exit|quit|yield|leave|service)\b/.test(query)) {
     return "Walk in or out through the arch, alone or together. Each traveler can leave at any time.";
   }
-  if (/\b(dungeons?|chamber|cistern|siltwell|bellwater|underworks|rimehorn|sanctum|where|directions?|help|what now|what do you do|how does it work)\b/.test(query)) {
+  if (/\b(dungeons?|chamber|cistern|siltwell|bellwater|underworks|rimehorn|sanctum|where|directions?|help|what do you do|how does it work)\b/.test(query)) {
     return tip.route + " " + plan.hint;
   }
   return null;
 }
 
 function serviceReply(query, context, service, wantsReward) {
+  if (service === "drill") {
+    if (/\b(again|repeat|practice|practise|quickstep|footwork|drill|run|help|what now)\b/.test(query)) {
+      return "Run Quickstep again to beat your best time. Start on the gold mark, on foot. The prize was for your first run.";
+    }
+    return null;
+  }
   if (service !== "Crownring") {
     const plan = delves.find(site => site.name === service);
     return plan ? delveReply(query, plan, wantsReward) : null;
   }
+  if (wantsReward && errands.crownringTrial.topic.test(query)) return null;
   const rule = sigils.find(([pattern]) => pattern.test(query));
   if (rule) return rule[1];
   if (wantsReward) return null; // Bryn also offers a one-time trial.
@@ -1033,8 +1057,8 @@ function serviceReply(query, context, service, wantsReward) {
     if (context.serviceBlocked) return "I can’t open " + service + " for you now. Gather outside with your host and wait for the current fight to end.";
     return "Enter " + service + " here. When the host is playing, any party member can start the fight for everyone.";
   }
-  if (/\b(arena|crownring|ring|waves?|inside|help|what now|what do you do|how does it work)\b/.test(query)) {
-    return "Enter the Crownring here. Pick a sigil each wave. Retire between bells to keep your bonus. You can enter again after the trial.";
+  if (/\b(arena|crownring|ring|waves?|inside|help|what do you do|how does it work)\b/.test(query)) {
+    return "Enter the Crownring here. Pick a sigil each wave. Retire between waves to keep your bonus. You can enter again after the trial.";
   }
   return null;
 }
@@ -1051,6 +1075,8 @@ const aliases = [
   ["pell", "Quartermaster Pell"], ["quartermaster", "Quartermaster Pell"],
   ["maud", "Physicker Maud"], ["physicker", "Physicker Maud"],
   ["bryn", "Steward Bryn"], ["steward", "Steward Bryn"],
+  ["captain", "Captain Orrin"], ["orrin", "Captain Orrin"],
+  ["watchkeeper", "Watchkeeper Linn"], ["linn", "Watchkeeper Linn"],
   ...Object.entries(villagerLeads).flatMap(([name, { role }]) => [[words(name), name], [words(role), name]])
 ].sort(([a], [b]) => b.length - a.length);
 
@@ -1061,22 +1087,52 @@ function answer(matched, text, targetNpc = null) {
   return { matched, text, targetNpc };
 }
 
-function directions(name, giveTask = false) {
+function horseFirst(context) {
+  if (context.npcName === "Rowan") return answer("quest", "You’ll need my horse before Pell can fit the tack. " + taskReply(context, errands.horse, false).text);
+  const reply = directions("Rowan", context);
+  reply.text = "You’ll need Rowan’s horse for the tack. " + reply.text;
+  return reply;
+}
+
+function directions(name, context, wantsReward = false) {
   const { place, questId } = npcVoiceSheets[name];
   const { role } = villagerLeads[name];
-  const intro = "Find " + name + (giveTask ? " " : ", the " + role.toLowerCase() + ", ") + place + ".";
+  if (!context) return answer("person", "Find " + name + ", the " + role.toLowerCase() + ", " + place + ".", name);
+  const job = context.jobs?.find(entry => entry.name === name);
+  const state = job?.state ?? (name === context.employer ? context.employerState : null);
+  const reward = wantsReward && (job?.reward || requests[questId]?.[1]);
+  const prize = reward ? " " + reward + "." : "";
+  if (job?.locked && questId === "roadwardenTack") return horseFirst(context);
+  if (state === "ready") return answer("lead", name + " has your reward. You’ll find them " + place + "." + prize, name);
+  if (state === "done") {
+    const after = questId === "quickstep" ? " Ask for another run to beat your best."
+      : questId === "crownringTrial" ? " You can still enter the Crownring."
+      : ["horse", "skyDrake", "duneCourser"].includes(questId) ? " Call your mount from the stables." : "";
+    return answer("lead", "You’ve already collected the reward from " + name + "." + prize + after, name);
+  }
+  if (job?.surveyed) return answer("lead", "You’ve mapped enough settlements. Visit Sella at the homestead to accept the task and claim your reward." + prize, name);
+  if (state === "active") {
+    const details = reward ? prize : job?.reminder ? " “" + job.reminder + "”"
+      : " " + (errands[questId]?.where || "Track the next objective.");
+    return answer("lead", "You’re working for " + name + "." + (job?.progress ? " " + job.progress + "." : "") + details, name);
+  }
   const service = serviceEntries[name];
   const hint = service === "Crownring" ? "Ask to enter the Crownring."
     : service ? "Ask about " + service + "." : name === "Pippa" ? "Ask to browse the Valley Market." : errands[questId]?.where;
-  return answer(giveTask ? "lead" : "person", giveTask ? intro + " " + hint : intro, name);
+  return answer("lead", "Find " + name + " " + place + "." + (prize || (hint ? " " + hint : "")), name);
 }
 
 function taskReply(context, task, status) {
   const { questState, progress, reward, questLine, objective } = context;
   if (questState === "ready") return answer("status", "That’s everything. Claim your reward here." + (reward ? " " + reward + "." : ""));
   if (questState === "done") return answer("status", "You’ve completed this job and collected the reward. Ask me for another lead.");
+  if (context.surveyed) return answer("status", (progress ? progress + ". " : "") + "You’ve mapped enough settlements already. Accept the task here, then claim your reward.");
   const details = context.trial || task?.where || objective || questLine;
-  if (status && progress) return answer("status", progress + ". " + (questState === "available" ? "Accept the task here to begin." : details));
+  if (status && progress) {
+    const left = context.remaining > 0 && !context.trial ? context.remaining + " left. " : "";
+    const tip = questState === "available" ? "Accept the task here to begin." : left + (context.reminder || details);
+    return answer("status", progress + ". " + tip);
+  }
   const start = questState === "available" ? "Accept the task here. " : "";
   return answer(status ? "status" : "quest", start + details);
 }
@@ -1085,7 +1141,7 @@ function selectCanonResponse(input, context, packet) {
   const { npcName: name, questId, biome, questState, locked } = context;
   const task = Object.hasOwn(errands, questId) ? errands[questId] : null;
   const job = !!(task || context.questLine || context.objective);
-  const service = Object.hasOwn(serviceEntries, name) ? serviceEntries[name] : context.serviceType !== "market" && context.serviceType && context.serviceName;
+  const service = Object.hasOwn(serviceEntries, name) ? serviceEntries[name] : context.serviceType === "drill" ? "drill" : null;
   const contact = Object.hasOwn(villagerLeads, name) ? villagerLeads[name] : null;
   const next = Object.hasOwn(context, "employer") ? context.employer : contact?.leads[0];
   const place = npcVoiceSheetFor(name)?.place;
@@ -1096,18 +1152,15 @@ function selectCanonResponse(input, context, packet) {
     query = query.slice(address[0].length + 1);
   }
   const fact = id => loreBible.facts.find(fact => fact.id === id).text;
-  if (!query.includes("market keeper") && /\b(crowns?|market|treasure|shop|buy|outfits?|mount armor|barding)\b/.test(query)) {
-    return answer(name === "Quartermaster Pell" || name === "Pippa" ? "service" : "lore:market",fact("market"));
-  }
-  function lead() {
+  function lead(wantsReward = false) {
     if (!next) return answer("finished", "No other jobs open. Try a Crownring run or a dungeon.");
-    if (context.employerState === "ready") return answer("lead", next + " has your reward. Return to collect it.", next);
-    if (context.employerState === "active") return answer("lead", "You still have work for " + next + ". Track the next objective.", next);
-    return directions(next, true);
+    return directions(next, context, wantsReward);
   }
   // Rimehorn has no keeper. Give the trail and a clue directly.
   if (/\b(rimehorn|sanctum|frost harts?|rimeglass|rimeguard|snowfin|glacier trident)\b/.test(query)
-      || (biome === "mountain" && /\b(dungeons?|braziers?)\b/.test(query))) {
+      || /\bbraziers?\b/.test(query)
+      || (/\bdungeons?\b/.test(query) && (/\b(dragonspine|mountains?)\b/.test(query)
+        || (biome === "mountain" && !/\b(amber|dunes?|desert|siltwell|cistern|bellwater|underworks|crownford)\b/.test(query))))) {
     return answer("service", delveReply(query, rimehorn, false) || delveTips.frost.route);
   }
   if (/\b(tideguard|dune boots)\b/.test(query)) {
@@ -1121,12 +1174,16 @@ function selectCanonResponse(input, context, packet) {
     : /\b(crownford drill)\b/.test(query) ? "Marshal Rowan Vale"
     : /\b(gear|weapons?|kits?)\b/.test(query) && !service && !/\b(arena|crownring|briarfall|bellwater|siltwell)\b/.test(query) ? "Torren" : null;
   if (gear && gear !== name && !/\b(your|this quest)\b/.test(query)) {
-    const giver = npcVoiceSheets[gear];
-    return answer("lead", "Find " + gear + " " + giver.place + ". " + requests[giver.questId][1] + ".", gear);
+    return directions(gear, context, true);
   }
+  const reward = /\b(rewards?|pay|pays|payment|prize|paid|loot|earn|boons?|perks?|kits?|gear|buffs?|weapons?|what (do i|will i|can i|will we|do we|would i) get|whats in it|worth it|give me|in return|xp|youll earn|how many crowns)\b/.test(query);
+  const status = /\b(progress|status|left|remaining|finished|enough|done|how many|how much more|how am i doing|completed?|turn in|hand in|claim|ready)\b/.test(query);
   const padded = " " + query + " ";
   const mention = aliases.find(([key]) => padded.includes(" " + key + " "));
-  if (!gear && mention && mention[1] !== name) return directions(mention[1]);
+  if (!gear && mention && mention[1] !== name) {
+    const aboutJob = reward || status || /\b(quests?|work|tasks?|jobs?)\b/.test(query);
+    return directions(mention[1], aboutJob ? context : null, reward);
+  }
   if (!mention && /\bedda\b/.test(query) && !name?.includes("Edda")) {
     return answer("person", "Sister Edda tends the sanctuary in Crownford. Edda Thorn keeps the timber road in Briarfall. Which one?");
   }
@@ -1134,63 +1191,92 @@ function selectCanonResponse(input, context, packet) {
   const askingRole = /\b(who are you|who r u|your name|your job|your role|your profession|your trade|what do you do|introduce yourself|about yourself|who are ya)\b/.test(query);
   if (contact && (askingByName || askingRole)) {
     const identity = "I’m " + name + ", the " + (context.role || contact.role).toLowerCase() + " " + place + ".";
-    const hint = service ? serviceReply("help", context, service, false) : task && !locked && questState !== "done" ? task.where : contact.greeting;
+    const hint = questState === "ready" ? "You’ve done the work. Claim your reward here."
+      : service ? serviceReply("help", context, service, false)
+      : task && !locked && questState !== "done" ? taskReply(context, task, false).text : contact.greeting;
     return answer("role", identity + " " + hint);
   }
   if (/\b(where are we|where am i|this place|where is this)\b/.test(query) && place) {
     return answer("role", "You’re " + place + ". " + contact.greeting);
   }
-  if (context.trial && /\b(heat|fire|shell|embers?|race|racing|follow|lead the (drake|hatchling))\b/.test(query)) {
+  if (questId === "skyDrake" && /\bhow many eggs?\b/.test(query)) {
+    if (questState === "ready" || questState === "done") return taskReply(context, task, true);
+    return answer("quest", context.trial ? "Just one egg. " + context.trial : task.where);
+  }
+  if (context.trial && !reward && /\b(heat|fire|shell|embers?|race|racing|follow|lead the (drake|hatchling))\b/.test(query)) {
     return taskReply(context, task, false);
   }
   if (/\b(another lead|lead|leads|who else|who next|anyone else|other work|other jobs|rumou?rs?|news|gossip)\b/.test(query)) return lead();
 
-  const reward = /\b(rewards?|pay|pays|payment|prize|paid|loot|earn|boons?|perks?|kits?|gear|buffs?|weapons?|what (do i|will i|can i|will we|do we|would i) get|whats in it|worth it|give me|in return|xp|youll earn)\b/.test(query);
-  const status = /\b(progress|status|left|remaining|finished|enough|done|how many|how much more|how am i doing|completed?|turn in|hand in|claim|ready)\b/.test(query);
   const where = /\b(where|wheres|find|look for|directions?|locate|location|how to get|how do i get|show me)\b/.test(query);
-  const help = /\b(quests?|tasks?|jobs?|work|objective|mission|errands?|what next|what now|what (can|should|do|must) (i|we) do|what do you need|how can i help|need help|help me|can you help|can i help|how to start)\b/.test(query)
+  const help = /\b(quests?|tasks?|jobs?|work|objective|mission|errands?|whats? next|what now|what (can|should|do|must) (i|we) do|what do you need|how can i help|need help|help me|can you help|can i help|how to start)\b/.test(query)
     || /^(help|what|how|why|more|hi|hello|hey|greetings|thanks|good morning|good day|any tips|advice)$/.test(query);
 
   if (/\b(potions?|valley herbs?|cream flowers?|brewing|brew|medicines?|supplies|resupply|heal|healing|healers?|medic|wounded|hurt|restore health|pouch|benches|bench)\b/.test(query) && !reward) {
     return answer("supplies", fact("brewing"));
   }
-  if (/\b(fast travel|beacons?|goldsail|briar arch|frostspire|sun wheel|teleport)\b/.test(query) && !/\b(wayfinder|writs?|waystones?|redraws?)\b/.test(query)) {
+  if (/\b(star ?whale|moonwake|observatory)\b/.test(query)) {
+    return answer("mounts", "At Moonwake Observatory in the far north, restore all three star charts to ride the Starwhale. Catch all 20 stars in one flight to keep it.");
+  }
+  if (/\b(stags?|hoofprints?|antler crown)\b/.test(query)) {
+    return answer("mounts", "Ask at the stables to follow the Silver Stag. Go on foot and stand still beside each print. Follow all three trails, silver, gold and violet, to earn its trust.");
+  }
+  if (/\b(fly|flying|flight|hidden mountains)\b/.test(query)) {
+    return answer("mounts", "Ride a Skyhatched Drake or Starwhale and climb above the clouds. Brunna tends drakes at Frostspire Pass. The Starwhale waits at Moonwake Observatory.", name === "Brunna" ? null : "Brunna");
+  }
+  if (/\b(market|treasure|shop|outfits?|mount armor|barding)\b/.test(query)
+      || (/\bcrowns?\b/.test(query) && !reward)) {
+    return answer(name === "Quartermaster Pell" || name === "Pippa" ? "service" : "lore:market", fact("market"));
+  }
+  if (/\b(fast travel|beacons?|goldsail|briar arch|frostspire|sun wheel|teleport)\b/.test(query) && !/\b(wayfinder|writs?|waystones?|redraws?|drakes?|eggs?)\b/.test(query)) {
     return answer("travel", fact("beacons"));
   }
-  if (/\b(horses?|oats|stables?)\b/.test(query) && name !== "Rowan" && !/\b(tack|waymarks?)\b/.test(query)) return directions("Rowan", true);
-  if (/\b(tack|waymarks?)\b/.test(query) && name !== "Quartermaster Pell") return directions("Quartermaster Pell", true);
-  if (/\b(crownring|arena|sigils?|blood oath|redraws?)\b/.test(query) && service !== "Crownring") return directions("Steward Bryn", true);
-  if (/\b(footwork|quickstep)\b/.test(query) && name !== "Captain Orrin") return directions("Captain Orrin", true);
-  if (/\b(watch bells?|bell watch)\b/.test(query) && name !== "Watchkeeper Linn") return directions("Watchkeeper Linn", true);
-  if (/\b(bellwater|underworks|grate)\b/.test(query) && service !== bellwater.name) return directions(bellwater.keeper, true);
-  if (/\b(siltwell|cisterns?)\b/.test(query) && service !== siltwell.name) return directions(siltwell.keeper, true);
-  if (/\bdungeons?\b/.test(query) && (!service || service === "Crownring")) return directions(biome === "desert" ? "Ilyas" : "Bellwater Scout", true);
+  const dungeon = /\bdungeons?\b/.test(query);
+  if (/\b(bellwater|underworks|grate)\b/.test(query) || (dungeon && /\bcrownford\b/.test(query))) {
+    if (service !== bellwater.name) return directions(bellwater.keeper, context);
+  } else if (/\b(siltwell|cisterns?)\b/.test(query) || (dungeon && /\b(amber dunes|desert)\b/.test(query))) {
+    if (service !== siltwell.name) return directions(siltwell.keeper, context);
+  } else if (dungeon && service !== siltwell.name && service !== bellwater.name) {
+    return directions(biome === "desert" ? siltwell.keeper : bellwater.keeper, context);
+  }
 
-  if (service) {
+  // A place can host several jobs. Resolve the named task before a generic
+  // bell, arena, reward or progress question defaults to the speaker.
+  const bells = /\bbells?\b/.test(query);
+  const subject = errands.skyDrake.topic.test(query) || /\bembers?\b/.test(query) ? "skyDrake"
+    : /\b(footwork|quickstep|practice yard|training drill)\b/.test(query) ? "quickstep"
+    : /\b(tack|waymarks?)\b/.test(query) ? "roadwardenTack"
+    : errands.crownringTrial.topic.test(query) ? "crownringTrial"
+    : bells && /\b(crownford|city|watch|keep|garden|north gate)\b/.test(query) ? "watchBells"
+    : bells && /\b(mistfen|shrine|reeds?|swamp|fen)\b/.test(query) ? "bogRelics"
+    : /\b(stables?|horses?|oats?)\b/.test(query) ? "horse" : null;
+  if (subject && subject !== questId) return directions(guideByTask.get(subject), context, reward);
+  if (!subject && /\b(crownring|arena|sigils?|blood oath|redraws?)\b/.test(query) && service !== "Crownring") return directions("Steward Bryn");
+
+  if (service && !gear) {
     const reply = serviceReply(query, context, service, reward);
     if (reply) return answer("service", reply);
   }
-  if (job && locked && (help || status || where || task?.topic.test(query) || /\b(locked|unlock|blocked|cant)\b/.test(query))) {
-    return answer("lead", "Get a horse first. Bring Rowan four bunches of wild oats at the East Meadow stables, then return to me for tack.", "Rowan");
+  if (!subject && !gear && !task?.topic.test(query)) {
+    for (const [id, { topic }] of Object.entries(errands)) {
+      const giver = guideByTask.get(id);
+      if (giver !== name && topic.test(query)) return directions(giver, context, reward);
+    }
+  }
+  if (job && locked && !reward && (help || status || where || task?.topic.test(query) || /\b(locked|unlock|blocked|cant)\b/.test(query))) {
+    return horseFirst(context);
   }
   if (reward || gear) {
-    if (!job && next) {
-      const rewardSource = contact.leads.find(target => npcVoiceSheets[target].questId);
-      if (!rewardSource) return lead();
-      const target = npcVoiceSheets[rewardSource];
-      return answer("lead", "Find " + rewardSource + " " + target.place + ". " + requests[target.questId][1] + ".", rewardSource);
-    }
+    if (!job) return lead(true);
     const payout = context.reward || requests[questId]?.[1];
     if (!payout) return answer("reward", packet.rewardHint);
     const prefix = questState === "done" ? "Already collected. " : questState === "ready" ? "Claim it here. " : locked ? "Requires a horse. " : "On completion, you earn ";
     return answer("reward", prefix + payout + ".");
   }
   if (job && status) return taskReply(context, task, true);
-  if (task?.topic.test(query)) return taskReply(context, task, false);
-  for (const [id, { topic }] of Object.entries(errands)) {
-    if (topic.test(query) && guideByTask.get(id) !== name) return directions(guideByTask.get(id), true);
-  }
-  if (/\b(mounts?|ride|riding)\b/.test(query)) return name === "Rowan" ? taskReply(context, task, false) : directions("Rowan", true);
+  if (subject || task?.topic.test(query)) return taskReply(context, task, false);
+  if (/\b(mounts?|ride|riding)\b/.test(query)) return name === "Rowan" ? taskReply(context, task, false) : directions("Rowan", context);
+  if (/\bbuy\b/.test(query)) return answer("lore:market", fact("market"));
   if (/\b(dangers?|dangerous|safe|threats?|enemies|monsters?|watch out)\b/.test(query)) {
     return answer("bark:warning", ambientLineFor({ npcName: name, biome, mood: "warning" }));
   }
@@ -1277,6 +1363,11 @@ export function suggestedTopicsFor(context = {}) {
     add("Blood Oath", "What’s the Blood Oath?");
     add("Bonus XP", "When should I retire?");
     add("Trial", "What’s the first bell trial?");
+  } else if (context.serviceType === "drill") {
+    add("Quickstep", "How do I run Quickstep again?");
+    add("Local work", "Who else has work?");
+    add("Trial", "Where is the Crownring?");
+    add("Potions", "How do I brew potions?");
   } else if (job && context.questState !== "done") {
     if (context.locked) add("Get a horse", "Where can I get a horse?");
     else if (context.questState === "ready") add("Turn in", "Where do I turn in?");

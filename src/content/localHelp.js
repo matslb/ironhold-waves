@@ -18,27 +18,28 @@ export const drakeTrials = [
 ];
 
 export const requests = {
-  villages: ["Visit three settlements. Follow the chimney smoke into each village.", "Full restore · Full recovery potion · Wizard draught cooldown up to 4s shorter", "Map settlements"],
-  herbs: ["Bring me six greenfire stems. Look for glowing green flowers by the lakes.", "+12 max HP · Full heal", "Increase health"],
-  raiders: ["Clear eight threats on the open roads. Any roaming enemy counts.", "4 road kits · +8 guard/magica/focus/vigor", "Unlock road gear"],
-  horse: ["Gather four bundles of wild oats in the meadows. Look for golden stalks.", "Loyal horse · +20% on roads", "Get a horse"],
-  spiders: ["Clear five dune spiders from the wells in Amber Dunes.", "+6 max HP · Full heal · 28 HP potion", "Clear the wells"],
-  dragons: ["Bring down two dragons in the Dragonspine passes.", "+10 magica/focus/vigor · +6 guard", "Train in the peaks"],
-  wisps: ["Banish four wisps near the plank roads in Mistfen.", "+8 magica/focus/vigor · +5 max HP · Full heal", "Banish wisps"],
-  briarStalkers: ["Clear six rootmaws from the timber road in Briarfall Woods.", "4 Briarfall kits · Pathcraft · +4 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Get Briarfall kits"],
-  bogRelics: ["Recover three glowing shrine bells from the pools in Mistfen.", "Full recovery potion · Full restore", "Recover relics"],
+  villages: ["See these gaps on my map? Visit three settlements for me. Old journeys count too.", "Full restore · Full recovery potion · Wizard draught cooldown up to 4s shorter", "Map settlements"],
+  herbs: ["Six stems of greenfire, please. See that green glow by the lakes? That’s the one.", "+12 max HP · Full heal", "Increase health"],
+  raiders: ["Two carts overdue. Clear eight roaming threats for me. I’ll see you kitted out.", "4 road kits · +8 guard/magica/focus/vigor", "Unlock road gear"],
+  horse: ["Want to win this mare over? Bring her four bundles of wild oats from south of town.", "Loyal horse · +20% on roads", "Get a horse"],
+  spiders: ["Webs on the well ropes again. Kill five dune spiders here in Amber Dunes.", "+6 max HP · Full heal · 28 HP potion", "Clear the wells"],
+  dragons: ["Two dragons hunt the passes of Dragonspine. Bring them down before the next crossing.", "+10 magica/focus/vigor · +6 guard", "Train in the peaks"],
+  wisps: ["Four wisps are leading folk off the planks in Mistfen. Put those lights out.", "+8 magica/focus/vigor · +5 max HP · Full heal", "Banish wisps"],
+  briarStalkers: ["Hear that? No saws. Clear six rootmaws from the timber road in Briarfall Woods.", "4 Briarfall kits · Pathcraft · +4 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Get Briarfall kits"],
+  bogRelics: ["Three shrine bells, lost in Mistfen. I’d like to hear them once more.", "Full recovery potion · Full restore", "Recover relics"],
   skyDrake: ["Five trials. Rescue one egg on foot, win a dragon’s ember, then teach a drake to fly.", "Skyhatched Drake · Flight · +12% speed · No river slowdown", "Get a drake"],
-  duneCourser: ["Recover five waterskin caches along the well road in Amber Dunes.", "Dune Courser · +6% speed · Extra 20% in the dunes", "Get a courser"],
-  roadwardenTack: ["Ride through four waymarks. Start at the Crownring gate.", "Roadwarden Tack · +8% horse speed", "Ride faster"],
+  duneCourser: ["Five waterskin caches lost in the dunes. Bring them back and I’ll saddle you a courser.", "Dune Courser · +6% speed · Extra 20% in the dunes", "Get a courser"],
+  roadwardenTack: ["Ride through four waymarks for me. I’ll fit your horse with better tack.", "Roadwarden Tack · +8% horse speed", "Ride faster"],
   watchBells: ["Sound three bells on foot. Stand still on each lit seal until you hear the note.", "Full restore · Full recovery potion", "Join the watch"],
   quickstep: ["Cross four lit marks on foot in twelve seconds. Start on the gold mark.", "32 HP potion · Repeat for a faster time", "Try the footwork drill"],
-  cityWrits: ["Inspect all four waystones around the Crownford beacon.", "Crownford Drill · +6 guard/magica/focus/vigor", "Learn Crownford Drill"],
-  citySanctuary: ["Relight three sanctuary lamps in Crownford’s church district.", "+8 max HP · Full heal · 34 HP potion", "Light the sanctuary"],
-  crownringTrial: ["Clear one Crownring wave. At the bell, bank your bonus or risk it on another wave.", "4 Crownring kits · +5 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Try Crownring"]
+  cityWrits: ["A guide must know every approach. Inspect four waystones around the Crownford beacon.", "Crownford Drill · +6 guard/magica/focus/vigor", "Learn Crownford Drill"],
+  citySanctuary: ["The storm took our light. Relight three lamps for me in the church district.", "+8 max HP · Full heal · 34 HP potion", "Light the sanctuary"],
+  crownringTrial: ["Clear one Crownring wave for me. When the bell rings, bank your bonus or fight on.", "4 Crownring kits · +5 max HP · +5 guard/magica/focus/vigor · 32 HP potion", "Try Crownring"]
 };
 
 export function briefQuest(quest, locked) {
   if (locked) return "You’ll need a horse first. Visit Rowan at the East Meadow stables.";
+  if (quest.state === "done") return "You’ve already claimed this reward.";
   if (quest.state === "ready") return "That takes care of it. Your reward is ready.";
   if (quest.state === "active" && quest.id !== "crownringTrial") {
     return quest.objective + " · " + quest.progress + " of " + quest.target + " complete.";
@@ -46,12 +47,13 @@ export function briefQuest(quest, locked) {
   return requests[quest.id]?.[0] || quest.body;
 }
 
-export function offerFor(npc, quest, locked) {
+export function offerFor(npc, quest, locked, xp = quest?.rewardXp) {
   if (locked) return "Requires a horse";
-  if (quest?.state === "ready") return "Claim " + quest.rewardXp + " XP";
+  if (quest?.state === "ready") return "Claim " + xp + " XP";
   if (quest && quest.state !== "done") {
     return quest.state === "active" ? quest.title : requests[quest.id]?.[2] || quest.title;
   }
+  if (npc.serviceType === "drill") return "Run Quickstep again";
   if (npc.serviceType === "market") return "Valley Market";
   if (npc.serviceType === "crownring") return "Enter Crownring";
   if (npc.serviceType === "dungeon") return npc.name === "Ilyas" ? "Siltwell Cistern" : "Bellwater Underworks";

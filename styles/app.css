@@ -1918,6 +1918,22 @@ body button:is(#startButton,#resumeButton,#handheldJournalResume,#travelTrial,#c
 #hud .action-dock .locked { background: #081a32cd; border-color: #95a4b1; box-shadow: none; }
 #hud .action-dock :is(.active,.ready) { background: #185764; border-color: #a1f2dc; }
 #hud .action-dock .active { background: #9f3224; border-color: #ffd070; }
+#hud .action-dock .queued, #touchControls .touch-actions .queued {
+  border-color: #ffdf8c;
+  box-shadow: inset 0 0 0 2px #ffce6d;
+  background: #493218ed;
+}
+.action.queued::after, .touch-actions .queued::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  background: #ffda83;
+  transform: rotate(45deg);
+}
+.touch-actions .queued::after { top: 17%; right: 17%; }
 #hud .keybind { font-size: 10px; color: #f5eacc; min-height: 14px; }
 #hud .map-key { font-size: 12px; text-shadow: 0 1px 3px #000,0 0 6px #010b1a; }
 #hud .minimap-canvas { filter: drop-shadow(0 3px 9px #07182c50); }

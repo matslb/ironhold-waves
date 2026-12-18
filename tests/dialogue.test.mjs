@@ -143,6 +143,9 @@ test("Crownring still distinguishes the trial and repeatable arena", () => {
   assert.match(bryn("how to redraw?").text, /beacons/);
   assert.match(bryn("when should I retire?").text, /between waves/);
   assert.equal(ask("Steward Bryn", "trial reward?").matched, "reward");
+  assert.match(ask("Steward Bryn", "What now?", { questState: "active" }).text, /clear one wave/);
+  assert.match(ask("Steward Bryn", "What now?", { questState: "ready" }).text, /claim/i);
+  assert.match(bryn("What now?").text, /Retire between waves/);
 });
 
 test("unrecognized questions offer useful alternatives without persisting or repeating input", () => {
@@ -169,4 +172,89 @@ test("mount referrals and return directions lead to the East Meadow stables", ()
     assert.match(reply.text,/East Meadow/);
     assert.doesNotMatch(reply.text,/homestead/i);
   }
+});
+
+test("local tasks win over shared place names, bells and job titles", () => {
+  for (const [speaker, question, target] of [
+    ["Mira", "Where is the Captain’s Quickstep at Crownring?", "Captain Orrin"],
+    ["Steward Bryn", "Where is the footwork drill?", "Captain Orrin"],
+    ["Noll", "Where are the Crownford bells?", "Watchkeeper Linn"],
+    ["Watchkeeper Linn", "Where are the Mistfen shrine bells?", "Noll"],
+    ["Sella", "Where’s Linn?", "Watchkeeper Linn"],
+    ["Sister Edda", "Who is Orrin?", "Captain Orrin"],
+    ["Kael", "Where is the dungeon in Amber Dunes?", "Ilyas"],
+    ["Ilyas", "Where is the dungeon near Crownford?", "Bellwater Scout"],
+    ["Mira", "Can I buy a horse?", "Rowan"]
+  ]) assert.equal(ask(speaker, question).targetNpc, target, question);
+  assert.match(ask("Ilyas", "Where is the dungeon in Dragonspine?").text, /Rimehorn/);
+  assert.match(ask("Watchkeeper Linn", "Which bells do I ring?").text, /north gate.*garden.*keep/i);
+  assert.match(ask("Mira", "Where can I get a drake?").text, /red pennant.*Frostspire Pass/);
+  assert.match(ask("Sella", "How do I unlock the Silver Stag?").text, /on foot.*three trails/i);
+  assert.match(ask("Rowan", "Where can I get a Starwhale?").text, /Moonwake.*20 stars in one flight/);
+  assert.equal(ask("Ira", "How do I fly?").targetNpc, "Brunna");
+});
+
+test("quest payments use the right giver's live reward, separate from spending and arena risk", () => {
+  const reward = "84 XP · 15 crowns · Health boon";
+  for (const npcName of ["Mira", "Quartermaster Pell", "Steward Bryn"]) {
+    const reply = ask(npcName, "How many crowns do I get for this quest?", { reward, locked: npcName === "Quartermaster Pell" });
+    assert.ok(reply.text.includes(reward), reply.text);
+  }
+  assert.match(ask("Mira", "Where can I spend crowns?").text, /Valley Market/);
+  assert.ok(ask("Steward Bryn", "How much XP for the trial?", { reward }).text.includes(reward));
+  assert.match(ask("Steward Bryn", "How do I bank my bonus XP?").text, /Retire/);
+  const jobs = [{ name: "Kael", state: "active", reward: "96 XP · 15 crowns · Guard", progress: "Defeat dragons 1/2" }];
+  const reply = ask("Mira", "What’s the reward for killing dragons?", { reward, jobs });
+  assert.equal(reply.targetNpc, "Kael");
+  assert.ok(reply.text.includes(jobs[0].reward));
+  assert.ok(ask("Mira", "How much does Kael pay?", { jobs }).text.includes(jobs[0].reward));
+  assert.match(ask("Mira", "How many dragons left?", { jobs }).text, /1\/2/);
+});
+
+test("referrals respect locked, ready, surveyed and finished work", () => {
+  const jobs = [
+    { name: "Quartermaster Pell", state: "available", locked: true },
+    { name: "Rowan", state: "ready", reward: "90 XP · Horse" },
+    { name: "Sella", state: "available", surveyed: true },
+    { name: "Torren", state: "done" }
+  ];
+  const tack = ask("Mira", "Who can fit tack?", { jobs });
+  assert.equal(tack.targetNpc, "Rowan");
+  assert.match(tack.text, /has your reward/);
+  assert.doesNotMatch(tack.text, /gather/i);
+  const next = ask("Nessa", "What can I earn?", { jobs, employer: "Rowan" });
+  assert.equal(next.targetNpc, "Rowan");
+  assert.ok(next.text.includes(jobs[1].reward));
+  assert.equal(ask("Nessa", "What can I earn?", { employer: null }).matched, "finished");
+  assert.match(ask("Mira", "Who has road kits?", { jobs }).text, /already collected/);
+  assert.match(ask("Mira", "Who else has work?", { jobs, employer: "Sella" }).text, /accept.*claim/i);
+  const mapped = ask("Sella", "How many settlements left?", { questState: "available", surveyed: true, progress: "Visit settlements 3/3" });
+  assert.match(mapped.text, /3\/3.*accept.*claim/i);
+});
+
+test("Orrin can explain his replay service after the one-time prize is claimed", () => {
+  const context = { npcName: "Captain Orrin", questState: "done", serviceType: "drill", serviceName: "Run Quickstep again" };
+  const questions = ["Who are you?", "What now?", "Where is the drill?", "How do I practise?"];
+  for (const query of questions) {
+    const reply = respondToPlayerInput(query, context);
+    assert.equal(reply.usedFallback, false);
+    assert.match(reply.text, /Quickstep again.*gold mark.*first run/);
+    assert.doesNotMatch(reply.text, /null|undefined/);
+  }
+  assert.ok(suggestedTopicsFor(context).some(topic => /Quickstep again/.test(topic.query)));
+});
+
+test("active replies give the remaining count and the current drake trial, including referrals", () => {
+  const task = { questState: "active", progress: "Gather greenfire 4/6", remaining: 2, reminder: "Check the lakeshore." };
+  assert.match(ask("Mira", "How many left?", task).text, /4\/6.*2 left.*lakeshore/);
+  const trial = drakeTrials[1].line;
+  const jobs = [{name: "Brunna", state: "active", reminder: trial, progress: "1/5 trials complete"}];
+  const hint = ask("Kael", "Where do I get a dragon ember?", { jobs });
+  assert.equal(hint.targetNpc, "Brunna");
+  assert.ok(hint.text.includes(trial));
+  assert.match(ask("Kael", "How many trials left for Brunna?", { jobs }).text, /1\/5 trials/);
+  assert.equal(ask("Kael", "Where is Brunna?", { jobs }).matched, "person");
+  const egg = ask("Brunna", "How many eggs?", {questState:"active",trial});
+  assert.match(egg.text, /one egg/i);
+  assert.ok(egg.text.includes(trial));
 });
