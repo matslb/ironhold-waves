@@ -83,6 +83,20 @@ canvas {
   text-transform: uppercase;
 }
 
+.crown-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font: 700 13px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #ffe19b;
+}
+.crown-count svg { width: 18px; height: 18px; }
+#crownCoin circle { fill: #cb8425; stroke: #ffdf88; stroke-width: 1.6; }
+#crownCoin path { fill: #fff0ac; stroke: #66422c; stroke-width: 1; }
+#hudPurse { margin-left: auto; font-size: 12px; }
+
 .wave-pill {
   flex: 0 0 auto;
   min-width: 76px;

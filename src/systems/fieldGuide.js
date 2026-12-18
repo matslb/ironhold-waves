@@ -87,7 +87,7 @@ function renderHero(body, page, progress, touch, pad) {
     list.append(entry);
   }
   const gear = disclosure("Gear & perks", equipmentDefs[weaponId].name, gearIcon);
-  gear.append(el("p", "", "Buy weapons in the Market or earn them from quests and chests. Swap gear free in Journal → Loadout."));
+  gear.append(el("p", "", "Buy weapons from merchants or earn them from quests and chests. Swap gear free in Journal → Loadout."));
   for (const id of [...kits, ...(progress.apparel || [])]) {
     const def = equipmentDefs[id] || apparelDefs[id];
     const line = el("p");
@@ -192,7 +192,8 @@ function renderWorld(body, rewards, touch, pad) {
     ["Crownring", "Choose a sigil. Bank bonuses at the bell.", actionIcons.stormcrown,
       "Keep your last two sigils. A clear saves base XP. Take no damage for +10 XP or risk Blood oath for a bigger bonus against faster foes.",
       "Retire at a bell to keep bonuses. " + yieldKey + " to leave mid-wave and forfeit them. In co-op the host chooses sigils."],
-    ["Valley Market", "Spend crowns in your journal.", actionIcons.slash,
+    ["Merchants", "Look for a gold shop sign.", actionIcons.slash,
+      "Visit Pippa in Crownford or Quartermaster Pell in Crownring. Choose Map → Merchants to track either one, then speak to them and choose Trade.",
       "Walk or ride near fallen enemies to collect your crowns. Allies who helped get their own drops.",
       "Quests and trials pay directly. Complete treasure sets at beacons and in dungeon side halls for extra crowns.",
       "Call the Giltwing Moth in Familiars and follow its golden glow. Only your moth reveals your hidden caches. Each player can collect the full set.",

@@ -74,7 +74,7 @@ export const loreBible = {
     { id: "bellwater", tags: ["city", "dungeon", "underworks"], text: "Walk northeast from Crownford into Bellwater Underworks. Defeat the guardians and claim the altar to find Siltwell." },
     { id: "brewing", tags: ["herbalism", "medicine", "potions"], text: "Bring valley herbs to a healer or a potion bench near a village well. Three brew a field potion for 32 HP. Seven restore full health." },
     { id: "beacons", tags: ["travel", "beacons"], text: "Discover Goldsail Mill near home. Travel solo from home, town or a beacon to one you’ve found. Dismount and get clear of danger first." },
-    { id: "market", tags: ["crowns", "market", "treasure"], text: "Walk near fallen foes to collect crowns. Visit Pippa under the striped awnings in Crownford or open the Valley Market in your journal. Treasure sets at beacons and in dungeons pay a bonus." },
+    { id: "market", tags: ["crowns", "market", "treasure"], text: "Walk near fallen foes to collect crowns. For Valley Market goods, find Pippa in Crownford or Quartermaster Pell in Crownring. Look for gold shop signs. Treasure sets at beacons and in dungeons pay a bonus." },
     { id: "mounts", tags: ["mount", "travel", "roads"], text: "A good horse makes the valley small. Riders prove their tack on the posted road waymarks before the Roadwardens trust it." },
     { id: "classes", tags: ["world", "combat"], text: "Knights guard, wizards mend wounds, rangers dodge and sentinels hold the line. Travel together and look after one another." },
     { id: "villages", tags: ["meadow", "settlements", "starter"], text: "Hearth-villages mark themselves by chimney smoke, bells, and well-stones. Mapping them makes every later journey shorter." }
@@ -1118,7 +1118,7 @@ function directions(name, context, wantsReward = false) {
   }
   const service = serviceEntries[name];
   const hint = service === "Crownring" ? "Ask to enter the Crownring."
-    : service ? "Ask about " + service + "." : name === "Pippa" ? "Ask to browse the Valley Market." : errands[questId]?.where;
+    : service ? "Ask about " + service + "." : name === "Pippa" ? "Choose Trade to see her wares." : errands[questId]?.where;
   return answer("lead", "Find " + name + " " + place + "." + (prize || (hint ? " " + hint : "")), name);
 }
 
@@ -1224,7 +1224,7 @@ function selectCanonResponse(input, context, packet) {
   if (/\b(fly|flying|flight|hidden mountains)\b/.test(query)) {
     return answer("mounts", "Ride a Skyhatched Drake or Starwhale and climb above the clouds. Brunna tends drakes at Frostspire Pass. The Starwhale waits at Moonwake Observatory.", name === "Brunna" ? null : "Brunna");
   }
-  if (/\b(market|treasure|shop|outfits?|mount armor|barding)\b/.test(query)
+  if (/\b(markets?|treasure|shops?|merchants?|traders?|vendors?|where (can i |to )?trade|outfits?|mount armor|barding)\b/.test(query)
       || (/\bcrowns?\b/.test(query) && !reward)) {
     return answer(name === "Quartermaster Pell" || name === "Pippa" ? "service" : "lore:market", fact("market"));
   }
@@ -1276,7 +1276,7 @@ function selectCanonResponse(input, context, packet) {
   if (job && status) return taskReply(context, task, true);
   if (subject || task?.topic.test(query)) return taskReply(context, task, false);
   if (/\b(mounts?|ride|riding)\b/.test(query)) return name === "Rowan" ? taskReply(context, task, false) : directions("Rowan", context);
-  if (/\bbuy\b/.test(query)) return answer("lore:market", fact("market"));
+  if (/\b(buy|trade)\b/.test(query)) return answer(context.serviceType === "market" ? "service" : "lore:market", fact("market"));
   if (/\b(dangers?|dangerous|safe|threats?|enemies|monsters?|watch out)\b/.test(query)) {
     return answer("bark:warning", ambientLineFor({ npcName: name, biome, mood: "warning" }));
   }

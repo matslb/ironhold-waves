@@ -13,15 +13,16 @@ import { setupSaveMenu } from "./systems/saveMenu.js";
 import { firebaseSession } from "./systems/firebaseSession.js";
 import { createRoomConnection } from "./systems/roomConnection.js";
 import { isAcquiredQuest, heardOffer, knownQuests, canTrackQuest, knownPlaces, readLeads, learnPlace } from "./systems/journal.js";
-import { renderQuests, renderContacts, renderPlaces } from "./systems/journalPages.js";
-import { drawJournalMap, journalMapPin } from "./systems/journalMap.js";
+import { renderQuests, renderContacts, renderPlaces, renderMerchants } from "./systems/journalPages.js";
+import { merchantsByDistance } from "./systems/merchantMap.js";
+import { drawJournalMap, journalMapPin, journalMerchantAt } from "./systems/journalMap.js";
 import { createFieldGuide, guideSkills } from "./systems/fieldGuide.js";
 import { familiars, familiarId, selectedFamiliar, claimBond, assistTarget, seekGold } from "./systems/familiars.js";
 import { createFamiliar, followHero } from "./systems/familiarArt.js";
 import { heroBoons, renderJournalGear, updateJournalVitals, updateJournalEffects } from "./systems/journalGear.js";
-import { readPurse, marketApparel, marketState, tradeItem, barding, questPay, vaultPay, altarPay, huntPay,
+import { readPurse, marketApparel, marketState, tradeItem, equipOwnedStyle, barding, questPay, vaultPay, altarPay, huntPay,
   wavePay, hoards, collectHoard, credit } from "./systems/market.js";
-import { createMarketView } from "./systems/marketView.js";
+import { createMarketView, marketIcon } from "./systems/marketView.js";
 import { buildMarketWeapon } from "./systems/marketWeapons.js";
 import { kitColors } from "./content/marketKits.js";
 import { resolveKitStrike, tickKitStatus } from "./systems/kitCombat.js";
@@ -7825,7 +7826,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (npc) {
       setPromptText(talkKey, padLabels?.X || "E");
       const quest = npc.questId && getQuest(npc.questId);
-      const prompt = quest?.state === "ready" ? "Claim reward"
+      const prompt = npc.serviceType === "market" ? "Merchant"
+        : quest?.state === "ready" ? "Claim reward"
         : quest?.state === "available" && questPrerequisiteMet(quest) ? "New quest"
         : quest?.state === "active" ? "Quest progress"
         : npcServiceType(npc) ? "Visit" : "Talk";
@@ -7920,6 +7922,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function closeQuestDialog(restorePointer = true) {
+    closeMarket(false);
     questChoice = null;
     dialogueVoice.stop();
     const wasOpen = !questDialog.hidden;
@@ -8024,8 +8027,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const job = getQuest(target.questId);
     if (!direct && job?.state === "active" && job.id !== "crownringTrial") return objectiveRow(job);
     const here = inTalkingRange(target);
-    const title = here ? "Talk to " + name : direct ? "Track " + name : localOffer(target);
-    const detail = here || direct ? localOffer(target) : "Track " + name;
+    const title = here ? "Talk to " + name : direct || target.serviceType === "market" ? "Track " + name : localOffer(target);
+    const detail = target.serviceType === "market" ? "Merchant · " + target.marketTown
+      : here || direct ? localOffer(target) : "Track " + name;
     const place = !here && target.questId === "horse" ? " · East Meadow" : "";
     return {
       id: "person", title,
@@ -8213,6 +8217,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
             rows.push(objectiveRow(task));
           }
           rows.push(personRow(response.targetNpc, true));
+        }
+        if (response.matched === "lore:market") {
+          for (const seller of merchantsByDistance(game.npcs, player.position)) rows.push(personRow(seller.name, true));
         }
         if (response.matched === "finished") {
           rows.push(personRow("Steward Bryn", true), personRow("Ilyas", true), personRow("Bellwater Scout", true));
@@ -8433,7 +8440,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function npcServiceType(npc) {
-    if (npc?.name === "Quartermaster Pell" || npc?.serviceType === "market") return "market";
+    if (npc?.serviceType === "market") return "market";
     if (npc?.questId === "quickstep" && getQuest("quickstep")?.state === "done") return "drill";
     if (npcOffersCrownringService(npc)) {
       return "crownring";
@@ -8453,7 +8460,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function serviceButtonLabel(serviceType, npc = game.dialogNpc) {
-    if (serviceType === "market") return "Valley Market";
+    if (serviceType === "market") return "Trade";
     if (serviceType === "drill") return "Run Quickstep again";
     if (serviceType === "dungeon") {
       return "Mark " + dungeonDefinition(npc.dungeonId).shortName;
@@ -8469,12 +8476,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       showBanner("Quickstep · Cross the gold mark to start", 2);
       return true;
     }
-    if (serviceType === "market") {
-      closeQuestDialog(false);
-      openHandheldJournal();
-      openMarket();
-      return true;
-    }
+    if (serviceType === "market") return openMarket(game.dialogNpc);
     if (serviceType === "dungeon") {
       const def = dungeonDefinition(game.dialogNpc.dungeonId);
       followRoad(dungeonRecoveryPosition(def.id),def.name);
@@ -8506,14 +8508,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const view = conversationOptions(npc, quest, service);
     view.touch = handheldMode && !padLabels;
     view.name = npc.name;
-    view.role = profile.role;
+    view.role = service === "market" ? "Merchant · " + npc.marketTown : profile.role;
     view.submenu = !!page;
     view.asking = page === "ask";
     view.hint = conversationHint();
     if (!page) {
       view.nearby = nearbyInteraction(npc);
       if (job || notice) {
-        view.state = locked ? "Requires horse" : ({ available: "New quest", active: "In progress", ready: "Complete", done: "Claimed" })[quest.state];
+        view.state = locked ? (service === "market" ? "Quest requires horse" : "Requires horse") : ({ available: "New quest", active: "In progress", ready: "Complete", done: "Claimed" })[quest.state];
         if (quest.state === "active") {
           const count = objectiveProgress(quest) + " / " + quest.target;
           view.state = quest.id === "skyDrake" ? "Trials " + count : count;
@@ -8560,7 +8562,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     questServiceButton.textContent = service && (service === "crownring" && online.role
       ? serviceButtonLabel(service, npc).replace(/^Enter /, "Start ") + " for party"
       : serviceButtonLabel(service, npc));
-    view.focus = [questClaimButton, questAcceptButton, questTrackButton, questServiceButton].find(button => !button.hidden);
+    questServiceButton.classList.toggle("trade", service === "market");
+    if (service === "market") questServiceButton.prepend(marketIcon("shop"));
+    view.focus = service === "market" && !questServiceButton.hidden && (route?.person === npc.name || locked || response?.matched === "service")
+      ? questServiceButton : [questClaimButton, questAcceptButton, questTrackButton, questServiceButton].find(button => !button.hidden);
     conversation.render(view);
     const voice = npc.name + "|" + view.line;
     if (game.dialogVoiceKey !== voice) {
@@ -9038,6 +9043,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function preferNearbyMap() {
     if (!waypoint || horizontalDistanceSq(player.position, waypoint) < 50**2) return true;
     const {origin, atlas} = game.exploration;
+    if (route?.person && resident(route.person)?.serviceType === "market") return false;
     // A distant quest in fog gives a bearing, not a blank, zoomed-out map.
     return !route?.point && !atlas?.known(waypoint.x - origin.x, waypoint.z - origin.z);
   }
@@ -9045,12 +9051,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function drawAtlas() {
     const world = game.exploration;
     if (handheldJournal.hidden || atlasPanel.hidden || localPlayerInSharedActivity()) return;
-    const contacts = progression.exploration.contacts.map(resident).filter(Boolean)
+    const contacts = progression.exploration.contacts.map(resident).filter(npc => npc && npc.serviceType !== "market")
       .map(npc => ({ name:npc.name, point:npc.group.position }));
     const allies = [...online.remotePlayers.values()].filter(p => p.playing && p.group).map(p => p.group.position);
     drawJournalMap(journalMap, {
       world, player:currentCave()?.entry || player.position, yaw:game.cameraYaw, waypoint, route, nearby:nearbyMap,
-      allies, contacts, stamps:progression.exploration.ledger.stamps
+      allies, contacts, merchants:merchantsByDistance(game.npcs, player.position), stamps:progression.exploration.ledger.stamps
     });
     mapScale.textContent = nearbyMap ? "View valley" : "Zoom in";
     mapScale.setAttribute("aria-label", nearbyMap ? "Show the entire valley" : "Show the area around you");
@@ -9058,14 +9064,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     document.getElementById("surveyReadout").textContent = nearbyMap ? "Nearby" : charted + "% charted";
   }
 
+  document.querySelector("#merchantBook summary").prepend(marketIcon("shop"));
   const marketRoot = document.getElementById("valleyMarket");
-  const marketButton = document.getElementById("marketButton");
+  let tradingWith = null, tradeAvailability;
   const purseBalance = document.getElementById("purseBalance");
+  const crownAmount = document.getElementById("crownAmount");
+  const crownUnit = document.getElementById("crownUnit");
+  let displayedCrowns;
+  function updateCrownBalance() {
+    const balance = progression.exploration.purse.balance;
+    if (displayedCrowns === balance) return;
+    displayedCrowns = balance;
+    crownAmount.textContent = balance.toLocaleString("en-US");
+    crownUnit.textContent = balance === 1 ? " crown" : " crowns";
+    crownUnit.classList.toggle("compact", balance >= 10000);
+    purseBalance.textContent = crownAmount.textContent + crownUnit.textContent;
+  }
+
   const crownGain = document.getElementById("crownGain");
   let gainTimer;
   function announceCrowns(amount, label = "") {
     if (!amount) return;
-    purseBalance.textContent = progression.exploration.purse.balance;
+    updateCrownBalance();
     crownGain.textContent = (label ? label + "  ·  " : "") + "+" + amount + (amount === 1 ? " crown" : " crowns");
     crownGain.hidden = false;
     clearTimeout(gainTimer);
@@ -9101,20 +9121,47 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return {character:player.character,mountId:currentMountId(),skin,coat,armor,apparel:getCharacterProgress().equipment.apparel};
     }
   });
-  function closeMarket() {
+  function canTradeWith(npc) {
+    return game.state === "playing" && game.mode === "exploration" && player.health > 0
+      && questDialog.open && !questChoice && npc?.serviceType === "market"
+      && npc === game.dialogNpc && game.npcs.includes(npc) && !localPlayerInSharedActivity() && inTalkingRange(npc);
+  }
+
+  function openMarket(npc) {
+    if (marketRoot.open || !canTradeWith(npc)) return false;
+    tradingWith = npc;
+    tradeAvailability = gearAvailability();
+    dialogueVoice.stop();
+    playSfx("ui", .8);
+    market.open(currentMarket(), npc.name);
+    return true;
+  }
+
+  function closeMarket(restoreFocus = true) {
+    tradingWith = null;
     if (!marketRoot.open) return;
     market.close();
     marketPreview.close();
-    showJournalGear();
-    const link = marketOrigin && heroPage?.querySelector('[data-market="' + marketOrigin + '"]');
-    (link || marketButton).focus({preventScroll:true});
-    marketOrigin = null;
+    if (restoreFocus && questDialog.open) questServiceButton.focus({preventScroll:true});
+  }
+
+  function applyStyle(item, purse) {
+    if (item.category === "Outfits") {
+      player.motion.wearSkin(purse.skin);
+    } else {
+      const horse = game.exploration.horse;
+      if (horse) {
+        horse.dress(purse.coat,purse.armor);
+        horse.coatId = purse.coat;
+        horse.armorId = purse.armor;
+      }
+    }
   }
 
   const market = createMarketView({
     root:marketRoot, preview:previewCanvas, select:marketPreview.select, close:closeMarket,
     trade(id) {
-      if (game.state !== "paused" || !marketRoot.open || player.health <= 0) return;
+      if (!marketRoot.open || !canTradeWith(tradingWith)) return;
       const purse = progression.exploration.purse;
       const item = tradeItem(purse,id,shoppingContext());
       if (!item) return market.refresh(currentMarket());
@@ -9128,33 +9175,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         getCharacterProgress().equipment.apparel = id;
         applyProgressionStats();
-      } else if (item.category === "Outfits") {
-        player.motion.wearSkin(purse.skin);
       } else {
-        const horse = game.exploration.horse;
-        if (horse) {
-          horse.dress(purse.coat,purse.armor);
-          horse.coatId = purse.coat;
-          horse.armorId = purse.armor;
-        }
+        applyStyle(item, purse);
       }
       saveProgress();
       playSfx(item.owned ? "equip" : "crowns",.98);
       sendOnlineMessage({kind:"state",state:serializePlayerState()});
       updateHud();
-      purseBalance.textContent = purse.balance;
       market.refresh(currentMarket(item.owned ? "Equipped" : "Bought & equipped"));
     }
   });
-
-  let marketOrigin;
-  function openMarket(category) {
-    if (game.state !== "paused" || handheldJournal.hidden) return;
-    playSfx("ui",.8);
-    marketOrigin = category;
-    market.open(currentMarket(), category);
-  }
-  marketButton.addEventListener("click", () => openMarket());
 
   let journalAvailability, journalXp, journalEffectsKey, journalUpdateIn = 0;
   function gearAvailability() {
@@ -9164,7 +9194,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   // Room combat continues behind the journal. Refresh counters in place.
   // Only a new level or a change to swap restrictions needs new controls.
   function updateRoomJournal(dt) {
-    if (handheldJournal.hidden || marketRoot.open) return;
+    if (handheldJournal.hidden) return;
     journalUpdateIn -= dt;
     if (journalUpdateIn > 0) return;
     journalUpdateIn = .2;
@@ -9198,7 +9228,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function showJournalGear() {
-    if (handheldJournal.hidden || !heroPage || marketRoot.open) return;
+    if (handheldJournal.hidden || !heroPage) return;
     const root = heroPage;
     journalAvailability = gearAvailability();
     journalEffectsKey = null;
@@ -9208,7 +9238,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const apparel = unlockedApparel.map(id => ({ id, ...apparelDefs[id], marketIcon:apparelDefs[id].price || apparelDefs[id].cloth ? id : "" }));
     const save = progression.exploration;
     const stock = currentMarket().items;
-    const finery = stock.filter(item => ["Armor","Coats"].includes(item.category) && item.equipped)
+    const finery = stock.filter(item => ["Armor","Coats"].includes(item.category) && item.owned)
       .map(item => ({...item, marketIcon:item.category}));
     const outfits = stock.filter(item => item.category === "Outfits" && item.owned)
       .map(item => ({...item,marketIcon:item.price ? item.id : "Outfits"}));
@@ -9265,7 +9295,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       active:effects.filter(entry => entry.group === "active"),
       bonuses:effects.filter(entry => entry.group === "gear"),
       boons:effects.filter(entry => entry.group === "boon"),
-      browse:openMarket,
       preview(id, category) {
         marketPreview.select({id:category === "Coats" ? save.purse.coat || "saddle" : id, category});
         return previewCanvas;
@@ -9287,8 +9316,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       apparel, worn: equipment.apparel,
       outfits, outfit:save.purse.skin || "plain",
       dress(id) {
-        if (!outfits.some(o=>o.id===id) || !tradeItem(save.purse,id,shoppingContext())) return;
-        player.motion.wearSkin(save.purse.skin);
+        const item = equipOwnedStyle(save.purse, id, shoppingContext());
+        if (!item) return;
+        applyStyle(item, save.purse);
         saveProgress();
         playSfx("equip");
         sendOnlineMessage({kind:"state",state:serializePlayerState()});
@@ -9361,6 +9391,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const tracking = route?.questId && route.questId === save.trackedQuest;
     clear.textContent = running ? "End race" : tracking ? "Untrack" : "Clear";
     drawAtlas();
+    const merchants = merchantsByDistance(game.npcs, player.position);
+    renderMerchants({ merchants, player:player.position, route, select:chooseRoute });
     const contacts = save.contacts.map(resident).filter(Boolean);
     const places = knownPlaces(world, save, windTrails, contacts);
     const stops = settlementRoutes();
@@ -9373,6 +9405,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const guide = !getQuest("villages")?.heard && !completed.length ? "Sella" : null;
     renderQuests({quests, completed, guide, route, trackedId, select:chooseRoute, xp:fieldXp});
     renderContacts({contacts, player:player.position, offer:npc => {
+      if (npc.serviceType === "market") return "Merchant · " + npc.marketTown;
       const job = getQuest(npc.questId);
       return job && !job.heard ? villagerLeads[npc.name].role : localOffer(npc);
     }, route, select:chooseRoute});
@@ -10033,7 +10066,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const playerPoint = project(player.position);
     if (waypoint && !site && !cave) drawWaypoint(ctx, project, playerPoint, compact);
     ctx.restore();
-    minimap.refresh(playerPoint, game.cameraYaw, local, compact);
+    const shops = [];
+    if (local && !site && !cave && !game.exploration.sky?.air) {
+      for (const npc of game.npcs) {
+        if (npc.serviceType !== "market") continue;
+        shops.push({ ...project(npc.group.position), tracked:route?.person === npc.name });
+      }
+    }
+    minimap.refresh(playerPoint, game.cameraYaw, local, compact, shops);
   }
 
   function setupExplorationQuests() {
@@ -10382,6 +10422,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const keeper = createFriendlyNpc(ford.x-21,ford.z+4,random,2.4,"Watchkeeper Linn","watchBells","city");
     const seller = createFriendlyNpc(ford.x-9,ford.z+16,random,1.8,"Pippa",null,"city");
     seller.serviceType = "market";
+    seller.marketTown = "Crownford";
     const captain = createFriendlyNpc(ring.x+10.7,ring.z-19.6,random,1.6,"Captain Orrin","quickstep","city");
     // Walk between the stalls, inspect the bell and pace the training
     // lane. Stops use the same world-space clearance as ordinary walkers.
@@ -10997,7 +11038,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     steward.questMarker.visible = true;
     game.npcs.push(steward);
     game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x - 19, game.exploration.origin.z + z + 8.5, random, 7.5, "Physicker Maud", null, "city"));
-    game.npcs.push(createFriendlyNpc(game.exploration.origin.x + x - 16.4, game.exploration.origin.z + z - 7.2, random, 7.5, "Quartermaster Pell", ROADWARDEN_TACK_QUEST_ID, "city"));
+    const quartermaster = createFriendlyNpc(game.exploration.origin.x + x - 16.4, game.exploration.origin.z + z - 7.2, random, 7.5, "Quartermaster Pell", ROADWARDEN_TACK_QUEST_ID, "city");
+    quartermaster.serviceType = "market";
+    quartermaster.marketTown = "Crownring";
+    game.npcs.push(quartermaster);
   }
 
   function isExplorationBlocked(localX, localZ) {
@@ -13279,6 +13323,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function returnToLanding(message = "") {
+    if (questDialog.open) closeQuestDialog(false);
     saveProgress();
     finishPassage();
     game.state = "menu";
@@ -19624,7 +19669,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       if (npc.group.visible && npc.questMarker?.visible) {
         const tracked = tracksNpc(npc);
         const quest = npc.questId && getQuest(npc.questId);
-        const state = quest && quest.state !== "done" ? quest.state : "service";
+        const state = quest && quest.state !== "done" && questPrerequisiteMet(quest) ? quest.state : "service";
         valleyFolk.updateSign(npc, state, tracked, camera, sceneryTime, playerDistanceSq);
       }
       npc.healCooldown = Math.max(0, npc.healCooldown - dt);
@@ -20970,6 +21015,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateHud() {
+    updateCrownBalance();
+    // In rooms the world keeps moving during a conversation.
+    if (marketRoot.open && !canTradeWith(tradingWith)) closeQuestDialog(false);
+    if (marketRoot.open && tradeAvailability !== gearAvailability()) {
+      tradeAvailability = gearAvailability();
+      market.refresh(currentMarket());
+    }
     const mode = online.combatRules[0];
     roomCombatHud.hidden = !online.connected || mode === "coop";
     if (!roomCombatHud.hidden) {
@@ -21599,7 +21651,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateJournalLevel();
     handheldJournal.hidden = false;
     playSfx("page");
-    purseBalance.textContent = progression.exploration.purse.balance;
     startCard.hidden = true;
     nearbyMap = preferNearbyMap();
     heroPage = null;
@@ -21621,7 +21672,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function closeHandheldJournal() {
-    closeMarket();
     if (handheldJournal.hidden) return;
     if (gearBook.contains(previewCanvas)) marketPreview.close();
     heroPage = null;
@@ -21682,7 +21732,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function placeMapPin(u, v) {
     if (handheldJournal.hidden || localPlayerInSharedActivity() || game.exploration.windRun) return false;
-    const point = journalMapPin(u, v, game.exploration, player.position, nearbyMap);
+    const from = currentCave()?.entry || player.position;
+    const seller = journalMerchantAt(u, v, game.exploration, from, nearbyMap, merchantsByDistance(game.npcs, from));
+    if (seller) {
+      chooseRoute({ person:seller.name });
+      return true;
+    }
+    const point = journalMapPin(u, v, game.exploration, from, nearbyMap);
     if (point) chooseRoute({ point, label: "Map marker" });
     return !!point;
   }
@@ -21694,6 +21750,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const keyboard = document.getElementById("padKeyboard");
     function screen() {
       if (keyboard.open) return keyboard;
+      if (marketRoot.open) return marketRoot;
       const modal = dialogs.find(dialog => dialog.open);
       if (modal) return modal;
       if (!helpPanel.hidden) return helpPanel;

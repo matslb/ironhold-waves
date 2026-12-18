@@ -150,7 +150,7 @@ export function createGamepadMenu({ back, journal, placePin, rotate, station }) 
       return;
     }
     const mode = root.dataset.phase || root.dataset.mode;
-    const returning = last === editor || (last?.id === "valleyMarket" && root.id === "handheldJournal");
+    const returning = last === editor || (last?.id === "valleyMarket" && root.id === "questDialog");
     const changed = last !== root || phase !== mode;
     if (changed) {
       last = root;

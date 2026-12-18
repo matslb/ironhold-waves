@@ -110,6 +110,10 @@
       <section class="status panel" id="statusPanel" aria-label="Knight status">
         <div class="title-row">
           <div class="mark"><span class="crest"></span><span id="classLabel">Knight</span><span id="handheldLevel">Lv 1</span></div>
+          <span class="crown-count" id="hudPurse">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><g id="crownCoin"><circle cx="12" cy="12" r="10"/><path d="M6 9l3.5 2 2.5-5 2.5 5L18 9l-2 7H8z"/></g></svg>
+            <span id="hudCrowns"><span id="crownAmount">0</span><span id="crownUnit"> crowns</span></span>
+          </span>
           <div class="wave-pill" id="waveLabel">Wave 1</div>
         </div>
         <div class="meter-group">
@@ -644,10 +648,10 @@
         <h2>Field Journal</h2>
         <span class="journal-turns"><b data-pad="LT"></b> / <b data-pad="RT"></b> Pages</span>
         <div class="journal-xp"><strong id="journalLevel"></strong><span id="handheldProgress"></span><i><b id="journalFill"></b></i></div>
-        <button type="button" id="marketButton" class="secondary">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M6 9l3.5 2 2.5-5 2.5 5L18 9l-2 7H8z"/></svg>
-          <span id="purseBalance">0</span> Market
-        </button>
+        <span class="crown-count" id="journalPurse">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#crownCoin"/></svg>
+          <span id="purseBalance">0 crowns</span>
+        </span>
         <button id="handheldJournalBack" class="secondary" type="button">Menu</button>
         <button id="handheldJournalResume" type="button">Resume <span aria-hidden="true">▶</span></button>
       </header>
@@ -678,8 +682,8 @@
             <button class="secondary" type="button" id="mapScale"></button>
           </div>
           <div id="journalCompass">
-            <span id="mapInstruction">Tap the map to place a marker</span>
-            <canvas width="880" height="880" id="journalMap" tabindex="-1" aria-label="Map of the surveyed valley. Select a point to place a marker."></canvas>
+            <span id="mapInstruction">Tap a shop to track it or place a pin</span>
+            <canvas width="880" height="880" id="journalMap" tabindex="-1" aria-label="Map of the valley. Select a shop to track a merchant or select a point to place a marker."></canvas>
             <span id="padMarker" hidden></span>
             <span class="pad-pin"><b data-pad="A"></b> Place marker</span>
             <span class="pad-aim">Left stick Aim · <b data-pad="A"></b> Mark · <b data-pad="B"></b> Cancel</span>
@@ -698,6 +702,10 @@
               <details id="completedBook" hidden><summary></summary><div id="completedList"></div></details>
             </div>
             <div id="placesPage" role="tabpanel" aria-labelledby="placesTab" hidden>
+              <details id="merchantBook">
+                <summary>Merchants <span></span></summary>
+                <div id="merchantRoutes"></div>
+              </details>
               <details id="travelBook"><summary>Fast travel <span></span></summary><p id="travelHint"></p><div id="travelList"></div>
                 <button type="button" id="travelTrial" hidden>Enter Crownring</button>
               </details>

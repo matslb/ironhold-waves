@@ -125,6 +125,17 @@ export function marketState(purse, {character, weapon, level, apparel, hasMount,
   return {balance:purse.balance, items, notice, character, equippedName:held?.name, equippedSummary:held?.summary};
 }
 
+// Changing owned colors or tack is an inventory operation. This path
+// must never debit crowns or unlock stock, even for a stale journal row.
+export function equipOwnedStyle(purse, id, context) {
+  const item = marketState(purse, context).items.find(it => it.id === id);
+  if (!item?.owned || item.equipped || item.blocked) return null;
+  const slot = slots[item.category];
+  if (slot !== "skin" && slot !== "armor" && slot !== "coat") return null;
+  purse[slot] = item.price ? id : "";
+  return item;
+}
+
 // Re-check a selection against the current save. A stale or repeated click
 // can neither spend twice nor equip an unowned item.
 export function tradeItem(purse, id, context) {

@@ -54,7 +54,7 @@ export function offerFor(npc, quest, locked, xp = quest?.rewardXp) {
     return quest.state === "active" ? quest.title : requests[quest.id]?.[2] || quest.title;
   }
   if (npc.serviceType === "drill") return "Run Quickstep again";
-  if (npc.serviceType === "market") return "Valley Market";
+  if (npc.serviceType === "market") return "Merchant · " + npc.marketTown;
   if (npc.serviceType === "crownring") return "Enter Crownring";
   if (npc.serviceType === "dungeon") return npc.name === "Ilyas" ? "Siltwell Cistern" : "Bellwater Underworks";
   return villagerLeads[npc.name]?.role || "Villager";

@@ -88,7 +88,8 @@ export function createMarketView({ root, preview, select, trade, close }) {
   const exit = button("market-exit", close);
   exit.setAttribute("aria-label", "Close market");
   exit.append(icon("close"));
-  head.append(icon("shop"), node("h2", "market-title", "Valley Market"), purse, exit);
+  const title = node("h2", "market-title");
+  head.append(icon("shop"), title, purse, exit);
 
   const stage = node("div", "market-stage");
   preview.setAttribute("role", "img");
@@ -199,7 +200,9 @@ export function createMarketView({ root, preview, select, trade, close }) {
   });
 
   return {
-    open(next, category) {
+    open(next, merchant) {
+      title.textContent = merchant;
+      root.setAttribute("aria-label", "Trade with " + merchant);
       state = next;
       item = null;
       const categories = [...new Set(state.items.map(entry => entry.category))];
@@ -213,7 +216,7 @@ export function createMarketView({ root, preview, select, trade, close }) {
       root.hidden = false;
       if (!root.open) root.showModal();
       stage.prepend(preview);
-      choose(categories.includes(category) ? category : categories[0]);
+      choose(categories[0]);
       stock.querySelector('[aria-pressed="true"]').focus();
     },
     refresh(next) {

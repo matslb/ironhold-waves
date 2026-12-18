@@ -87,6 +87,16 @@ export function renderQuests({ quests, completed, guide, route, trackedId = rout
   for (const q of completed) line(done, "p", q.title + " · " + q.giver);
 }
 
+export function renderMerchants({ merchants, player, route, select }) {
+  const routes = document.getElementById("merchantRoutes");
+  routes.replaceChildren();
+  for (const { name, town, point } of merchants) {
+    const active = route?.person === name;
+    entry(routes, name, name, town + " · " + travelHint(player, point), "Track", active,
+      () => select(active ? null : { person:name }));
+  }
+}
+
 export function renderContacts({contacts, player, offer, route, select}) {
   const list = document.getElementById("journalContacts");
   list.replaceChildren();

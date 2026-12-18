@@ -36,6 +36,38 @@ const portraits = {
 const regionalTrim = { meadow: red, desert: pine, mountain: cream, swamp: teal, city: gold, briar: amber };
 const styles = { mountain: "fur", desert: "veil", swamp: "hat", briar: "garland", city: "cap" };
 
+function stampShop(stamp) {
+  const plaque = [[-21, 26], [21, 26], [28, 19], [28, -19], [0, -28], [-28, -19], [-28, 19]];
+  stamp(ink, plaque, 0);
+  stamp(gold, plaque.map(([x, y]) => [x * .91, y * .91]), 1);
+  stamp(ink, plaque.map(([x, y]) => [x * .81, y * .81]), 2);
+  // Open counter and a striped, scalloped awning.
+  stamp(gold, [[-16, 5], [-11, 5], [-11, -9], [11, -9], [11, 5], [16, 5], [16, -15], [-16, -15]], 3);
+  for (let i = 0; i < 5; i++) {
+    const x = i * 8 - 20, top = i * 6 - 15;
+    stamp(i % 2 ? amber : cream, [[top, 16], [top + 6, 16], [x + 8, 4],
+      [x + 6, 1], [x + 2, 1], [x, 4]], 4);
+  }
+}
+
+function stampShield(stamp, state, tracked) {
+  const field = tracked || state === "ready" || state === "service" ? 0xffd478 : 0x96f4db;
+  const shield = [[0, 24], [18, 17], [16, -10], [0, -25], [-16, -10], [-18, 17]];
+  stamp(ink, shield, 0);
+  stamp(field, shield.map(([x, y]) => [x * .8, y * .8]), 1);
+  if (state === "ready") {
+    stamp(ink, [[-11, 0], [-7, 4], [-3, -1], [7, 10], [11, 6], [-3, -10]], 2);
+  } else if (state === "service") {
+    stamp(ink, [[-10, -9], [-10, 6], [0, 12], [10, 6], [10, -9], [4, -9], [4, 3], [0, 6], [-4, 3], [-4, -9]], 2);
+  } else if (state === "active") {
+    stamp(ink, [[0, 13], [10, 1], [0, -12], [-10, 1]], 2);
+    stamp(field, [[0, 5], [4, 1], [0, -4], [-4, 1]], 3);
+  } else {
+    stamp(ink, [[-4, 12], [4, 12], [2.5, -3], [-2.5, -3]], 2);
+    stamp(ink, [[0, -5], [4, -9], [0, -13], [-4, -9]], 2);
+  }
+}
+
 export function createValleyFolk(m, { boot, apron, hair, coats }) {
   const workshop = createWoodcraft();
   const fit = createMountFinery(m, workshop);
@@ -48,40 +80,31 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
   // Quests, tracked locations and services have distinct cut-out signs.
   // Each shield is a single billboard. The shapes stay crisp at any scale.
   const signInk = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false });
-  function sign(state, tracked) {
-    return shape("sign/" + state + !!tracked, () => {
+  function sign(state, tracked, market = false) {
+    return shape((market ? "shop/" : "sign/") + state + !!tracked, () => {
       const vertices = [], colors = [];
-      function stamp(hex, points, layer) {
+      const paired = market && state !== "service";
+      const shieldX = paired ? 28 : 0;
+      function stamp(hex, points, layer, offset = shieldX) {
         const color = new THREE.Color(hex);
         const pts = points.map(([x, y]) => new THREE.Vector2(x, y));
         for (const triangle of THREE.ShapeUtils.triangulateShape(pts, [])) {
           for (const i of triangle) {
-            vertices.push(pts[i].x * .01, pts[i].y * .01, layer * .003);
+            vertices.push((pts[i].x + offset) * .01, pts[i].y * .01, layer * .003);
             colors.push(color.r, color.g, color.b);
           }
         }
       }
-      const field = tracked || state === "ready" || state === "service" ? 0xffd478 : 0x96f4db;
-      const shield = [[0, 24], [18, 17], [16, -10], [0, -25], [-16, -10], [-18, 17]];
-      stamp(ink, shield, 0);
-      stamp(field, shield.map(([x, y]) => [x * .8, y * .8]), 1);
+      // Keep the storefront and any quest shield centered in one billboard.
+      if (market) stampShop((hex, points, layer) => stamp(hex, points, layer, paired ? -18 : 0));
       if (tracked) {
         for (const side of [-1, 1]) {
-          stamp(ink, [[side * 28, 15], [side * 15, 8], [side * 14, -8], [side * 25, -1]], 0);
-          stamp(gold, [[side * 25, 11], [side * 16, 6], [side * 15, -4], [side * 23, 1]], 1);
+          const offset = side * (paired ? 28 : market ? 10 : 0);
+          stamp(ink, [[side * 28, 15], [side * 15, 8], [side * 14, -8], [side * 25, -1]], 0, offset);
+          stamp(gold, [[side * 25, 11], [side * 16, 6], [side * 15, -4], [side * 23, 1]], 1, offset);
         }
       }
-      if (state === "ready") {
-        stamp(ink, [[-11, 0], [-7, 4], [-3, -1], [7, 10], [11, 6], [-3, -10]], 2);
-      } else if (state === "service") {
-        stamp(ink, [[-10, -9], [-10, 6], [0, 12], [10, 6], [10, -9], [4, -9], [4, 3], [0, 6], [-4, 3], [-4, -9]], 2);
-      } else if (state === "active") {
-        stamp(ink, [[0, 13], [10, 1], [0, -12], [-10, 1]], 2);
-        stamp(field, [[0, 5], [4, 1], [0, -4], [-4, 1]], 3);
-      } else {
-        stamp(ink, [[-4, 12], [4, 12], [2.5, -3], [-2.5, -3]], 2);
-        stamp(ink, [[0, -5], [4, -9], [0, -13], [-4, -9]], 2);
-      }
+      if (!market || paired) stampShield(stamp, state, tracked);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
@@ -90,10 +113,13 @@ export function createValleyFolk(m, { boot, apron, hair, coats }) {
   }
   function updateSign(npc, state, tracked, camera, time, distanceSq) {
     const marker = npc.questMarker;
-    marker.geometry = sign(state, tracked);
+    const market = npc.serviceType === "market";
+    marker.geometry = sign(state, tracked, market);
     marker.quaternion.copy(npc.group.quaternion).invert().multiply(camera.quaternion);
-    marker.scale.setScalar((tracked ? 1.18 : 1) * THREE.MathUtils.clamp(Math.sqrt(distanceSq) / 15, .83, 1.5));
-    marker.position.y = 2.42 + Math.sin(time * 2.4) * .045;
+    const scale = market ? THREE.MathUtils.clamp(Math.sqrt(distanceSq) / 11, 1, 1.8)
+      : THREE.MathUtils.clamp(Math.sqrt(distanceSq) / 15, .83, 1.5);
+    marker.scale.setScalar((tracked ? 1.18 : 1) * scale);
+    marker.position.y = 2.42 + Math.sin(time * 2.4) * .045 + (market ? .28 * (scale - .83) : 0);
   }
 
   function headgear(frame, hat, style, hairMat, color, trim) {

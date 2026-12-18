@@ -22,7 +22,7 @@ Ironhold is a low-poly, grounded-fantasy valley. Travel, weather, and danger are
 - The **Crownring** stands east of Crownford. Fighters may retire between waves and keep their bonus. The fallen wake in a churchyard outside the walls.
 - The **dunes** northwest of the homestead hold buried cisterns and well-stones; man-sized dune spiders web the water paths shut.
 - **Bellwater Underworks** lies northeast of Crownford. **Siltwell Cistern** lies southeast of Amber Dunes. **Rimehorn Sanctum** lies west of Dragonspine village. Each holds an altar and a sealed cache.
-- **Valley Market** accepts crowns for hero outfits, apparel, mount coats and armor. Visit Pippa in Crownford, Quartermaster Pell at the Crownring gate or open the journal.
+- **Merchants** sell kits, outfits, apparel, mount coats and armor for crowns. Track Pippa in Crownford or Quartermaster Pell in Crownring under Map → Merchants.
 - The **Dragonspine Peaks** rise in ridges and passes; dragons roost on the high shelves.
 - **Mistfen** is a plank-road swamp where pale wisps drift against the wind to lure travelers off the boards. Old shrine bells glow in its sunken pools.
 - Travelers fight as knights, wizards, rangers or sentinels. A good **horse** makes the valley small.

@@ -64,6 +64,8 @@ function sheet(t, id) {
       setAttribute(key, value) { this[key] = value; },
       removeAttribute(key) { delete this[key]; },
       addEventListener(key, handler) { this[key] = handler; },
+      focus() { document.activeElement = this; },
+      scrollIntoView() { this.scrolled = true; },
       querySelectorAll(selector) {
         const all = this.children.flatMap(child => [child,...child.querySelectorAll(selector)]);
         return all.filter(child => child.tag === selector || "." + child.className === selector);
@@ -82,14 +84,15 @@ function knight() {
   const skills = guideSkills(guide, {level:1,tuning:defaultCombatTuning}, false, controllerLabels("DualSense"));
   const kits = ["knight_arming_sword","knight_roadwarden_blade"].map(id => ({id,...equipmentDefs[id]}));
   return {guide, skills, kits, level:1, player:{health:65, maxHealth:75, guard:45, maxGuard:60},
-    equipped:kits[1].id, stable:[], companions:[], apparel:[], outfits:[], browse(){}};
+    equipped:kits[1].id, stable:[], companions:[], apparel:[], outfits:[{id:"plain",name:"House colors"}], outfit:"plain"};
 }
 
 test("Loadout leads with the equipped weapon, reveals alternatives and links to individual skills", t => {
   const root = sheet(t,"gearPage");
   const actions = [];
-  const options = {...knight(), go:(...args)=>actions.push(args), equip:id=>actions.push(id)};
+  const options = {...knight(), apparel:[{id:"sash",name:"Sash"}], go:(...args)=>actions.push(args), equip:id=>actions.push(id)};
   renderJournalGear(root, options);
+  assert.deepEqual(root.querySelectorAll(".gear-link").map(link=>link.textContent),["View skills ›"]);
   const [equipped, other] = root.querySelectorAll(".gear-kit");
   assert.equal(equipped.dataset.kit, options.equipped);
   assert.ok(other.parentElement.hidden);
@@ -105,6 +108,80 @@ test("Loadout leads with the equipped weapon, reveals alternatives and links to 
   assert.deepEqual(actions, [other.dataset.kit,["skills","bash"],["attire"],["attire","outfits"],["mounts"],["familiars"]]);
   renderJournalGear(root, {...options, blocked:"Recovering"});
   assert.ok(root.querySelectorAll(".gear-kit")[1].disabled);
+});
+
+test("Attire keeps empty apparel slots out of the loadout and changes only owned apparel and outfits", t => {
+  const root = sheet(t,"gearPage");
+  const actions = [];
+  const options = {...knight(), preview:()=>document.createElement("canvas"),
+    equip:id=>actions.push(["equip",id]), dress:id=>actions.push(["dress",id])};
+  renderJournalGear(root, options);
+  assert.equal(root.querySelectorAll(".gear-slot").length,3);
+  root.id = "attirePage";
+  renderJournalGear(root, options);
+  assert.equal(root.querySelector("canvas")["aria-label"],"House colors preview");
+  assert.equal(root.querySelectorAll(".gear-link").length,0);
+  assert.equal(root.querySelectorAll(".gear-slot").length,1);
+  root.querySelector(".gear-slot").click();
+  assert.equal(document.activeElement.dataset.kit,"plain");
+  assert.ok(document.activeElement.scrolled);
+
+  options.apparel.push({id:"sash",name:"Sash"});
+  options.outfits.push({id:"pine",name:"Pinewatch"});
+  renderJournalGear(root, options);
+  const [sash,plain,pine] = root.querySelectorAll(".gear-kit");
+  assert.equal(plain["aria-pressed"],"true");
+  sash.click();
+  pine.click();
+  assert.deepEqual(actions,[["equip","sash"],["dress","pine"]]);
+  renderJournalGear(root, {...options, worn:"sash", outfit:"pine", blocked:"Recovering"});
+  assert.ok(root.querySelectorAll(".gear-kit")[1].disabled);
+  assert.equal(root.querySelector("canvas")["aria-label"],"Pinewatch preview");
+  root.querySelector(".gear-slot").click();
+  assert.equal(document.activeElement.dataset.kit,"sash");
+});
+
+test("Mount gear follows the stable, links to equipped rows and uses the gear swap restriction", t => {
+  const root = sheet(t,"mountsPage");
+  const actions = [];
+  const options = {
+    stable:[{id:"horse",name:"Horse"},{id:"stag",name:"Stag"},{id:"drake",name:"Drake",disabled:true}],
+    activeMount:"horse", preview:()=>document.createElement("canvas"),
+    chooseMount:id=>actions.push(["mount",id]), dress:id=>actions.push(["dress",id]),
+    finery:[
+      {id:"saddle",category:"Coats",name:"Natural coat",equipped:true},
+      {id:"unarmored",category:"Armor",name:"Travel saddle",equipped:false},
+      {id:"pearl",category:"Coats",name:"River Pearl",equipped:false},
+      {id:"scale",category:"Armor",name:"Windscale",equipped:true}
+    ]
+  };
+  renderJournalGear(root, options);
+  assert.equal(root.querySelector("canvas")["aria-label"],"Horse preview");
+  assert.equal(root.querySelectorAll(".gear-link").length,0);
+  const rows = root.querySelectorAll(".gear-kit");
+  assert.deepEqual(rows.map(row=>row.dataset.kit),["horse","stag","drake","saddle","pearl","unarmored","scale"]);
+  const byId = Object.fromEntries(rows.map(row=>[row.dataset.kit,row]));
+  assert.ok(byId.drake.disabled);
+  const slots = root.querySelectorAll(".gear-slot");
+  assert.equal(slots.length,2);
+  slots.forEach((slot,i)=>{
+    slot.click();
+    assert.equal(document.activeElement,i ? byId.scale : byId.saddle);
+    assert.equal(document.activeElement["aria-disabled"],"true");
+    assert.ok(document.activeElement.scrolled);
+  });
+  byId.stag.click();
+  byId.pearl.click();
+  byId.unarmored.click();
+  assert.deepEqual(actions,[["mount","stag"],["dress","pearl"],["dress","unarmored"]]);
+  for (const blocked of [true,false]) {
+    renderJournalGear(root, {...options, blocked:blocked && "Recovering", mountBlocked:!blocked && "Dismount first"});
+    const disabled = root.querySelectorAll(".gear-kit").filter(row=>row.disabled).map(row=>row.dataset.kit);
+    assert.deepEqual(disabled,blocked ? ["drake","pearl","unarmored"] : ["stag","drake"]);
+  }
+  renderJournalGear(root, {...options, activeMount:"", stable:[{id:"horse",name:"Horse",disabled:true}]});
+  assert.equal(root.querySelectorAll(".gear-slot").length,0);
+  assert.equal(root.querySelectorAll(".gear-kit").length,1);
 });
 
 test("Skills exposes the bindings for the current device and a disclosure per ability", t => {

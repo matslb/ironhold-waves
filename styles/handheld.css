@@ -57,7 +57,20 @@
   text-transform: none;
   letter-spacing: 0;
 }
-.handheld .meter-group { gap: 5px; }
+.handheld #statusPanel .title-row { display: contents; }
+.handheld #statusPanel .mark { grid-row: 1 / 3; }
+.handheld .meter-group { grid-column: 2; grid-row: 1; gap: 4px; }
+.handheld #hudPurse {
+  grid-column: 2;
+  grid-row: 2;
+  margin-left: 0;
+  font-size: 11px;
+  gap: 3px;
+}
+.handheld #hudPurse svg { width: 14px; height: 14px; }
+@media (max-width: 650px) {
+  .handheld #hudPurse { font-size: 10px; gap: 2px; }
+}
 .handheld #hud #statusPanel .meter-row {
   grid-template-columns: 1fr auto;
   gap: 5px;
@@ -65,7 +78,8 @@
   font-variant-numeric: tabular-nums;
   color: #fff4d8;
 }
-.handheld .meter-row > span:first-child {
+.handheld .meter-row > span:first-child,
+.handheld #crownUnit.compact {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -351,7 +365,7 @@
   gap: clamp(6px, 2vh, 14px) 14px;
 }
 .handheld:not(.gamepad) .map-focus :is(#handheldJournalBody, #atlas) { display: contents; }
-.handheld:not(.gamepad) .map-focus :is(#journalTabs, .book-mark, .journal-xp, #marketButton, .journal-head h2) {
+.handheld:not(.gamepad) .map-focus :is(#journalTabs, .book-mark, .journal-xp, #journalPurse, .journal-head h2) {
   display: none !important;
 }
 .map-focus .journal-head { justify-content: space-between; }

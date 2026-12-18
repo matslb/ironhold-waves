@@ -2,7 +2,7 @@ import { payout } from "../src/systems/crownring.js";
 import { xpForLevel, maxLevel } from "../src/content/rpg.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { barding, hoards, credit, readPurse, collectHoard, marketState, tradeItem, questPay, wavePay, altarPay, vaultPay } from "../src/systems/market.js";
+import { barding, hoards, credit, readPurse, collectHoard, marketState, tradeItem, equipOwnedStyle, questPay, wavePay, altarPay, vaultPay } from "../src/systems/market.js";
 
 const ready = { hasMount:true, level:maxLevel, apparel:"", busy:false };
 
@@ -79,6 +79,42 @@ test("market checks ownership, mount, timing and price before spending, then swi
   assert.equal(saved.coat,"orchid");
   assert.equal(saved.balance,0);
   assert.equal(tradeItem(saved,"constructor",ready),null);
+});
+
+test("journal style changes reject purchases, other gear and blocked swaps without altering the purse", () => {
+  const purse = readPurse({balance:5000, owned:["pine","pearl","scale","sash","knight_void"]});
+  const before = readPurse(purse);
+  const context = {...ready, character:"knight"};
+  for (const id of ["rose","ember","plate","sash","knight_void","unknown"]) {
+    assert.equal(equipOwnedStyle(purse,id,context),null,id);
+  }
+  for (const id of ["pine","pearl","scale"]) {
+    assert.equal(equipOwnedStyle(purse,id,{...context,busy:true}),null,id);
+  }
+  for (const id of ["pearl","scale"]) {
+    assert.equal(equipOwnedStyle(purse,id,{...context,hasMount:false}),null,id);
+  }
+  assert.deepEqual(purse,before);
+});
+
+test("owned outfits, coats and armor switch freely to their defaults and back", () => {
+  const purse = readPurse({balance:9, owned:["antler","pearl","frosthart"]});
+  const before = readPurse(purse);
+  const context = {...ready, level:1};
+  const styles = [["skin","antler","plain"],["coat","pearl","saddle"],["armor","frosthart","unarmored"]];
+  for (const [slot,id] of styles) {
+    assert.equal(equipOwnedStyle(purse,id,context).id,id);
+    assert.equal(purse[slot],id);
+    assert.equal(equipOwnedStyle(purse,id,context),null);
+  }
+  assert.deepEqual(purse,{...before,skin:"antler",coat:"pearl",armor:"frosthart"});
+  for (const [slot,id,base] of styles) {
+    assert.equal(equipOwnedStyle(purse,base,{...context,busy:true}),null);
+    assert.equal(purse[slot],id);
+    assert.equal(equipOwnedStyle(purse,base,context).id,base);
+    assert.equal(purse[slot],"");
+  }
+  assert.deepEqual(purse,before);
 });
 
 test("ten-wave runs fund the first kit, then leave meaningful spending choices through level 50", () => {

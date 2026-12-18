@@ -2,6 +2,7 @@ import { landmarks } from "./borderlands.js";
 import { rivers, channel, bridges, peaks } from "./watershed.js";
 import { trails } from "./windTrails.js";
 import { settlement } from "./settlementScale.js";
+import { drawMerchantSign } from "./merchantMap.js";
 import { trailAhead } from "./roadGuide.js";
 
 // Logical pixels. Both views stay north-up and share the same playable rim.
@@ -19,8 +20,32 @@ export function journalMapPin(u,v,world,player,nearby = true) {
   return Math.hypot(x-world.origin.x,z-world.origin.z) <= world.radius ? { x,z } : null;
 }
 
+// Both the painted badge and the tap target use this projection. Nudge
+// a very close shop clear of the hero's arrow and retain the live NPC target.
+function shopPins(merchants, world, player, nearby) {
+  const { focus, scale } = view(world, player, nearby);
+  return merchants.flatMap(merchant => {
+    const { point } = merchant;
+    let x = (point.x - focus.x) * scale, y = (point.z - focus.z) * scale;
+    if (Math.hypot(x, y) > rim) return [];
+    const dx = (point.x - player.x) * scale, dy = (point.z - player.z) * scale;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 29) {
+      x += distance ? dx * (29 / distance - 1) : 0;
+      y += distance ? dy * (29 / distance - 1) : -29;
+    }
+    const ratio = Math.min(1, (rim - 15) / Math.max(1, Math.hypot(x, y)));
+    return [{ merchant, x:x * ratio, y:y * ratio }];
+  });
+}
+
+export function journalMerchantAt(u, v, world, player, nearby, merchants) {
+  const x = (2*u - 1)*centre, y = (2*v - 1)*centre;
+  return shopPins(merchants, world, player, nearby).find(pin => Math.hypot(x - pin.x, y - pin.y) <= 17)?.merchant;
+}
+
 export function drawJournalMap(canvas, {
-  world, player, yaw, waypoint, route, nearby = true, allies = [], contacts = [], stamps = []
+  world, player, yaw, waypoint, route, nearby = true, allies = [], contacts = [], merchants = [], stamps = []
 }) {
   const c = canvas.getContext("2d");
   const { focus, scale } = view(world,player,nearby);
@@ -153,7 +178,9 @@ export function drawJournalMap(canvas, {
   c.restore();
 
   // A hand-drawn bearing can cross blank paper without exposing a road.
-  const manual=route?.label==="Map marker";
+  const shops = shopPins(merchants, world, player, nearby);
+  const trackedShop = shops.find(pin => pin.merchant.name === route?.person);
+  const manual=route?.label==="Map marker" || !!trackedShop;
   if (waypoint && manual) {
     c.setLineDash([3,5]); line([hero,project(waypoint)],gold,2.5); c.setLineDash([]);
   }
@@ -231,13 +258,18 @@ export function drawJournalMap(canvas, {
   }
   for (const ally of allies) marker(project(ally),null,()=>disk(0,0,5,"#7edcff",ink,2));
   let closePin;
+  for (const pin of shops) {
+    drawMerchantSign(c, pin.x, pin.y, 13, pin === trackedShop);
+    occupied.push([pin.x, pin.y, 13]);
+    labels.unshift([pin.x, pin.y, pin.merchant.name.replace(/^Quartermaster /, ""), 15]);
+  }
   if (waypoint && !manual && !route?.point && !known(waypoint)) {
     // Keep the heading of a tracked quest without revealing its hidden target.
     c.save();
     c.rotate(Math.atan2(waypoint.z-player.z,waypoint.x-player.x));
     line([[rim-19,-7],[rim-4,0],[rim-19,7]],ink,2,gold);
     c.restore();
-  } else if (waypoint) {
+  } else if (waypoint && !trackedShop) {
     const p=project(waypoint);
     if (Math.hypot(p[0]-hero[0],p[1]-hero[1])<=18) closePin=p;
     else if (inside(p,10)) marker(p,null,()=>{
@@ -259,9 +291,9 @@ export function drawJournalMap(canvas, {
   occupied.push([...hero,17]);
 
   c.font="bold 12px Georgia,serif";
-  for (const [x,y,name] of labels) {
+  for (const [x,y,name,pad=11] of labels) {
     const w=c.measureText(name).width/2+4;
-    for (const [tx,ty] of [[x,y+20],[x,y-20],[x+w+11,y],[x-w-11,y],[x-w-15,y-13],[x+w+15,y+13]]) {
+    for (const [tx,ty] of [[x,y+pad+9],[x,y-pad-9],[x+w+pad,y],[x-w-pad,y],[x-w-15,y-13],[x+w+15,y+13]]) {
       if (Math.hypot(Math.abs(tx)+w,Math.abs(ty)+8)>rim-2 ||
         occupied.some(([a,b,r,h=r])=>Math.abs(tx-a)<w+r && Math.abs(ty-b)<9+h)) continue;
       occupied.push([tx,ty,w,9]);

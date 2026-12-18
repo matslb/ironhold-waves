@@ -194,6 +194,29 @@ test("local tasks win over shared place names, bells and job titles", () => {
   assert.equal(ask("Ira", "How do I fly?").targetNpc, "Brunna");
 });
 
+test("locals point shoppers to both merchants and their gold signs", () => {
+  for (const [name,question] of [
+    ["Mira","Where is a merchant?"],
+    ["Kael","Where can I trade?"],
+    ["Sella","Can you point me to a vendor?"],
+    ["Steward Bryn","Which shops sell outfits?"],
+    ["Rowan","Where are the traders?"]
+  ]) {
+    const reply = ask(name,question);
+    assert.equal(reply.matched,"lore:market",question);
+    assert.match(reply.text,/Pippa in Crownford/);
+    assert.match(reply.text,/Quartermaster Pell in Crownring/);
+    assert.match(reply.text,/gold shop signs/i);
+    assert.doesNotMatch(reply.text,/journal/i);
+  }
+  for (const [name,town] of [["Pippa","Crownford"],["Quartermaster Pell","Crownring"]]) {
+    const directions = ask("Mira","Where is " + name + "?");
+    assert.equal(directions.targetNpc,name);
+    assert.ok(directions.text.includes(town));
+    assert.equal(ask(name,"Can I trade?",{serviceType:"market"}).matched,"service");
+  }
+});
+
 test("quest payments use the right giver's live reward, separate from spending and arena risk", () => {
   const reward = "84 XP · 15 crowns · Health boon";
   for (const npcName of ["Mira", "Quartermaster Pell", "Steward Bryn"]) {

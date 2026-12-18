@@ -75,6 +75,18 @@ body:has(#handheldJournal:not([hidden])) #hud { visibility: hidden; }
 #journalDetails [role=tabpanel] { padding: 0 4px 8px 0; }
 #journalDetails h3 { color: var(--paper); font: bold 20px/1.2 Georgia,serif; margin: 0 0 14px; }
 #journalDetails p { margin: 12px 0; }
+#merchantBook summary svg {
+  width: 23px; height: 23px; margin-right: 7px; vertical-align: middle;
+  stroke: var(--gold); fill: none; stroke-width: 2; stroke-linejoin: round;
+}
+#merchantRoutes { display: grid; gap: 6px; }
+#handheldJournal #merchantRoutes .journal-entry { padding: 9px 12px; column-gap: 9px; }
+#merchantRoutes .journal-entry span { color: #ffda8b; }
+@media (max-width: 670px) {
+  #handheldJournal #merchantRoutes .journal-entry { padding: 7px; column-gap: 4px; }
+  #merchantRoutes .journal-entry strong { font-size: 14px; }
+  #merchantRoutes .journal-entry small { font-size: 11px; }
+}
 #placesPage details { border-bottom: 1px solid #97c1ce44; }
 #placesPage details[open] { padding-bottom: 16px; }
 #placesPage summary { padding: 14px 4px; color: var(--paper); font: bold 17px Georgia,serif; cursor: pointer; }
@@ -185,14 +197,6 @@ body:has(#handheldJournal:not([hidden])) #hud { visibility: hidden; }
 }
 
 
-#handheldJournal #marketButton {
-  display: inline-flex; align-items: center; gap: 7px; padding-inline: 12px; white-space: nowrap;
-  color: #ffe6aa; border-color: #d99946; background: #392934;
-}
-#marketButton svg { width: 19px; fill: #d38a29; stroke: #ffdf88; stroke-width: 1.6; }
-#marketButton path { fill: #fff0ac; stroke: #66422c; stroke-width: 1; }
-#handheldJournal #marketButton:hover { background: #663c2e; }
-#purseBalance { font-variant-numeric: tabular-nums; }
 @media (max-width: 940px) {
   .journal-head h2 { display: none; }
   .journal-xp { margin-right: auto; }

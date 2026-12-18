@@ -160,11 +160,15 @@
   font: bold 13px Georgia,serif;
 }
 #questDialog .seal, #questDialog #askForm button,
-#questDialog #questServiceButton:not(:has(~ .seal:not([hidden]))) {
+#questDialog #questServiceButton.trade, #questDialog #questServiceButton:not(:has(~ .seal:not([hidden]))) {
   background: var(--carving),linear-gradient(125deg,#dba14c,#ffe29d 60%,#e1ad52);
   color: var(--night);
   border: 1px solid #ffdc8b;
   font-weight: 900;
+}
+#questServiceButton.trade svg {
+  width: 21px; height: 21px; margin-right: 6px; vertical-align: middle;
+  stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linejoin: round;
 }
 #questDialog button:disabled { opacity: .64; cursor: default; }
 #questDialog button:is(:focus-visible,:hover):not(:disabled) {
@@ -200,6 +204,11 @@
 .handheld #dialogueTopics kbd, .handheld #dialogueHint, .handheld #talkTarget::before { display: none; }
 .handheld #questDialog button { min-height: 44px; }
 .handheld #questCloseButton { margin-right: auto; }
+.handheld #questDialog:has(.trade:not([hidden])) .conversation-controls {
+  position: sticky;
+  bottom: 0;
+  background: var(--night);
+}
 .handheld #questDialog:has(#askForm:not([hidden])) .conversation-choices { justify-content: flex-start; }
 .handheld #askText { user-select: text; touch-action: manipulation; }
 @media (max-height: 360px) {

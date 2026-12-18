@@ -34,6 +34,44 @@ test("each quest sign is independently readable as the villager turns", () => {
   assert.equal(signs.size, 8);
 });
 
+test("merchants keep a striped storefront beside quest and tracking symbols in one cached sign", () => {
+  const camera = new THREE.PerspectiveCamera();
+  const villager = (name, serviceType) => {
+    const group = new THREE.Group();
+    return { group, serviceType, ...folk.villager(group, name, "meadow", { skin: paint(), leg: paint() }) };
+  };
+  const pell = villager("Quartermaster Pell", "market"), vendor = villager("Sella", "market");
+  const regular = villager("Mira", "healer");
+  const sign = (npc, state, tracked = false, distance = 3) => {
+    folk.updateSign(npc, state, tracked, camera, 1.95, distance ** 2);
+    return npc.questMarker.geometry;
+  };
+  const shop = sign(vendor, "service");
+  assert.notEqual(shop, sign(regular, "service"));
+  const { color, position } = shop.attributes;
+  const palette = new Set(Array.from({ length: color.count }, (_, i) =>
+    new THREE.Color().fromBufferAttribute(color, i).getHex()));
+  assert.ok(palette.has(0xffecc3) && palette.has(0xd87c25), "contrasting awning stripes");
+  const marker = pell.questMarker;
+  pell.group.rotation.y = 1.4;
+  for (const state of ["service", "available", "active", "ready"]) {
+    const untracked = sign(pell, state);
+    if (state === "service") assert.equal(untracked, shop);
+    else {
+      const quest = sign(regular, state);
+      assert.equal(untracked.attributes.position.count, position.count + quest.attributes.position.count);
+      assert.deepEqual(untracked.attributes.color.array.slice(color.array.length), quest.attributes.color.array);
+    }
+    const tracked = sign(pell, state, true, 22);
+    assert.ok(tracked.attributes.position.count > untracked.attributes.position.count, "tracking wings");
+    assert.equal(tracked, sign(vendor, state, true), "vendors share each cached variant");
+    assert.ok(bounds(marker).min.y > 1.99);
+    assert.ok(marker.getWorldQuaternion(new THREE.Quaternion()).angleTo(camera.quaternion) < 1e-6);
+    assert.equal(marker.material, regular.questMarker.material);
+    assert.equal(marker.children.length, 0);
+  }
+});
+
 test("companion rigs keep independent tack, grounded feet and clear wingbeats", () => {
   const horse = folk.horse(), other = folk.horse(), courser = folk.courser(), drake = folk.drake();
   horse.tackDetails.forEach(detail => detail.visible = false);

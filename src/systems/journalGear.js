@@ -75,7 +75,6 @@ function heading(parent, title, link, action) {
   row.append(element("h3", "", title));
   if (link) row.append(button("gear-link", link + " ›", action));
   parent.append(row);
-  return row.lastElementChild;
 }
 
 function note(parent, text) {
@@ -162,7 +161,6 @@ function slot(panel, label, item, fallback, open) {
   text.append(element("strong", "", item?.name || fallback));
   link.append(item ? iconFor(item) : engraving({Mount:"horse", Familiar:"glowroot", Apparel:"tide"}[label]), text);
   panel.append(link);
-  return link;
 }
 
 function skillIcon(id) {
@@ -173,16 +171,16 @@ function skillIcon(id) {
 
 function loadout(left, right, data) {
   const { apparel, worn, outfits, outfit, stable, activeMount, companions, companion,
-    next, kits, equipped, blocked, equip, go, browse, skills } = data;
+    next, kits, equipped, blocked, equip, go, skills } = data;
   profile(left, data);
   note(left, next && "Next · " + next);
   const find = (list, id) => list.find(item => item.id === id);
-  slot(left, "Apparel", find(apparel, worn), "No apparel", () => go("attire"));
+  if (apparel.length) slot(left, "Apparel", find(apparel, worn), "Select apparel", () => go("attire"));
   slot(left, "Outfit", find(outfits, outfit), "House colors", () => go("attire", "outfits"));
   slot(left, "Mount", find(stable, activeMount), "Find a mount", () => go("mounts"));
   slot(left, "Familiar", find(companions, companion), "Traveling alone", () => go("familiars"));
 
-  heading(right, "Equipped weapon", "Browse market", () => browse("Kits")).dataset.market = "Kits";
+  heading(right, "Equipped weapon");
   const alternatives = kits.filter(item => item.id !== equipped);
   const current = itemButton(find(kits, equipped), true, alternatives.length ? "Change" : "Equipped");
   right.append(current);
@@ -202,7 +200,7 @@ function loadout(left, right, data) {
     for (const item of alternatives) list.append(itemButton(item, false, "Equip", equip, blocked));
     right.append(list);
   }
-  note(right, blocked || (!alternatives.length ? "Earn weapons from quests and chests or buy them at the Market." : ""));
+  note(right, blocked || (!alternatives.length ? "Find weapons in chests, complete quests or visit a merchant." : ""));
   heading(right, "Skill bar", "View skills", () => go("skills"));
   const bar = element("div", "gear-bar");
   for (const [index, skill] of skills.entries()) {
@@ -277,8 +275,7 @@ function buffs(left, right, data) {
   if (!data.perks.length && !data.boons.length) note(right, "Finish quests and clear dungeons to earn lasting bonuses.");
 }
 
-// The Market lends its existing canvas, cached models and rotation controls.
-// It takes the canvas back when opened, so only one preview is ever drawn.
+// Share the preview canvas and its rotation controls between equipment pages.
 function showcase(left, data, item, category) {
   const stage = element("div", "gear-stage");
   const canvas = data.preview(item.id, category);
@@ -287,45 +284,46 @@ function showcase(left, data, item, category) {
   left.append(stage);
 }
 
+// A preview shortcut always points to a real, focusable row on this page.
+function equippedSlot(left, label, item, row) {
+  slot(left, label, item, "", () => {
+    row.focus({preventScroll:true});
+    row.scrollIntoView({block:"nearest"});
+  });
+}
+
 function attire(left, right, data) {
-  const { apparel, worn, outfits, outfit, blocked, equip, dress, browse } = data;
+  const { apparel, worn, outfits, outfit, blocked, equip, dress } = data;
   const current = outfits.find(o => o.id === outfit);
-  const bonus = apparel.find(a => a.id === worn);
-  showcase(left, data, current, "Outfits");
-  function jump(item, category) {
-    const target = item ? right.querySelector('[data-kit="' + item.id + '"]') : right.querySelector('[data-market="' + category + '"]');
-    target.focus({preventScroll:true});
-    target.scrollIntoView({block:"nearest"});
-  }
-  slot(left, "Apparel", bonus, "No apparel", () => jump(bonus, "Apparel"));
-  slot(left, "Outfit", current, "", () => jump(current, "Outfits"));
-  heading(right, "Apparel", "Browse apparel", () => browse("Apparel")).dataset.market = "Apparel";
+  if (current) showcase(left, data, current, "Outfits");
+  heading(right, "Apparel");
   note(right, blocked || (apparel.length
     ? "Wear one piece per hero for its bonus."
-    : "Find bonus gear in dungeon chests or buy it at the Market."));
+    : "Find apparel in dungeon chests or visit a merchant."));
   for (const item of apparel) {
     const active = item.id === worn;
-    right.append(itemButton(item, active, active ? "Worn" : "Wear", equip, blocked));
+    const row = itemButton(item, active, active ? "Worn" : "Wear", equip, blocked);
+    right.append(row);
+    if (active) equippedSlot(left, "Apparel", item, row);
   }
-  heading(right, "Outfits", "Browse outfits", () => browse("Outfits")).dataset.market = "Outfits";
+  heading(right, "Outfits");
   note(right, "Colors are shared by all heroes and leave stats unchanged.");
   for (const item of outfits) {
-    const active = item.id === outfit;
-    right.append(itemButton(item, active, active ? "Worn" : "Wear", dress, blocked));
+    const active = item === current;
+    const row = itemButton(item, active, active ? "Worn" : "Wear", dress, blocked);
+    right.append(row);
+    if (active) equippedSlot(left, "Outfit", item, row);
   }
 }
 
 function mounts(left, right, data) {
-  const { stable, activeMount, mountBlocked, chooseMount, finery, browse } = data;
+  const { stable, activeMount, mountBlocked, chooseMount, finery, dress, blocked } = data;
   const owned = stable.filter(m => !m.disabled);
   const current = owned.find(m => m.id === activeMount);
   if (current) {
     showcase(left, data, current, "Coats");
     heading(left, current.name);
     note(left, current.summary);
-    for (const gear of finery) {
-      slot(left, gear.category === "Armor" ? "Mount armor" : "Coat", gear, "", () => browse(gear.category)).dataset.market = gear.category;
-    }
   } else {
     const banner = element("div", "gear-emblem");
     banner.append(engraving("horse"));
@@ -339,6 +337,17 @@ function mounts(left, right, data) {
     const active = item.id === activeMount;
     const action = active ? "Active" : item.disabled ? "Locked" : "Select";
     right.append(itemButton(item, active, action, chooseMount, mountBlocked));
+  }
+  if (!current) return;
+  for (const category of ["Coats", "Armor"]) {
+    const options = finery.filter(item => item.category === category);
+    if (!options.length) continue;
+    heading(right, category === "Armor" ? "Mount armor" : "Coats");
+    for (const item of options) {
+      const row = itemButton(item, item.equipped, item.equipped ? "Equipped" : "Equip", dress, blocked);
+      right.append(row);
+      if (item.equipped) equippedSlot(left, category === "Armor" ? "Mount armor" : "Coat", item, row);
+    }
   }
 }
 

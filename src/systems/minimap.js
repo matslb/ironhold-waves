@@ -1,3 +1,4 @@
+import { drawMerchantSign } from "./merchantMap.js";
 import { MINIMAP_DPR, MINIMAP_LOGICAL_SIZE, TAU } from "../config/gameplay.js";
 
 // A direction marker needs room between the arrowhead and the north label.
@@ -20,7 +21,7 @@ export function createMinimap(canvas) {
   const ctx = layer.getContext("2d");
   const view = canvas.getContext("2d");
   view.scale(MINIMAP_DPR, MINIMAP_DPR);
-  let playerPoint, lastYaw, compactView;
+  let playerPoint, lastYaw, compactView, merchants;
 
   function paint(yaw, headingUp) {
     const angle = headingUp ? yaw : 0;
@@ -30,6 +31,18 @@ export function createMinimap(canvas) {
     view.translate(center, center);
     view.rotate(angle);
     view.drawImage(layer, -center, -center, size, size);
+    for (const shop of merchants) {
+      const x = shop.x - center, y = shop.y - center;
+      const distance = Math.hypot(x, y);
+      if (distance > mapRadius) continue;
+      const radius = compactView ? 16 : 10;
+      const offset = Math.max(compactView ? 33 : 21, Math.min(mapRadius - radius - 10, distance));
+      view.save();
+      view.translate(distance ? x * offset / distance : 0, distance ? y * offset / distance : -offset);
+      view.rotate(-angle);
+      drawMerchantSign(view, 0, 0, radius, shop.tracked);
+      view.restore();
+    }
     // In a dungeon the floor plan is centered, so rotate the arrow's
     // position with the room before turning the arrow itself upright.
     view.translate(playerPoint.x - center, playerPoint.y - center);
@@ -48,7 +61,8 @@ export function createMinimap(canvas) {
 
   return {
     ctx, size, center, mapRadius,
-    refresh(point, yaw, headingUp, compact = false) {
+    refresh(point, yaw, headingUp, compact = false, shops = []) {
+      merchants = shops;
       compactView = compact;
       drawMapFrame(ctx, center, mapRadius, compact);
       playerPoint = point;
