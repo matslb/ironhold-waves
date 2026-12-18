@@ -1,0 +1,102 @@
+#overlay:has(.tutorial-card:not([hidden])) {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+body:has(.tutorial-card:not([hidden])) #orientationHelp {
+  display: none;
+}
+
+.tutorial-card {
+  width: min(960px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: clamp(14px, 3vw, 30px);
+  background: var(--folio);
+  border: 1px solid var(--brass);
+  border-radius: 2px;
+  box-shadow: var(--edge);
+  color: #d5e2e7;
+}
+
+.tutorial-card h2,
+.tutorial-card h3 {
+  margin: 0;
+  color: var(--paper);
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.tutorial-card h2 {
+  font-size: clamp(24px, 4vw, 38px);
+  font-weight: 500;
+  margin-bottom: 18px;
+}
+
+.tutorial-lessons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 2vw, 18px);
+}
+
+.tutorial-lessons article {
+  padding: 10px;
+  background: #08192b;
+  border: 1px solid #cfa96347;
+}
+
+.tutorial-lessons img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #cfa96347;
+  background: #13283e;
+}
+
+.tutorial-lessons h3 {
+  margin-top: 9px;
+  font-size: clamp(16px, 2.6vw, 23px);
+}
+
+.tutorial-lessons p {
+  margin: 5px 0 0;
+  font-size: clamp(13px, 1.65vw, 16px);
+  line-height: 1.4;
+}
+
+.tutorial-lessons kbd {
+  color: var(--paper);
+  font: inherit;
+  font-weight: 700;
+}
+
+.tutorial-touch,
+.handheld .tutorial-desktop {
+  display: none;
+}
+
+.handheld span.tutorial-touch { display: inline; }
+.handheld p.tutorial-touch { display: block; }
+
+.tutorial-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.tutorial-actions button { min-height: 44px; }
+
+@media (max-height: 420px) and (orientation: landscape) {
+  .tutorial-card { padding: 12px; }
+  .tutorial-card h2 { margin-bottom: 8px; }
+  .tutorial-lessons article { padding: 6px; }
+  .tutorial-lessons img { max-height: 76px; object-fit: cover; }
+  .tutorial-lessons h3 { margin-top: 5px; }
+  .tutorial-actions { margin-top: 8px; }
+}
+
+@media (max-width: 460px) and (orientation: portrait) {
+  .tutorial-lessons { grid-template-columns: 1fr; }
+}

@@ -242,6 +242,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const helpBody = document.getElementById("helpBody");
   const helpBackButton = document.getElementById("helpBackButton");
   const startCard = document.querySelector(".start-card");
+  const journeyTutorial = document.getElementById("journeyTutorial");
+  const tutorialTitle = document.getElementById("tutorialTitle");
   const closeRoomButton = document.getElementById("closeRoomButton");
   const leaveRoomButton = document.getElementById("leaveRoomButton");
   const roomRoster = document.getElementById("roomRoster");
@@ -20456,12 +20458,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateActiveBuffsPanel(game.state === "paused");
   }
 
+  function openJourneyTutorial() {
+    if (handheldIsPortrait() || startButton.disabled) return;
+    handheldInput?.reset();
+    startCard.hidden = true;
+    journeyTutorial.hidden = false;
+    journeyTutorial.scrollTop = 0;
+    tutorialTitle.focus({ preventScroll: true });
+  }
+
+  function closeJourneyTutorial() {
+    journeyTutorial.hidden = true;
+    startCard.hidden = false;
+    startButton.focus({ preventScroll: true });
+  }
+
   function beginPlay() {
     if (handheldIsPortrait()) { syncHandheldOrientation(); return; }
     handheldInput?.reset();
     syncPlayerName();
     if (game.menuPhase === "soloSetup") {
       if (savedActiveGame() && !confirmReplace.checked) return;
+      closeJourneyTutorial();
       resetLocalProgression();
     } else if (online.role && !online.connected) {
       updateOnlineStatus("Waiting for connection");
@@ -20526,6 +20544,13 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         // Chat input is focused: let it own the keyboard so typing never
         // moves, attacks, or triggers abilities. The input's own listener
         // handles Enter/Escape.
+        return;
+      }
+      if (!journeyTutorial.hidden) {
+        if (event.code === "Escape") {
+          event.preventDefault();
+          closeJourneyTutorial();
+        }
         return;
       }
       if (marketRoot.open) return;
@@ -20990,7 +21015,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       }
     });
 
-    startButton.addEventListener("click", beginPlay);
+    startButton.addEventListener("click", () => {
+      if (game.menuPhase === "soloSetup") openJourneyTutorial();
+      else beginPlay();
+    });
+    document.getElementById("tutorialBack").addEventListener("click", closeJourneyTutorial);
+    document.getElementById("tutorialBegin").addEventListener("click", beginPlay);
     restartButton.addEventListener("click", beginPlay);
   }
 

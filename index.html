@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="styles/journalGear.css">
   <link rel="stylesheet" href="styles/market.css">
   <link rel="stylesheet" href="styles/guide.css">
+  <link rel="stylesheet" href="styles/tutorial.css">
   <link rel="stylesheet" href="styles/saveMenu.css">
   <link rel="stylesheet" href="styles/moonwake.css">
   <link rel="stylesheet" href="styles/skyFlight.css">
@@ -540,6 +541,31 @@
           </div>
         </div>
       </div>
+    </section>
+    <section class="tutorial-card panel" id="journeyTutorial" hidden aria-labelledby="tutorialTitle">
+      <h2 id="tutorialTitle" tabindex="-1">First steps in Ironhold</h2>
+      <div class="tutorial-lessons">
+        <article>
+          <img src="assets/textures/tutorial-valley.jpg" width="544" height="306" loading="lazy" alt="A knight on the road outside the Homestead">
+          <h3>Move and fight</h3>
+          <p class="tutorial-desktop"><kbd>WASD</kbd> to move, mouse to look. Left-click to attack.</p>
+          <p class="tutorial-touch">Left stick to move. Swipe to look. Tap the attack button to fight.</p>
+        </article>
+        <article>
+          <img src="assets/textures/tutorial-sella.jpg" width="544" height="306" loading="lazy" alt="The New Quest prompt beside Sella">
+          <h3>Meet Sella</h3>
+          <p>Follow the gold marker to Sella. <span class="tutorial-desktop">Press <kbd>E</kbd> for your first quest.</span><span class="tutorial-touch">Tap <strong>New quest</strong>.</span></p>
+        </article>
+        <article>
+          <img src="assets/textures/tutorial-journal.jpg" width="544" height="306" loading="lazy" alt="The Field Journal showing the valley map and Quests page">
+          <h3>Find your way</h3>
+          <p><span class="tutorial-desktop">Press <kbd>Tab</kbd></span><span class="tutorial-touch">Tap <strong>World</strong></span> for the Field Journal. Check the map and track quests.</p>
+        </article>
+      </div>
+      <footer class="tutorial-actions">
+        <button id="tutorialBack" class="secondary" type="button">Back</button>
+        <button id="tutorialBegin" type="button">Begin journey</button>
+      </footer>
     </section>
     <section class="help-card panel" id="helpPanel" hidden aria-labelledby="guideTitle">
       <header class="guide-head">
