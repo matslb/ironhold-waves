@@ -1,3 +1,4 @@
+import { landmarks } from "./borderlands.js";
 import { frontiers } from "./frontiers.js";
 import { raidRoles } from "../content/raids.js";
 import { islands } from "./skyIsles.js";
@@ -142,6 +143,20 @@ export function renderPlaces({world, places, save, player, route, select, follow
     const {count,total} = treasureCount(save.purse,site.plan.theme);
     const detail = save.dungeonClears[poi.id] ? "Cleared" : "Dungeon";
     road(list, {id:poi.id,name:poi.name,point:recovery(poi.id)}, detail + (site.claimed ? " · Cache found" : "") + " · Treasure " + count + "/" + total);
+  }
+
+  const charted=landmarks.filter(site=>world.atlas?.known(site.x,site.z));
+  if (world.atlas) {
+    const count=landmarks.filter(site=>save.purse.found.includes(site.id)).length;
+    line(list,"p","Outer treasures · "+count+"/"+landmarks.length);
+    if (!charted.length) line(list,"p","Between the rivers, follow the copper trail east or the pale track west.");
+  }
+  for (const site of charted) {
+    const point={x:world.origin.x+site.x,z:world.origin.z+site.z};
+    const found=save.purse.found.includes(site.id);
+    const active=route?.label===site.name;
+    entry(list,site.id,site.name,site.region+" · "+(found ? site.relic+" found" : "Treasure nearby")+
+      " · "+travelHint(player,point),"Pin",active,()=>select(active ? null : {point,label:site.name,landmark:true}),"Pinned");
   }
 
   const lights = document.getElementById("trailList");

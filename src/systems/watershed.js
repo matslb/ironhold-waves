@@ -73,6 +73,24 @@ export const peaks = [
   [383,134,59,63,51],[373,-123,53,64,53],[-374,-206,59,75,60],[-316,-142,66,70,49]
 ];
 
+// Break up the circular contour of each summit into a long spine with
+// cross-cut shelves. Keep the original footprint and soften the join at
+// the valley floor so the river and road grading passes still own the toes.
+export function ridgeProfile(x,z,[px,pz,rx,rz,h]) {
+  const dx=(x-px)/rx, dz=(z-pz)/rz;
+  const r=Math.hypot(dx,dz);
+  if (r>=1) return 0;
+  const a=px*.37+pz*.51, c=Math.cos(a), s=Math.sin(a);
+  const along=dx*c+dz*s, across=dz*c-dx*s;
+  const fold=across+.16*along+.085*Math.sin(9*along)*r;
+  const flank=Math.max(Math.abs(along)*.67,Math.abs(fold)*1.12);
+  const crest=.34*r+.66*flank;
+  const bed=1-ease(.045,.99,crest);
+  const ledges=bed+.045*Math.sin(bed*6*Math.PI)*Math.sin(Math.PI*bed);
+  const face=1-.14*Math.abs(Math.sin(7*along+3*fold))-.09*Math.abs(fold);
+  return h*ledges*face*(1-ease(.56,1,r));
+}
+
 export function sculptValley(ground,world,villages,lakes,marks) {
   // Keep the generated lots, lake shores and sanctuary plazas level. This
   // pass runs once, before the elevation buffer is frozen for rendering.
@@ -89,12 +107,7 @@ export function sculptValley(ground,world,villages,lakes,marks) {
     }
     const gap=Math.min(...profile.channels.map(y=>Math.abs(z-y)));
     let relief=0;
-    for (const [px,pz,rx,rz,h] of profile.hills) {
-      const r=Math.hypot((x-px)/rx,(z-pz)/rz);
-      if (r>=1) continue;
-      const lift=(1-r)**1.26 * (h + Math.min(5,h*.14)*Math.sin(x*.51+z*.33)*r);
-      relief=Math.max(relief,lift);
-    }
+    for (const hill of profile.hills) relief=Math.max(relief,ridgeProfile(x,z,hill));
     // A walkable rise across the road, steepening on the far shoulders.
     const crest=9.8*(1-ease(6,42,Math.abs(x+1))) * (1-ease(0,22,Math.abs(z-33)));
     const rolling=2.55*Math.sin(x*.067+z*.036)*Math.cos(z*.074-x*.031);

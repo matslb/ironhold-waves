@@ -1,3 +1,4 @@
+import { landmarkTreasures } from "./borderlands.js";
 import { mothCaches } from "./mothCaches.js";
 import { marketKits } from "../content/marketKits.js";
 import { abilityUnlockLevels, apparelDefs, equipmentDefs } from "../content/rpg.js";
@@ -63,7 +64,8 @@ export const hoards = [
   hallTreasure("sun", "west", "Royal seal", 10, 17, -36),
   hallTreasure("frost", "east", "Ice opal", 12, -17, -20),
   hallTreasure("frost", "west", "Stag crown", 12, 17, -6),
-  ...mothCaches
+  ...mothCaches,
+  ...landmarkTreasures
 ];
 
 const maxCrowns = 999999;

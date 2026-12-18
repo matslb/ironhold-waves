@@ -1,3 +1,4 @@
+import { landmarks } from "./borderlands.js";
 import { rivers, channel, bridges, peaks } from "./watershed.js";
 import { trails } from "./windTrails.js";
 import { trailAhead } from "./roadGuide.js";
@@ -77,10 +78,10 @@ export function drawJournalMap(canvas, {
   c.fillStyle="#27655b"; c.fillRect(-rim,-rim,2*rim,2*rim);
   const colours = { desert:"#94643c", mountain:"#496780", swamp:"#1a5156", briar:"#395a44" };
   for (const b of world.biomes) {
-    if (!colours[b.id]) continue;
+    if (!b.ink && !colours[b.id]) continue;
     c.beginPath();
     c.ellipse(...local(b.x,b.z),b.rx*scale,b.rz*scale,b.rotation||0,0,tau);
-    paint(colours[b.id]);
+    paint(b.ink || colours[b.id]);
   }
   if (nearby) {
     // Etched grass and tiny survey crosses sit underneath every road.
@@ -166,6 +167,13 @@ export function drawJournalMap(canvas, {
     c.scale(home ? 1.55 : 1,home ? 1.55 : 1);
     line([[-7,-1],[0,-7],[7,-1],[5,0],[5,5],[-5,5],[-5,0]],ink,1.7,home?gold:stamped?mint:paper);
     c.fillStyle=ink; c.fillRect(-1.6,.2,3.2,5);
+  }
+  for (const site of landmarks) {
+    if (!atlas.known(site.x,site.z)) continue;
+    marker(local(site.x,site.z),site.name,()=>{
+      line([[0,-6],[5,0],[0,6],[-5,0],[0,-6]],ink,1.5,gold);
+      disk(0,0,2,ink);
+    });
   }
   const home=world.doors.find(d=>d.id==="home") || world.spawn;
   marker(project(home),"Homestead",()=>house(true,true));

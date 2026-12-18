@@ -1,3 +1,6 @@
+import { borderBiomes, landmarks, trackDistance } from "./borderlands.js";
+import { smoothstep } from "../core/math.js";
+
 // Three.PlaneGeometry is rotated around X. Within each cell the shared
 // diagonal connects (1,0) to (0,1). Bilinear interpolation can float above it.
 export function groundHeight(position, size, segments, x, z) {
@@ -17,6 +20,23 @@ export function groundHeight(position, size, segments, x, z) {
   return position.getZ(start + stride + 1) * (tx + tz - 1) + (1 - tx) * left + (1 - tz) * right;
 }
 
+// Cut small level courts into the existing relief. Blend away from each
+// court at its actual elevation, including on the high northern shoulders.
+export function gradeCourts(position,size,segments) {
+  const step=size/segments;
+  for (const {x,z} of landmarks) {
+    const height=groundHeight(position,size,segments,x,z);
+    const u=(x+size/2)/step, v=(z+size/2)/step, reach=21/step;
+    for (let j=Math.ceil(v-reach);j<=v+reach;j++) {
+      for (let i=Math.ceil(u-reach);i<=u+reach;i++) {
+        const k=j*(segments+1)+i;
+        const r=step*Math.hypot(i-u,j-v);
+        if (r<21) position.setZ(k,height+(position.getZ(k)-height)*smoothstep(10,21,r));
+      }
+    }
+  }
+}
+
 // Tints live on the same vertices the character walks on. The shared
 // monochrome detail map adds grain without introducing another depth layer.
 export function paintValley(THREE, geometry, biomes, influence) {
@@ -33,6 +53,8 @@ export function paintValley(THREE, geometry, biomes, influence) {
   const lee = new THREE.Color(0x244767);
   const normal = geometry.attributes.normal;
   const uplands = [0xc07a42,0x625884,0x9b7e3f,0x87b5c4].map(c=>new THREE.Color(c));
+  const borders=borderBiomes.map(b=>[b,new THREE.Color(b.soil)]);
+  const dust=new THREE.Color(0xf2b16b), salt=new THREE.Color(0x92cfc5);
   const scree = new THREE.Color(0xab9279);
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
@@ -42,6 +64,7 @@ export function paintValley(THREE, geometry, biomes, influence) {
     let snowfield = 0;
     color.copy(meadow);
     for (const region of biomes) {
+      if (!regions[region.id]) continue;
       const weight = influence(region, x, z);
       if (!weight) continue;
       const edge = THREE.MathUtils.smoothstep(weight, 0, 0.21 + noise * 0.09);
@@ -56,6 +79,16 @@ export function paintValley(THREE, geometry, biomes, influence) {
       const band = z>0 ? 2 : 0;
       color.lerp(uplands[band],edge*(1-side)).lerp(uplands[band+1],edge*side);
       if (band && x>0) snowfield=Math.max(snowfield,edge*side*THREE.MathUtils.smoothstep(h+noise*4,2,11));
+    }
+    if (Math.abs(x)>250 || Math.abs(z)>280) {
+      for (const [region,dye] of borders) {
+        const d=((x-region.x)/region.rx)**2+((z-region.z)/region.rz)**2;
+        const t=1-smoothstep(.58,1.1,d+noise*.12);
+        color.lerp(dye,t);
+        snowfield*=1-t;
+      }
+      const trail=trackDistance(x,z);
+      if (trail<5) color.lerp(x>0?dust:salt,.83*(1-smoothstep(.9,4.2,trail+.55*noise)));
     }
     const rock = THREE.MathUtils.smoothstep(h+noise*2.1,11,24);
     color.lerp(noise > .55 ? scree : cliff, rock);

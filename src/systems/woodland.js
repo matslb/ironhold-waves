@@ -1,3 +1,4 @@
+import { borderBiomes, reservedCourt, trackDistance } from "./borderlands.js";
 import { reservedForDelve } from "./delves.js";
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 import { seededRandom } from "../core/math.js";
@@ -144,8 +145,11 @@ export function woodland(root,world,{fir,grass,fern,tuft,wood,canopy,height,regi
   function onRoad(x,z,pad) {
     return lanes.get(key(cell(x),cell(z)))?.some(s=>distance(x,z,s)<s.width*.55+pad);
   }
+  const borders=new Map(borderBiomes.map(b=>[b.id,b]));
   function climate(x,z) {
-    if(Math.hypot(x,z)<312 || Math.abs(z)<120) return region(x,z);
+    const local=region(x,z);
+    if (borders.has(local)) return local;
+    if(Math.hypot(x,z)<312 || Math.abs(z)<120) return local;
     return z<0 ? (x<0?"desert":"briar") : (x<0?"swamp":"mountain");
   }
   // Leave the stone paths bare and keep the longer camera approach free of trunks.
@@ -176,7 +180,7 @@ export function woodland(root,world,{fir,grass,fern,tuft,wood,canopy,height,regi
     if(!neighbours.has(id)) neighbours.set(id,[]);
     neighbours.get(id).push({x,z});
     const yaw=random()*TAU, size=.78+random()*.48;
-    const conifer=type==="mountain" || (type!=="swamp" && random()<(type==="briar" ? .26 : .57));
+    const conifer=type==="mountain" || (!borders.has(type) && type!=="swamp" && random()<(type==="briar" ? .26 : .57));
     const h=5.5+size*3.3;
     trunks.plant(x,y+h/2-.48,z,yaw,size,h+1,size,0x603c37);
     if(conifer) {
@@ -188,8 +192,8 @@ export function woodland(root,world,{fir,grass,fern,tuft,wood,canopy,height,regi
           i===2 && snow?0xe4eee8:[0x123f4b,0x13605c,0x257760][i]);
       }
     } else {
-      const palette=type==="briar"?[0x163e49,0x296459]:type==="swamp"?[0x256452,0x639445]
-        :random()<.16?[0xab4325,0xf29432]:[0x206554,0x689e45];
+      const palette=borders.get(type)?.foliage ?? (type==="briar"?[0x163e49,0x296459]:type==="swamp"?[0x256452,0x639445]
+        :random()<.16?[0xab4325,0xf29432]:[0x206554,0x689e45]);
       crowns.plant(x,y+h-.24,z,yaw,3.3*size,2.68*size,3.1*size,palette[0]);
       crowns.plant(x+Math.cos(yaw),y+h+1.3*size,z+Math.sin(yaw),yaw,2.67*size,2.19*size,2.4*size,palette[1]);
     }
@@ -215,8 +219,17 @@ export function woodland(root,world,{fir,grass,fern,tuft,wood,canopy,height,regi
     stand(Math.sin(a)*r,Math.cos(a)*r,14,13+random()*19);
   }
 
+  // Copses outline the far banks and the paths between the outer courts.
+  for (const b of borderBiomes) {
+    for (let i=0;i<26;i++) {
+      const a=i*2.4, r=Math.sqrt(random())*.92;
+      stand(b.x+b.rx*r*Math.cos(a),b.z+b.rz*r*Math.sin(a),9,14);
+    }
+  }
+
   const local={x:0,z:0};
   function patch(x,z,edge=false) {
+    if (reservedCourt(x,z) || trackDistance(x,z)<2.3) return;
     if ((x-observatory.x)**2+(z-observatory.z)**2<13**2) return;
     if (reservedForDelve(x,z,2) || world.churchyards?.reserved(x,z) || world.wildSites?.reserved(x,z)) return;
     if(Math.hypot(x,z)>world.radius || (Math.abs(x)<14 && Math.abs(z)<8) || onRoad(x,z,.68) || onApproach(x,z,6.6,2.65)) return;
@@ -228,8 +241,8 @@ export function woodland(root,world,{fir,grass,fern,tuft,wood,canopy,height,regi
     if(y>24) return;
     const type=climate(x,z);
     const dry=type==="desert", alpine=type==="mountain";
-    const sage=dry?0xe8b459:alpine?0x4e8982:type==="swamp"?0x86ab42:type==="briar"?0x368565:0x78ae42;
-    const bush=dry?0xb27638:alpine?0x275767:type==="briar"?0x39677b:0x318051;
+    const [sage,bush]=borders.get(type)?.grass ?? [dry?0xe8b459:alpine?0x4e8982:type==="swamp"?0x86ab42:type==="briar"?0x368565:0x78ae42,
+      dry?0xb27638:alpine?0x275767:type==="briar"?0x39677b:0x318051];
     const yaw=random()*TAU, size=.71+random()*.69;
     const kind=random();
     if(kind<.055 && !dry && !alpine) blooms.plant(x,y,z,yaw,size,size,size,0xffffff);

@@ -92,7 +92,10 @@ import {
   DRAGON_VOLLEY_TIMES, DRAGON_VOLLEY_SPREAD, STRIKE_AT, canTrackShot,
   enemyMove, inStrikeZone, nextEnemyMove, tryEvade, pursuitSpeed, alertPatrol, scaleValleyEnemy
 } from "./systems/enemyTactics.js";
-import { groundHeight, paintValley, paveRoad, tintRoad } from "./systems/terrain.js?v=20261216-air";
+import { borderBiomes, landmarks, reservedCourt, trackDistance, borderPatrols } from "./systems/borderlands.js";
+import { buildLandmarks } from "./systems/landmarkArt.js";
+import { escarpment, crag, rockFaceMaterial } from "./systems/escarpment.js";
+import { gradeCourts, groundHeight, paintValley, paveRoad, tintRoad } from "./systems/terrain.js?v=20261216-air";
 import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
 import { beacons, ridgeRoads, beaconAt, buildBeacon } from "./systems/beacons.js?v=20261216-river";
 import { draft, encounter, payout, sigils, sigilStrike } from "./systems/crownring.js?v=20261216-duel";
@@ -626,6 +629,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (bankDistance(x,z) < 7) return "mud";
     if (overlapsRoad(x,z,0)) return "dirt";
     const biome = biomeAt(x,z);
+    if (biome === "copper" || biome === "glass") return trackDistance(x,z)<3 ? "dirt" : "stone";
     return biome === "desert" ? "sand" : biome === "mountain" ? "stone" : biome === "swamp" ? "mud" : "grass";
   }
 
@@ -3655,6 +3659,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.suspended = null;
     game.exploration.lookouts = [];
     game.exploration.hoards = [];
+    game.exploration.landmarkRotors = [];
     game.exploration.crownDrops?.dispose();
     game.exploration.crownDrops = null;
     game.exploration.groundVertices = null;
@@ -6279,6 +6284,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function hoardPosition(find) {
+    if (find.court) return find.court;
     if (!find.moth) {
       const anchor = find.beacon ? beacons.find(mark => mark.id === find.theme) : delves.find(plan => plan.theme === find.theme);
       const sign = find.beacon ? 1 : -1;
@@ -6327,6 +6333,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       world.hoards.splice(i,1);
       art.group.visible = false;
       if (!result) continue;
+      if (find.court) {
+        const site=find.court;
+        world.atlas.uncover(site.x,site.z,45);
+        showBanner(site.name+" · "+site.region,2.8);
+        updateQuestMap();
+      }
       const label = find.moth ? "Giltwing" : find.beacon ? "Beacons" : "Treasure";
       const set = result.bonus ? "Set complete" : label + " " + result.count + "/" + result.total;
       announceCrowns(result.amount,find.name+" · "+set);
@@ -9580,7 +9592,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     };
     const random = seededRandom("atlas");
     for (const biome of game.exploration.biomes) {
-      const fill = biomeFills[biome.id];
+      const fill = biome.ink || biomeFills[biome.id];
       if (!fill) {
         continue;
       }
@@ -9630,6 +9642,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       ctx.fill();
     }
     drawRivers(ctx,scale,localPoint);
+    for (const site of landmarks) {
+      const {x,y}=localPoint(site.x,site.z);
+      ctx.beginPath();
+      ctx.moveTo(x,y-3.5);
+      ctx.lineTo(x+3.5,y);
+      ctx.lineTo(x,y+3.5);
+      ctx.lineTo(x-3.5,y);
+      ctx.closePath();
+      ctx.fillStyle="#ffce69";
+      ctx.fill();
+      ctx.strokeStyle="#091b29";
+      ctx.lineWidth=1;
+      ctx.stroke();
+    }
     ctx.lineCap = "round";
     for (const trail of [false, true]) {
       ctx.strokeStyle = trail ? "#edc681" : "#c6a781aa";
@@ -10824,6 +10850,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function isExplorationBlocked(localX, localZ) {
+    if (reservedCourt(localX,localZ) || trackDistance(localX,localZ)<4) return true;
     if (reservedForMoonwake(localX,localZ)) return true;
     if (reservedForDelve(localX,localZ)) return true;
     if (game.exploration.churchyards?.reserved(localX, localZ)) return true;
@@ -11027,7 +11054,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return enemy;
   }
 
-  function addMountainRoost(group, biome, random) {
+  function addMountainRoost(group, biome, random, rockFace) {
     for (let i = 0; i < 8; i += 1) {
       const angle = (i / 8) * TAU + random() * 0.35;
       const radius = 16 + random() * 34;
@@ -11035,7 +11062,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const z = biome.z + Math.sin(angle) * radius;
       const height = 4.8 + random() * 5.8;
       const baseRadius = 1.4 + random() * 1.6;
-      const spire = makeCone(baseRadius, height, 7, materials.darkStone, x, explorationGroundLocalY(x, z, height / 2), z);
+      const spire = crag(rockFace,x,z,baseRadius,height,7,true);
+      setExplorationLocalGroundPosition(spire,x,z);
       spire.rotation.y = random() * TAU;
       spire.scale.x *= 0.7 + random() * 0.45;
       const footprint = baseRadius * Math.max(1, spire.scale.x);
@@ -11370,6 +11398,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const r = Math.hypot(pos.getX(i)-observatory.x, -pos.getY(i)-observatory.z);
       if (r<36) pos.setZ(i, lerp(terrace, pos.getZ(i), smoothstep(19,36,r)));
     }
+    gradeCourts(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS);
     // Freeze the sampled heights for all later placement and movement.
     game.exploration.groundVertices = pos;
     groundGeometry.computeVertexNormals();
@@ -11429,23 +11458,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     addOasis(group, desertBiome);
     addExplorationRoadNetwork(group,roadPlans);
 
+    const rockFace=rockFaceMaterial(outcrops[0].map);
+    group.add(escarpment(explorationGroundLocalY,rockFace));
+    // Preserve the original scenery stream for seeded valleys. Keep
+    // buttresses and loose scree outside the nearest landmark court.
     for (let i = 0; i < 64; i += 1) {
       const angle = (i / 64) * TAU + (random() - 0.5) * 0.16;
-      const radius = game.exploration.radius - 26 + random() * 44;
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-      const height = 7.5 + random() * 10;
-      const mountain = makeCone(4.2 + random() * 5.6, height, 7 + Math.floor(random() * 3), materials.darkStone, x, explorationGroundLocalY(x, z, height / 2), z);
-      mountain.rotation.y = random() * TAU;
-      mountain.scale.x *= 0.82 + random() * 0.6;
-      mountain.castShadow = false;
-      group.add(mountain);
-      addExplorationCollider(x, z, 4.2, "rock");
-      if (i % 2 === 0) {
-        addExplorationRock(group, Math.cos(angle) * (radius - 6), Math.sin(angle) * (radius - 6), random, true);
-      }
+      let radius = game.exploration.radius - 26 + random() * 44;
+      const dx=Math.cos(angle), dz=Math.sin(angle);
+      if (landmarks.some(p=>Math.hypot(p.x-dx*radius,p.z-dz*radius)<22)) radius=game.exploration.radius;
+      const x=dx*radius, z=dz*radius;
+      const height=7.5+random()*10, width=4.2+random()*3.2;
+      const rock=crag(rockFace,x,z,width,height,7+Math.floor(random()*3));
+      rock.rotation.y=random()*TAU;
+      rock.scale.x=.82+random()*.35;
+      group.add(setExplorationLocalGroundPosition(rock,x,z));
+      addExplorationCollider(x,z,width*.93,"rock");
+      if (i%2===0) addExplorationRock(group,dx*(radius-6),dz*(radius-6),random,true);
     }
-    addMountainRoost(group, mountainBiome, random);
+    addMountainRoost(group, mountainBiome, random, rockFace);
     addDesertMarkers(group, desertBiome, random);
     addSwampMarkers(group, swampBiome, random);
     addBriarMarkers(group, briarBiome, random);
@@ -11522,6 +11553,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     addExplorationFlowers(group, random, 160);
     addHerbClusters(group, random);
+    // The outer overlays share the atlas and biome queries, without
+    // changing the meadow sampler used to place early quest items.
+    game.exploration.biomes.push(...borderBiomes);
 
     // Resolve the landmarks before the host rolls enemies. Every player
     // sees the same clearings and still keeps personal discoveries.
@@ -11546,6 +11580,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     game.exploration.signs = signLocations(group,game.exploration.origin);
     game.exploration.doors = entrances(group,game.exploration);
     game.exploration.moonGarden = moonGarden(group, explorationGroundLocalY, addExplorationCollider);
+    game.exploration.landmarkRotors=buildLandmarks(group,{
+      ground:explorationGroundLocalY, collider:addExplorationCollider, blocked:isExplorationBlocked
+    });
     placeHoards(group);
     addWaysideHerbs(group);
     settleFieldObjects();
@@ -11554,10 +11591,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (canSimulateSharedWorld()) {
       populateValleyEnemies(random);
       populateFrontiers();
+      populateBorderlands();
       for (const site of game.exploration.delves) stockDelve(site);
     }
     const excludeRoots = [
       game.exploration.moonGarden.root,
+      ...game.exploration.landmarkRotors,
       ...game.exploration.hoards.map(item => item.art.group),
       game.exploration.wildSites?.root, game.exploration.churchyards.root,
       ...game.exploration.lookouts.flatMap(item => [item.spindle, item.rotor]),
@@ -11621,6 +11660,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           break;
         }
       }
+    }
+  }
+
+  function populateBorderlands() {
+    const {origin,seed}=game.exploration;
+    const random=seededRandom(seed+":sentries");
+    const clear=(x,z)=>!isExplorationBlocked(x,z) && wildsPatrolClear(x,z,4)
+      && clearFooting(x+origin.x,z+origin.z,1.85);
+    for (const {x,z,type} of borderPatrols(game.exploration,clear,explorationGroundLocalY)) {
+      const home=explorationToWorld(x,z);
+      const foe=createEnemyOfType(type,home.x,home.z,2+Math.floor(random()*3));
+      seedExplorationEnemy(foe,home,random,16,4);
     }
   }
 
@@ -11721,6 +11772,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function setupSkyDetails() {
     const { horizon, aureole } = cutHorizon(materials.sunDisc);
+    horizon.userData.baseY=horizon.position.y;
     game.ridgeline = addSkyObject(horizon);
     addSkyObject(aureole);
     addSkyObject(flock.mesh);
@@ -17536,6 +17588,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function constrainExplorationPlayer() {
     const cave=currentCave();
     if (cave) return constrainCave(cave,player.position,.85);
+    if (!game.exploration.sky?.air) {
+      for (const lake of game.exploration.lakes) {
+        const dx = player.position.x - lake.x;
+        const dz = player.position.z - lake.z;
+        const rx = lake.rx + 0.85;
+        const rz = lake.rz + 0.85;
+        const normalized = (dx * dx) / (rx * rx) + (dz * dz) / (rz * rz);
+        if (normalized < 1) {
+          const angle = Math.atan2(dz / rz, dx / rx);
+          player.position.x = lake.x + Math.cos(angle) * rx;
+          player.position.z = lake.z + Math.sin(angle) * rz;
+          player.velocity.multiplyScalar(0.35);
+        }
+      }
+      resolveExplorationColliders();
+    }
+    // A buttress at the rim can push a rider outwards. Apply the travel
+    // limit last so neither hero nor camera can slip behind the rock face.
     const local = explorationLocalPosition(player.position, tmpVec);
     const distance = Math.hypot(local.x, local.z);
     const maxRadius = game.exploration.radius;
@@ -17544,22 +17614,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       player.position.x = game.exploration.origin.x + local.x;
       player.position.z = game.exploration.origin.z + local.z;
     }
-
-    if (game.exploration.sky?.air) return;
-    for (const lake of game.exploration.lakes) {
-      const dx = player.position.x - lake.x;
-      const dz = player.position.z - lake.z;
-      const rx = lake.rx + 0.85;
-      const rz = lake.rz + 0.85;
-      const normalized = (dx * dx) / (rx * rx) + (dz * dz) / (rz * rz);
-      if (normalized < 1) {
-        const angle = Math.atan2(dz / rz, dx / rx);
-        player.position.x = lake.x + Math.cos(angle) * rx;
-        player.position.z = lake.z + Math.sin(angle) * rz;
-        player.velocity.multiplyScalar(0.35);
-      }
-    }
-    resolveExplorationColliders();
   }
 
   function constrainArenaPlayer() {
@@ -19532,7 +19586,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       saveProgress();
       updateQuestMap();
     }
-    if (route?.road && horizontalDistanceSq(route.point,player.position)<4**2) {
+    if ((route?.road || route?.landmark) && horizontalDistanceSq(route.point,player.position)<4**2) {
       showBanner(route.label+" · Arrived", 1.5);
       resumeQuestRoute();
       updateQuestLog();
@@ -20255,6 +20309,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       group.visible = false;
     }
   }
+  function valleyCameraFloor(x,z) {
+    const {origin,radius}=game.exploration;
+    if ((x-origin.x)**2+(z-origin.z)**2>(radius+.45)**2) return Infinity;
+    return explorationGroundWorldY(x,z);
+  }
+
   function updateCamera(dt) {
     if (!game.pointerActive && !player.passage) {
       if (keys.has("KeyZ")) game.cameraYaw += dt * 1.8;
@@ -20339,7 +20399,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const eye = lerp(anchorY + headHeight + jumpLift, Math.max(anchorY + headHeight, player.group.position.y + 1.5), seat);
     const cave=currentCave();
     const ground=cave ? (x,z)=>insideCave(cave,{x,z},.65) ? explorationGroundWorldY(x,z) : Infinity
-      : inValley ? explorationGroundWorldY : null;
+      : inValley ? valleyCameraFloor : null;
     const reach = followCamera(camera, look, desired, anchor, eye, bounds, ground, dt);
     nearView = reach < lerp(1.73, 3.8, seat) + (nearView ? .25 : 0);
   }
@@ -20363,6 +20423,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       game.exploration.lightGates?.(game.exploration.windRun,game.exploration.discovered);
       game.exploration.verge?.focus(player.position);
       game.exploration.woodland?.focus(player.position,economyMode.checked);
+      for (const rotor of game.exploration.landmarkRotors) rotor.rotation.z=quietMotion.checked ? .34 : .34+sceneryTime*.37;
       for (const mark of game.exploration.lookouts) {
         if (mark.rotor) mark.rotor.rotation.z = elapsed * .42 + .18 * Math.sin(elapsed * .83);
         mark.spindle.position.y = mark.y + 0.16 * Math.sin(elapsed * 1.6);
@@ -20402,6 +20463,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const air=game.exploration.sky?.air;
     const horizonY=air ? Math.min(air.y,cloudLine*.72) : groundY;
     game.skyGroup.position.set(player.position.x, horizonY+4, player.position.z);
+    // Keep the foot of the panorama below the valley when looking down
+    // from a summit. The sun, flock and airborne sky keep their own height.
+    game.ridgeline.position.y=game.ridgeline.userData.baseY-(air ? 0 : Math.max(0,groundY-5));
     const biome = biomeAt(player.position.x - game.exploration.origin.x, player.position.z - game.exploration.origin.z);
     const cave=currentCave();
     if (cave) {
@@ -20436,7 +20500,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       elapsed: clock.elapsedTime,
       animate: game.state === "playing" && !quietMotion.checked,
       fireflyStrength: game.mode === "exploration" && !localPlayerInSharedActivity()
-        ? biome === "swamp" || biome === "briar" ? 1 : biome === "meadow" ? 0.65 : 0
+        ? biome === "swamp" || biome === "briar" || biome === "heath" ? 1 : biome === "meadow" || biome === "glass" ? 0.65 : 0
         : 0
     });
     // Hide the moment the cloud deck passes the camera in a bank of mist.
