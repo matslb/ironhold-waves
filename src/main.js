@@ -48,6 +48,7 @@ import { townSite, formerTown, fordApproach, ringApproach } from "./systems/town
 import { dressTrails } from "./systems/windArt.js";
 import { trails as windTrails, valleyRadius, terrainHalf, beginRun, advanceRun, finishRun, readRecords, roadBonus } from "./systems/windTrails.js";
 import { gradeRoads, roundBends } from "./systems/roadGrade.js";
+import { raidAprons, raidLanding, raidRoads, reservedForRaid } from "./systems/raidRoads.js";
 import { signReader, signLocations } from "./systems/signReader.js";
 import { trailAhead, roadGuide } from "./systems/roadGuide.js";
 import { sculptValley, bankDistance, bridges, bridgeAt, crossingSpeed, walkingHeight, drawRivers } from "./systems/watershed.js";
@@ -4734,6 +4735,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       // Fillet the racing line at the pennants. Reserve the inside of each turn.
       paths.push({points:trail.road.map(([x,z])=>({x,z})),width:3.35});
     }
+    paths.push(...raidRoads());
     roundBends(paths);
     return paths;
   }
@@ -6017,7 +6019,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function addCaveMouths(group) {
     const world = game.exploration;
     for (const plan of raidSites) {
-      const pad=caveLanding(plan,explorationGroundLocalY,
+      const pad=plan.raid ? raidLanding(plan,explorationGroundLocalY) : caveLanding(plan,explorationGroundLocalY,
         (x,z)=>Math.hypot(x,z)>world.radius-9 || isExplorationBlocked(x,z) || overlapsRoad(x,z,5.4),
         (x,z,r)=>clearFooting(x+world.origin.x,z+world.origin.z,r));
       if (!pad) continue;
@@ -10850,6 +10852,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function isExplorationBlocked(localX, localZ) {
+    if (reservedForRaid(localX,localZ)) return true;
     if (reservedCourt(localX,localZ) || trackDistance(localX,localZ)<4) return true;
     if (reservedForMoonwake(localX,localZ)) return true;
     if (reservedForDelve(localX,localZ)) return true;
@@ -11387,6 +11390,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     // the earthworks through them even though the last stones are laid later.
     gradeRoads(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS,[
       ...roadPlans,
+      ...raidAprons,
       {points:[ringApproach,townSite("crownring",136,32)],width:6},
       {points:[fordApproach,townSite("crownford",14,98)],width:6}
     ]);
@@ -18842,12 +18846,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         continue;
       }
 
-      // Downward-pitched shots burst on the ground instead of tunneling under
-      // the terrain. Only sampled for descending projectiles, so flat launches
-      // keep their legacy cost and lifetime. Shared-activity floors sit at y 0
-      // and do not follow the terrain sampler.
+      // Even level shots can meet a rising cave floor. Keep the cheaper
+      // downward-only terrain check elsewhere.
       let groundHit = false;
-      if (projectile.velocity.y < -0.01) {
+      const cave=game.mode==="exploration" && caveAt(game.exploration,projectile.group.position);
+      if (cave || projectile.velocity.y < -0.01) {
         const groundY = game.mode === "exploration" && !localPlayerInSharedActivity()
           ? explorationGroundWorldY(projectile.group.position.x, projectile.group.position.z)
           : 0;
@@ -18858,7 +18861,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         ? projectile.group.position.distanceTo(game.exploration.origin)
         : Math.hypot(projectile.group.position.x, projectile.group.position.z);
       const maxProjectileDistance = game.mode === "exploration" ? game.exploration.radius + 28 : arenaRadius + 14;
-      if (groundHit || projectile.life <= 0 || (dist > maxProjectileDistance && !caveAt(game.exploration,projectile.group.position))) {
+      if (groundHit || projectile.life <= 0 || (dist > maxProjectileDistance && !cave)) {
         spawnImpact(projectile.group.position, impactColor, projectile.expireImpactCount ?? (projectile.type === "arrow" ? 6 : 10), "hit");
         if (groundHit && projectile.type === "arrow") {
           playPositionalSfx(projectile.impactSfx || "arrowImpact", projectile.group.position, .53, 30);
@@ -20474,7 +20477,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       flock.update(sceneryTime,false);
       scene.background.setHex(cave.plan.mist);
       scene.fog.color.copy(scene.background);
-      scene.fog.density=.035;
+      // Let the far bank and exit of a wide chamber show through the mist.
+      const room=caveSection(cave.plan,cave.z-player.position.z);
+      scene.fog.density=.031-.009*clamp((room.width-6)/14,0,1);
       const {hemi,sun,rim}=game.atmosphereLights;
       hemi.color.setHex(0xc5dcff);
       hemi.groundColor.setHex(cave.plan.rock);

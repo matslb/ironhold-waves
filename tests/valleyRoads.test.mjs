@@ -1,4 +1,4 @@
-import { delves, gradeDelves } from "../src/systems/delves.js";
+import { delves, gradeDelves, reservedForDelve } from "../src/systems/delves.js";
 import {townSite,fordApproach,ringApproach} from "../src/systems/townSites.js";
 import {trails as windTrails,terrainHalf} from "../src/systems/windTrails.js";
 import test from "node:test";
@@ -13,6 +13,8 @@ import {entrances,atDoor,houseStampProgress,pressChart,readLedger,sealReach} fro
 import {bridges,bankDistance,bridgeAt,crossingSpeed,walkingHeight,deck,sculptValley} from "../src/systems/watershed.js";
 import {beacons,ridgeRoads} from "../src/systems/beacons.js";
 import {gradeRoads,roundBends} from "../src/systems/roadGrade.js";
+import {raidAprons,raidLanding,raidRoads,reservedForRaid} from "../src/systems/raidRoads.js";
+import {deepGates} from "../src/content/raids.js";
 import {directions,trailAhead,roadGuide} from "../src/systems/roadGuide.js";
 import {groundHeight} from "../src/systems/terrain.js";
 
@@ -76,7 +78,7 @@ function valley(seed) {
   const plan=vm.runInNewContext(
     part("  function roadSegmentTouchesLake(","  function addExplorationRoadNetwork(")+
     "\nplanExplorationRoads",
-    {game:{exploration:world},delves,clamp,seededRandom,settlement,bridgeAt,roundBends,ridgeRoads,windTrails,fordApproach,ringApproach,TAU:2*Math.PI}
+    {game:{exploration:world},delves,clamp,seededRandom,settlement,bridgeAt,roundBends,ridgeRoads,windTrails,fordApproach,ringApproach,raidRoads,TAU:2*Math.PI}
   );
   const towns=[
     [123,-95,"meadow"],[-130,94,"meadow"],[222,135,"mountain"],
@@ -132,6 +134,36 @@ test("all sign routes reach the gate or village by road and never cross open wat
   }
 });
 
+test("each raid road connects the homestead to the arch and skirts villages and vaults",()=>{
+  for (const seed of ["explore-2007","explore-0123","explore-8221"]) {
+    const {world,paths,towns}=valley(seed);
+    const directions=roadGuide(world,world.spawn);
+    for (const gate of deepGates) {
+      const pad=raidLanding(gate,()=>0);
+      const {points}=paths.find(p=>p.gate?.id===gate.id);
+      assert.deepEqual(points.at(-1),pad.entry);
+      assert.ok(reservedForRaid(pad.x,pad.z));
+      const pin={x:pad.entry.x+world.origin.x,z:pad.entry.z+world.origin.z};
+      const route=directions({id:gate.id,point:pin});
+      for (let i=1;i<route.length;i++) {
+        const p=route[i],q=route[i-1];
+        assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<6.01,"missing junction at "+gate.name);
+      }
+      // The last straight leads between the jambs, looking into the cave.
+      const approach=points.at(-2), d=Math.hypot(approach.x-pad.x,approach.z-pad.z);
+      assert.ok(d>12 && Math.hypot(approach.x-pad.at(0,d).x,approach.z-pad.at(0,d).z)<.001);
+      for (let i=1;i<points.length;i++) {
+        const a=points[i-1], b=points[i], steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z));
+        for (let j=0;j<=steps;j++) {
+          const x=a.x+(b.x-a.x)*j/steps, z=a.z+(b.z-a.z)*j/steps;
+          assert.ok(!reservedForDelve(x,z),gate.name);
+          assert.ok(towns.every(p=>Math.hypot(x-p.x,z-p.z)>23),gate.name);
+        }
+      }
+    }
+  }
+});
+
 test("graded roads blend into the hills without filling channels or moving bridge ends",()=>{
   const {paths,towns}=valley("explore-2007");
   const terrain=new THREE.PlaneGeometry(terrainHalf*2,terrainHalf*2,terrainHalf,terrainHalf).attributes.position;
@@ -140,8 +172,12 @@ test("graded roads blend into the hills without filling channels or moving bridg
   const beds=bridges.map(b=>height(b.x,b.z));
   const summit=height(200,202);
   gradeDelves(terrain,terrainHalf*2,terrainHalf);
-  gradeRoads(terrain,terrainHalf*2,terrainHalf,paths);
+  gradeRoads(terrain,terrainHalf*2,terrainHalf,[...paths,...raidAprons]);
   gradeDelves(terrain,terrainHalf*2,terrainHalf);
+  for (const gate of deepGates) {
+    const pad=raidLanding(gate,height);
+    for (const side of [-4,0,4]) assert.ok(Math.abs(pad.rise(side,0))<.35,gate.name);
+  }
   for (const {x,z,depth,width} of delves) {
     for (let i=-width/2;i<=width/2;i++) for(let j=0;j<=depth;j++) {
       assert.ok(Math.abs(height(x+i,z+j)-height(x,z))<.001);

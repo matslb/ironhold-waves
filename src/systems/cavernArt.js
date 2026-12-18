@@ -1,6 +1,8 @@
 import * as THREE from "../vendor/three-0.160.0.module.min.js";
 import { seededRandom } from "../core/math.js";
 import { caveSection } from "./caverns.js";
+import { carveScenery } from "./cavernScenery.js";
+import { carveDivides } from "./caveDivides.js";
 import { carveEntrance } from "./caveEntrance.js";
 
 // Batch the rock, glints and formations by material. All measurements are
@@ -63,120 +65,10 @@ export function caveMouth(plan, ground=()=>0) {
 
 export function caveInterior(plan) {
   const random=seededRandom(plan.id+"stone");
-  const {face,spire,finish}=stonework(random);
-  let previous;
-  for (const [i,s] of plan.sections.entries()) {
-    const {x,y,width:w,height:h}=s, z=-i*2;
-    const row=[[x-w,y,z],[x,y,z],[x+w,y,z]];
-    for (const side of [1,-1]) {
-      const high=[x+side*w*.53,y+h,z];
-      const mid=[x+side*(w+random()*1.7),y+h*.48,z];
-      if (side===1) row.push(mid,high,[x,y+h+random()*1.6,z]);
-      else row.push(high,mid);
-      const edge=x+side*(w-.2);
-      spire(edge,y+h*.8,z,.9,0,-1-random()*4,plan.rock,false,-side*.7);
-      spire(edge,y-.6,z,1.13,.36,1+random()*2,plan.rock,false,side*.26);
-      if (random()<.44) continue;
-      const size=.45+random()*1.1;
-      const hue=random()<.7 ? plan.glow : plan.accent;
-      if (plan.biome==="briar") {
-        for (let j=1;j<=3;j++) {
-          const r=size*j*.2, xx=edge-side*j*.35;
-          spire(xx,y-.2,z+j*.36,r*.41,r*.25,2*r,0xb8a4c1);
-          spire(xx,y+2*r-.2,z+j*.36,r,.22*r,r*.67,hue,true);
-        }
-      } else if (plan.biome==="desert") {
-        for (let j=0;j<4;j++) spire(edge-side*.39*j,y-.52,z,.68,.61,size*(4-j),j===1?hue:plan.floor,j===1);
-      } else if (plan.biome==="swamp") {
-        spire(edge-side*.85,y+.03,z,1.19,1.22,.034,0x196c96,true,0,1.36);
-        for (let j=0;j<3;j++) spire(edge-side*j*.39,y+.03,z,.09,.06,size*(j+1),hue,true,side*.18);
-      } else {
-        for (let j=0;j<3;j++) spire(edge-side*j*.32,y-.2,z,.44,0,size*(4-j),hue,true,-side*size);
-      }
-    }
-    if (previous) for (let j=0;j<row.length;j++) {
-      const k=(j+1)%row.length;
-      face(previous[j],previous[k],row[k],row[j],j<2 ? plan.floor : plan.rock);
-    }
-    if (!i || i===plan.sections.length-1) {
-      for (let j=0;j<row.length;j++) face(row[j],row[(j+1)%row.length],[x,y+h*.5,z],[x,y+h*.5,z],plan.rock);
-    }
-    // Broken scree and a trail of flecks follow the dip of the rock.
-    for (let j=0;j<5;j++) {
-      const dx=(random()-.5)*w*1.8, size=.06+random()*.21;
-      const dz=random()*2;
-      spire(x+dx,caveSection(plan,-z+dz).y-.04,z-dz,size,size*.54,.05+size*.28,
-        j===0 && i%3===0 ? plan.glow : plan.rock,j===0 && i%3===0);
-    }
-    previous=row;
-  }
-  for (const {x,d,r} of plan.columns) {
-    const {y,height}=caveSection(plan,d);
-    if (plan.motif==="coin") {
-      spire(x,y-.6,-d,r,r*.82,height+1,plan.rock);
-      for (let n=0;n<9;n++) {
-        spire(x,y+n*.47,-d,r+.18,r+.13,.33,n%3===0 ? plan.glow : 0xb47538,n%3===0);
-      }
-    } else if (plan.biome==="briar") {
-      // A giant bracket fungus grows up the face of each column.
-      spire(x,y-.5,-d,r+.4,r*.63,height+1,0x554157);
-      for (let i=0;i<10;i++) {
-        const a=i*2.4, xx=x+Math.sin(a)*r, zz=-d+Math.cos(a)*r;
-        const size=1+random()*1.4;
-        spire(xx,y+2.85+i*.84,zz,size,.67*size,.28,plan.glow,true);
-        spire(xx,y+3.13+i*.84,zz,size,.38,.55,0x9061a6);
-      }
-    } else if (plan.biome==="desert") {
-      // Hexagonal basalt chimneys split around a seam of hot amber.
-      for (let i=0;i<10;i++) {
-        const a=i*2.4, xx=x+Math.sin(a)*r*.77, zz=-d+Math.cos(a)*r*.77;
-        const h=2.3+random()*6.2;
-        spire(xx,y-.5,zz,1.3,1.1,h,plan.rock);
-        spire(xx,y+h-.5,zz,1.1,1.1,.2,plan.glow,true);
-        spire(xx,y+h-.3,zz,1.1,1,1.23,plan.floor);
-      }
-      spire(x,y,-d,r*.82,r*.51,height,plan.rock);
-    } else if (plan.biome==="swamp") {
-      // Patinated bells and a shallow reflecting pool in the choir.
-      spire(x,y-.4,-d,r,r*.7,height,plan.rock);
-      spire(x,y+.018,-d,r+2,r+2,.015,0x126288,true);
-      spire(x,y+.05,-d,r+.29,r*.73,4,0x468b90);
-      for (const h of [.2,.62,3.8]) spire(x,y+h,-d,r+.35-h*.16,r+.3-h*.16,.14,plan.accent,true);
-      spire(x,y+4,-d,r*.78,r*.48,1,0xad7d47);
-    } else {
-      spire(x,y-.6,-d,r+.3,r*.72,height,0x292839);
-      for (let j=0;j<10;j++) {
-        const a=j*2.4, dx=Math.sin(a);
-        const xx=x+dx*r, zz=-d+Math.cos(a)*r;
-        const h=2+5*random();
-        spire(xx,y-.3,zz,.86,.62,h,0x6459a9,false,dx);
-        spire(xx+dx,y+h-.3,zz,.62,0,1.6,plan.accent,true,dx*.32);
-      }
-    }
-    for (let i=0;i<9;i++) {
-      const a=i*2.39996;
-      spire(x+Math.sin(a)*r,y-.16,-d+Math.cos(a)*r,.28,0,random()*3+1,plan.glow,true,.2);
-    }
-  }
-  // Frame each deep court with its trade mark, visible from the ramp.
-  if (plan.raid) {
-    const {x,y}=caveSection(plan,plan.end);
-    for (const side of [-1,1]) {
-      const edge=x+side*11;
-      spire(edge,y-.5,-plan.end,1.3,.75,7,plan.rock);
-      for (const h of [1,5,6.5]) spire(edge,y+h,-plan.end,1.4,1.4,.24,plan.accent,true);
-      for (let i=0;i<12;i++) {
-        const a=i*Math.PI/6;
-        const dx=Math.cos(a)*2, dy=Math.sin(a)*2;
-        const color=i%2 ? plan.glow : plan.accent;
-        if (plan.motif==="coin") spire(edge+dx,y+9+dy,-plan.end,.59,.52,.9,color,true);
-        if (plan.motif==="star") spire(edge+dx,y+9+dy,-plan.end,.52,0,dy, color,true,dx);
-        if (plan.motif==="tide") spire(edge+dx,y+6,-plan.end+dy,.17,.12,3+dx,color,true,side*.8);
-        if (plan.motif==="kiln") spire(edge+dx*.6,y+6,-plan.end+dy*.6,.58,0,3+dy,color,true,-dx*.38);
-        if (plan.motif==="bloom") spire(edge+dx,y+7+dy,-plan.end+Math.cos(2*a),1.18,.12,1.4,color,true,dx*.35);
-      }
-    }
-  }
+  const art=stonework(random);
+  const {face,spire,finish}=art;
+  carveScenery(plan,art,random);
+  carveDivides(plan,{face,spire},random);
   for (const {x,d} of plan.ropes) {
     const {y,height}=caveSection(plan,d);
     spire(x,y,-d,1.2,1.2,.09,0x654032);

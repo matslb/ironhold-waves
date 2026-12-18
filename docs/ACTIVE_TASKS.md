@@ -44,6 +44,7 @@ Completion rules:
 
 ## Dungeon roads and the Valley Market
 
+- [x] Roads lead to all five deep gates. Winding passages climb, descend and fork between distinct chambers. Checked the entrances in Chrome and tested navigation in both directions across nine caves, three layouts and parties of one to eight.
 - [x] Four caverns appear in Places at recommended levels 5, 11, 18 and 25. Verified entrances, fragments, guardians and rewards in Chrome. Tests cover walking routes, saves and co-op attack warnings.
 - [x] Bellwater, Siltwell and Rimehorn connect directly to the valley. Checked their routes, puzzles, guardians, separate co-op loot and saved gear in Chrome and the vault tests.
 - [x] Fallen enemies leave personal crown drops. Verified automatic pickup, saves and co-op credit in Chrome and the crown and guest tests.

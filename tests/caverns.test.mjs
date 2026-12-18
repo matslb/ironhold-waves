@@ -86,9 +86,11 @@ for (const original of sites) {
       assert.equal(caveAt(world,p),original);
       assert.ok(insideCave(site,p,1.3));
     }
-    for (const c of plan.columns) {
-      assert.ok(caveObstructed(site,here({...c,x:c.x-6}),here({...c,x:c.x+6})));
-      const p=here(c);
+    for (const {start,end} of plan.divides) {
+      const d=(start+end)/2;
+      const {leftRock,rightRock}=caveSection(plan,d);
+      assert.ok(caveObstructed(site,here({x:leftRock-3,d}),here({x:rightRock+3,d})));
+      const p=here({x:(leftRock+rightRock)/2,d});
       constrainCave(site,p,.85);
       assert.ok(insideCave(site,p,.8));
     }
