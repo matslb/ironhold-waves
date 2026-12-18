@@ -1,9 +1,13 @@
-import { padActions } from "../core/controls.js";
+import { controllerLabels, padActions } from "../core/controls.js";
 import { stickAxes } from "./handheldInput.js";
 
 // Browser standard layout, named by position on the Xbox-style prompts.
 const buttons = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3",
   "Up", "Down", "Left", "Right"];
+// Button 16 belongs to the system. On a PlayStation pad with a separate
+// touchpad click (17), Create/Share (8) can go straight to the map.
+const touchpadButtons = [...buttons, null, "View"];
+touchpadButtons[8] = "Map";
 const actions = Object.entries(padActions);
 
 function direction(down, stick) {
@@ -14,9 +18,11 @@ function direction(down, stick) {
     : stick.z > 0 ? "Down" : "Up";
 }
 
-function read(pad) {
+function read(pad, layout) {
   const down = new Set();
-  buttons.forEach((name, i) => {
+  const names = layout.Map ? touchpadButtons : buttons;
+  names.forEach((name, i) => {
+    if (!name) return;
     const b = pad.buttons[i];
     if (b?.pressed || b?.value >= .5) down.add(name);
   });
@@ -27,13 +33,13 @@ function read(pad) {
 
 // A control held across a screen change belongs to the old screen until
 // released. In particular, confirming a journey must never jump or fire.
-export function createGamepadInput({ navigator, screen, onMode, onConnection, onLoss, onCancel, onRelease,
+export function createGamepadInput({ navigator, screen, preference, onMode, onConnection, onLoss, onCancel, onRelease,
     onAction, onLook, onMenu }) {
   const held = new Set();
   const indoor = { x: 0, z: 0 };
   const move = { x: 0, z: 0 };
   let previous = new Set(), blocked = new Set(), index = null, active = false;
-  let controllerId, lastScreen, lastPhase, repeat, delay = 0, waitLeft, waitRight, suspended = false;
+  let controllerId, controllerLayout, lastScreen, lastPhase, repeat, delay = 0, waitLeft, waitRight, suspended = false;
 
   let leftWasHeld = false, rightWasHeld = false;
 
@@ -72,7 +78,8 @@ export function createGamepadInput({ navigator, screen, onMode, onConnection, on
     for (let i = 0; i < pads.length; i++) {
       const pad = pads[i];
       if (!pad?.connected || pad.mapping !== "standard") continue;
-      const state = read(pad);
+      const layout = controllerLabels(pad.id, preference?.(), pad.buttons.length);
+      const state = read(pad, layout);
       // The browser can expose a pad after its first tap has already
       // ended. Show its menu hints without moving focus or taking input.
       if (!state.active && index !== null && i !== index) continue;
@@ -81,10 +88,14 @@ export function createGamepadInput({ navigator, screen, onMode, onConnection, on
         else cancel();
         index = i;
         controllerId = pad.id;
-        onConnection?.(controllerId);
+        controllerLayout = layout;
+        onConnection?.(controllerId, layout);
         active = false;
         previous.clear();
         lastScreen = undefined;
+      } else if (layout !== controllerLayout) {
+        controllerLayout = layout;
+        onConnection?.(controllerId, layout);
       }
       sample = state;
       if (state.active) break;
@@ -128,7 +139,7 @@ export function createGamepadInput({ navigator, screen, onMode, onConnection, on
     } else {
       move.x = left.x;
       move.z = left.z;
-      for (const key of ["Menu", "View", "Down", "L3"]) {
+      for (const key of ["Menu", "View", "Map", "Down", "L3"]) {
         if (pressed(key) && onAction(key)) {
           cancel();
           previous = down;

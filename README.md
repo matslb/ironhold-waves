@@ -8,7 +8,7 @@ The valley now moves through daylight, golden dusk, moonlit nights, and morning 
 
 Scenery is spatially batched, shadows follow the player, and combat effects have bounded or explicitly released GPU resources. Press `-` during play for FPS, frame CPU time, draw calls, geometry buffers, and network counters. See [performance notes](docs/PERFORMANCE.md) for measurements and tuning limits.
 
-Press a controller button to play. Use the left stick to move, the right stick to aim and the D-pad to navigate menus. Xbox and PlayStation prompts switch automatically. If the browser misidentifies your controller, change **Controller prompts** in the pause menu. **How to play → Controls** shows the current layout.
+Press a controller button to play. Use the left stick to move, the right stick to aim and the D-pad to navigate menus. Click the PlayStation touchpad for the Field Journal and press Create or Share for the map. Without a touchpad button, Create, Share or Xbox View opens the journal. Triangle or Y is the dedicated ride button. If the browser misidentifies your controller, change **Controller prompts** in the pause menu. **How to play → Controls** shows the current layout.
 
 Phones and tablets use a left thumbstick, swipes on the world to look/aim, and labeled combat buttons. Hold the primary attack to repeat or hold Guard as a knight. Use the nearby interaction button to talk, read signs, enter houses, brew or ride. Journal opens your loadout, quests and map. Menu offers help, settings and activity controls. Phone and tablet play supports landscape. Rotating upright pauses the game and shows a rotate prompt. Touch devices use a smaller rendering and shadow budget.
 

@@ -21,8 +21,23 @@ const dualShock = {
   name:"PlayStation", A:"✕", B:"○", X:"□", Y:"△", LB:"L1", RB:"R1", LT:"L2", RT:"R2", Menu:"Options", View:"Share"
 };
 const dualSense = { ...dualShock, View:"Create" };
+const touchpad4 = { ...dualShock, View:"Touchpad", Map:"Share" };
+const touchpad5 = { ...dualSense, View:"Touchpad", Map:"Create" };
+const touchpadXbox = { ...xbox, View:"Touchpad", Map:"View" };
 
-export function controllerLabels(id = "", preference = "auto") {
+// Only some browsers expose a separate touchpad click. Keep the original
+// journal shortcut on compact layouts, including PlayStation pads with 17 buttons.
+export function controllerLabels(id = "", preference = "auto", buttonCount = 0) {
+  const labels = controllerFamily(id, preference);
+  if (buttonCount <= 17 || /xbox|045e/i.test(id)) return labels;
+  // A prompt override must not disable the physical touchpad.
+  if (labels === xbox && controllerFamily(id, "auto") !== xbox) return touchpadXbox;
+  if (labels === dualSense) return touchpad5;
+  if (labels === dualShock) return touchpad4;
+  return labels;
+}
+
+function controllerFamily(id, preference) {
   if (preference === "xbox") return xbox;
   if (preference === "ps4") return dualShock;
   if (preference === "ps5") return dualSense;

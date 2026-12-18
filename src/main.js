@@ -21013,7 +21013,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     syncFullscreenButtons();
   }
 
-  function performPlayerAction(action) {
+  function performPlayerAction(action, source) {
     if (!canUseHandheldControls()) return;
     if (action === "kit") cycleEquippedWeapon();
     else if (action === "mount") cycleActiveMount();
@@ -21031,15 +21031,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     else if (action === "drink") handlePotionHotkey();
     else if (action === "interact") {
       if (localPlayerInSharedActivity()) return;
+      // The touch prompt and keyboard retain their contextual ride action.
+      // A controller has a dedicated ride button even next to a quest target.
+      const contextRide = source !== "gamepad";
       if (game.exploration.sky?.air || (game.exploration.horse?.firstRide && nearObservatory() && nearestHorse())) {
-        toggleHorseMount();
+        if (contextRide) toggleHorseMount();
         return;
       }
       const start = nearStart();
       if (start) { startTrail(start); return; }
       const sign = signs.near();
       if (sign) signs.read(sign);
-      else if (isPlayerMounted()) { if (!useWildSite()) toggleHorseMount(); }
+      else if (isPlayerMounted()) { if (!useWildSite() && contextRide) toggleHorseMount(); }
       else {
         const door = atDoor(game.exploration.doors,player.position);
         if (nearObservatory()) { enterInterior(observatory); return; }
@@ -21048,7 +21051,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         const npc = nearestNpc(), bench = nearestPotionBench();
         if (npc) openNpcDialog(npc);
         else if (bench) openBenchDialog(bench);
-        else if (!useWildSite() && nearestHorse()) toggleHorseMount();
+        else if (!useWildSite() && contextRide && nearestHorse()) toggleHorseMount();
       }
     }
   }
@@ -21251,31 +21254,43 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       else if (game.state === "menu" && game.menuPhase !== "landing") backToSessionLanding();
     }
 
+    function journal(map) {
+      const tab = document.getElementById("placesTab");
+      if (handheldJournal.hidden) {
+        openHandheldJournal();
+        if (map && !handheldJournal.hidden && tab.tabIndex !== 0) turnPage(tab, true);
+      } else if (map && !tab.hidden && tab.tabIndex !== 0) {
+        turnPage(tab, true);
+      } else {
+        back(handheldJournal, false);
+      }
+    }
+
     function act(action) {
       if (!canUseHandheldControls()) return false;
       if (player.passage) finishPassage();
       if (action === "Menu") openSessionMenu();
-      else if (action === "View") openHandheldJournal();
+      else if (action === "View" || action === "Map") journal(action === "Map");
       else if (action === "Down") openChatInput();
       else if (action === "L3") openPvpBoard();
       else if (action === "view") changePerspective(!firstPersonMode.checked);
-      else if (!game.exploration.sky?.air || action !== "utility") performPlayerAction(action);
+      else if (!game.exploration.sky?.air || action !== "utility") performPlayerAction(action, "gamepad");
       return !!screen();
     }
 
     const prompts = document.getElementById("controllerPrompts");
     prompts.value = readSetting("ironhold-controller-prompts") || "auto";
-    let controllerId = null;
-    function showController(id) {
-      controllerId = id;
+    let layout;
+    function showController(id, labels) {
+      layout = labels;
       document.documentElement.classList.toggle("pad-connected", id != null);
       prompts.options[0].textContent = id == null ? "Auto" : "Auto · " + controllerLabels(id).name;
       if (id == null) return;
-      const labels = controllerLabels(id, prompts.value);
       for (const node of document.querySelectorAll("[data-pad]")) setPromptText(node, labels[node.dataset.pad]);
+      if (padLabels) updatePrompts(true);
     }
     function updatePrompts(active) {
-      padLabels = active ? controllerLabels(controllerId, prompts.value) : null;
+      padLabels = active ? layout : null;
       document.documentElement.classList.toggle("gamepad", active);
       if (questDialog.open && !questChoice) setPromptText(document.getElementById("dialogueHint"), conversationHint());
       if (chat.open) chatInput.placeholder = chatPlaceholder();
@@ -21301,12 +21316,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     prompts.addEventListener("change", () => {
       writeSetting("ironhold-controller-prompts", prompts.value);
-      showController(controllerId);
-      if (padLabels) updatePrompts(true);
     });
-    padMenu = createGamepadMenu({ back, placePin: placeMapPin, rotate: marketPreview.rotate, station: houses.interact });
+    padMenu = createGamepadMenu({ back, journal, placePin: placeMapPin, rotate: marketPreview.rotate, station: houses.interact });
     padInput = createGamepadInput({
-      navigator, screen, onMenu: padMenu.update, onAction: act, onLook: turnCamera,
+      navigator, screen, preference: () => prompts.value, onMenu: padMenu.update, onAction: act, onLook: turnCamera,
       onLoss() {
         if (game.state === "playing") openSessionMenu();
       },

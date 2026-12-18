@@ -72,7 +72,7 @@ function preferred(root) {
   return defaults && [...root.querySelectorAll(defaults)].find(visible);
 }
 
-export function createGamepadMenu({ back, placePin, rotate, station }) {
+export function createGamepadMenu({ back, journal, placePin, rotate, station }) {
   const editor = document.getElementById("padKeyboard");
   const keys = editor.querySelector(".pad-keys");
   const output = editor.querySelector("output");
@@ -157,8 +157,13 @@ export function createGamepadMenu({ back, placePin, rotate, station }) {
       phase = mode;
       stopPin();
     }
+    if ((root.id === "handheldJournal" || (root.id === "overlay" && mode === "pause")) &&
+        (pressed("View") || pressed("Map"))) {
+      stopPin();
+      return journal(pressed("Map") && !pressed("View"));
+    }
     if (cursor) {
-      if (pressed("B") || pressed("View") || pressed("Menu")) stopPin();
+      if (pressed("B") || pressed("Menu")) stopPin();
       else if (pressed("A")) {
         if (placePin(.5 + cursor.x, .5 + cursor.y)) stopPin();
       } else if (left.x || left.z || step) aim(left, left.x || left.z ? null : step, dt);
@@ -170,7 +175,7 @@ export function createGamepadMenu({ back, placePin, rotate, station }) {
       if (pressed("X")) return type("Erase");
       if (pressed("Y") && field.inputMode !== "numeric") return type("Space");
     }
-    if (pressed("B") || pressed("Menu") || (root.id === "handheldJournal" && pressed("View"))) {
+    if (pressed("B") || pressed("Menu")) {
       back(root, pressed("Menu"));
       return;
     }

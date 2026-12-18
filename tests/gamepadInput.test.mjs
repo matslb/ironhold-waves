@@ -1,17 +1,19 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import assert from "node:assert/strict";
 import { controllerLabels, keyboardActions, padActions, skillButtons } from "../src/core/controls.js";
 import { createGamepadInput } from "../src/systems/gamepadInput.js";
 import { plainPrompt, setPromptText } from "../src/systems/gamepadPrompts.js";
 import { neighbor } from "../src/systems/gamepadMenu.js";
 
-function setup() {
+function setup(count = 17, preference = "auto") {
   const actions = [], released = [], cancelled = [], menus = [], looks = [], modes = [], connections = [];
   const pad = { connected:true, mapping:"standard", id:"Xbox", axes:[0,0,0,0], buttons:[] };
   const navigator = { getGamepads: () => [null, pad] };
   let root = null, losses = 0;
   const input = createGamepadInput({
-    navigator, screen: () => root, onConnection: id => connections.push(id),
+    navigator, screen: () => root, preference: () => preference, onConnection: id => connections.push(id),
     onMode: (active, id) => modes.push(active && controllerLabels(id).name),
     onCancel: held => cancelled.push([...held]), onRelease: action => released.push(action),
     onAction(action) {
@@ -20,10 +22,10 @@ function setup() {
       return !!root;
     },
     onLoss() { losses++; }, onLook: (yaw, pitch) => looks.push({yaw, pitch}),
-    onMenu: (el, pressed, step) => menus.push({id:el.id, confirm:pressed("A"), step})
+    onMenu: (el, pressed, step) => menus.push({id:el.id, confirm:pressed("A"), journal:pressed("View"), step})
   });
   function frame(buttons = [], dt = 1/60) {
-    pad.buttons = Array.from({length:17}, (_,i) => ({pressed:buttons.includes(i)}));
+    pad.buttons = Array.from({length:count}, (_,i) => ({pressed:buttons.includes(i)}));
     input.update(dt);
   }
   return { pad, navigator, frame, input, actions, released, cancelled, looks, menus, modes, connections,
@@ -87,6 +89,84 @@ test("all four PlayStation faces have named icons, including mixed hints and pla
   assert.equal(hint.items, original);
   setPromptText(hint, "E");
   assert.equal(hint.textContent, "E");
+});
+
+test("DualSense has separate ride, interact, utility, journal and map buttons", () => {
+  const f = setup(18);
+  f.pad.id = "DualSense Wireless Controller (STANDARD GAMEPAD)";
+  const labels = controllerLabels(f.pad.id, "auto", 18);
+  assert.equal(labels.View, "Touchpad");
+  assert.equal(labels.Map, "Create");
+  for (const b of [1, 3, 2, 17, 8, 16]) {
+    f.frame([b]);
+    f.frame([b]);
+    f.frame();
+  }
+  assert.deepEqual(f.actions, ["utility", "ride", "interact", "View", "Map"]);
+});
+
+test("journal access adapts to compact layouts and ignores non-PlayStation extra buttons", () => {
+  for (const [id, count, preference, journal, map] of [
+    ["DualSense",17,"auto","Create"], ["DUALSHOCK 4",17,"auto","Share"],
+    ["DUALSHOCK 4",18,"auto","Touchpad","Share"],
+    ["Generic",18,"ps5","Touchpad","Create"], ["DualSense",18,"xbox","Touchpad","View"],
+    ["Xbox Wireless Controller",18,"auto","View"], ["Xbox Wireless Controller",18,"ps5","Create"],
+    ["Generic",18,"auto","View"]
+  ]) {
+    const f = setup(count, preference);
+    f.pad.id = id;
+    const labels = controllerLabels(id, preference, count);
+    assert.equal(labels.View, journal);
+    assert.equal(labels.Map, map);
+    f.frame([17]);
+    f.frame();
+    f.frame([8]);
+    assert.deepEqual(f.actions, map ? ["View","Map"] : ["View"]);
+  }
+});
+
+test("opening the journal cancels an attack and holding the touchpad cannot close it again", () => {
+  const f = setup(18);
+  f.pad.id = "DualSense";
+  f.frame([7]);
+  f.frame([7,17]);
+  f.screen({id:"handheldJournal",dataset:{}});
+  f.frame([7,17]);
+  assert.deepEqual(f.cancelled, [["attack"]]);
+  assert.equal(f.menus.at(-1).journal, false);
+  f.frame();
+  f.frame([17]);
+  assert.equal(f.menus.at(-1).journal, true);
+  assert.deepEqual(f.actions, ["attack","View"]);
+  assert.deepEqual(f.released, []);
+});
+
+test("near a mount, controller interaction never falls through to riding", () => {
+  const source = readFileSync(new URL("../src/main.js", import.meta.url), "utf8");
+  const start = source.indexOf("  function performPlayerAction(");
+  const calls = [];
+  const context = {
+    game:{exploration:{horse:{}, sky:{}}}, player:{}, canUseHandheldControls:()=>true,
+    localPlayerInSharedActivity:()=>false, nearStart:()=>false, signs:{near:()=>false},
+    isPlayerMounted:()=>false, atDoor:()=>false, nearObservatory:()=>false, useDelveAction:()=>false,
+    nearestNpc:()=>false, nearestPotionBench:()=>false, useWildSite:()=>false, nearestHorse:()=>true,
+    toggleHorseMount:()=>calls.push("ride"), startUtilityAbility:()=>calls.push("utility")
+  };
+  vm.runInNewContext(source.slice(start, source.indexOf("\n  }", start) + 4), context);
+  const use = key => context.performPlayerAction(padActions[key], "gamepad");
+  use("B");
+  use("X");
+  use("Y");
+  assert.deepEqual(calls, ["utility","ride"]);
+  context.isPlayerMounted = () => true;
+  use("X");
+  context.useWildSite = () => calls.push("deliver");
+  use("X");
+  context.game.exploration.sky.air = {};
+  use("X");
+  assert.deepEqual(calls, ["utility","ride","deliver"]);
+  context.performPlayerAction("interact");
+  assert.equal(calls.at(-1), "ride", "the contextual touch button still boards a flying mount");
 });
 
 test("keyboard combat and gear controls are accessible from WASD", () => {

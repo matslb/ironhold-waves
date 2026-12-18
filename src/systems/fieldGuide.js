@@ -123,8 +123,10 @@ function renderControls(body, touch, pad) {
   const groups = pad ? [
     ["In the valley", [["Left stick", "Move or steer"], ["Right stick", "Look and aim"], [pad.A, "Jump or climb"],
       [pad.X, "Talk, use or enter"], [pad.Y, "Ride or dismount"], [pad.RT, "Attack or fire in flight"],
-      [pad.LT, "Guard or class ability"], [[pad.RB,pad.B,pad.LB].join(" · "), "Class skills · " + pad.B + " dives in flight"], ["↑", "Drink a stored potion"], ["← · →", "Change kit · Change mount"]]],
-    ["Menus & rooms", [[pad.Menu, "Pause or resume"], [pad.View, "Field Journal"], [pad.A+" · "+pad.B, "Choose · Back"],
+      [pad.LT, "Guard or class ability"], [pad.RB+" · "+pad.LB, "Class skills"],
+      [pad.B, "Utility skill · Dive in flight"], ["↑", "Drink a stored potion"], ["← · →", "Change kit · Change mount"]]],
+    ["Menus & rooms", [[pad.Menu, "Pause or resume"], [pad.View, "Toggle Field Journal"],
+      ...(pad.Map ? [[pad.Map, "Toggle map"]] : []), [pad.A+" · "+pad.B, "Choose · Back"],
       ["D-pad", "Navigate or adjust"], [pad.LB+" · "+pad.RB, "Previous or next control"],
       [pad.LT+" · "+pad.RT, "Change page or category"], ["Right stick", "Scroll or turn market preview"], ["R3", "First / third person"], ["↓", "Party chat"], ["L3", "PvP standings"]]]
   ] : touch ? [
