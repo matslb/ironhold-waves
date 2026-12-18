@@ -1098,36 +1098,43 @@ test("the host resolves a guest's arrow against another guest once and never gra
 });
 
 
-test("a guest's gallop spends a single charge on a passing stroke and cannot hit a protected player",()=>{
-  const {guest,host,enemy,windup,contact,flush}=room("knight");
-  host.online.combatRules=["pvp",1];
-  guest.game.exploration.horse={mountId:"horse",mounted:true,position:v(),yaw:0,seatHeight:1.382};
+// Simulate the guest's local run and send only the usual position frames.
+function rideIn(guest,flush) {
   guest.player.velocity=v(0,0,-10);
-  const near=enemy(.75,-.45), other=enemy(-2,-.6), behind=enemy(0,2);
-  // Send actual positions to the host. No charge field in the action.
-  for (let z=12;z>=1;z--) {
+  for (let z=mountedCombat.runDistance;z>=0;z--) {
     guest.player.position.z=z;
+    mountedCombat.trackRun(guest.game.exploration.horse,guest.player.position,guest.player.velocity,true);
     guest.sendOnlineMessage({kind:"state",state:guest.serializePlayerState()});
     flush();
   }
-  guest.player.position.z=0;
+}
+
+test("a mounted pass only strikes the nearest foe and cannot hit a protected player",()=>{
+  const {guest,host,enemy,windup,contact,flush}=room("knight");
+  host.online.combatRules=["pvp",1];
+  guest.game.exploration.horse={mountId:"horse",mounted:true,position:v(),yaw:0,seatHeight:1.382};
+  guest.player.weapon="knight_storm";
+  rideIn(guest,flush);
+  const other=enemy(-2,-.6), near=enemy(.75,-.45), behind=enemy(0,2);
   const remote=windup();
   assert.ok(remote.pendingAttack.ride.charged);
   assert.equal(host.roomCombatant("guest"),null);
   remote.targetPosition.z=-1.8;
   contact();
-  assert.ok(near.health<500 && other.health<500);
+  assert.ok(near.health<500 && other.health===500);
+  assert.equal(host.effects.length,0,"a mounted Thunderedge strike cannot arc to a second foe");
   assert.equal(behind.health,500);
   assert.equal(near.stunned,.44);
   assert.ok(!other.stunned);
-  assert.equal(guest.confirmations.length,2);
+  assert.equal(guest.confirmations.length,1);
   assert.equal(host.notices.length,0);
 });
 
 test("mounted bow and bolt travel down the same eye line for the guest, host and witness",()=>{
   for (const character of ["wizard","ranger"]) {
-    const {host,guest,witness,enemy,windup,contact,fly}=room(character);
+    const {host,guest,witness,enemy,windup,contact,fly,flush}=room(character);
     guest.game.exploration.horse={mountId:"starwhale",mounted:true,position:v(),yaw:0,seatHeight:.13,hoverLift:1.48};
+    rideIn(guest,flush);
     guest.firstPersonMode.checked=true;
     guest.game.cameraPitch=-.32-SIGHT_OFFSET;
     guest.player.group.position.y+=1.61;
@@ -1150,10 +1157,12 @@ test("mounted bow and bolt travel down the same eye line for the guest, host and
 
 test("a mounted strike is cancelled on takeoff, a change of steed or dismount",()=>{
   for (const change of ["flight","swap","dismount"]) {
-    const {guest,enemy,windup,contact}=room("sentinel");
+    const {guest,enemy,windup,contact,flush}=room("sentinel");
     guest.game.exploration.horse={mountId:"drake",mounted:true,position:v(),yaw:0,seatHeight:1.289,hoverLift:.85};
+    rideIn(guest,flush);
     const foe=enemy(0,-2);
     const remote=windup();
+    assert.ok(remote.pendingAttack.ride);
     if (change==="flight") remote.airY=35;
     if (change==="swap") remote.renderedMountId="horse";
     if (change==="dismount") remote.mounted=false;
@@ -1161,4 +1170,52 @@ test("a mounted strike is cancelled on takeoff, a change of steed or dismount",(
     assert.equal(foe.health,500);
     assert.equal(guest.confirmations.length,0);
   }
+});
+
+test("riders cannot spam primaries or slip a class skill through the room relay",()=>{
+  const {guest,host,flush,enemy,windup,contact}=room("knight");
+  const horse=guest.game.exploration.horse={mountId:"horse",mounted:true,position:v(),yaw:0,seatHeight:1.382};
+  guest.startAttack();
+  assert.ok(!guest.player.attacking);
+  guest.sendOnlineAction("slash");
+  flush();
+  const remote=host.online.remotePlayers.get("guest");
+  assert.ok(!remote.pendingAttack);
+  rideIn(guest,flush);
+  assert.ok(guest.abilityReadyForUse(true));
+  assert.ok(!guest.abilityReadyForUse());
+  guest.sendOnlineAction("sweep");
+  flush();
+  assert.ok(!remote.pendingAttack && remote.horse.run.fill===1);
+  const foe=enemy(0,-2);
+  windup();
+  assert.ok(remote.pendingAttack.ride);
+  assert.equal(horse.run,null);
+  assert.equal(remote.horse.run,null);
+  guest.sendOnlineAction("bash");
+  guest.sendOnlineAction("slash");
+  flush();
+  contact();
+  assert.ok(foe.health<500);
+  assert.equal(guest.confirmations.length,1);
+  guest.sendOnlineAction("slash");
+  flush();
+  assert.ok(!remote.pendingAttack);
+  horse.mounted=false;
+  assert.ok(guest.abilityReadyForUse() && guest.abilityReadyForUse(true));
+});
+
+test("slowing down during a mounted bow draw cancels the shot without spending focus",()=>{
+  const {guest,host,flush}=room("ranger");
+  const horse=guest.game.exploration.horse={mountId:"horse",mounted:true,position:v(),yaw:0,seatHeight:1.382};
+  rideIn(guest,flush);
+  const mana=guest.player.mana;
+  guest.startAttack();
+  assert.ok(guest.player.draw);
+  mountedCombat.trackRun(horse,guest.player.position,v(),true);
+  guest.releaseBow();
+  flush();
+  assert.equal(guest.player.mana,mana);
+  assert.ok(!guest.player.attacking && !guest.player.draw);
+  assert.ok(!host.online.remotePlayers.get("guest").pendingAttack);
 });

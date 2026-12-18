@@ -1,29 +1,54 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { charges, trackRun, saddleAttack, mountedSweep, passContact, resolveCharge } from "../src/systems/mountedCombat.js";
+import { charges, runDistance, trackRun, saddleAttack, mountedSweep, passContact, resolveCharge } from "../src/systems/mountedCombat.js";
 import { advanceJump, startJump, readJump } from "../src/systems/jump.js";
 import { mountIds } from "../src/systems/mounts.js";
 import { sweepProfile, inSweep, resolveStrike, resolveCrest } from "../src/systems/combat.js";
 import { defaultCombatTuning, equipmentDefs, trainedTuning } from "../src/content/rpg.js";
 
-const start = { x:0,z:0 }, gallop = { x:0,z:-11 };
+const start = { x:0,z:0 }, gallop = { x:0,z:-10 };
 test("a gallop needs real distance and spends its charge on a committed primary, even on a miss",()=>{
   const m = {seatHeight:1.38};
   for (let i=0; i<20; i++) trackRun(m,start,gallop,true);
   assert.equal(m.run.fill,0);
+  assert.equal(runDistance,18);
   trackRun(m,gallop,gallop,true);
+  assert.ok(m.run.fill<1);
+  assert.equal(saddleAttack(m,"horse",gallop,"slash"),null);
+  const finish={x:0,z:-runDistance};
+  trackRun(m,finish,gallop,true);
   assert.equal(m.run.fill,1);
-  assert.ok(!saddleAttack(m,"horse",gallop,"bash").charged);
-  assert.ok(!saddleAttack(m,"horse",gallop,"arrow","spent").charged);
-  const pass = saddleAttack(m,"horse",gallop,"slash");
+  for (const action of ["bash","burst","shove","parting","roll","sweep","pierce","resolve"]) {
+    assert.equal(saddleAttack(m,"horse",finish,action),null);
+    assert.equal(m.run.fill,1);
+  }
+  const pass = saddleAttack(m,"horse",finish,"slash");
   assert.ok(pass.charged);
-  assert.ok(!saddleAttack(m,"horse",gallop,"slash").charged);
+  assert.equal(saddleAttack(m,"horse",finish,"slash"),null);
+  trackRun(m,start,gallop,true);
+  trackRun(m,finish,gallop,true);
+  assert.equal(saddleAttack(m,"horse",finish,"arrow","spent").charged,false);
+  assert.equal(m.run,null);
   for (const riding of [true,false]) {
     trackRun(m,start,gallop,true);
-    trackRun(m,gallop,gallop,true);
+    trackRun(m,finish,gallop,true);
     trackRun(m,gallop,riding ? start : gallop,riding);
     assert.equal(m.run,null);
   }
+});
+
+test("a host allows one missed movement sample but still requires a fresh gallop",()=>{
+  const mount={seatHeight:1.38};
+  trackRun(mount,start,gallop,true,true);
+  for (const z of [-10,-16]) {
+    trackRun(mount,{x:0,z},gallop,true,true);
+    assert.equal(saddleAttack(mount,"horse",start,"slash"),null);
+  }
+  const end={x:0,z:-17};
+  trackRun(mount,end,gallop,true,true);
+  assert.ok(saddleAttack(mount,"horse",end,"slash").charged);
+  trackRun(mount,end,gallop,true,true);
+  assert.equal(saddleAttack(mount,"horse",end,"slash"),null);
 });
 
 test("each steed contributes one distinct effect and respects the enemy's crest",()=>{
@@ -44,7 +69,7 @@ test("each steed contributes one distinct effect and respects the enemy's crest"
       assert.ok(blocked.guarded && !fire && !foe.openTime);
       const first = hit();
       resolveCharge(foe,attack,first,false,ignite);
-      assert.equal(first.damage,id==="courser"?29:24);
+      assert.equal(first.damage,id==="courser"?23:20);
       if (id==="stag") assert.equal(first.guard,8);
       if (id==="starwhale") assert.ok(foe.openTime>0);
       if (id==="drake") assert.deepEqual(fire,[foe,9,"rider"]);
@@ -63,7 +88,8 @@ test("a blade can catch a passing flank but not a foe behind the entire stroke o
   assert.ok(caught(-.6));
   assert.equal(caught(1),null);
   assert.equal(passContact(start,gallop,start,forward,cut,.55),null);
-  assert.ok(cut.reach>slash.reach);
+  assert.ok(cut.reach>slash.reach && cut.nearest);
+  assert.ok(!slash.nearest, "on foot the same slash can still cleave");
   assert.ok(mountedSweep(sweepProfile("thrust",defaultCombatTuning),"thrust").dot>.6);
 });
 

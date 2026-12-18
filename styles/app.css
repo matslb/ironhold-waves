@@ -1805,6 +1805,8 @@ button { touch-action: manipulation; }
 .touch-label { font-size: 10px; line-height: 1.1; font-weight: 800; z-index: 1; }
 .touch-state { position: absolute; top: 3px; right: 4px; font-size: 9px; color: #f7df9a; z-index: 1; }
 .touch-actions button:disabled { opacity: .5; }
+.touch-actions button:disabled .touch-state { top: 6px; left: 0; right: 0; text-align: center; font-size: 8px; line-height: 1; }
+.touch-actions button:disabled .cooldown-time { display: none; }
 .touch-actions button.pressed, .touch-actions button.active { border-color: #9fffd1; background: #375144d9; }
 .touch-actions .cooldown-fill { inset: 0; position: absolute; background: #050a0ba6; transform-origin: bottom; pointer-events: none; }
 .touch-actions .cooldown-time { position: absolute; top: 3px; right: 4px; font-size: 10px; z-index: 1; }

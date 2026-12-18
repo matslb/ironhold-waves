@@ -34,7 +34,7 @@ import {
   rollDamage, sweepProfile, inSweep, openEnemy, tickEnemyCombat, resolveStrike, interrupt, crestRaised, crestCovers, resolveCrest
 } from "./systems/combat.js";
 import { startJump, advanceJump, readJump } from "./systems/jump.js";
-import { charges, trackRun, saddleAttack, mountedSweep, passContact, resolveCharge } from "./systems/mountedCombat.js";
+import { charges, runDistance, trackRun, saddleAttack, mountedSweep, passContact, resolveCharge } from "./systems/mountedCombat.js";
 import { mounts, mountIds, mountUnlocked, mountQuality, rideSpeed, followDistances } from "./systems/mounts.js";
 import { wildQuestDefs, createWildQuests, isStagTrail, stagTrails } from "./systems/wildQuests.js";
 import { passageView } from "./systems/passageView.js";
@@ -12322,6 +12322,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function setAbilityLock(icon, ability) {
     const locked = !hasAbility(ability);
+    const horse = isPlayerMounted() && game.exploration.horse;
+    if (!locked && horse && !game.exploration.sky?.air && (icon !== attackIcon || horse.run?.fill !== 1)) {
+      const primary = icon === attackIcon;
+      icon.classList.add("locked");
+      icon.dataset.lock = primary ? "GALLOP" : "ON FOOT";
+      icon.title = primary ? "Gallop " + runDistance + " m to strike" : "Dismount to use " + abilityDisplayName(ability);
+      return;
+    }
     icon.classList.toggle("locked", locked);
     icon.dataset.lock = locked ? "LV " + abilityUnlockLevel(ability) : "";
     icon.title = locked ? abilityDisplayName(ability) + " unlocks at level " + abilityUnlockLevel(ability) : abilityDisplayName(ability);
@@ -14847,7 +14855,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     remote.roomCombat = state.roomCombat === 1;
     remote.pvpLife = validPvpLife(state.pvpLife) ? state.pvpLife : "";
     if (remote.lastSeen && state.health < remote.health) remote.hurtTimer = .42;
-    remote.blocking = !!state.guarding;
+    remote.blocking = !state.mounted && !!state.guarding;
     remote.motion.parry = clamp(numberOrZero(state.parryPose), 0, .28);
     remote.health = state.health ?? remote.health;
     const stage = state.passage;
@@ -14934,7 +14942,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       readJump(remote, canLeap ? state.jump : null, boarding);
     }
     if (remote.horse) trackRun(remote.horse, remote.targetPosition, remote.networkVelocity,
-      boarding && remote.airY == null && !remote.passage && remote.health > 0);
+      boarding && remote.airY == null && !remote.passage && remote.health > 0, true);
     if (!remote.horseTargetPosition) {
       remote.horseTargetPosition = new THREE.Vector3();
     }
@@ -15092,15 +15100,24 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const hero = helpClassGuide.find(entry => entry.character === state.character);
     if (!hero?.abilities.some(ability => ability.id === action)
         || (numberOrZero(state.level) || 1) < abilityUnlockLevels[action]) return;
+    // Reject a second strike or a class skill before relaying the pose.
+    // Otherwise a late input can also erase a legitimate pending contact.
+    const remote = online.remotePlayers.get(state.id);
+    let ride = null;
+    if (state.mounted || remote?.mounted) {
+      if (!remote?.mounted || !state.mounted || remote.airY != null || remote.renderedMountId !== state.mountId) return;
+      ride = saddleAttack(remote.horse, remote.renderedMountId, remote.targetPosition, action, state.technique, !options.damageEnemies);
+      if (!ride) return;
+    }
     const source = new THREE.Vector3(state.x || 0, 0, state.z || 0);
     playPositionalSfx(action, source, .8, action === "roll" ? 24 : 40);
-    triggerRemoteActionPose(action, state);
+    triggerRemoteActionPose(action, state, ride);
     if (options.broadcast) {
       broadcastOnlineEffect({ type: "action", ownerId: state.id || "", action, state });
     }
 
     if (options.damageEnemies && game.mode === "exploration") {
-      applyRemoteActionToEnemies(action, state);
+      applyRemoteActionToEnemies(action, state, ride);
     }
   }
 
@@ -15110,7 +15127,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     arrow: .34, pierce: .52, heartseeker: .7, thrust: .44, shove: .4, moulinet: .62, hook: .55, skewer: .66
   });
 
-  function triggerRemoteActionPose(action, state) {
+  function triggerRemoteActionPose(action, state, ride) {
     const remote = state && state.id ? online.remotePlayers.get(state.id) : null;
     if (!remote) {
       return;
@@ -15143,7 +15160,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         action, sourceId: state.id, shotPower: remote.shotPower,
         technique: techniqueFor(action, state.technique, remote.shotPower),
         tuning: combatTuningFor(profile.character, profile),
-        ride: remote.mounted ? saddleAttack(remote.horse,remote.renderedMountId,remote.targetPosition,action,state.technique) : null,
+        ride,
         yaw: remote.attackAimYaw, pitch: remote.attackAimPitch, firstPerson: state.firstPerson === true
       };
     }
@@ -15227,18 +15244,18 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function applyRemoteActionToEnemies(action, state) {
+  function applyRemoteActionToEnemies(action, state, ride) {
     const remote = online.remotePlayers.get(state.id);
     const activity = activeCombatActivity();
     if (!remote?.playing || remote.airY != null || remote.health <= 0 || atBell()) return;
-    if (remote.mounted && (activity || !state.mounted || remote.renderedMountId !== state.mountId)) return;
+    if (remote.mounted && (activity || !ride)) return;
     if (activity && !arenaListIncludes(activity.participants, state.id)) return;
     if (state.combatKey !== undefined && state.combatKey !== combatKey()) return;
     const profile = sanitizedCombatProfile(state.character, state.weaponId, state.perks, state.level);
     const power = shotPower(action, state);
     const attack = {
       action, sourceId: state.id, combatKey: combatKey(),
-      ride: remote.mounted ? saddleAttack(remote.horse,remote.renderedMountId,remote.targetPosition,action,state.technique) : null,
+      ride,
       shotPower: power,
       technique: techniqueFor(action, state.technique, power),
       tuning: combatTuningFor(profile.character, profile),
@@ -17457,7 +17474,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else {
       const guardHeld = player.blockHeld || keys.has("MouseSecondary") || keys.has("KeyK") ||
         keys.has("ShiftLeft") || keys.has("ShiftRight") || handheldInput?.state.secondaryHeld || padInput?.held("secondary");
-      const wantsBlock = !game.exploration?.sky?.air && !game.exploration?.horse?.vault && !player.stunTime && guardHeld;
+      const wantsBlock = !mounted && !game.exploration?.sky?.air && !game.exploration?.horse?.vault && !player.stunTime && guardHeld;
       player.blocking = wantsBlock && player.guard > 2 && !player.attacking;
       if (player.blocking) player.yaw = game.cameraYaw;
       else player.parryWindow = 0;
@@ -17478,7 +17495,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       tmpVec.addScaledVector(r, inputX);
       tmpVec.normalize();
       const baseSpeed = mounted
-        ? mountedMoveSpeed() * (player.blocking ? .62 : player.draw ? .86 : 1) * (barding[game.exploration.horse.armorId]?.speed || 1)
+        ? mountedMoveSpeed() * (player.draw ? .86 : 1) * (barding[game.exploration.horse.armorId]?.speed || 1)
         : player.character === "wizard"
         ? (player.attacking ? 3.1 : 6.65)
         : player.character === "ranger"
@@ -17539,13 +17556,15 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const {horse, sky} = game.exploration;
       const ready = horse.run?.fill === 1;
       trackRun(horse,player.position,player.velocity,!sky?.air && !horse.vault && !player.stunTime);
+      // Unlock touch controls on the same frame as the ready cue.
+      if (ready !== (horse.run?.fill === 1)) hudUpdateIn = 0;
       if (!ready && horse.run?.fill === 1 && !combatCue.hidden) {
         playSfx("equip",.46);
         if (!quietMotion.checked && !nearView) brush.burst(player.group.position,charges[horse.mountId].color,8,"spark");
       }
     }
     if (player.draw) {
-      if (!canUseHandheldControls() || game.exploration?.sky?.air) player.draw = null;
+      if (!canUseHandheldControls() || !abilityReadyForUse(player.draw.kind === "arrow")) player.draw = null;
       else {
         player.yaw = game.cameraYaw;
         player.attackAimPitch = playerAimPitch();
@@ -17680,6 +17699,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   function releaseBow() {
     const { kind, power, time } = player.draw;
     player.draw = null;
+    if (!abilityReadyForUse(kind === "arrow")) return;
     const tuning = combatTuningFor();
     player.shotPower = power;
     player.technique = kind === "arrow" ? commitPrimary(player, tuning) : "";
@@ -17703,7 +17723,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function startAttack() {
     if (player.stunTime > 0 || player.rollTimer > 0 || player.secondaryBuffer > 0) return;
-    if (!abilityReadyForUse() || player.attacking || player.attackCooldown > 0 || player.blocking) {
+    if (!abilityReadyForUse(true) || player.attacking || player.attackCooldown > 0 || player.blocking) {
       return;
     }
     if (player.character === "wizard") {
@@ -17874,11 +17894,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     } else {
       forwardFromYaw(player.yaw, tmpVec);
     }
-    if (isPlayerMounted()) {
-      // Spur in the chosen direction without stacking a roll on a gallop.
-      player.velocity.copy(tmpVec).multiplyScalar(18);
-      spawnImpact(player.position, 0xe5c681, 8, "evade");
-    } else player.velocity.addScaledVector(tmpVec, 16.5);
+    player.velocity.addScaledVector(tmpVec, 16.5);
     player.yaw = yawFromDirection(tmpVec);
     playSfx("roll", 1);
     sendOnlineAction("roll");
@@ -17956,9 +17972,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     return true;
   }
 
-  function abilityReadyForUse() {
-    return game.state === "playing" && questDialog.hidden && !game.exploration?.sky?.air
-      && !(game.exploration?.horse?.mounted && game.exploration.horse.vault) && !(player.stunTime > 0);
+  function abilityReadyForUse(primary = false) {
+    const horse = game.exploration?.horse;
+    if (horse?.mounted && (!primary || horse.vault || horse.run?.fill !== 1)) return false;
+    return game.state === "playing" && questDialog.hidden && !game.exploration?.sky?.air && !(player.stunTime > 0);
   }
 
   // Utility slot (F): Warden's Resolve / Frostbind Bolt / Parting Shot.
@@ -18159,8 +18176,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const forward = forwardFromYaw(player.yaw, new THREE.Vector3());
     releaseAttack(localAttack("parting", tuning), player.position, player.yaw);
     spawnImpact(player.group.position, 0xd6c08a, 8, "evade");
-    if (isPlayerMounted()) player.velocity.copy(forward).multiplyScalar(-14);
-    else player.velocity.addScaledVector(forward, -10);
+    player.velocity.addScaledVector(forward, -10);
     player.rollTimer = Math.max(player.rollTimer, 0.3);
     player.invulnTimer = Math.max(player.invulnTimer || 0, DODGE_IFRAME_SECONDS);
     player.partingPoseTimer = 0.3;
@@ -18187,7 +18203,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (enemy.dead || !enemyMatchesActiveCombat(enemy)) continue;
         const dx = enemy.position.x - origin.x, dz = enemy.position.z - origin.z;
         let distance = Math.hypot(dx, dz);
-        const passing = attack.ride && profile.dot > -1 && !profile.nearest;
+        const passing = !!attack.ride;
         if (distance > profile.reach + enemy.radius + (passing ? 4.5 : 0) || wallBetween(origin,enemy.position)) continue;
         const direction = new THREE.Vector3(dx, 0, dz);
         if (distance < .001) direction.copy(forward);
@@ -18222,7 +18238,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
           targets.push({ hero, direction, distance });
         }
       }
-      if (attack.ride?.charged) targets.sort((a,b)=>a.distance-b.distance);
       for (const { enemy, hero, direction, distance } of targets) {
         if (hero) {
           applyRoomCombatContact(hero, attack, rollDamage(action, tuning), direction, profile.push, profile.stun || 0);
@@ -18236,7 +18251,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         damageEnemy(enemy, rollDamage(action, tuning), direction, profile.stun || 0,
           sourceId, attack, distance, profile.push);
-        if (profile.nearest) spawnImpact(enemy.group.position, 0xd8b06a, 14);
+        if (profile.nearest && !attack.ride) spawnImpact(enemy.group.position, 0xd8b06a, 14);
       }
     }
     if (action === "burst" || action === "stormcrown") {
@@ -18810,7 +18825,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (covered) resolveCrest(enemy, stun, reward);
     let arcTarget;
-    if (attack?.tuning.kit) {
+    if (attack?.tuning.kit && !attack.ride) {
       arcTarget = resolveKitStrike(enemy, attack, reward, distance, sourceId, {
         enemies:game.enemies, active:enemyMatchesActiveCombat, wallBetween, ignite:igniteEnemyBurn
       });
@@ -20344,7 +20359,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     chargeCue.hidden = !horse;
     if (horse) {
       const gift = charges[horse.mountId];
-      const label = gift.name + (!fullRun ? " · Gallop" : spent ? " · Rest" : " · Ready");
+      const label = !fullRun ? "Gallop " + runDistance + " m to strike" : spent ? "Weak shot · Rest" : gift.name + " · Ready";
       if (chargeText.textContent !== label) {
         chargeText.textContent = label;
         chargeCue.style.color = "#" + gift.color.toString(16);
@@ -20355,8 +20370,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     combatCue.hidden = !fighting;
     const charged = key === "knight" ? player.riposteTime > 0
       : key === "ranger" ? player.draw?.power === 1 : key === "sentinel" && tip;
-    const overload = key === "wizard" && inBurst && player.mana >= tuning.burstManaCost && !player.secondaryCooldown;
-    attackIcon.classList.toggle("empowered", (fullRun && !spent) || (key === "ranger" ? charged && player.draw.kind === "arrow" : fighting && charged));
+    const overload = !horse && key === "wizard" && inBurst && player.mana >= tuning.burstManaCost && !player.secondaryCooldown;
+    attackIcon.classList.toggle("empowered", horse ? fullRun && !spent : key === "ranger" ? charged && player.draw.kind === "arrow" : fighting && charged);
     potionIcon.classList.toggle("empowered", charged && player.draw?.kind === "pierce");
     payoffIcon.classList.toggle("empowered", charged && player.draw?.kind === "heartseeker");
     blockIcon.classList.toggle("empowered", player.parryWindow > 0 || overload);
@@ -20368,7 +20383,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!fighting) return;
 
     let label, fill = 1, tone = "ready";
-    if (key === "knight" && charged) {
+    if (horse) {
+      label = player.draw ? "Release to shoot" : "Dismount for skills";
+      fill = player.draw?.power ?? 1;
+      tone = "base";
+    } else if (key === "knight" && charged) {
       label = "Riposte · Strike now";
       fill = player.riposteTime / RIPOSTE_TIME;
     } else if (overload) {
@@ -20516,20 +20535,20 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       kitReadout.title = "";
     }
     updateAbilityLocks();
-    if (ranger && isPlayerMounted() && hasAbility("roll")) blockIcon.title = "Spur";
+    const onFoot = !isPlayerMounted();
     attackIcon.classList.toggle("active", player.draw?.kind === "arrow" || player.attacking && (player.attackKind === "slash" || player.attackKind === "lightning" || player.attackKind === "arrow" || player.attackKind === "thrust"));
     blockIcon.classList.toggle("active", wizard ? player.attacking && player.attackKind === "burst" : ranger ? player.rollTimer > 0 : sentinel ? player.attacking && player.attackKind === "shove" : player.blocking);
-    blockIcon.classList.toggle("ready", (wizard && hasAbility("burst") && !player.attacking && player.secondaryCooldown <= 0 && player.mana >= tuning.burstManaCost)
+    blockIcon.classList.toggle("ready", onFoot && ((wizard && hasAbility("burst") && !player.attacking && player.secondaryCooldown <= 0 && player.mana >= tuning.burstManaCost)
       || (ranger && hasAbility("roll") && player.secondaryCooldown <= 0 && player.mana >= tuning.rollFocusCost)
-      || (sentinel && hasAbility("shove") && !player.attacking && player.secondaryCooldown <= 0 && player.mana >= tuning.shoveVigorCost));
+      || (sentinel && hasAbility("shove") && !player.attacking && player.secondaryCooldown <= 0 && player.mana >= tuning.shoveVigorCost)));
     potionIcon.classList.toggle("active", player.draw?.kind === "pierce" || player.attacking && (wizard ? false : ranger ? player.attackKind === "pierce" : sentinel ? player.attackKind === "moulinet" : player.attackKind === "bash"));
-    potionIcon.classList.toggle("ready", wizard
+    potionIcon.classList.toggle("ready", onFoot && (wizard
       ? hasAbility("potion") && player.potionCooldown <= 0
       : ranger
       ? hasAbility("pierce") && !player.attacking && player.attackCooldown <= 0 && player.mana >= tuning.pierceFocusCost
       : sentinel
       ? hasAbility("moulinet") && !player.attacking && player.attackCooldown <= 0 && player.mana >= tuning.moulinetVigorCost
-      : hasAbility("bash") && !player.attacking && player.attackCooldown <= 0 && player.guard >= tuning.bashGuardCost);
+      : hasAbility("bash") && !player.attacking && player.attackCooldown <= 0 && player.guard >= tuning.bashGuardCost));
     updateCombatCue(tuning);
     updateCooldownOverlay(blockIcon.querySelector(".cooldown-fill"), blockIcon.querySelector(".cooldown-time"),
       key === "knight" ? 0 : player.secondaryCooldown, wizard ? 1.15 : ranger ? 0.95 : 0.9);
@@ -20539,10 +20558,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const utilityAffordable = wizard ? player.mana >= tuning.frostbindManaCost : ranger ? player.mana >= tuning.partingFocusCost : sentinel ? player.mana >= tuning.hookVigorCost : true;
     const payoffAffordable = wizard ? player.mana >= tuning.stormcrownManaCost : ranger ? player.mana >= tuning.heartseekerFocusCost : sentinel ? player.mana >= tuning.skewerVigorCost : player.guard >= tuning.sweepGuardCost;
     utilityIcon.classList.toggle("active", resolveActive || (player.attacking && (player.attackKind === "frostbind" || player.attackKind === "parting" || player.attackKind === "hook")));
-    utilityIcon.classList.toggle("empowered", resolveActive);
-    utilityIcon.classList.toggle("ready", hasAbility(utilityAbilityId(key)) && player.utilityCooldown <= 0 && utilityAffordable && !((wizard || sentinel) && player.attacking));
+    utilityIcon.classList.toggle("empowered", onFoot && resolveActive);
+    utilityIcon.classList.toggle("ready", onFoot && hasAbility(utilityAbilityId(key)) && player.utilityCooldown <= 0 && utilityAffordable && !((wizard || sentinel) && player.attacking));
     payoffIcon.classList.toggle("active", player.draw?.kind === "heartseeker" || player.attacking && (player.attackKind === "sweep" || player.attackKind === "stormcrown" || player.attackKind === "heartseeker" || player.attackKind === "skewer"));
-    payoffIcon.classList.toggle("ready", hasAbility(payoffAbilityId(key)) && player.payoffCooldown <= 0 && !player.attacking && player.attackCooldown <= 0 && payoffAffordable);
+    payoffIcon.classList.toggle("ready", onFoot && hasAbility(payoffAbilityId(key)) && player.payoffCooldown <= 0 && !player.attacking && player.attackCooldown <= 0 && payoffAffordable);
     updateCooldownOverlay(utilityCooldownFill, utilityCooldownTime,
       resolveActive ? 0 : player.utilityCooldown,
       wizard ? tuning.frostbindCooldown : ranger ? tuning.partingCooldown : sentinel ? tuning.hookCooldown : tuning.resolveCooldown,
@@ -20967,11 +20986,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       button.disabled = locked || !!game.exploration.sky?.air;
       button.setAttribute("aria-label", source.title);
       button.title = source.title;
-      if (source === blockIcon && player.character === "ranger") {
-        const label = button.querySelector(".touch-label");
-        const name = isPlayerMounted() ? "Spur" : "Roll";
-        if (label.textContent !== name) label.textContent = name;
-      }
       button.querySelector(".touch-state").textContent = locked ? source.dataset.lock : "";
       for (const name of ["active", "ready", "empowered"]) button.classList.toggle(name, source.classList.contains(name));
       const fill = button.querySelector(".cooldown-fill");

@@ -1,3 +1,4 @@
+import { runDistance } from "./mountedCombat.js";
 import { skillButtons } from "../core/controls.js";
 import { actionIcons, helpClassGuide, helpSourceLabels } from "../content/help.js?v=20261216-duel";
 import { trainingFor, perkAtLevel, abilityDescriptions, abilityDisplayNames, abilityUnlockLevels, equipmentDefs, apparelDefs, perkDefs } from "../content/rpg.js?v=20261216-duel";
@@ -159,9 +160,9 @@ function renderWorld(body, rewards, touch, pad) {
     ["Moonwake Observatory", "Restore the northern sky.", worldIcon,
       "Mark Moonwake on the Map. Dismount at the central dial. Turn mirrors to light each star at once. Prisms split light and paired gold gears turn together.",
       "Restore all three constellations to ride the starwhale. Steer through 14 stars for a first-crossing reward. Blue stars widen your reach. Catch all 20 in one flight to unlock the Starwhale mount."],
-    ["Mounted combat", "Keep moving to charge your next strike.", actionIcons.slash,
-      journal + " → Mounts to choose a steed. Use your class skills in the saddle. Aim across your path to strike as you pass. A Ranger spurs the mount instead of rolling.",
-      "Gallop 10 m without slowing. Your next primary attack spends the charge, even on a miss. The first hit gains 20% damage and your mount’s gift, or 45% damage on the Courser.",
+    ["Mounted combat", "Strike on the pass, then dismount for a fight.", actionIcons.slash,
+      journal + " → Mounts to choose a steed. Gallop " + runDistance + " m to earn one primary attack against one foe. Aim across your path and strike as you pass.",
+      "Slowing down or missing costs the charge. Only the Courser adds direct damage (+15%). Dismount for repeat attacks, defence, weapon effects and class skills.",
       (pad ? "Press " + pad.A : touch ? "Tap Jump" : "Press Space") + " to clear small rocks and spider lunges on foot or on a ground mount. Flyers climb instead."],
     ["Above the clouds", "Three islands, three chimes.", worldIcon,
       "Ride the Skyhatched Drake or Starwhale. "+(pad ? "Hold "+pad.A+" to climb or "+pad.B+" to dive." : touch ? "Hold Rise or Dive." : "Hold Space to climb or Shift to descend.")+" Follow the compass above the clouds. Fly past the island rim to descend to the valley.",
