@@ -11,6 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
+import * as roomCombat from "../src/systems/roomCombat.js";
 import { roomEvents } from "../src/systems/roomEvents.js";
 import * as combat from "../src/systems/combat.js";
 import * as rpg from "../src/content/rpg.js";
@@ -33,8 +34,9 @@ const actions = [
   "isProjectileAction", "captureRangedAim", "resolveReticleTarget", "firstPersonActive", "firstPersonPitch", "turnCamera",
   "createArrowProjectile", "createLightningProjectile",
   "tagActiveCombatActor", "updatePlayerProjectiles", "findLightningTarget", "getEnemyAimPosition",
-  "enemyBodyHeight", "projectileSegmentHitsEnemy", "removeProjectile", "igniteEnemyBurn", "updateEnemyBurn",
-  "combatTargets", "resetAbandonedEnemyCombat", "grantExplorationKill", "fieldXp", "updateQuestProgress",
+  "enemyBodyHeight", "projectileSegmentHitsEnemy", "hitRoomCombatWithShot", "removeProjectile", "igniteEnemyBurn", "updateEnemyBurn",
+  "combatTargets", "roomCombatant", "roomCombatTargets", "applyRoomCombatContact",
+  "combatTargetGroundY", "resetAbandonedEnemyCombat", "grantExplorationKill", "fieldXp", "updateQuestProgress",
   "resolveFollowUp", "rewardStrike", "applyExplorationEnemyReward", "handleEnemyReward", "explorationRewardForEnemy",
   "explorationProgressForEnemy", "horizontalDistanceSq", "arenaListIncludes"
 ];
@@ -59,7 +61,7 @@ function peer(id, character, queue, trial, handheldMode = false) {
   const game = {
     mode: "exploration", state: "playing", enemies: [], playerProjectiles: [], cameraYaw: 0,
     kills: 0, nextProjectileId: 1, potions: [], exploration: { origin: v(), radius: 220, arenaActivity: ring,
-      crownDrops: { add: (x,z,value) => drops.push({x,z,value}) } }
+      spawn: v(100, 0, 100), villages: [], delves: [], crownDrops: { add: (x,z,value) => drops.push({x,z,value}) } }
   };
   const player = { character, health: 60, maxHealth: 60, mana: 40, maxMana: 80, guard: 15, maxGuard: 75,
     group: { position: v(0, trial ? 0 : 7, 0) },
@@ -72,13 +74,15 @@ function peer(id, character, queue, trial, handheldMode = false) {
   camera.updateMatrixWorld();
   const online = {
     localId: id, hostId: "host", role: id === "host" ? "host" : "join", connected: true, topic: "test",
-    effectSeq: 0, kickedIds: new Set(), absentSince: new Map(), remotePlayers: new Map(),
+    combatRules: ["coop", 0], effectSeq: 0, kickedIds: new Set(), absentSince: new Map(), remotePlayers: new Map(),
     client: { publish: payload => queue.push(payload) }
   };
   const env = {
     familiarId, familiars, selectedFamiliar, assistTarget, progression:{exploration:{dungeonClears:{}}},
     wallBetween: (a,b) => game.wallBetween?.(a,b) || false,
     caveAt, alertPatrol, helpClassGuide, kitColors, resolveKitStrike, kitEffects:{strike:(...args) => effects.push(args)}, quietMotion:{checked:false},
+    ...roomCombat, settlement: {}, simulationActive: () => true,
+    handlePlayerDamageMessage: hit => notices.push(hit),
     ...rpg, ...combat, sigilStrike, THREE, online, game, player, materials, contactBeat, disposeProjectileResources,
     clock: { elapsedTime: 1 }, scene: new THREE.Group(), brush: { burst: noop, scatter: noop }, up: v(0,1,0),
     burnTickDirection: v(), clamp: THREE.MathUtils.clamp, REMOTE_LAG_COMP_MAX: .35, ROADWARDEN_TACK_ID: "",
@@ -1044,4 +1048,48 @@ test("a guest's flight altitude crosses the wire and the host stops targeting th
   assert.equal(remote.targetPosition.y,7);
   assert.ok(host.combatTargetById("guest"));
   assert.ok(guest.combatTargetById("guest"));
+});
+
+test("guest blows resolve on the host only, and respect room rules and protected ground", () => {
+  const match = room("knight");
+  const { host, guest, witness, windup, contact, flush } = match;
+  host.player.position.set(0, 0, -1.7);
+  const strike = () => { windup("slash"); contact(); };
+  strike();
+  assert.equal(host.notices.some(value => value.kind === "playerDamage"), false);
+  host.online.combatRules = ["friendly", 1];
+  host.sendOnlineMessage({ kind: "roomCombat" });
+  flush();
+  assert.deepEqual(guest.online.combatRules, ["friendly", 1]);
+  guest.sendOnlineMessage({ kind: "roomCombat", combatRules: ["pvp", 2] });
+  flush();
+  assert.deepEqual(witness.online.combatRules, ["friendly", 1]);
+  host.game.exploration.villages.push({ x: 0, z: -1.7, radius: 5 });
+  strike();
+  assert.equal(host.notices.some(value => value.kind === "playerDamage"), false);
+  host.game.exploration.villages.length = 0;
+  strike();
+  const hit = host.notices.find(value => value.kind === "playerDamage");
+  assert.deepEqual(hit.playerCombat, { attacker: "guest", revision: 1 });
+  assert.equal(hit.targetId, "host");
+  assert.equal(guest.notices.some(value => value.kind === "playerDamage"), false);
+});
+
+test("the host resolves a guest's arrow against another guest once and never grants XP", () => {
+  const { host, guest, witness, windup, contact, fly, flush } = room("ranger");
+  host.player.position.x = 8;
+  witness.player.position.z = -4;
+  witness.sendOnlineMessage({ kind: "state", state: witness.serializePlayerState() });
+  host.online.combatRules = ["pvp", 1];
+  host.sendOnlineMessage({ kind: "roomCombat" });
+  flush();
+  windup();
+  contact();
+  fly(.5);
+  const hits = witness.notices.filter(value => value.kind === "playerDamage");
+  assert.equal(hits.length, 1);
+  assert.deepEqual(hits[0].playerCombat, { attacker: guest.online.localId, revision: 1 });
+  assert.equal(hits[0].targetId, witness.online.localId);
+  assert.deepEqual(host.xp, []);
+  assert.deepEqual(guest.xp, []);
 });

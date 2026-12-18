@@ -92,6 +92,7 @@
         </div>
         <div id="combatCue" hidden><span></span><i></i></div>
         <div id="trialReadout" hidden></div>
+        <div id="roomCombatHud" hidden role="status"></div>
         <div id="handheldActivity" hidden></div>
       </section>
 
@@ -407,6 +408,18 @@
             <button id="joinButton" class="secondary" type="button">Join</button>
           </div>
           <button id="retryRoomButton" class="secondary" type="button" hidden>Retry room</button>
+        </div>
+        <div class="room-combat" id="roomCombat" hidden>
+          <div>
+            <label for="roomCombatSelect">Player combat</label>
+            <select id="roomCombatSelect" aria-describedby="roomCombatDetail">
+              <option value="coop">Co-op</option>
+              <option value="friendly">Friendly fire</option>
+              <option value="pvp">PvP</option>
+            </select>
+            <strong id="roomCombatLabel" hidden></strong>
+          </div>
+          <span id="roomCombatDetail"></span>
         </div>
         <span class="online-status" id="onlineStatus" role="status">Choose start or join</span>
       </div>

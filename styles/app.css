@@ -1134,6 +1134,43 @@ button:disabled { opacity: .52; cursor: default; }
   border-color: rgba(122, 232, 255, 0.58);
 }
 
+.room-combat:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.room-combat > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.room-combat select {
+  min-height: 36px;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  color-scheme: dark;
+  background: #202526;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+#roomCombatHud {
+  margin-top: 4px;
+  color: #ffc188;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+#roomCombatHud[data-protected="true"] { color: #a8d5cb; }
+
 .online-status {
   min-width: 118px;
   color: var(--muted);

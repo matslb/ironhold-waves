@@ -135,10 +135,7 @@ export function tickEnemyCombat(enemy, dt) {
   if (enemy.followUp && (enemy.followUp.time -= dt) <= 0) enemy.followUp = null;
 }
 
-// A single direct hit takes the opening. A skill can create the next
-// opening by interrupting a real windup. Damage over time bypasses this.
-export function resolveStrike(enemy, attack, distance, damage, covered = false) {
-  const { action, technique, shotPower: power } = attack;
+export function drawDamage({ action, technique, shotPower: power }, damage) {
   // A starter arrow deals 4 at the nock, 23 at the running limit and
   // 37 at the anchor. Scale the whole curve with the equipped bow.
   if (action === "arrow") {
@@ -152,6 +149,14 @@ export function resolveStrike(enemy, attack, distance, damage, covered = false) 
   } else if (power !== undefined) {
     damage *= .65 + .35 * power ** 1.65;
   }
+  return damage;
+}
+
+// A single direct hit takes the opening. A skill can create the next
+// opening by interrupting a real windup. Damage over time bypasses this.
+export function resolveStrike(enemy, attack, distance, damage, covered = false) {
+  const { action, technique, shotPower: power } = attack;
+  damage = drawDamage(attack, damage);
   const opening = enemy.openTime > 0;
   const tip = action === "thrust" && distance >= TIP_DISTANCE;
   // Check the incoming angle before spending a mark or the cast's one refund.

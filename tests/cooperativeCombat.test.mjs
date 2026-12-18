@@ -2,6 +2,7 @@ import {barding} from "../src/systems/market.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { roomHealthAfterHit, receivedRoomCombat } from "../src/systems/roomCombat.js";
 import { RIPOSTE_TIME, tickEnemyCombat } from "../src/systems/combat.js";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
 import { PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY } from "../src/config/gameplay.js";
@@ -34,9 +35,10 @@ function peer(id = "host", inRing = false) {
     health: 80, maxHealth: 80, yaw: 0, motion: {}, group: { position: vector(2) } };
   const guest = { playing: true, health: 80, maxHealth: 80, targetPosition: vector(4, 17) };
   const online = { localId: id, hostId: "host", role: id === "host" ? "host" : "join", kickedIds: new Set(),
-    remotePlayers: new Map(id === "host" ? [["guest", guest]] : []) };
+    combatRules: ["coop", 0], remotePlayers: new Map(id === "host" ? [["guest", guest]] : []) };
   const questDialog = { hidden: true };
   const env = {
+    roomHealthAfterHit, receivedRoomCombat, roomCombatant: () => !game.protected,
     questDialog, closeQuestDialog: () => { questDialog.hidden = true; },
     wallBetween: () => false,
     THREE, barding, tickEnemyCombat, PARRY_GUARD_GAIN, PLAYER_REGEN_DELAY, RIPOSTE_TIME, player, online, game,
@@ -51,6 +53,7 @@ function peer(id = "host", inRing = false) {
     playPositionalSfx: noop, playSfx: noop, brush: { burst: noop }, showDefense: noop,
     maybeQueueArenaLateParticipant: noop, maybeQueueDungeonLateParticipant: noop, updateOnlineStatus: noop,
     updateSessionMenu: noop, incomingHit: { style: {} }, flashFeedback: noop, signs: {}, visit: {},
+    handlePlayerDefeat: contact => impacts.push({ defeat: contact }),
     clamp: THREE.MathUtils.clamp
   };
   const api = new Function(...Object.keys(env), telegraphs + "\n" + functions +
@@ -251,4 +254,34 @@ test("new armor changes incoming damage, knockback and stuns only in the saddle"
       assert.equal(f.player.velocity.x,11.4);
     }
   }
+});
+
+test("the guest keeps the newest host rule and only applies current, host-approved contacts", () => {
+  const client = peer("guest");
+  const rule = (id, mode, revision) => ({ kind: "roomCombat", id, combatRules: [mode, revision] });
+  client.handleOnlineMessage(rule("host", "friendly", 2));
+  client.handleOnlineMessage(rule("host", "pvp", 1));
+  client.handleOnlineMessage(rule("intruder", "pvp", 3));
+  assert.deepEqual(client.online.combatRules, ["friendly", 2]);
+  const strike = (id, revision) => client.handleOnlineMessage({
+    kind: "playerDamage", targetId: "guest", id, damage: 100,
+    playerCombat: { revision, attacker: "host" }
+  });
+  client.player.health = 3;
+  strike("intruder", 2);
+  strike("host", 1);
+  client.game.protected = true;
+  strike("host", 2);
+  assert.equal(client.player.health, 3);
+  client.game.protected = false;
+  strike("host", 2);
+  assert.equal(client.player.health, 1);
+  assert.equal(client.player.velocity.length(), 0);
+  client.handleOnlineMessage(rule("host", "pvp", 3));
+  client.player.health = 30;
+  strike("host", 3);
+  assert.equal(client.player.health, 8);
+  strike("host", 3);
+  assert.equal(client.player.health, 0);
+  assert.equal(client.impacts.at(-1).defeat.mode, "pvp");
 });

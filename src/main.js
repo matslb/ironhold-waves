@@ -3,6 +3,8 @@ import { partyArrival, placePartyMember } from "./systems/partyArrival.js";
 import { encodeWorld, decodeWorld } from "./systems/worldWire.js";
 import { followSample } from "./systems/netMotion.js";
 import { roomEvents } from "./systems/roomEvents.js";
+import { roomCombatModes, receivedRoomCombat, roomCombatProtected, roomContactDamage,
+  roomHealthAfterHit, cylinderContact } from "./systems/roomCombat.js";
 import { setupSaveMenu } from "./systems/saveMenu.js";
 import { firebaseSession } from "./systems/firebaseSession.js";
 import { createRoomConnection } from "./systems/roomConnection.js";
@@ -227,6 +229,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const characterSelect = document.getElementById("characterSelect");
   const characterCards = Array.from(document.querySelectorAll("[data-character]"));
   const onlinePanel = document.getElementById("onlinePanel");
+  const roomCombatPanel = document.getElementById("roomCombat");
+  const roomCombatSelect = document.getElementById("roomCombatSelect");
+  const roomCombatLabel = document.getElementById("roomCombatLabel");
+  const roomCombatDetail = document.getElementById("roomCombatDetail");
+  const roomCombatHud = document.getElementById("roomCombatHud");
   const joinButton = document.getElementById("joinButton");
   const retryRoomButton = document.getElementById("retryRoomButton");
   const playerNameInput = document.getElementById("playerNameInput");
@@ -1212,6 +1219,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     lastRoomCode: storedRoomCode(),
     lastRoomMode: "exploration",
     roomPhase: "lobby",
+    combatRules: ["coop", 0],
     hostId: "",
     sendTimer: 0,
     worldSendTimer: 0,
@@ -12415,6 +12423,26 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     buffsPanel.hidden = entries.length === 0;
   }
 
+  function updateRoomCombatMenu(hostPhase, joinReady, pausePhase) {
+    const mode = roomCombatModes[online.combatRules[0]];
+    const canEdit = hostPhase && online.connected && online.role === "host" && !sessionIsActive();
+    roomCombatPanel.hidden = !hostPhase && !joinReady && !(pausePhase && roomIsOpen());
+    roomCombatSelect.hidden = !canEdit;
+    roomCombatSelect.value = online.combatRules[0];
+    roomCombatLabel.hidden = canEdit;
+    roomCombatLabel.textContent = mode.label;
+    roomCombatDetail.textContent = mode.detail;
+  }
+
+  function changeRoomCombat() {
+    const mode = roomCombatSelect.value;
+    if (online.role !== "host" || !online.connected || game.menuPhase !== "hostSetup"
+        || sessionIsActive() || !Object.hasOwn(roomCombatModes, mode) || online.combatRules[0] === mode) return;
+    online.combatRules = [mode, online.combatRules[1] + 1];
+    sendOnlineMessage({ kind: "roomCombat" });
+    updateSessionMenu();
+  }
+
   function updateSessionMenu() {
     if (game.state === "playing" && overlay.classList.contains("hidden")) return;
     const phase = game.menuPhase;
@@ -12450,6 +12478,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     backMenuButton.hidden = phase === "landing" || pausePhase;
     onlinePanel.hidden = !showOnlinePanel;
+    updateRoomCombatMenu(hostPhase, joinReady, pausePhase);
     characterSelect.hidden = !(trialPhase || soloPhase || hostPhase || joinReady);
     startButton.hidden = characterSelect.hidden;
     document.getElementById("replaceSave").hidden = !soloPhase || !activeGame;
@@ -12507,7 +12536,9 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else if (roomPhase === "arena-intermission") {
         overlayCopy.textContent = "The Crownring is between waves. Join now and you can enter with the next bell.";
       } else {
-        overlayCopy.textContent = "Blue chevrons mark an ally’s target. Fight together for shared XP.";
+        overlayCopy.textContent = online.combatRules[0] === "coop"
+          ? "Blue chevrons mark an ally’s target. Fight together for shared XP."
+          : "The host sets player combat for this room.";
       }
       setSessionNote("Room " + (online.roomCode || "----") + " - " + roomPhaseText);
     } else if (pausePhase) {
@@ -12775,6 +12806,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     online.connected = false;
     online.role = null;
     online.hostId = "";
+    online.combatRules = ["coop", 0];
+    roomCombatHud.hidden = true;
     online.worldSendTimer = online.pingTimer = online.sendTimer = 0;
     online.lastWorldSeq = 0;
     online.absentSince.clear();
@@ -12872,6 +12905,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       mode: game.mode,
       playing: game.state === "playing" || game.state === "paused",
       worldWire: 1,
+      roomCombat: 1,
       drawing: player.draw?.kind,
       tension: player.draw ? netRound(player.draw.power, 3) : undefined,
       passage: player.passage ? { kind: player.passage.kind, time: netRound(player.passage.time) } : undefined,
@@ -12919,6 +12953,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       id: online.localId,
       mode: game.mode,
       roomPhase: currentRoomPhase(),
+      combatRules: online.role === "host" ? online.combatRules : undefined,
       sentAt: Date.now()
     });
   }
@@ -13951,6 +13986,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         || (game.state !== "playing" && game.state !== "paused")) return;
     const activity = activeCombatActivity();
     if (activity && !arenaListIncludes(activity.participants, online.localId)) return;
+    const contact = message.playerCombat;
+    let rule, attacker;
+    if (contact) {
+      rule = online.combatRules[0];
+      if (rule === "coop" || contact.revision !== online.combatRules[1]
+          || !roomCombatant(online.localId)) return;
+      attacker = online.remotePlayers.get(contact.attacker);
+    }
     // A delayed hit from the previous wave must not consume a fresh ward.
     if (message.combatKey !== undefined && message.combatKey !== combatKey()) return;
     const direction = new THREE.Vector3(message.dx || 0, 0, message.dz || 0);
@@ -13964,9 +14007,16 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const { guard, parryWindow, invulnTimer } = player;
     const ward = activity?.ward;
     const { x, z } = player.position;
-    applyPlayerDamage(message.damage || 0, message.guardDamage || 0, direction, message.extraPush || 0, message.stun);
+    const health = player.health;
+    const opponent = contact ? attacker?.nameTag?.text || "Another player" : "";
+    applyPlayerDamage(message.damage || 0, message.guardDamage || 0, direction, message.extraPush || 0,
+      message.stun, false, rule && { mode: rule, opponent });
+    if (contact && player.health > 0 && player.health < health && player.guard === guard && !player.stunTime) {
+      showDefense(opponent + " · −" + Math.ceil(health - player.health) + " HP");
+    }
     // Defeat can already have sent a respawn or activity-leave message.
-    if (activity !== activeCombatActivity() || player.position.x !== x || player.position.z !== z) return;
+    if (activity !== activeCombatActivity() || player.position.x !== x || player.position.z !== z
+        || (contact && player.health <= 0)) return;
     const outcome = invulnTimer > 0 ? "evade"
       : ward && !activity.ward ? "ward"
       : parryWindow > 0 && !player.parryWindow ? "parry"
@@ -14108,6 +14158,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     if (message.kind === "welcome" && message.targetId && message.targetId !== online.localId) return;
     if (online.role === "join" && message.kind === "welcome" && !online.hostId) online.hostId = message.id;
+    if (online.role === "join" && message.id === online.hostId && message.combatRules
+        && receivedRoomCombat(message.combatRules, online.combatRules[1])) {
+      online.combatRules = message.combatRules;
+      updateSessionMenu();
+    }
     if (message.kind !== "world" && online.role === "join" && message.roomPhase && message.id === online.hostId
         && online.roomPhase !== sanitizeRoomPhase(message.roomPhase)) {
       online.roomPhase = sanitizeRoomPhase(message.roomPhase);
@@ -14471,6 +14526,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     remote.playing = state.playing === true;
     remote.group.visible = remote.playing;
     remote.worldWire = state.worldWire;
+    remote.roomCombat = state.roomCombat === 1;
     if (remote.lastSeen && state.health < remote.health) remote.hurtTimer = .42;
     remote.blocking = !!state.guarding;
     remote.motion.parry = clamp(numberOrZero(state.parryPose), 0, .28);
@@ -14940,6 +14996,35 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       health: actor.health,
       maxHealth: actor.maxHealth
     };
+  }
+
+  function roomCombatant(id) {
+    if (!online.connected || game.mode !== "exploration" || !simulationActive() || atBell() || activeCombatActivity()) return null;
+    const target = combatTargetById(id);
+    if (!target) return null;
+    const remote = online.remotePlayers.get(id);
+    if (target.local ? isPlayerMounted() : !remote?.roomCombat || remote.mounted) return null;
+    return roomCombatProtected(game.exploration, target.position, settlement) ? null : target;
+  }
+
+  function roomCombatTargets(sourceId) {
+    if (!roomCombatant(sourceId)) return [];
+    return combatTargets().filter(target => target.id !== sourceId && roomCombatant(target.id));
+  }
+
+  function applyRoomCombatContact(target, attack, rawDamage, direction, push, stun) {
+    const [mode, revision] = online.combatRules;
+    const damage = roomContactDamage(mode, attack, rawDamage);
+    const hit = {
+      kind: "playerDamage", targetId: target.id,
+      playerCombat: { revision, attacker: attack.sourceId },
+      damage, guardDamage: Math.min(24, damage),
+      dx: direction.x, dz: direction.z,
+      extraPush: mode === "pvp" ? clamp(push * .07, -.4, .45) : 0,
+      stun: mode === "pvp" ? Math.min(.28, stun) : 0
+    };
+    if (target.local) handlePlayerDamageMessage({ ...hit, id: online.localId });
+    else sendOnlineMessage(hit);
   }
 
   // Ground (feet) height for a combat target. The local player's logical
@@ -17727,7 +17812,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
         targets.push({ enemy, direction, distance });
       }
-      for (const { enemy, direction, distance } of targets) {
+      if (online.role === "host" && online.combatRules[0] !== "coop") {
+        const height = explorationGroundWorldY(origin.x, origin.z);
+        for (const hero of roomCombatTargets(sourceId)) {
+          if (Math.abs(combatTargetGroundY(hero) - height) > 1.5 || wallBetween(origin, hero.position)) continue;
+          const direction = hero.position.clone().sub(origin);
+          direction.y = 0;
+          const distance = direction.length();
+          if (distance < .001) direction.copy(forward);
+          else direction.multiplyScalar(1 / distance);
+          if (!inSweep(profile, distance, forward.dot(direction), .55)) continue;
+          if (profile.nearest && targets.length) {
+            if (targets[0].distance <= distance) continue;
+            targets.pop();
+          }
+          targets.push({ hero, direction, distance });
+        }
+      }
+      for (const { enemy, hero, direction, distance } of targets) {
+        if (hero) {
+          applyRoomCombatContact(hero, attack, rollDamage(action, tuning), direction, profile.push, profile.stun || 0);
+          continue;
+        }
         if (!authoritative) {
           // A small glint at local contact. HP, hit markers and refunds
           // still wait for the host's verdict.
@@ -17907,6 +18013,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       } else shot.ownedMaterials[0].emissive.setHex(hue);
     }
     shot.attack = { ...attack, launch: { x: origin.x, z: origin.z } };
+    shot.roomCombat = online.role === "host" && online.combatRules[0] !== "coop"
+      && !!roomCombatant(attack.sourceId);
     game.playerProjectiles.push(tagActiveCombatActor(shot));
   }
 
@@ -17963,45 +18071,28 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return cx * cx + cy * cy + cz * cz <= hitRadius * hitRadius;
     }
     const baseY = enemy.group.position.y;
-    const minY = baseY - projectile.radius;
-    const maxY = baseY + enemyBodyHeight(enemy) + projectile.radius;
-    const dx = to.x - fromX;
-    const dz = to.z - fromZ;
-    const fx = fromX - enemy.position.x;
-    const fz = fromZ - enemy.position.z;
-    const a = dx * dx + dz * dz;
-    const b = 2 * (fx * dx + fz * dz);
-    const c = fx * fx + fz * fz - hitRadius * hitRadius;
-    let tMin = 0;
-    let tMax = 1;
-    if (a < 0.000001) {
-      if (c > 0) {
-        return false;
-      }
-    } else {
-      const disc = b * b - 4 * a * c;
-      if (disc < 0) {
-        return false;
-      }
-      const sqrtDisc = Math.sqrt(disc);
-      tMin = Math.max(0, (-b - sqrtDisc) / (2 * a));
-      tMax = Math.min(1, (-b + sqrtDisc) / (2 * a));
-      if (tMin > tMax) {
-        return false;
-      }
+    return cylinderContact(fromX, fromY, fromZ, to, enemy.position.x, enemy.position.z, hitRadius,
+      baseY - projectile.radius, baseY + enemyBodyHeight(enemy) + projectile.radius) !== null;
+  }
+
+  function hitRoomCombatWithShot(shot, fromX, fromY, fromZ) {
+    const hits = [];
+    const { attack, radius, hitIds } = shot;
+    for (const hero of roomCombatTargets(attack.sourceId)) {
+      if (hitIds?.has(hero.id)) continue;
+      const y = combatTargetGroundY(hero);
+      const time = cylinderContact(fromX, fromY, fromZ, shot.group.position, hero.position.x, hero.position.z,
+        radius + .55, y - radius, y + 1.85 + radius);
+      if (time !== null) hits.push({ hero, time });
     }
-    const dy = to.y - fromY;
-    if (Math.abs(dy) < 0.000001) {
-      return fromY >= minY && fromY <= maxY;
+    hits.sort((a, b) => a.time - b.time);
+    for (const { hero } of hits) {
+      const direction = shot.velocity.clone().setY(0).normalize();
+      applyRoomCombatContact(hero, attack, shot.damage, direction, 1, shot.stun || 0);
+      if (!shot.pierce) return true;
+      hitIds.add(hero.id);
     }
-    let tEnter = (minY - fromY) / dy;
-    let tExit = (maxY - fromY) / dy;
-    if (tEnter > tExit) {
-      const swap = tEnter;
-      tEnter = tExit;
-      tExit = swap;
-    }
-    return Math.max(tMin, tEnter) <= Math.min(tMax, tExit);
+    return false;
   }
 
   function findLightningTarget(projectile) {
@@ -18126,7 +18217,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         }
       }
 
-      if (consumed) {
+      if (consumed) continue;
+      if (projectile.roomCombat && hitRoomCombatWithShot(projectile, fromX, fromY, fromZ)) {
+        removeProjectile(projectile);
+        game.playerProjectiles.splice(i, 1);
         continue;
       }
 
@@ -19140,7 +19234,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (!connected) openEnemy(enemy);
   }
 
-  function applyPlayerDamage(damage, guardDamage, direction, extraPush, stun, skyHit=false) {
+  function applyPlayerDamage(damage, guardDamage, direction, extraPush, stun, skyHit = false, contact = null) {
     if (game.exploration?.sky?.air && !skyHit) return;
     if (atBell() || player.passage) return;
     // Dodge i-frames: a well-timed roll fully evades. This is a time window
@@ -19208,7 +19302,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (signs.active && finalDamage > 0) signs.close(false);
     if (visit.active && finalDamage > 0) leaveInterior(false);
     if (!questDialog.hidden && finalDamage > 0) closeQuestDialog();
-    player.health = Math.max(0, player.health - finalDamage);
+    player.health = contact ? roomHealthAfterHit(contact.mode, player.health, player.maxHealth, finalDamage)
+      : Math.max(0, player.health - finalDamage);
     // A shield taking the hit protects even if that hit empties guard.
     // Keep committed contacts in sync with the host, but drop a held
     // shot and lock movement and new actions until the stagger ends.
@@ -19223,9 +19318,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     player.hurtTimer = Math.max(.42, player.stunTime || 0);
     player.motion.recoil = clamp(direction.x * Math.cos(player.yaw) - direction.z * Math.sin(player.yaw), -1, 1);
-    player.velocity.addScaledVector(direction, (4.4 + extraPush * 7) * (armor?.knockback ?? 1));
+    if (contact?.mode !== "friendly") {
+      player.velocity.addScaledVector(direction, (4.4 + extraPush * 7) * (armor?.knockback ?? 1));
+    }
     if (player.health <= 0) {
-      handlePlayerDefeat();
+      handlePlayerDefeat(contact);
     }
   }
 
@@ -19255,7 +19352,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
-  function handlePlayerDefeat() {
+  function handlePlayerDefeat(contact = null) {
     if (player.passage) return;
     resetTechnique(player);
     keys.clear();
@@ -19273,9 +19370,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       : world.churchyards.find(world.respawnTownId, currentExplorationRespawnPosition());
     // The Crownring stakes only its unbanked purse. Record other losses at
     // the blow so closing the page during the animation cannot undo them.
-    const penalty = arena ? null : applyDeathLevelPenalty();
+    const penalty = arena || contact ? null : applyDeathLevelPenalty();
     player.health = 0;
-    startPassage("death", "Fallen", characterDisplayName(), { yard, penalty });
+    startPassage("death", contact ? "Knocked out" : "Fallen",
+      contact ? "By " + contact.opponent + " · XP kept" : characterDisplayName(), { yard, penalty });
     saveProgress();
     sendOnlineMessage({ kind: "state", state: serializePlayerState() });
   }
@@ -19889,6 +19987,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateHud() {
+    const mode = online.combatRules[0];
+    roomCombatHud.hidden = !online.connected || mode === "coop";
+    if (!roomCombatHud.hidden) {
+      const protectedHere = !roomCombatant(online.localId);
+      const label = roomCombatModes[mode].label + (protectedHere ? " · Protected" : " · Active");
+      roomCombatHud.dataset.protected = String(protectedHere);
+      if (roomCombatHud.textContent !== label) roomCombatHud.textContent = label;
+    }
     const hpPct = clamp(player.health / player.maxHealth, 0, 1);
     hud.classList.toggle("low-health", hpPct <= 0.25);
     hud.classList.toggle("recovering", player.recovering && hpPct < 1);
@@ -20521,6 +20627,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         if (player.draw && action === bowButton[player.draw.kind]) player.draw = null;
       }
     });
+    roomCombatSelect.addEventListener("change", changeRoomCombat);
     syncHandheldViewport();
     syncHandheldOrientation();
     syncFullscreenButtons();
