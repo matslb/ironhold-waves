@@ -101,21 +101,49 @@ function mint(THREE) {
   glint(.267, -.17, .113);
   glint(-.273, .135, .085);
   const stars = finish();
+
+  // A gold-edged pair of cut jade wings above the private caches.
+  for (const side of [-1, 1]) {
+    const tip = (x,y,z) => [x * side, y, z];
+    const gem = (ridge, edge) => {
+      const colors = [0xbaffed, 0x53ffcc, 0x179d91, 0x26717d, 0x62eec0];
+      const inner = edge.map(p => p.map((v,i) => v * .84 + ridge[i] * .16));
+      for (let i = 0; i < edge.length; i++) {
+        const j = (i + 1) % edge.length;
+        face(inner[i], inner[j], ridge, colors[i]);
+        face(edge[i], edge[j], inner[i], 0xffd15e);
+        face(edge[j], inner[i], inner[j], 0xffef9a);
+      }
+    };
+    gem(tip(.24,.11,.09), [tip(.03,.02,0), tip(.22,.23,-.02), tip(.45,.29,-.16),
+      tip(.36,.055,-.08), tip(.17,-.03,0)]);
+    gem(tip(.16,-.11,.06), [tip(.03,-.02,0), tip(.26,-.045,0), tip(.28,-.16,-.05),
+      tip(.13,-.24,-.12), tip(.055,-.12,0)]);
+    face([0,.15,0], tip(.065,0,.055), [0,-.21,0], side < 0 ? 0xffef90 : 0xffa71d);
+    face([0,.11,0], tip(.092,.24,0), tip(.078,.24,0), 0xffed85);
+    glint(side*.37, -.18, .065);
+  }
+  glint(0, .12, .074);
+  const wings = finish();
   const gilding = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const shine = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide });
-  return { pile, stars, gilding, shine };
+  return { pile, stars, wings, gilding, shine };
 }
 
-export function makeHoard({ THREE }) {
+export function makeHoard({ THREE, moth = false }) {
   if (!dies.has(THREE)) dies.set(THREE, mint(THREE));
-  const { pile, stars, gilding, shine } = dies.get(THREE);
+  const { pile, stars, wings, gilding, shine } = dies.get(THREE);
   const group = new THREE.Group();
-  const glints = new THREE.Mesh(stars, shine);
+  const glints = new THREE.Mesh(moth ? wings : stars, shine);
   group.add(new THREE.Mesh(pile, gilding), glints);
-  function animate(time) {
-    glints.position.y = .89 + .074 * Math.sin(time * 2.25);
-    glints.rotation.y = time * .91;
-    glints.scale.setScalar(.91 + .21 * Math.sin(time * 4));
+  function animate(time, camera) {
+    glints.position.y = (moth ? 1.12 : .89) + .074 * Math.sin(time * 2.25);
+    if (moth) {
+      if (camera) glints.quaternion.copy(camera.quaternion);
+    } else {
+      glints.rotation.y = time * .91;
+      glints.scale.setScalar(.91 + .21 * Math.sin(time * 4));
+    }
   }
   animate(0);
   return { group, animate };

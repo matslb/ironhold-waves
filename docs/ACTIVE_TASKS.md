@@ -41,6 +41,7 @@ Completion rules:
 - [x] Four caverns appear in Places at recommended levels 5, 11, 18 and 25. Verified entrances, fragments, guardians and rewards in Chrome. Tests cover walking routes, saves and co-op attack warnings.
 - [x] Bellwater, Siltwell and Rimehorn connect directly to the valley. Checked their routes, puzzles, guardians, separate co-op loot and saved gear in Chrome and the vault tests.
 - [x] Fallen enemies leave personal crown drops. Verified automatic pickup, saves and co-op credit in Chrome and the crown and guest tests.
+- [x] Call the Giltwing Moth to reveal ten personal treasure caches. Gear tracks the set and gives a landmark clue. Checked placement across eight valley seeds and separate player saves.
 - [x] Repeat dungeon clears add reinforcements and extra altar crowns. Checked Bellwater at ranks 1 and 3 in Chrome.
 - [x] All 32 residents have spoken lines. Verified dialogue controls on touch and decoded each clip in Chrome.
 

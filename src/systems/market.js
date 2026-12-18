@@ -1,3 +1,4 @@
+import { mothCaches } from "./mothCaches.js";
 import { marketKits } from "../content/marketKits.js";
 import { abilityUnlockLevels, apparelDefs, equipmentDefs } from "../content/rpg.js";
 
@@ -61,7 +62,8 @@ export const hoards = [
   hallTreasure("sun", "east", "Sun disc", 10, -16, -8),
   hallTreasure("sun", "west", "Royal seal", 10, 17, -36),
   hallTreasure("frost", "east", "Ice opal", 12, -17, -20),
-  hallTreasure("frost", "west", "Stag crown", 12, 17, -6)
+  hallTreasure("frost", "west", "Stag crown", 12, 17, -6),
+  ...mothCaches
 ];
 
 const maxCrowns = 999999;
@@ -92,12 +94,12 @@ export function treasureCount(purse, set) {
   return { count: all.filter(item => purse.found.includes(item.id)).length, total: all.length };
 }
 
-export function collectHoard(purse, id) {
+export function collectHoard(purse, id, companion = "") {
   const treasure = hoards.find(item => item.id === id);
-  if (!treasure || purse.found.includes(id)) return null;
+  if (!treasure || purse.found.includes(id) || (treasure.moth && companion !== "glowroot")) return null;
   purse.found.push(id);
   const {count, total} = treasureCount(purse, treasure.set);
-  const bonus = count === total ? (treasure.beacon ? 20 : 8) : 0;
+  const bonus = count === total ? (treasure.moth ? 25 : treasure.beacon ? 20 : 8) : 0;
   return { count, total, bonus, amount: credit(purse, treasure.value + bonus) };
 }
 

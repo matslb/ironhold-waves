@@ -170,6 +170,7 @@ function renderWorld(body, rewards, touch) {
     ["Valley Market", "Spend crowns in your journal.", actionIcons.slash,
       "Walk or ride near fallen enemies to collect your crowns. Allies who helped get their own drops.",
       "Quests and trials pay directly. Complete treasure sets at beacons and in dungeon side halls for extra crowns.",
+      "Call the Giltwing Moth in Gear → Familiars and follow its golden glow. Only your moth reveals your hidden caches. Each player can collect the full set.",
       "Your hero needs the listed level to buy a kit or apparel. Each swing or shot can trigger one kit effect. Kits belong to one class. Apparel and outfits are shared."],
     ["Dungeons", "Clear the halls. Find both seals.", actionIcons.slash,
       "Ask Mason Vale in Crownford for directions. Walk in or out at any time. Claim the altar after the last kill for XP and a first-clear boon.",

@@ -2,7 +2,7 @@
 // ownership record, including for heroes who made the ascent before bonds.
 export const familiars = {
   glowroot: { name:"Giltwing Moth", color:0x80ffcb,
-    summary:"Flies toward unclaimed treasure within 28 m and glows gold." },
+    summary:"Glows gold and leads you to treasure within 28 m. Reveals hidden caches within 12 m." },
   amber: { name:"Ember Fox", color:0xff963d, cooldown:6, range:6, damage:9,
     summary:"Hits within 6 m ignite an ember for 9 extra damage every 6 s." },
   undertow: { name:"Choir Ray", color:0x68e8ff, cooldown:5, range:16, damage:8,

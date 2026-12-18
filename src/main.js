@@ -21,6 +21,7 @@ import { kitColors } from "./content/marketKits.js";
 import { resolveKitStrike, tickKitStatus } from "./systems/kitCombat.js";
 import { createKitEffects } from "./systems/kitEffects.js";
 import { createMarketPreview } from "./systems/marketPreview.js";
+import { mothCacheSpot, mothClue } from "./systems/mothCaches.js";
 import { makeHoard } from "./systems/treasureArt.js";
 import { createCrownDrops, readCrownDrops } from "./systems/crownDrops.js";
 import {
@@ -6166,16 +6167,30 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
   }
 
+  function hoardPosition(find) {
+    if (!find.moth) {
+      const anchor = find.beacon ? beacons.find(mark => mark.id === find.theme) : delves.find(plan => plan.theme === find.theme);
+      const sign = find.beacon ? 1 : -1;
+      return { x: anchor.x + sign * find.x, z: anchor.z + sign * find.z };
+    }
+    const world = game.exploration;
+    const place = [...world.villages, ...world.dungeonPois].find(p => p.id === find.anchor);
+    const center = place ? { x: place.localX, z: place.localZ }
+      : windTrails.find(t => t.id === find.anchor) || caverns.find(c => c.id === find.anchor);
+    return mothCacheSpot(center, (x,z) => isExplorationBlocked(x,z)
+      || !clearFooting(x + world.origin.x, z + world.origin.z, 1.8), explorationGroundLocalY);
+  }
+
   function placeHoards(group) {
     const world = game.exploration;
     const purse = progression.exploration.purse;
     world.hoards = [];
     for (const find of hoards) {
       if (purse.found.includes(find.id)) continue;
-      const anchor = find.beacon ? beacons.find(mark => mark.id === find.theme) : delves.find(plan => plan.theme === find.theme);
-      const sign = find.beacon ? 1 : -1;
-      const x = anchor.x + sign * find.x, z = anchor.z + sign * find.z;
-      const art = makeHoard({THREE});
+      const spot = hoardPosition(find);
+      if (!spot) continue;
+      const {x,z} = spot;
+      const art = makeHoard({THREE, moth: find.moth});
       group.add(setExplorationLocalGroundPosition(art.group,x,z));
       art.group.visible = false;
       world.hoards.push({find,art,point:explorationToWorld(x,z)});
@@ -6184,18 +6199,25 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   function gatherTreasure() {
     const world = game.exploration;
+    // This runs for the local hero on both host and guest. A party member’s
+    // follower and the shared world snapshot never grant or consume a find.
+    const save = progression.exploration;
+    const companion = selectedFamiliar(save);
     for (let i = world.hoards.length-1; i >= 0; i--) {
       const {find,art,point} = world.hoards[i];
       const distance = horizontalDistanceSq(player.position,point);
-      art.group.visible = distance < 38**2;
+      art.group.visible = find.moth
+        ? companion === "glowroot" && distance <= 12**2 && !wallBetween(player.position,point)
+        : distance < 38**2;
       if (!art.group.visible) continue;
-      if (!quietMotion.checked) art.animate(sceneryTime);
-      if (distance > 1.85**2 || wallBetween(player.position,point)) continue;
-      const result = collectHoard(progression.exploration.purse,find.id);
+      if (find.moth || !quietMotion.checked) art.animate(quietMotion.checked ? 0 : sceneryTime, camera);
+      if (distance > 1.85**2 || (!find.moth && wallBetween(player.position,point))) continue;
+      const result = collectHoard(save.purse,find.id,companion);
       world.hoards.splice(i,1);
       art.group.visible = false;
       if (!result) continue;
-      const set = result.bonus ? "Set complete" : (find.beacon ? "Beacons " : "Treasure ") + result.count + "/" + result.total;
+      const label = find.moth ? "Giltwing" : find.beacon ? "Beacons" : "Treasure";
+      const set = result.bonus ? "Set complete" : label + " " + result.count + "/" + result.total;
       announceCrowns(result.amount,find.name+" · "+set);
       playSfx("crowns");
       spawnImpact(player.group.position,0xffd260,14,"boon");
@@ -8737,7 +8759,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const companions = caverns.map(({id,name,level,boss}) => {
       const owned = !!selectedFamiliar(save,id);
       return {id,...familiars[id],owned,tracked:route?.label===name,
-        detail:owned ? "Rescued · "+name : "Lv "+level+" · "+name+" · "+boss,
+        detail:owned && id === "glowroot" ? mothClue(save.purse)
+          : owned ? "Rescued · "+name : "Lv "+level+" · "+name+" · "+boss,
         disabled:!owned && (game.mode !== "exploration" || localPlayerInSharedActivity() || !!game.exploration.windRun)};
     });
     function redraw(id) {
