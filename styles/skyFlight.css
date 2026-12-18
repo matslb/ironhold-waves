@@ -1,14 +1,7 @@
 /* Keep the same captured Rise button during takeoff and landing. */
-.sky-rider:not(.sky-walk) .action-dock, .sky-rider #touchLookHint, .above-clouds #minimapPanel,
+.sky-rider:not(.sky-walk) .action-dock, .above-clouds #minimapPanel,
 .sky-rider:not(.sky-walk) #touchControls .touch-actions, .sky-walk:not(.sky-hunt) .flight-pad,
 body:is(:not(.sky-rider),.sky-hunt) .flight-pad button:not([data-touch-action="rise"]) {display:none!important;}
-body:is(:not(.sky-rider),.sky-hunt) .flight-pad {
-  position:absolute; bottom:calc(159px + env(safe-area-inset-bottom)); right:calc(16px + env(safe-area-inset-right));
-  width:60px;
-}
-@media (max-height: 540px) {
-  body:is(:not(.sky-rider),.sky-hunt) .flight-pad { width:50px; right:calc(23px + env(safe-area-inset-right)); }
-}
 #flightHud:not([hidden]) {
   position:absolute; bottom:calc(18px + env(safe-area-inset-bottom)); left:50%;
   transform:translateX(-50%); color:#fff1c8; background:linear-gradient(110deg,#081932ef,#142042e6);
@@ -19,37 +12,13 @@ body:is(:not(.sky-rider),.sky-hunt) .flight-pad {
 #flightHud b {grid-row:span 2; color:#85f4f2; font-size:19px; font-variant-numeric:tabular-nums;
   border-right:1px solid #c3a458a0; padding-right:12px; text-align:center; white-space:nowrap;}
 #flightHud small {color:#fff; font-size:12px; font-weight:550;}
-.sky-rider:not(.sky-walk) .flight-pad {
-  position:absolute; right:calc(16px + env(safe-area-inset-right)); bottom:calc(16px + env(safe-area-inset-bottom));
-  display:grid; grid-template-columns:repeat(2,clamp(48px,15vh,72px)); gap:8px; align-items:center;
-}
-#touchControls .flight-pad button {
-  width:100%; aspect-ratio:1; border-radius:50%; background:#101f3beb; padding:0; margin:0;
-  color:#ffe7b0; font:700 11px/1 system-ui,sans-serif; border:1px solid #e7bf78;
-  display:grid; align-content:center; justify-items:center; gap:1px; pointer-events:auto; touch-action:none;
-}
-.flight-pad button span {font-size:22px; line-height:1; color:#9ffff4;}
-#touchControls .flight-pad [data-touch-action="fire"] {grid-area:1 / 1 / span 2; background:#8a3228ef; border:2px solid #ffd97f;}
-#touchControls .flight-pad [data-touch-action="fire"] span {color:#ffdc92;}
-#touchControls .flight-pad button.pressed {background:#167569;transform:scale(.95);}
-.handheld .sky-rider:not(.sky-walk) #touchControls #touchInteractButton {
-  bottom:calc(83px + env(safe-area-inset-bottom));left:50%;right:auto;transform:translateX(-50%);
-  margin:0; max-width:46vw;
-}
 .sky-rider:not(.sky-walk) #hud .kit-panel, .sky-rider:not(.sky-walk) #hud .potion-inventory {visibility:hidden;}
 html:not(.handheld) .sky-rider.above-clouds #hud .talk-prompt {visibility:hidden;}
-.handheld #flightHud:not([hidden]) {width:max-content;max-width:46vw; bottom:calc(7px + env(safe-area-inset-bottom));padding:5px 8px;gap:2px 6px;font-size:11px;}
-.handheld #flightHud b {font-size:13px; padding-right:6px;}
-.handheld #flightHud small {font-size:10px;}
 
 .sky-effects {position:absolute; inset:0; overflow:hidden; pointer-events:none;}
 .sky-chart {
   position:absolute; right:24px; bottom:24px; width:clamp(125px,20vh,180px); height:auto;
   filter:drop-shadow(0 3px 6px #090a2266);
-}
-.handheld .sky-chart {right:calc(12px + env(safe-area-inset-right)); top:calc(64px + env(safe-area-inset-top)); bottom:auto; width:clamp(70px,21vh,122px);}
-@media (max-height:380px) {
-  .handheld .sky-chart {top:calc(52px + env(safe-area-inset-top)); width:64px;}
 }
 .sky-effects span {
   position:absolute; transform:translate(-50%,-50%); font:900 clamp(16px,2.4vh,28px)/1 system-ui,sans-serif;
@@ -64,12 +33,3 @@ html:not(.handheld) .sky-rider.above-clouds #hud .talk-prompt {visibility:hidden
 /* Island combat uses the normal action dock. Keep the guide above it. */
 html:not(.handheld) .sky-walk #flightHud:not([hidden]),
 .gamepad .sky-walk #flightHud:not([hidden]) {bottom:102px;}
-.handheld:not(.gamepad) .sky-walk #flightHud:not([hidden]) {
-  max-width:min(43vw,310px); left:46%; text-align:center; display:block;
-}
-.handheld .sky-walk #flightHud b {display:none;}
-.handheld .sky-walk #flightHud small {display:block;}
-.handheld .sky-walk #touchControls #touchInteractButton {
-  bottom:calc(56px + env(safe-area-inset-bottom)); left:46%; right:auto;
-  transform:translateX(-50%); margin:0; max-width:27vw; min-height:36px;
-}

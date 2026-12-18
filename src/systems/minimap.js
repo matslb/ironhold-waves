@@ -1,7 +1,17 @@
 import { MINIMAP_DPR, MINIMAP_LOGICAL_SIZE, TAU } from "../config/gameplay.js";
 
+// A direction marker needs room between the arrowhead and the north label.
+// The full map retains the exact position for placing and clearing pins.
+export function compactBearing(player, target, radius) {
+  const x = target.x - player.x, y = target.y - player.y;
+  const distance = Math.hypot(x, y);
+  if (!distance) return player;
+  const ratio = Math.max(26, Math.min(distance, radius - 20)) / distance;
+  return { x: player.x + ratio * x, y: player.y + ratio * y };
+}
+
 // Surveying the valley and drawing its markers run on the map timer.
-// Turning only needs a rotated copy of that layer and four upright labels.
+// Turning only needs a rotated copy of that layer and the upright labels.
 export function createMinimap(canvas) {
   const size = MINIMAP_LOGICAL_SIZE;
   const center = size / 2, mapRadius = center - 16;
@@ -10,7 +20,7 @@ export function createMinimap(canvas) {
   const ctx = layer.getContext("2d");
   const view = canvas.getContext("2d");
   view.scale(MINIMAP_DPR, MINIMAP_DPR);
-  let playerPoint, lastYaw;
+  let playerPoint, lastYaw, compactView;
 
   function paint(yaw, headingUp) {
     const angle = headingUp ? yaw : 0;
@@ -24,15 +34,23 @@ export function createMinimap(canvas) {
     // position with the room before turning the arrow itself upright.
     view.translate(playerPoint.x - center, playerPoint.y - center);
     view.rotate(-yaw);
+    if (compactView) {
+      view.fillStyle = "#051426bf";
+      view.beginPath();
+      view.arc(0, 0, 16, 0, TAU);
+      view.fill();
+      view.scale(1.9, 1.9);
+    }
     drawPlayer(view);
     view.restore();
-    drawCompass(view, center, mapRadius, angle);
+    drawCompass(view, center, mapRadius, angle, compactView);
   }
 
   return {
     ctx, size, center, mapRadius,
-    refresh(point, yaw, headingUp) {
-      drawMapFrame(ctx, center, mapRadius);
+    refresh(point, yaw, headingUp, compact = false) {
+      compactView = compact;
+      drawMapFrame(ctx, center, mapRadius, compact);
       playerPoint = point;
       paint(yaw, headingUp);
     },
@@ -56,22 +74,24 @@ function drawPlayer(ctx) {
   ctx.stroke();
 }
 
-function drawMapFrame(ctx, center, mapRadius) {
+function drawMapFrame(ctx, center, mapRadius, compact) {
   ctx.save();
   ctx.strokeStyle = "#0b1b30";
-  ctx.lineWidth = 9;
+  ctx.lineWidth = compact ? 12 : 9;
   ctx.beginPath();
   ctx.arc(center, center, mapRadius + 2, 0, TAU);
   ctx.stroke();
-  ctx.lineWidth = 1;
+  ctx.lineWidth = compact ? 2.5 : 1;
   ctx.strokeStyle = "#efc16a";
   ctx.beginPath();
   ctx.arc(center, center, mapRadius - 2, 0, TAU);
   ctx.stroke();
-  for (let i = 1; i < 40; i++) {
-    if (i % 10 === 0) continue;
-    const a = TAU * i / 40;
-    const end = mapRadius + (i % 5 === 0 ? 3.8 : .7);
+  // At phone size the fine tick marks merge into a single fuzzy band.
+  const ticks = compact ? 8 : 40;
+  for (let i = 1; i < ticks; i++) {
+    if (!compact && i % 10 === 0) continue;
+    const a = TAU * i / ticks;
+    const end = mapRadius + (compact || i % 5 === 0 ? 3.8 : .7);
     ctx.beginPath();
     ctx.moveTo(center + Math.sin(a) * (mapRadius - 2), center - Math.cos(a) * (mapRadius - 2));
     ctx.lineTo(center + Math.sin(a) * end, center - Math.cos(a) * end);
@@ -80,18 +100,19 @@ function drawMapFrame(ctx, center, mapRadius) {
   ctx.restore();
 }
 
-function drawCompass(ctx, center, mapRadius, angle) {
-  const radius = mapRadius + 7;
-  ctx.font = "800 12px 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
+function drawCompass(ctx, center, mapRadius, angle, compact) {
+  const radius = mapRadius + (compact ? 2 : 7);
+  const labels = compact ? "N" : "NESW";
+  ctx.font = compact ? "900 22px system-ui, sans-serif" : "800 12px 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.strokeStyle = "#081322";
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 4; i++) {
+  ctx.lineWidth = compact ? 6 : 3;
+  for (let i = 0; i < labels.length; i++) {
     const a = angle + i * Math.PI / 2;
     const x = center + Math.sin(a) * radius;
     const y = center - Math.cos(a) * radius;
-    const label = "NESW"[i];
+    const label = labels[i];
     ctx.strokeText(label, x, y);
     ctx.fillStyle = i === 0 ? "#ffda78" : "#f4efe4";
     ctx.fillText(label, x, y);

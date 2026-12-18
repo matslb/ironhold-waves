@@ -1,0 +1,379 @@
+/* The map and menu share one corner. Reserve the middle for directions,
+   and keep the sight and the space between touch targets free for aiming. */
+#navigation { display: contents; }
+.handheld #hud button { -webkit-tap-highlight-color: transparent; }
+.handheld #handheldToolbar button:active { filter: brightness(1.45); }
+.handheld #hud {
+  --edge: clamp(8px, 2.5vh, 16px);
+  --top: calc(var(--edge) + env(safe-area-inset-top));
+  --bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+  --left: calc(var(--edge) + env(safe-area-inset-left));
+  --right: calc(var(--edge) + env(safe-area-inset-right));
+  --vitals: clamp(144px, 24vw, 195px);
+  --dial: clamp(84px, 26vh, 132px);
+  --nav-left: calc(var(--left) + var(--vitals) + 8px);
+  --nav-right: calc(var(--right) + 58px + var(--dial));
+  --stick: clamp(94px, min(18vw, 31vh), 136px);
+  --key: clamp(48px, min(9vw, 16vh), 66px);
+  --main: calc(1.26 * var(--key));
+  --gap: clamp(7px, 2.3vh, 12px);
+  --next: calc(var(--main) + var(--gap));
+  --last: calc(var(--next) + var(--key) + var(--gap));
+  --ink-blue: linear-gradient(150deg, #112f4ce8, #06152ce8);
+}
+.handheld #hud.map-expanded {
+  --dial: min(224px, 28vw, 100dvh - var(--top) - var(--bottom) - var(--last) - 8px);
+}
+.handheld .rightbox, .handheld .action-dock, .handheld .kit-panel, .handheld .talk-prompt,
+.handheld .potion-inventory, .handheld .room-roster, .handheld .wave-pill,
+.handheld .map-key, .handheld #daylightReadout { display: none; }
+
+/* Vitals and short-lived combat feedback. */
+.handheld .topbar { display: block; inset: var(--top) var(--right) auto var(--left); }
+.handheld #hud #statusPanel {
+  min-width: 0;
+  width: var(--vitals);
+  padding: 6px 8px 6px 6px;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 7px;
+  border: 1px solid #edc37494;
+  border-radius: 22px 8px 8px 22px;
+  background: var(--ink-blue);
+}
+.handheld #hud #statusPanel .mark { position: relative; }
+.handheld #hud #statusPanel .crest { position: static; width: 32px; height: 32px; outline: none; }
+.handheld #classLabel { display: none; }
+.handheld #handheldLevel {
+  position: absolute;
+  display: block;
+  bottom: -4px;
+  width: 100%;
+  color: #ffe198;
+  background: #091b31;
+  border-radius: 8px;
+  text-align: center;
+  font: 700 10px/1.2 system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.handheld .meter-group { gap: 5px; }
+.handheld #hud #statusPanel .meter-row {
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  font: 750 11px/1.05 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #fff4d8;
+}
+.handheld .meter-row > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.handheld #statusPanel .meter { height: 8px; border-radius: 5px; }
+.handheld #statusPanel > :not(.title-row, .meter-group) {
+  grid-column: 1 / -1;
+  margin-left: 6px;
+  font-size: 10px;
+}
+.handheld #handheldActivity:not([hidden]) { display: block; color: #f7df9a; }
+
+/* Compass, timer and flight instruments share a single row, including
+   the local bearing on island hunts. Sky effects still span the viewport. */
+.handheld #navigation {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: var(--top) var(--nav-right) 0 var(--nav-left);
+}
+.handheld #hud #compass:not([hidden]), .handheld #hud #flightHud:not([hidden]), .handheld #hud #banner {
+  position: relative;
+  inset: auto;
+  transform: none;
+  padding: 6px 9px;
+  max-width: min(100%, 360px);
+  min-width: 0;
+  min-height: 34px;
+  border-radius: 9px;
+  font-size: clamp(11px, 1.6vw, 13px);
+  line-height: 1.25;
+  gap: 2px 6px;
+  background: var(--ink-blue);
+  overflow-wrap: anywhere;
+}
+.handheld #compassArrow { width: 18px; }
+.handheld #compassText { white-space: normal; text-wrap: balance; text-align: center; }
+.handheld #flightHud b { font-size: 12px; padding-right: 6px; }
+.handheld #flightHud small { font-size: 10.5px; }
+.handheld .sky-walk #hud #flightHud:not([hidden]) { display: block; text-align: center; }
+.handheld .sky-walk #flightHud b { display: none; }
+.handheld .sky-walk #flightHud small { display: block; }
+.handheld .sky-rider #hud #compass:not([hidden]) {
+  flex: none;
+  flex-direction: column;
+  font-size: 10px;
+  padding: 4px 6px;
+}
+.handheld #hud #banner {
+  position: fixed;
+  inset: var(--top) var(--nav-right) auto var(--nav-left);
+  margin-inline: auto;
+  width: fit-content;
+  min-height: 0;
+  text-wrap: balance;
+}
+.handheld:not(.gamepad) .sky-hunt #hud #compass:not([hidden]) {
+  flex-direction: row;
+  font-size: 11px;
+}
+.handheld:not(.gamepad) .sky-hunt #hud #flightHud:not([hidden]) {
+  display: flex;
+  align-items: center;
+}
+.handheld .sky-hunt #flightHud small:empty { display: none; }
+.handheld .sky-hunt #hud #flightHud.incoming:not([hidden]) {
+  background: linear-gradient(#99351d, #631d16);
+  border-color: #ffad73;
+  color: #fff;
+}
+.handheld .sky-rider #hud #banner { top: calc(var(--top) + 58px); }
+.handheld .sky-rider #hud:has(#banner.visible) #compass:not([hidden]) { visibility: visible; }
+.handheld #hud #pvpFeed { top: calc(var(--top) + 54px); right: var(--nav-right); }
+
+/* The chart itself is a shortcut. Keep the glass above the canvas in
+   sync with the floor plan, rotating valley map or live sky chart. */
+.handheld #handheldToolbar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--top) var(--right);
+  pointer-events: none;
+}
+.handheld #handheldToolbar button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--ink-blue);
+  color: #ffdf99;
+  border: 1px solid #ebc074c4;
+  border-radius: 50%;
+  box-shadow: 0 2px 5px #05132947;
+  pointer-events: auto;
+}
+.handheld #handheldToolbar svg {
+  width: 23px;
+  height: 23px;
+  vertical-align: middle;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.handheld #hud :is(#minimapPanel, .sky-chart, #handheldMapButton) {
+  position: absolute;
+  inset: var(--top) calc(var(--right) + 50px) auto auto;
+  width: var(--dial);
+  height: var(--dial);
+}
+.handheld #questMap { background: transparent; border: none; box-shadow: none; filter: drop-shadow(0 2px 4px #05132c77); }
+.handheld #handheldToolbar #handheldMapButton {
+  z-index: 6;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.handheld #handheldMapButton svg {
+  position: absolute;
+  inset: auto -3px -8px auto;
+  background: #091c31;
+  border: 1px solid #d9b268;
+  border-radius: 50%;
+  padding: 2px;
+}
+.handheld #handheldMapButton[aria-expanded="true"] path:first-child,
+.handheld #handheldMapButton:not([aria-expanded="true"]) path:last-child { display: none; }
+.handheld .above-clouds #hud:not(:has(.sky-chart:not([hidden]))) #handheldMapButton { display: none; }
+
+/* Buttons have fixed slots. A swipe on any unused slot passes through
+   to the world, even before a skill unlocks or after the last potion. */
+.handheld #touchControls, .touch-actions, .flight-pad {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+#touchStick {
+  position: absolute;
+  left: calc(var(--left) + 10px);
+  bottom: calc(var(--bottom) + 10px);
+  width: var(--stick);
+  height: var(--stick);
+  border: 1px solid #ffe29b99;
+  border-radius: 50%;
+  background: radial-gradient(circle, #0d213a88 50%, #0c1d355e 52%);
+  box-shadow: inset 0 0 0 4px #06173135, 0 1px 4px #04142b40;
+  pointer-events: auto;
+}
+.stick-guide { position: absolute; inset: 12%; border: 1px solid #ffefcb57; border-radius: 50%; }
+#touchStickThumb {
+  position: absolute;
+  inset: 32%;
+  border-radius: 50%;
+  border: 1px solid #ffe3a7;
+  background: linear-gradient(#edc77fcb, #a77b39bc);
+  box-shadow: 0 2px 7px #00132d66;
+}
+#touchControls button[hidden], #handheldToolbar button[hidden] { display: none !important; }
+#touchControls button {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  letter-spacing: normal;
+  font: 750 clamp(10px, 1.4vw, 12px)/1.1 system-ui, sans-serif;
+}
+#touchControls :is(.touch-actions, .flight-pad) button {
+  right: var(--right);
+  bottom: var(--bottom);
+  width: var(--key);
+  height: var(--key);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  border-radius: 50%;
+  color: #ffefca;
+  background: var(--ink-blue);
+  border: 1px solid #f3cd85d9;
+  box-shadow: inset 0 0 0 3px #ffdc8012, 0 2px 6px #07152555;
+  overflow: hidden;
+  text-transform: none;
+}
+#touchControls :is(.touch-actions, .flight-pad) :is(.touch-primary, [data-touch-action="fire"]) {
+  width: var(--main);
+  height: var(--main);
+  border: 2px solid #ffda84;
+  background: linear-gradient(#bf5136ed, #80221cf2);
+  color: #fff7df;
+  box-shadow: inset 0 0 0 3px #560f153d, 0 2px 6px #04142855;
+  font-size: clamp(11px, 1.5vw, 14px);
+}
+#touchControls button:is([data-touch-action="rise"], [data-touch-action="special"], [data-touch-action="payoff"]) {
+  bottom: calc(var(--bottom) + var(--next));
+}
+#touchControls button[data-touch-action="rise"] { right: calc(var(--right) + (var(--main) - var(--key)) / 2); }
+#touchControls button:is([data-touch-action="secondary"], [data-touch-action="special"], [data-touch-action="dive"]) {
+  right: calc(var(--right) + var(--next));
+}
+#touchControls button:is([data-touch-action="payoff"], [data-touch-action="utility"]) {
+  right: calc(var(--right) + var(--last));
+}
+#touchControls button:is([data-touch-action="secondary"], [data-touch-action="utility"], [data-touch-action="dive"]) {
+  bottom: calc(var(--bottom) + (var(--main) - var(--key)) / 2);
+}
+#touchControls button[data-touch-action="drink"] {
+  right: auto;
+  left: calc(var(--left) + var(--stick) + 16px);
+  bottom: calc(var(--bottom) + 8px);
+}
+#touchControls .flight-pad span { font-size: 20px; color: #9ffff4; }
+.flight-pad svg, .sky-hunt .flight-pad span:first-child, #dodgeTimer:empty { display: none; }
+.sky-hunt .flight-pad button:not(:has(#dodgeTimer:not(:empty))) svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  stroke: #9ffff4;
+  stroke-width: 2.5;
+  fill: none;
+}
+#touchControls .flight-pad #dodgeTimer {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: #ffd18c;
+}
+#touchControls .flight-pad [data-touch-action="fire"] span { color: #ffdc92; }
+.touch-actions svg {
+  width: 42%;
+  height: 42%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.touch-actions .touch-primary:disabled svg { opacity: .4; }
+.touch-actions .touch-primary:disabled .touch-label { display: none; }
+.touch-actions .touch-label, .touch-actions .touch-state { z-index: 1; }
+.touch-state { font-size: 9px; color: #f7df9a; }
+.touch-actions .touch-state:empty { display: none; }
+.touch-actions [data-touch-action="drink"] .touch-state { position: absolute; top: 8px; left: 62%; }
+.touch-actions .cooldown-fill { inset: 0; position: absolute; background: #050a0bb0; transform-origin: bottom; pointer-events: none; }
+.touch-actions .cooldown-time { position: absolute; top: 14%; color: #fff; text-shadow: 0 1px 2px #000; }
+#touchControls button:is(.pressed, .active) { background: #236862; transform: scale(.96); }
+#touchControls #touchInteractButton {
+  left: calc(var(--left) + var(--stick) + var(--key) + 22px);
+  right: calc(var(--right) + var(--last) + var(--key) + 6px);
+  margin-inline: auto;
+  bottom: calc(var(--bottom) + 6px);
+  width: fit-content;
+  max-width: min(240px, 100vw - var(--left) - var(--right) - var(--stick) - 2 * var(--key) - var(--last) - 28px);
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: clamp(12px, 1.55vw, 15px);
+  padding: 6px 15px;
+  white-space: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+
+/* The direct map shortcut uses the journal's live map, scale selector,
+   route and travel list. Give the chart the full height of the device. */
+#mapInstruction { display: none; }
+.handheld:not(.gamepad) #handheldJournal.map-focus {
+  width: min(100%, 1100px);
+  height: min(100%, 730px);
+  padding: clamp(8px, 2.5vh, 20px);
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 46%);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  gap: clamp(6px, 2vh, 14px) 14px;
+}
+.handheld:not(.gamepad) .map-focus :is(#handheldJournalBody, #atlas) { display: contents; }
+.handheld:not(.gamepad) .map-focus :is(#journalTabs, .book-mark, .journal-xp, #marketButton, .journal-head h2) {
+  display: none !important;
+}
+.map-focus .journal-head { justify-content: space-between; }
+.map-focus .journal-head button { flex: 1; }
+.map-focus .journal-head button, #handheldJournal.map-focus :is(#clearRoute, #mapScale) { min-height: 44px; }
+.map-focus .map-controls { border-top: 1px solid #efd08445; padding-top: 6px; }
+.map-focus #surveyReadout { color: #ffe4ad; font-size: clamp(15px, 2.5vw, 22px); }
+.map-focus #journalCompass {
+  grid-area: 1 / 1 / -1 / 2;
+  height: auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.map-focus #journalMap { width: min(100cqw, 100cqh - 18px); }
+.map-focus #mapInstruction {
+  display: block;
+  grid-row: 2;
+  font-size: clamp(11px, 1.5vw, 14px);
+  color: #c5e1ec;
+}
+.map-focus .journal-leaf { grid-template-rows: minmax(0, 1fr); }
+.map-focus #journalDetails { overflow-y: auto; }
+.map-focus #placesPage summary { font-size: 15px; }
+.map-focus #journalHint { font-size: clamp(12px, 1.6vw, 15px); }
+.map-focus .route-strip { gap: 5px; }
+.map-focus .route-strip svg { display: none; }

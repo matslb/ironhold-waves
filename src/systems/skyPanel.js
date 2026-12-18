@@ -15,11 +15,12 @@ function instructions(air,site,claimed,whale,handheld,pad) {
     if (!air.foot) return [p.name,(handheld&&!pad?"Tap Dismount":ride+" to explore")+" · "+(site.clear?"Safe spring":"Wild beasts")];
     if (site.clear) return [p.name,site.harvested?ride+" to fly again":"Enter the spring to heal"];
     const danger=site.foes.find(b=>b.hp && b.mode==="windup");
-    const evade=pad?pad.A:handheld?"Dodge":"Space";
     const count=site.foes.filter(b=>b.hp).length;
-    const dodge=air.dodge ? "Dodge "+air.dodge.toFixed(1)+" s" : handheld && !pad ? "Dodge ready" : evade+" to dodge";
-    return [danger ? danger.name+" · Incoming!" : (air.target?.name || p.name)+" · "+count+" left",
-      handheld && !pad ? dodge : dodge+" · "+ride+" to ride"];
+    const title=danger ? danger.name+" · Incoming!" : (air.target?.name || p.name)+" · "+count+" left";
+    // The touch button itself shows the remaining dodge cooldown.
+    if (handheld && !pad) return [title,"",!!danger];
+    const dodge=air.dodge ? "Dodge "+air.dodge.toFixed(1)+" s" : (pad?.A || "Space")+" to dodge";
+    return [title,dodge+" · "+ride+" to ride"];
   }
   if (air.foot) return got?[p.relic+" found",ride+" to fly again"]:trialHint(site.trial);
   if (site.active && !site.clear && !p.pack) {
@@ -96,7 +97,8 @@ export function flightPanel() {
       if (air) air.press=air.buffer=0;
       return;
     }
-    const [heading,tip]=instructions(air,site,chimes,horse.mountId==="starwhale",handheld,pad);
+    const [heading,tip,incoming]=instructions(air,site,chimes,horse.mountId==="starwhale",handheld,pad);
+    hud.classList.toggle("incoming",!!incoming);
     const height=Math.round(air.y)+" m";
     if (altitude.textContent!==height) altitude.textContent=height;
     if (title.textContent!==heading) title.textContent=heading;

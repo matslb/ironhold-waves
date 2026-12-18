@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="styles/pvp.css">
   <link rel="stylesheet" href="styles/gamepad.css">
   <link rel="stylesheet" href="styles/pause.css">
+  <link rel="stylesheet" href="styles/handheld.css">
 </head>
 <body>
   <div id="game"></div>
@@ -152,13 +153,15 @@
     </div>
     <div id="incomingHit" aria-hidden="true"></div>
     <div id="defenseNotice" role="status"></div>
-    <div id="flightHud" hidden><b></b><strong></strong><small></small></div>
-    <div id="compass" hidden>
-      <svg id="compassArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 21 22 12 17 3 22Z"/></svg>
-      <svg id="hoofprint" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M10 1C7 4 3 10 4 15C5 19 10 18 11 14L10 1ZM14 1C17 4 21 10 20 15C19 19 14 18 13 14L14 1ZM3 17Q2 23 7 22L3 17ZM21 17Q22 23 17 22L21 17Z"/>
-      </svg>
-      <span id="compassText"></span><span id="printTime"></span>
+    <div id="navigation">
+      <div id="compass" hidden>
+        <svg id="compassArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 21 22 12 17 3 22Z"/></svg>
+        <svg id="hoofprint" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 1C7 4 3 10 4 15C5 19 10 18 11 14L10 1ZM14 1C17 4 21 10 20 15C19 19 14 18 13 14L14 1ZM3 17Q2 23 7 22L3 17ZM21 17Q22 23 17 22L21 17Z"/>
+        </svg>
+        <span id="compassText"></span><span id="printTime"></span>
+      </div>
+      <div id="flightHud" hidden><b></b><strong></strong><small></small></div>
     </div>
 
     <section class="activity-result panel" id="activityResult" hidden aria-live="polite" aria-label="Activity outcome">
@@ -310,21 +313,27 @@
     </div>
 
     <div id="handheldToolbar" hidden>
-      <button id="handheldWorldButton" type="button" aria-label="Field journal">Journal</button>
-      <button id="handheldViewButton" type="button">1st person</button>
-      <button id="handheldChatButton" type="button" hidden>Chat</button>
-      <button id="handheldPvpButton" type="button" aria-label="PvP standings" hidden>Scores</button>
-      <button id="handheldFullscreenButton" type="button" data-fullscreen-toggle aria-pressed="false">Full screen</button>
-      <button id="handheldMenuButton" type="button" aria-label="Pause and session menu">Menu</button>
+      <button id="handheldMenuButton" type="button" aria-label="Pause and session menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <button id="handheldChatButton" type="button" aria-label="Party chat" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H10l-5 4v-4H3zM7 9h10M7 13h6"/></svg>
+      </button>
+      <button id="handheldMapButton" type="button" aria-label="Open map" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10V5h5m4 0h5v5m0 4v5h-5m-4 0H5v-5"/><path d="M5 10h5V5m4 0v5h5m0 4h-5v5m-4 0v-5H5"/></svg>
+      </button>
     </div>
     <div id="touchControls" hidden aria-label="Touch controls">
       <div id="touchStick" role="group" aria-label="Movement thumbstick">
         <span class="stick-guide" aria-hidden="true"></span><span id="touchStickThumb" aria-hidden="true"></span>
-        <span class="stick-caption">Move</span>
       </div>
       <button id="touchInteractButton" data-touch-action="interact" type="button" hidden>Interact</button>
       <div class="flight-pad">
-        <button type="button" data-touch-action="rise"><span aria-hidden="true">↑</span><b>Jump</b></button>
+        <button type="button" data-touch-action="rise">
+          <span aria-hidden="true">↑</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7m8-14 7 7-7 7"/></svg>
+          <span id="dodgeTimer"></span><b>Jump</b>
+        </button>
         <button type="button" data-touch-action="dive"><span aria-hidden="true">↓</span>Dive</button>
         <button type="button" data-touch-action="fire"><span aria-hidden="true">✦</span>Fire</button>
       </div>
@@ -336,7 +345,6 @@
         <button data-touch-action="payoff" type="button"><span class="touch-label">Sweep</span></button>
         <button data-touch-action="attack" type="button" class="touch-primary"><span class="touch-label">Strike</span></button>
       </div>
-      <span id="touchLookHint">Swipe the world to look</span>
     </div>
   </div>
 
@@ -670,6 +678,7 @@
             <button class="secondary" type="button" id="mapScale"></button>
           </div>
           <div id="journalCompass">
+            <span id="mapInstruction">Tap the map to place a marker</span>
             <canvas width="880" height="880" id="journalMap" tabindex="-1" aria-label="Map of the surveyed valley. Select a point to place a marker."></canvas>
             <span id="padMarker" hidden></span>
             <span class="pad-pin"><b data-pad="A"></b> Place marker</span>
@@ -736,7 +745,7 @@
         <article>
           <img src="assets/textures/tutorial-journal.jpg" width="544" height="306" loading="lazy" alt="The Field Journal showing the valley map and Quests page">
           <h3>Find your way</h3>
-          <p><span class="tutorial-pad">Press <kbd data-pad="View"></kbd></span><span class="tutorial-desktop">Press <kbd>Tab</kbd></span><span class="tutorial-touch">Tap <strong>Journal</strong></span> for your loadout, skills and map. Choose Quests to track a task.</p>
+          <p><span class="tutorial-pad">Press <kbd data-pad="View"></kbd></span><span class="tutorial-desktop">Press <kbd>Tab</kbd></span><span class="tutorial-touch">Open <strong>Menu → Field journal</strong></span> for your loadout, skills and map. Choose Quests to track a task.<span class="tutorial-touch"> Tap the minimap for a closer look.</span></p>
         </article>
       </div>
       <footer class="tutorial-actions">

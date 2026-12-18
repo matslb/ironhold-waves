@@ -1622,61 +1622,7 @@ button { touch-action: manipulation; }
 .handheld .panel { backdrop-filter: none; }
 .handheld .completion-screen { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 .handheld .completion-card { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; padding: 20px 16px; }
-.handheld .topbar { display: block; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); }
-.handheld .status { width: clamp(172px, 26vw, 240px); padding: 8px 10px; gap: 6px; }
-.handheld .mark { font-size: 10px; gap: 6px; }
-.handheld .crest { width: 15px; height: 18px; }
-.handheld #handheldLevel { display: inline; color: var(--muted); font-size: 10px; text-transform: none; }
-.handheld .wave-pill { display: none; }
-.handheld .meter-group { gap: 5px; }
-.handheld .meter-row { grid-template-columns: 38px 1fr 26px; font-size: 10px; gap: 4px; }
-.handheld .meter { height: 7px; }
-.handheld #handheldActivity:not([hidden]) { display: block; color: #f7df9a; font-size: 10px; }
-.handheld:has(#handheldActivity:not([hidden]), .minimap-panel.inside-vault:not([hidden])) #banner {
-  top: calc(90px + env(safe-area-inset-top));
-  width: min(340px, 42vw);
-}
-@media (max-width: 680px) {
-  .handheld:has(#handheldActivity:not([hidden]), .minimap-panel.inside-vault:not([hidden])) #banner { width: clamp(136px, 100vw - 370px, 36vw); }
-}
-.handheld .rightbox, .handheld .action-dock, .handheld .kit-panel, .handheld .minimap-panel,
-.handheld .potion-inventory, .handheld .room-roster { display: none; }
-/* The floor plan fits above the action buttons on landscape phones. */
-@media (min-height: 320px) and (orientation: landscape) {
-  .handheld .minimap-panel.inside-vault:not([hidden]) {
-    width: min(33dvh, 160px, 100dvh - 218px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    display: block;
-    right: calc(10px + env(safe-area-inset-right));
-    top: calc(60px + env(safe-area-inset-top));
-    bottom: auto;
-  }
-  .handheld .inside-vault .map-key { display: none; }
-}
-.handheld #banner { position: fixed; min-width: 0; top: calc(90px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(380px, calc(100vw - 24px)); font-size: 12px; padding: 8px 12px; }
-.handheld #handheldToolbar { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - clamp(172px, 26vw, 240px) - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); gap: 6px; pointer-events: auto; }
-.handheld #handheldChatButton { order: 1; }
 .fullscreen-hint { padding: 10px 12px; border: 1px solid #edc47566; border-radius: 10px; background: #77552333; color: var(--ink); font-size: 13px; line-height: 1.5; }
-#handheldToolbar button { min-width: 44px; height: 44px; padding: 0 8px; font-size: 10px; background: #152023e6; color: var(--ink); border-color: #ffffff40; box-shadow: none; }
-.handheld #touchControls { position: absolute; inset: 0; display: block; pointer-events: none; }
-#touchStick { position: absolute; left: calc(20px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; border: 1px solid #f4efe44d; background: radial-gradient(circle, #162125a6, #0a10136b); pointer-events: auto; }
-.stick-guide { position: absolute; inset: 18px; border: 1px solid #f4efe422; border-radius: 50%; }
-#touchStickThumb { position: absolute; top: 43px; left: 43px; width: 42px; height: 42px; border-radius: 50%; border: 1px solid #f4efe480; background: #b7c0b566; }
-.stick-caption { position: absolute; bottom: 12px; width: 100%; text-align: center; color: #f4efe4a6; font-size: 10px; text-transform: uppercase; }
-.touch-actions { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(2, 64px); gap: 7px; pointer-events: auto; }
-.touch-actions button { position: relative; min-width: 64px; min-height: 64px; padding: 3px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; border-radius: 16px; background: #142126cc; color: var(--ink); border-color: #ffffff50; box-shadow: none; overflow: hidden; }
-.touch-actions .touch-primary { background: #775523df; border-color: #edc475; }
-.touch-actions svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.touch-label { font-size: 10px; line-height: 1.1; font-weight: 800; z-index: 1; }
-.touch-state { position: absolute; top: 3px; right: 4px; font-size: 9px; color: #f7df9a; z-index: 1; }
-.touch-actions button:disabled { opacity: .5; }
-.touch-actions button:disabled .touch-state { top: 6px; left: 0; right: 0; text-align: center; font-size: 8px; line-height: 1; }
-.touch-actions button:disabled .cooldown-time { display: none; }
-.touch-actions button.pressed, .touch-actions button.active { border-color: #9fffd1; background: #375144d9; }
-.touch-actions .cooldown-fill { inset: 0; position: absolute; background: #050a0ba6; transform-origin: bottom; pointer-events: none; }
-.touch-actions .cooldown-time { position: absolute; top: 3px; right: 4px; font-size: 10px; z-index: 1; }
-#touchInteractButton { position: absolute; left: 50%; bottom: calc(156px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: 44px; max-width: calc(100vw - 32px); padding: 8px 16px; font-size: 11px; white-space: normal; pointer-events: auto; }
-.handheld .talk-prompt { display: none; }
-#touchLookHint { position: absolute; bottom: calc(6px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: 170px; text-align: center; font-size: 9px; color: #f4efe499; }
 .handheld .quest-dialog { bottom: calc(12px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 104px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; pointer-events: auto; padding: 14px; gap: 9px; }
 .handheld .bench-option { min-height: 44px; pointer-events: auto; }
 .handheld .ask-hint { display: none; }
@@ -1733,10 +1679,7 @@ button { touch-action: manipulation; }
   #compass:not([hidden]) { max-width: 36vw; }
   #banner { font-size: 12px; }
 }
-.handheld #compass:not([hidden]) { top: calc(58px + env(safe-area-inset-top)); font-size: 11px; max-width: 40vw; padding: 4px 8px; }
-.handheld #compassArrow { width: 14px; }
 @media (max-width: 600px) {
-  #handheldToolbar button { padding-inline: 4px; letter-spacing: normal; }
   .start-card { padding: 16px; }
 
   .character-select { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -1744,23 +1687,6 @@ button { touch-action: manipulation; }
   .character-card strong { font-size: 14px; }
   .character-card span { font-size: 10px; }
   .completion-card { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
-}
-/* On short screens the interaction prompt would cover the centered sight.
-   Leave room for the stick on the left and the three action columns on the right. */
-@media (max-height: 540px) and (min-width: 480px) {
-  #touchInteractButton {
-    --stick-space: calc(156px + env(safe-area-inset-left));
-    --action-space: calc(230px + env(safe-area-inset-right));
-    left: var(--stick-space);
-    right: var(--action-space);
-    bottom: calc(44px + env(safe-area-inset-bottom));
-    width: fit-content;
-    max-width: calc(100% - var(--stick-space) - var(--action-space));
-    transform: none;
-    margin-inline: auto;
-    padding-inline: 8px;
-    overflow-wrap: anywhere;
-  }
 }
 @media (max-height: 500px) and (min-width: 480px) {
   .start-card { padding: 12px 18px; }
@@ -1773,16 +1699,6 @@ button { touch-action: manipulation; }
   .online-panel { margin-bottom: 8px; }
   .room-code-card { min-height: 52px; gap: 4px; }
   .room-code-card strong { font-size: 26px; }
-  .handheld #banner { top: calc(78px + env(safe-area-inset-top)); }
-}
-@media (max-width: 359px) {
-  #touchStick { width: 110px; height: 110px; left: calc(10px + env(safe-area-inset-left)); }
-  #touchStickThumb { top: 34px; left: 34px; }
-  .touch-actions { right: calc(10px + env(safe-area-inset-right)); gap: 5px; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(2, 48px); }
-  .touch-actions button { min-width: 48px; min-height: 48px; }
-}
-@media (max-width: 380px) {
-  .handheld:has(#handheldChatButton:not([hidden])) #banner { top: calc(110px + env(safe-area-inset-top)); }
 }
 
 /* Crownring bell and combat readout */
@@ -1960,7 +1876,7 @@ body button, body input, .bell-oath, .bench-options button,
 body .panel, .chat-panel .chat-input-row, .online-panel > div, .roster-list > div,
 #hud .potion-slot, #hud .action, #hud #compass, #hud .daylight-readout { border-radius: 2px; }
 body button.secondary, body input,
-#handheldToolbar button, body .roster-list > div, .chat-panel .chat-input-row {
+body .roster-list > div, .chat-panel .chat-input-row {
   background-color: #0b213b;
   border-color: #7694a487;
 }
@@ -2008,11 +1924,6 @@ body button:is(#startButton,#resumeButton,#handheldJournalResume,#travelTrial,#c
 #hud .talk-prompt .talk-key { background: var(--paper); color: var(--night); border: 0; border-radius: 1px; }
 #hud .talk-prompt { border-bottom: 2px solid var(--gold); }
 #hud:has(.quest-dialog:not([hidden])) :is(.action-dock,.reticle,#compass,#banner,.talk-prompt,.kit-panel,.potion-inventory) { visibility: hidden; }
-#hud .touch-actions button { border-radius: 50%; border-color: #ffdb8eb3; background-color: #0b213bde; }
-#hud .touch-actions .touch-primary { background: #9e3528ef; color: #fff3d4; border: 2px solid #ffcd73; }
-#hud .touch-actions button.pressed { background: #287165; }
-#hud #touchStick { border-color: #ffdb8eb3; background: var(--carving),#061a34aa; }
-#touchStickThumb { background: #eab457aa; }
 .bell-sheet h2, .result-title { color: #ffedc3; }
 .bell-oath { border-color: #dc825873; }
 #sigilCards button { background: var(--carving),#622b2c; border-color: #ea9a64; }
@@ -2055,9 +1966,6 @@ body button:is(#startButton,#resumeButton,#handheldJournalResume,#travelTrial,#c
   .character-card.selected::after { width: 16px; height: 16px; line-height: 15px; top: 4px; right: 4px; }
   #overlay:not([data-phase="landing"]) .start-card h1 { font-size: 24px; }
 }
-.handheld #hud .mark { font-size: 11px; }
-.handheld #hud .crest { width: 20px; height: 20px; }
-.handheld #hud .meter { height: 7px; }
 
 #installGame {
   display: none;
@@ -2214,11 +2122,6 @@ body.quiet-motion .character-card.selected { transform: none; }
   transform-origin: left;
 }
 #chargeCue { padding-left: 18px; }
-.handheld #hud:has(#chargeCue:not([hidden])) #banner {
-  max-width: calc(100vw - 224px - env(safe-area-inset-left) - env(safe-area-inset-right));
-  left: calc(50% + 90px);
-  top: calc(60px + env(safe-area-inset-top));
-}
 #chargeCue::before { width: 5px; height: 5px; border-width: 2px 2px 0 0; box-shadow: 2px -2px var(--night), 4px -4px; }
 .handheld #chargeCue, .handheld #combatCue { font-size: 10px; }
 #hud .action-dock .empowered, #touchControls .touch-actions .empowered {

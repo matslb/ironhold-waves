@@ -2,17 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Matrix3, Vector2 } from "../src/vendor/three-0.160.0.module.min.js";
 import { MINIMAP_DPR } from "../src/config/gameplay.js";
-import { createMinimap } from "../src/systems/minimap.js";
+import { compactBearing, createMinimap } from "../src/systems/minimap.js";
 
 // Canvas composes local transforms on the right. Observe positions in logical pixels.
 function fixture() {
   const noop = () => {};
-  const stack = [], labels = {}, images = [];
+  const stack = [], labels = {}, images = [], ticks = [];
   let matrix = new Matrix3(), arrow;
   const point = (x,y) => new Vector2(x,y).applyMatrix3(matrix).divideScalar(MINIMAP_DPR);
-  const layer = { save:noop, restore:noop, beginPath:noop, arc:noop, stroke:noop, moveTo:noop, lineTo:noop };
+  const layer = { save:noop, restore:noop, beginPath:noop, arc:noop, stroke:noop, moveTo:noop,
+    lineTo:(x,y) => ticks.push({x,y}) };
   const view = {
-    clearRect:noop, beginPath:noop, closePath:noop, lineTo:noop, fill:noop, stroke:noop, strokeText:noop,
+    clearRect:noop, arc:noop, beginPath:noop, closePath:noop, lineTo:noop, fill:noop, stroke:noop, strokeText:noop,
     scale:(x,y) => matrix.multiply(new Matrix3().makeScale(x,y)),
     translate:(x,y) => matrix.multiply(new Matrix3().makeTranslation(x,y)),
     rotate:a => matrix.multiply(new Matrix3().makeRotation(a)),
@@ -26,7 +27,7 @@ function fixture() {
     }
   };
   const map = createMinimap({getContext:()=>view, ownerDocument:{createElement:()=>({getContext:()=>layer})}});
-  return {map, images, labels, get arrow() { return arrow; }};
+  return {map, images, labels, ticks, view, get arrow() { return arrow; }};
 }
 
 function near(point,x,y) {
@@ -66,4 +67,33 @@ test("pausing keeps north at the top and shows the player's heading, even at the
   near(labels.E,c+r,c);
   near(f.arrow.base,point.x,point.y);
   near(f.arrow.tip.clone().sub(f.arrow.base).normalize(),1,0);
+});
+
+test("compact bearings keep near and distant turns legible without changing direction", () => {
+  const player = { x: 102, y: 102 };
+  near(compactBearing(player, player, 86), 102, 102);
+  near(compactBearing(player, { x: 102, y: 99 }, 86), 102, 76);
+  near(compactBearing(player, { x: 60, y: 82 }, 86), 60, 82);
+  near(compactBearing(player, { x: 402, y: 502 }, 86), 141.6, 154.8);
+});
+
+test("compact turns keep a larger upright player and a single readable north mark",()=>{
+  const f = fixture(), {map, labels, ticks, view} = f;
+  const c = map.center, point = {x:c+20,y:c};
+  map.refresh(point,0,true,true);
+  const radius = c-labels.N.y, height = c-f.arrow.tip.y;
+  assert.ok(height >= 14);
+  assert.ok(radius >= map.mapRadius && radius <= c-12);
+  assert.equal(view.fillStyle, "#ffda78");
+  assert.match(view.font, /22px/);
+  assert.equal(ticks.length, 7);
+  map.turn(Math.PI/2);
+  assert.deepEqual(Object.keys(labels), ["N"]);
+  near(labels.N,c+radius,c);
+  near(f.arrow.base,c,c+20);
+  near(f.arrow.tip,c,c+20-height);
+  assert.equal(ticks.length, 7, "turns reuse the cached rim");
+  map.refresh(point,Math.PI/2,true);
+  assert.deepEqual(Object.keys(labels), ["N","E","S","W"]);
+  near(f.arrow.tip,c,c+20-8);
 });
