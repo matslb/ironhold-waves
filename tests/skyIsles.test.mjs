@@ -269,13 +269,13 @@ test("sky targeting and recovery highlight the rim without masking difficulty or
     assert.equal(fill.material.color.getHexString()===initial,heroLevel===1);
   }
   foe.open=true;
-  for (const x of [40,40.01,49.99,50,70,30]) {
+  for (const x of [39.99,40,40.01,50,30]) {
     air.x=x;
     guard.animate(foe,0,air,camera,12);
-    assert.equal(bar.visible,x<50);
+    assert.equal(bar.visible,x<40);
     if (bar.visible) {
       assert.equal(bar.userData.levelBadge,undefined);
-      assert.equal(rim.visible,x<=40);
+      assert.ok(rim.visible);
       assert.equal(fill.material.color.getHexString(),"ffe349");
       assert.equal(fill.scale.x,.25);
     }

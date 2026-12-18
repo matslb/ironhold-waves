@@ -1,5 +1,5 @@
 import * as T from "../vendor/three-0.160.0.module.min.js";
-import { ENEMY_CUE_DISTANCE_SQ, EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ } from "../config/gameplay.js";
+import { EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ } from "../config/gameplay.js";
 import { healthFrame, updateHealthBar } from "./enemyLevel.js";
 import { workshop } from "./moonArt.js";
 import { beast } from "./skyBestiary.js";
@@ -34,12 +34,11 @@ function healthBar(root,width,y) {
     if (!bar.visible) return;
     const baseScale=Math.min(1,depth*.31/width);
     bar.quaternion.copy(root.quaternion).invert().multiply(cam.quaternion);
-    const detailed=distanceSq<=ENEMY_CUE_DISTANCE_SQ;
     updateHealthBar(bar,fill,foe.level,heroLevel,cam,depth,baseScale);
     rim.scale.y=frame.scale.y*1.34;
     fill.scale.x=foe.hp/foe.health;
     fill.position.x=width*(fill.scale.x-1)*.5;
-    rim.visible=detailed && (!!foe.open || air.target===foe);
+    rim.visible=!!foe.open || air.target===foe;
     if (rim.visible) rim.material.color.setHex(foe.open ? 0xffbd41 : 0x74fff0);
   };
 }

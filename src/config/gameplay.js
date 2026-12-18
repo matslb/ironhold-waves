@@ -23,8 +23,7 @@ export const ROADWARDEN_TACK_QUEST_ID = "roadwardenTack";
 export const EXPLORATION_NPC_UPDATE_DISTANCE_SQ = 70 * 70;
 export const EXPLORATION_NPC_VISIBLE_DISTANCE_SQ = 145 * 145;
 export const EXPLORATION_ITEM_VISIBLE_DISTANCE_SQ = 92 * 92;
-export const ENEMY_CUE_DISTANCE_SQ = 40 * 40;
-export const EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ = 50 * 50;
+export const EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ = 40 * 40;
 export const EXPLORATION_ENEMY_SEPARATION_DISTANCE = 46;
 
 // Global tuning knob applied to every enemy's base speed at spawn. Bumping this

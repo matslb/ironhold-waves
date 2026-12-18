@@ -1,6 +1,6 @@
 import { STRIKE_AT, DRAGON_VOLLEY_TIMES, enemyMove } from "../src/systems/enemyTactics.js";
 import { tickEnemyCombat } from "../src/systems/combat.js";
-import { ENEMY_CUE_DISTANCE_SQ } from "../src/config/gameplay.js";
+import { EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ, EXPLORATION_NPC_VISIBLE_DISTANCE_SQ } from "../src/config/gameplay.js";
 import { createBestiary } from "../src/systems/bestiary.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -43,10 +43,6 @@ function fixture() {
     const end = source.indexOf("\n  function ", start + 1);
     return new Function(...Object.keys(context), `${source.slice(start, end)}\nreturn ${name};`)(...Object.values(context));
   };
-  context.player = { position: new THREE.Vector3() };
-  context.ENEMY_CUE_DISTANCE_SQ = ENEMY_CUE_DISTANCE_SQ;
-  const distanceSq = build("horizontalDistanceSq");
-  context.horizontalDistanceSq = (position = context.player.position, origin) => distanceSq(position, origin);
   context.makeWing = build("makeWing");
   return { context, build };
 }
@@ -540,31 +536,35 @@ test("distant health bars stay wide and slim, then return to native scale up clo
   }
 });
 
-test("only the colored meter remains past 40 m from the hero, independent of camera zoom", () => {
+test("the bar and all its cues disappear at 40 m from the hero, independent of camera zoom", () => {
   const {context,build} = fixture();
   context.camera = new THREE.PerspectiveCamera(60, 1.6, .1, 200);
-  const update = build("updateEnemyHealthBillboard");
   const foe = {...build("createDragonModel")(1), type:"dragon", position:new THREE.Vector3(),
     level:22, health:30, maxHealth:100, sparkTime:.5, allyHitUntil:3};
-  const root = foe.healthRoot;
   foe.volleyLights[0].visible=true;
-  context.player.position.set(10,2,12);
-  const trim = root.userData.frame.material;
-  for (const [distance,zoom,heroLevel] of [[40,55,1],[40.01,25,1],[49,37,22],[40,50,22]]) {
+  Object.assign(context, {
+    EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ, EXPLORATION_NPC_VISIBLE_DISTANCE_SQ,
+    player:{position:new THREE.Vector3(10,2,12)}, game:{enemies:[foe],exploration:{}},
+    horizontalDistanceSq:build("horizontalDistanceSq"), updateEnemyHealthBillboard:build("updateEnemyHealthBillboard"),
+    cloudLine:100, localPlayerInSharedActivity:()=>false, wallBetween:()=>false,
+    crestCovers:()=>true, enemyMove:()=>null, dangerCue:{}
+  });
+  const update = build("updateEnemyHealthBillboards");
+  const root = foe.healthRoot;
+  for (const [distance,zoom] of [[39.99,55],[40,25],[40.01,37],[30,50]]) {
     foe.position.set(10,10,12+distance);
     context.camera.position.set(0,0,zoom);
-    update(foe,true,heroLevel);
-    const {frame,cues}=root.userData;
+    update();
+    assert.ok(foe.group.visible);
+    assert.equal(root.visible,distance<40);
     const shown=[];
     root.traverseVisible(obj=>{ if (obj.isMesh) shown.push(obj); });
-    assert.equal(root.userData.levelBadge,undefined);
-    assert.equal(cues.visible,distance<=40);
-    if (distance>40) assert.deepEqual(shown,[frame,foe.hpFill]);
-    else for (const cue of [root.userData.shield,foe.volleyLights[0],root.userData.sparkTime,root.userData.ally]) {
+    if (distance>=40) assert.equal(shown.length,0);
+    else for (const cue of [foe.hpFill,root.userData.frame,root.userData.shield,foe.volleyLights[0],root.userData.sparkTime,root.userData.ally]) {
       assert.ok(shown.includes(cue));
     }
-    assert.equal(frame.material,trim);
+    assert.equal(root.userData.levelBadge,undefined);
     assert.equal(foe.hpFill.scale.x,.3);
-    assert.equal(foe.hpFill.material.color.getHexString(),heroLevel===22?"ffe349":"c474ff");
+    assert.equal(foe.hpFill.material.color.getHexString(),"c474ff");
   }
 });

@@ -140,7 +140,6 @@ import {
   DAY_CYCLE_PREDICTION_SECONDS,
   DAY_CYCLE_SECONDS,
   DAY_CYCLE_START_PHASE,
-  ENEMY_CUE_DISTANCE_SQ,
   ENEMY_SPEED_MULTIPLIER,
   EXPLORATION_ENEMY_DETAIL_DISTANCE_SQ,
   EXPLORATION_ENEMY_SEPARATION_DISTANCE,
@@ -16411,7 +16410,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const volleyLights = DRAGON_VOLLEY_TIMES.map(() => {
       const light = foeArt.volleyLight();
       light.visible = false;
-      healthRoot.userData.cues.add(light);
+      healthRoot.add(light);
       return light;
     });
 
@@ -17966,13 +17965,11 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     updateEnemyGrips(enemy);
   }
 
-  function updateEnemyHealthBillboard(enemy, covered = false, heroLevel = getCharacterLevel(),
-      distanceSq = horizontalDistanceSq(enemy.position, player.position)) {
+  function updateEnemyHealthBillboard(enemy, covered = false, heroLevel = getCharacterLevel()) {
     if (enemy.healthRoot) {
       enemy.healthRoot.lookAt(camera.position);
       const followTime = enemy.followUp && enemy.followUp.id !== online.localId ? enemy.followUp.time : 0;
-      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime, followTime, covered, camera, heroLevel,
-        distanceSq <= ENEMY_CUE_DISTANCE_SQ);
+      foeArt.updateInlays(enemy, (enemy.allyHitUntil || 0) - clock.elapsedTime, followTime, covered, camera, heroLevel);
     }
     if (enemy.hpFill) {
       enemy.hpFill.scale.x = clamp(enemy.health / enemy.maxHealth, 0, 1);
@@ -18002,7 +17999,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         // the badge to players whose frontal strikes would be guarded.
         const covered = crestCovers(enemy, enemy.position.x - player.position.x,
           enemy.position.z - player.position.z, Math.sqrt(distanceSq));
-        updateEnemyHealthBillboard(enemy, covered, heroLevel, distanceSq);
+        updateEnemyHealthBillboard(enemy, covered, heroLevel);
         // A close swing can be hidden behind the hero. Echo the earliest
         // real threat at the reticle, even if the attacker is off camera.
         const move = enemyMove(enemy);

@@ -122,12 +122,9 @@ export function createBestiary(THREE, shared) {
     }, false);
   }
 
-  function updateInlays(enemy, allyTime = 0, followTime = 0, covered = false, camera, heroLevel, detailed) {
+  function updateInlays(enemy, allyTime = 0, followTime = 0, covered = false, camera, heroLevel) {
     const root = enemy.healthRoot;
     updateHealthBar(root, enemy.hpFill, enemy.level, heroLevel, camera);
-    const cues = root.userData.cues;
-    cues.visible = detailed;
-    if (!detailed) return;
     const cueY = root.userData.frame.scale.y / 2 + .2;
     if (covered && !root.userData.shield) {
       const shield = carve("guard-badge", ({fold, gem}) => {
@@ -139,7 +136,7 @@ export function createBestiary(THREE, shared) {
         gem(bone,0,0,.016,.04,.07,-.005);
       }, false);
       root.userData.shield = shield;
-      cues.add(shield);
+      root.add(shield);
     }
     if (root.userData.shield) {
       root.userData.shield.visible = covered;
@@ -150,7 +147,7 @@ export function createBestiary(THREE, shared) {
       if (!root.userData[key]) {
         if (!(time > 0)) continue;
         root.userData[key] = allyChevrons(enemy.type === "dragon", key === "followUp");
-        cues.add(root.userData[key]);
+        root.add(root.userData[key]);
       }
       const badge = root.userData[key];
       badge.visible = time > 0;
@@ -161,7 +158,7 @@ export function createBestiary(THREE, shared) {
       const spark = key === "sparkTime";
       if (!root.userData[key]) {
         root.userData[key] = statusInlay(spark);
-        cues.add(root.userData[key]);
+        root.add(root.userData[key]);
       }
       const badge = root.userData[key];
       badge.visible = enemy[key] > 0;
@@ -179,14 +176,13 @@ export function createBestiary(THREE, shared) {
     healthRoot.position.y = y;
     const w = dragon ? 0.505 : 0.41;
     const frame = healthFrame(2 * w);
-    healthRoot.userData.cues = new THREE.Group();
     healthRoot.userData.frame = frame;
     frame.scale.y = .11;
     const geometry = cached("fill-" + w, () => new THREE.PlaneGeometry(2 * w, 1));
     const hpFill = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: colour, toneMapped:false }));
     hpFill.scale.y = .08;
     hpFill.position.z = 0.003;
-    healthRoot.add(frame, hpFill, healthRoot.userData.cues);
+    healthRoot.add(frame, hpFill);
     return { healthRoot, hpFill };
   }
 
