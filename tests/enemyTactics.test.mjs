@@ -1,3 +1,6 @@
+import { EnemyGroups } from "../src/systems/enemyGroups.js";
+import { EnemySeparationGrid } from "../src/systems/enemySeparation.js";
+import { defaultCombatTuning } from "../src/content/rpg.js";
 import { cylinderContact } from "../src/systems/roomCombat.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -5,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import * as THREE from "../src/vendor/three-0.160.0.module.min.js";
 import * as tactics from "../src/systems/enemyTactics.js";
-import { openEnemy, tickEnemyCombat, interrupt, crestCovers } from "../src/systems/combat.js";
+import { inSweep, sweepProfile, openEnemy, tickEnemyCombat, interrupt, crestCovers } from "../src/systems/combat.js";
 
 const source = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 const functions = ["enemyBodyHeight", "projectileSegmentHitsEnemy", "forwardFromYaw", "yawFromDirection", "approachEnemyTarget", "prepareEnemyShot",
@@ -16,7 +19,7 @@ const host = functions.map(name => {
   return source.slice(start, source.indexOf("\n  }", start) + 4);
 }).join("\n");
 
-function encounter(type, distance, lastSwing, dt = 1 / 60) {
+function combatFixture(type, distance, lastSwing) {
   const target = { id: "local", position: new THREE.Vector3(0, 0, -distance) };
   const targets = [target], hits = [], fireballs = [];
   const enemy = {
@@ -38,6 +41,12 @@ function encounter(type, distance, lastSwing, dt = 1 / 60) {
     createFireballVisual: data => data, openEnemy(actor) { openEnemy(actor); openings++; }
   };
   runInNewContext(host,context);
+  return { context, enemy, target, targets, hits, fireballs, openings: () => openings };
+}
+
+function encounter(type, distance, lastSwing, dt = 1 / 60) {
+  const fixture = combatFixture(type, distance, lastSwing);
+  const { context, enemy, target } = fixture;
   function step() {
     tickEnemyCombat(enemy, dt);
     context.updateEnemyIntent(enemy, target, dt);
@@ -52,7 +61,7 @@ function encounter(type, distance, lastSwing, dt = 1 / 60) {
       step();
     }
   };
-  return { enemy, target, targets, move, hits, fireballs, until, step, openings: () => openings };
+  return { ...fixture, move, until, step };
 }
 
 const physical = [
@@ -308,4 +317,67 @@ test("a sidestep requires a real threat and cannot erase an opening, freeze or c
   assert.ok(foe.velocity.z < -7);
   assert.ok(dodge({},0,"thrust"));
   assert.ok(Math.abs(foe.velocity.x) > 7);
+});
+
+// Same per-enemy order as the host on flat terrain, including crowd forces
+// and drag. Keep attack cooldown rolls fixed when comparing frame rates.
+function meleeApproach(hz, offsets, groups) {
+  const dt = 1 / hz;
+  const { context, enemy, target, hits } = combatFixture("barbarian", 11);
+  context.Math = Object.assign(Object.create(Math), { random: () => .5 });
+  const foes = context.game.enemies = offsets.map((x, i) => ({
+    ...enemy, netId: "raider" + i, position: new THREE.Vector3(x, 10, 0),
+    group: new THREE.Group(), velocity: new THREE.Vector3()
+  }));
+  const grid = new EnemySeparationGrid();
+  const sword = sweepProfile("slash", defaultCombatTuning);
+  const contacts = [], struck = new Set();
+  let spread = 0;
+  for (let frame = 0; frame < 8 * hz; frame++) {
+    groups?.begin(dt);
+    grid.rebuild(foes);
+    for (const foe of foes) {
+      tickEnemyCombat(foe, dt);
+      foe.cooldown = Math.max(0, foe.cooldown - dt);
+      const count = hits.length, yaw = foe.yaw, committed = tactics.enemyMove(foe);
+      context.updateEnemyIntent(foe, target, dt, groups);
+      if (committed) {
+        assert.equal(foe.yaw, yaw, "a committed swing keeps its facing");
+        assert.equal(foe.velocity.lengthSq(), 0, "a committed swing keeps its footing");
+      }
+      if (hits.length > count) {
+        contacts.push(frame / hz);
+        struck.add(foe);
+      }
+      if (!tactics.enemyMove(foe)) grid.apply(foe, .2, .45, 2.4 * dt * 60);
+      else if (!foe.attackHitDone && !struck.has(foe)) {
+        // Can the hero reach this attacker with the starter sword when facing it?
+        const d = Math.hypot(foe.position.x, foe.position.z - target.position.z);
+        if (inSweep(sword, d, 1, foe.radius)) foe.exposed = (foe.exposed || 0) + dt;
+      }
+      foe.position.addScaledVector(foe.velocity, dt);
+      foe.velocity.multiplyScalar(.24 ** dt);
+      grid.update(foe);
+    }
+    const x = foes.map(foe => foe.position.x);
+    spread = Math.max(spread, Math.min(-Math.min(...x), Math.max(...x)));
+  }
+  return { contacts, spread, attackers: struck.size, windows: foes.map(e => e.exposed || 0),
+    positions: foes.map(e => e.position.x) };
+}
+
+test("raiders split around a stationary hero and close for staggered, punishable swings", () => {
+  for (const hz of [30, 60, 120]) {
+    const { contacts, spread, attackers, windows, positions } = meleeApproach(hz, [0, -2, 2], new EnemyGroups());
+    assert.ok(spread > 3, "both sides widen their approach at " + hz + " Hz");
+    assert.ok(positions[1] < -1 && positions[2] > 1, "flankers stay on opposite sides during melee");
+    assert.equal(attackers, 3, "each flanker closes and connects");
+    assert.ok(windows.every(t => t > .3), "the hero has time to answer with a sword");
+    assert.ok(contacts.length >= 6, "the group keeps pressing after the first exchange");
+    assert.ok(contacts.every((t, i) => !i || t - contacts[i-1] > .3), "hits are spaced out");
+  }
+});
+
+test("a lone raider keeps its direct pursuit and attack timing with group tactics enabled", () => {
+  assert.deepEqual(meleeApproach(60, [0], new EnemyGroups()), meleeApproach(60, [0]));
 });

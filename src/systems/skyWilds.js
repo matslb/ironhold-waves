@@ -42,11 +42,11 @@ const animals={
 // The warning covers the entire attack, including travel. A committed
 // attack never follows a dodge. Recovery is also the weapon punish window.
 const moves={
-  charge:{name:"Horn rush",windup:.64,radius:1.75,rest:.72,reset:1.39},
+  charge:{name:"Horn rush",windup:.64,radius:1.75,rest:.96,reset:1.39},
   spit:{name:"Venom",windup:.48,radius:3.1,rest:.36,reset:1.53},
-  vault:{name:"Pounce",windup:.43,radius:2.9,rest:.74,reset:1.44},
-  stomp:{name:"Frost stomp",windup:.8,radius:4.85,rest:.77,reset:1.34},
-  slam:{name:"Icefall",windup:.57,radius:4.24,rest:.88,reset:1.35}
+  vault:{name:"Pounce",windup:.43,radius:2.9,rest:.9,reset:1.44},
+  stomp:{name:"Frost stomp",windup:.8,radius:4.85,rest:.92,reset:1.34},
+  slam:{name:"Icefall",windup:.57,radius:4.24,rest:.99,reset:1.35}
 };
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
@@ -74,8 +74,10 @@ function chase(b,site,air,dt,hunting) {
   // Give the next attacker a clear line. Pack mates hold their flanks
   // rather than all running to the same point at the hero's feet.
   const flank=site.foes.some(other=>other!==b && other.hp && attacking(other));
-  const desired=(ram?6.6:spider?8.1:2.65)+(flank?1.65:0);
-  const toward=hunting ? clamp((d-desired)*.58,-.73,1) : Math.min(1,d*.83);
+  // After a spit, close for a pounce so a sword user can retaliate.
+  const range=spider && b.lastMove!=="spit";
+  const desired=(ram?6.6:range?8.1:2.65)+(flank?1.65:0);
+  const toward=hunting ? clamp((d-desired)*.58,-.45,1) : Math.min(1,d*.83);
   const pace=spider ? .83+.17*Math.sin(5*clock+b.phase) : ram ? .73 : .55;
   const side=hunting ? b.side*pace*clamp(1.5-d/b.reach,.2,1) : 0;
   const sin=Math.sin(bearing),cos=Math.cos(bearing);
@@ -95,7 +97,12 @@ function chase(b,site,air,dt,hunting) {
     vx+=(plan.x-b.x)*inward;
     vz+=(plan.z-b.z)*inward;
   }
-  const step=(hunting?b.speed:3.2)*dt*(b.slow?.58:1)/Math.max(1,Math.hypot(vx,vz));
+  // Close on a retreating archer, then slow down within striking distance
+  // so the hero can face the threat, step inside or interrupt the windup.
+  const pursuit=clamp((d-b.reach)/5,0,1);
+  const paceLimit=2.65+Math.max(0,d-3)*.7;
+  const speed=hunting ? Math.min(paceLimit,b.speed+1.2*pursuit) : 3.2;
+  const step=speed*dt*(b.slow?.58:1)/Math.max(1,Math.hypot(vx,vz));
   b.x+=vx*step;
   b.z+=vz*step;
   if (keepOnDeck(b,plan,2.5) && hunting && clock>(b.turnedUntil || 0)) {
@@ -129,6 +136,10 @@ function prepare(b,site,air,events) {
   b.attack=def.name;
   b.radius=def.radius;
   b.mode="windup";
+  // Preserve the full punish window after impact. Most of the increased
+  // pressure comes from re-engaging sooner once the beast gets back up.
+  const lone=!site.foes.some(other=>other!==b && other.hp);
+  b.reset=def.reset*(.79-.32*site.growth)*(lone?.72:1);
   b.windup=b.timer=def.windup;
   b.stagger=false;
   b.lastMove=b.move;
@@ -136,23 +147,29 @@ function prepare(b,site,air,events) {
   b.startX=b.x;
   b.startZ=b.z;
   // A short lead can catch a runner, but a change of direction beats it.
-  const lead=Math.min(.38,2.1/Math.max(1,Math.hypot(site.vx,site.vz)));
-  const aim={x:air.x+lead*site.vx,z:air.z+lead*site.vz};
+  const charge=b.move==="charge";
+  // A ram cuts across a predictable circle. Rotate the lead by half
+  // the runner's expected turn and lock the lane before the warning.
+  const anticipation=charge ? (.69+d/23)*(.8+.2*site.growth) : .49+.26*site.growth;
+  const lead=Math.min(anticipation,(charge?7:5.3)/Math.max(1,Math.hypot(site.vx,site.vz)));
+  const arc=charge ? site.turn*lead*.5 : 0;
+  const aim={x:air.x+lead*(site.vx*Math.cos(arc)-site.vz*Math.sin(arc)),
+    z:air.z+lead*(site.vz*Math.cos(arc)+site.vx*Math.sin(arc))};
   keepOnDeck(aim,site.plan,2);
   if (dist(b,aim)>.01) b.heading=Math.atan2(aim.x-b.x,aim.z-b.z);
   if (b.move==="spit") {
     b.aim=aim;
     b.transport=.28+dist(b,aim)/34;
   } else {
-    const reach=dist(b,aim),charge=b.move==="charge";
-    const travel=charge ? Math.min(15,reach+3) : b.move==="stomp" ? 0 : Math.max(0,reach-1.15);
+    const reach=dist(b,aim);
+    const travel=charge ? Math.min(15,reach+2.2) : b.move==="stomp" ? 0 : Math.max(0,reach-1.15);
     b.length=runway(b,site.plan,travel);
     b.aim={x:b.x+Math.sin(b.heading)*b.length,z:b.z+Math.cos(b.heading)*b.length};
     if (charge) b.transport=Math.max(.12,b.length/23);
     else if (b.move!=="stomp") b.transport=b.move==="slam" ? .58 : .39;
   }
   // Stagger the pack even after waiting above a roost for every cooldown.
-  site.nextAttack=site.clock+Math.max(1.04,b.windup+b.transport+.1);
+  site.nextAttack=site.clock+Math.max(.95,b.windup+b.transport+.1);
   events.warn?.(b);
   return true;
 }
@@ -162,7 +179,7 @@ export function recover(b,stun=0) {
   b.mode="rest";
   b.stagger=stun>0;
   b.recovery=b.timer=stun || def.rest;
-  b.wait=b.timer+(stun?.74:def.reset);
+  b.wait=b.timer+(stun?.74:b.reset);
   b.airtime=b.lift=0;
   b.side*=-1;
 }
@@ -231,8 +248,12 @@ export function hunt(site,air,dt,events) {
   let nearest=null, best=Infinity;
   if (landed) {
     const track=site.tracking && dt>0;
-    site.vx=track ? clamp((air.x-site.lastX)/dt,-9,9) : 0;
-    site.vz=track ? clamp((air.z-site.lastZ)/dt,-9,9) : 0;
+    const x=track ? clamp((air.x-site.lastX)/dt,-9,9) : 0;
+    const z=track ? clamp((air.z-site.lastZ)/dt,-9,9) : 0;
+    const dot=site.vx*x+site.vz*z;
+    site.turn=track && dot>4 ? clamp(Math.atan2(site.vx*z-site.vz*x,dot)/dt,-1,1) : 0;
+    site.vx=x;
+    site.vz=z;
     site.lastX=air.x;
     site.lastZ=air.z;
   }

@@ -5,7 +5,7 @@ import { stepTrial, trialTarget } from "./skyTrials.js";
 import { islandCombat } from "./skyCombat.js";
 import { flightPanel } from "./skyPanel.js";
 
-export function createSkyFlight({parent, player, ground, safe, chimes, reward, impact, weaponHit, sound, daylight, effect=()=>{}, damage, banner, quiet=()=>false}) {
+export function createSkyFlight({parent, player, ground, safe, chimes, reward, impact, weaponHit, sound, daylight, effect=()=>{}, damage, banner, quiet=()=>false, level=()=>1}) {
   const origin=parent.position, sites=summits.map(islandWatch), gates=windways();
   const panel=flightPanel();
   let air=null, art=null, combat=null, yaw=0;
@@ -204,8 +204,9 @@ export function createSkyFlight({parent, player, ground, safe, chimes, reward, i
       }
       if (air) catchWind(air,gates,dt,events);
     }
+    const riderLevel=air ? level() : 1;
     for (const site of sites) {
-      if (air || site.active || site.reset>0) fight(site,air,dt,yaw,!air?.foot && (fire || air?.buffer>0),horse?.mountId==="starwhale",events);
+      if (air || site.active || site.reset>0) fight(site,air,dt,yaw,!air?.foot && (fire || air?.buffer>0),horse?.mountId==="starwhale",events,riderLevel);
     }
     combat?.update(dt);
   }

@@ -98,6 +98,7 @@ import {
   DRAGON_VOLLEY_TIMES, DRAGON_VOLLEY_SPREAD, STRIKE_AT, canTrackShot,
   enemyMove, inStrikeZone, nextEnemyMove, tryEvade, pursuitSpeed, alertPatrol, scaleValleyEnemy
 } from "./systems/enemyTactics.js";
+import { EnemyGroups } from "./systems/enemyGroups.js";
 import { borderBiomes, landmarks, reservedCourt, trackDistance, borderPatrols } from "./systems/borderlands.js";
 import { buildLandmarks } from "./systems/landmarkArt.js";
 import { escarpment, crag, rockFaceMaterial } from "./systems/escarpment.js";
@@ -11821,7 +11822,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     ]);
     // Keep personal encounters and drops outside the static scenery batches.
     game.exploration.sky=createSkyFlight({
-      parent:group, player, ground:explorationGroundWorldY, safe:clearFooting, daylight:materials.cloud.color,
+      parent:group, player, ground:explorationGroundWorldY, safe:clearFooting, daylight:materials.cloud.color, level:getCharacterLevel,
       chimes:()=>progression.exploration.chimes, sound:playTone, effect:playSfx, banner:showBanner,
       quiet:()=>quietMotion.checked,
       reward(plan) {
@@ -19498,12 +19499,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
   // One movement and commitment rule for the wilds, the ring and the vaults.
   // Only roaming enemies can drop back to patrol.
-  function approachEnemyTarget(enemy, dt, direction, distance) {
+  function approachEnemyTarget(enemy, dt, direction, distance, tactic) {
     const dragon = enemy.type === "dragon";
     const wisp = enemy.type === "wisp";
     const preferred = wisp ? 4.8 : enemy.desiredRange;
     const desired = tmpVec2.copy(direction);
-    if (!preferred) {
+    if (tactic?.steer) {
+      desired.set(tactic.vx, 0, tactic.vz);
+    } else if (!preferred) {
       desired.multiplyScalar(distance < enemy.radius + .8 ? 0 : pursuitSpeed(enemy, distance));
     } else if (distance > preferred + 1.3) {
       desired.multiplyScalar(pursuitSpeed(enemy, distance - preferred));
@@ -19544,7 +19547,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     enemy.aimHeight = combatTargetGroundY(target) + move.aimHeight;
   }
 
-  function updateEnemyIntent(enemy, target, dt) {
+  function updateEnemyIntent(enemy, target, dt, groups) {
     if (!target || enemy.stunned > 0) {
       enemy.velocity.multiplyScalar(Math.pow(.06, dt));
       return;
@@ -19560,6 +19563,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     if (enemy.stepTime > 0) return;
     const attack = enemyMove(enemy);
     if (attack) {
+      groups?.join(enemy, target, distance);
       if (canTrackShot(attack, enemy.attackTimer + dt)) {
         const delta = yawFromDirection(direction) - enemy.yaw;
         enemy.yaw += clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -dt * 2.6, dt * 2.6);
@@ -19596,11 +19600,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       return;
     }
     const next = nextEnemyMove(enemy, distance);
-    if (next) {
+    const tactic = groups?.plan(enemy, target, distance, next);
+    if (next && !tactic?.hold) {
       beginEnemyAttack(enemy, next, distance);
       if (next.ranged) prepareEnemyShot(enemy, target, next, distance);
     } else {
-      approachEnemyTarget(enemy, dt, direction, distance);
+      approachEnemyTarget(enemy, dt, direction, distance, tactic);
     }
   }
 
@@ -20001,6 +20006,17 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   const enemySeparationGrid = new EnemySeparationGrid();
+  const enemyGroups = new EnemyGroups((enemy, x, z) => {
+    if (!enemy.exploration) {
+      const ring = activeCombatActivity();
+      return Math.hypot(x - (ring?.center?.x || 0), z - (ring?.center?.z || 0)) < (ring?.radius || arenaRadius) - 1.2;
+    }
+    const room = enemy.delveRoom;
+    if (room?.plan.sections) return !caveObstructed(room, enemy.position, {x,z}, enemy.radius + .15);
+    if (wallBetween(enemy.position, {x,z})) return false;
+    return !groundWalker(enemy) || (clearFooting(x, z, enemy.radius) &&
+      game.exploration.hillside.path(enemy.position, x, z, huntingGrade));
+  });
 
   function dragonHover(enemy, dt) {
     // Keep the dip smooth even if a hit consumes the opening immediately.
@@ -20026,7 +20042,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
 
       const target = nearestCombatTarget(enemy);
       enemy.targetId = target?.id || "";
-      updateEnemyIntent(enemy, target, dt);
+      updateEnemyIntent(enemy, target, dt, enemyGroups);
       const near = target && horizontalDistanceSq(enemy.position, target.position) < EXPLORATION_ENEMY_SEPARATION_DISTANCE ** 2;
       if (enemy.type !== "dragon" && (near || enemy.state !== "patrol")) {
         if (!separationReady) {
@@ -20059,6 +20075,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateEnemies(dt) {
+    enemyGroups.begin(dt);
     const activity = activeCombatActivity();
     if (game.mode === "exploration" && !activity) {
       updateExplorationEnemies(dt);
@@ -20086,7 +20103,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       const target = nearestCombatTarget(enemy);
       enemy.targetId = target?.id || "";
       if (enemy.entering) updateEnemyEntrance(enemy, dt);
-      else updateEnemyIntent(enemy, target, dt);
+      else updateEnemyIntent(enemy, target, dt, enemyGroups);
 
       if (activity && activity !== activeCombatActivity()) return;
       if (!(enemy.entering && enemy.entryDelay > 0) && !enemyMove(enemy)) {

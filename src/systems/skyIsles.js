@@ -127,7 +127,26 @@ export function islandWatch(plan) {
       y:plan.y+spec.lift,vx:0,vy:0,vz:0,bank:0,dive:0};
   });
   return {plan,foes,trial:plan.pack ? null : newTrial(plan),harvested:false,clear:false,
-    active:false,clock:0,nextAttack:0,tracking:false,shots:[],reset:0};
+    active:false,clock:0,nextAttack:0,tracking:false,growth:null,shots:[],reset:0};
+}
+
+// A perfect Moonwake flight can unlock the Starwhale early. Scale once
+// when the watch wakes, using the same tapered levels as hero vitality.
+// Mounted shots have fixed power, while ground heroes also gain kit damage.
+function trainWatch(site,level) {
+  const ranks=clamp((Number.isFinite(level) ? level : 1)-1,0,49);
+  const growth=(ranks+Math.min(ranks,6))/55;
+  site.growth=growth;
+  for(const f of site.foes) {
+    const full=f.hp===f.health;
+    f.health=Math.round(f.health*(1+growth*(site.plan.pack ? .82 : .18)));
+    if(full) f.hp=f.health;
+    f.power=Math.round(f.power*(1.06+1.96*growth));
+    if (!site.plan.pack) {
+      f.speed*=1.06+.22*growth;
+      f.period*=.93-.13*growth;
+    }
+  }
 }
 
 // Commit to a passing lane when the warning starts. The rider can break
@@ -177,11 +196,21 @@ function guardPath(f,plan,air,t,dt) {
   f.dive+=(clamp(pitch,-.88,.88)-f.dive)*blend;
 }
 
-function volley(foe,air,shots) {
-  const dx=air.x-foe.x, dz=air.z-foe.z, dy=air.y+2-foe.y;
+function volley(foe,air,site) {
+  const {vertical,curve,lanes}=nextAttack(foe);
+  const {shots,growth,vx,vz}=site;
+  let dx=air.x-foe.x, dz=air.z-foe.z;
+  const dy=air.y+2-foe.y;
+  // Lead a steady strafe at the instant of release. A reversal, a change
+  // of height or a dodge beats the shot. Keep Split current's centre safe.
+  if (!air.evade && lanes[0]===0) {
+    const flight=Math.min(1,Math.hypot(dx,dy,dz)/foe.speed);
+    const lead=Math.min(.98,Math.hypot(dx+vx*flight,dy,dz+vz*flight)/foe.speed)*(.67+.31*growth);
+    dx+=vx*lead;
+    dz+=vz*lead;
+  }
   const d=Math.hypot(dx,dy,dz), horizontal=Math.hypot(dx,dz);
   const yaw=Math.atan2(dx,dz), elevation=Math.atan2(dy,horizontal);
-  const {vertical,curve,lanes}=nextAttack(foe);
   // Fixed world spacing leaves a safe centre between the ray's split bolts.
   const spread=Math.atan2(foe.type==="eye" ? 4.2 : 5.4,Math.max(7,d));
   const speed=Math.min(foe.speed,Math.max(6,d*1.9));
@@ -225,13 +254,14 @@ function aim(foes,air,yaw) {
   return best;
 }
 
-export function fight(site,air,dt,yaw,fire,whale,events) {
+export function fight(site,air,dt,yaw,fire,whale,events,level=1) {
   const {plan,foes,shots}=site;
   const present=air && !air.rising && air.y>=cloudLine && range(air,plan)<(plan.pack?56:66);
   if (!present) {
     if (site.active) {
       shots.length=0;
       site.active=false;
+      site.tracking=false;
       site.reset=60;
       // Leaving during a warning cancels that run. Re-entering always
       // gives the rider a fresh warning before the next volley.
@@ -243,6 +273,7 @@ export function fight(site,air,dt,yaw,fire,whale,events) {
     if (site.reset>0 && (site.reset-=dt)<=0) Object.assign(site,islandWatch(plan));
     return;
   }
+  if (site.growth===null) trainWatch(site,level);
   site.active=true;
   site.reset=0;
   // Never reset an occupied island. A dismounted explorer needs a safe way back.
@@ -252,6 +283,12 @@ export function fight(site,air,dt,yaw,fire,whale,events) {
     hunt(site,air,dt,events);
     return;
   }
+  const track=site.tracking && dt>0;
+  site.vx=track ? clamp((air.x-site.lastX)/dt,-24,24) : 0;
+  site.vz=track ? clamp((air.z-site.lastZ)/dt,-24,24) : 0;
+  site.lastX=air.x;
+  site.lastZ=air.z;
+  site.tracking=true;
   for (const foe of foes) {
     if (!foe.hp) continue;
     guardPath(foe,plan,air,site.clock,dt);
@@ -263,7 +300,7 @@ export function fight(site,air,dt,yaw,fire,whale,events) {
       events.warn?.(foe);
     }
     if ((foe.wait-=dt)<=0) {
-      volley(foe,air,shots);
+      volley(foe,air,site);
       events.volley?.(foe);
       foe.attack=nextAttack(foe).name;
       foe.wait=foe.period;
