@@ -128,9 +128,9 @@ export function recoverChime(air, site, chimes) {
 }
 
 export const wardens = {
-  kite:{name:"Sun Kite", health:138, power:12, period:2.6, speed:20, radius:14, lift:7},
-  ray:{name:"Gale Ray", health:182, power:15, period:3.25, speed:17, radius:19, lift:12},
-  eye:{name:"Tempest Eye", health:405, power:22, period:2.2, speed:23, radius:7, lift:16}
+  kite:{name:"Sun Kite", health:150, power:13, period:2.3, speed:23, radius:14, lift:7},
+  ray:{name:"Gale Ray", health:196, power:16, period:2.85, speed:20, radius:19, lift:12},
+  eye:{name:"Tempest Eye", health:425, power:22, period:2, speed:23, radius:7, lift:16}
 };
 
 const attacks={
@@ -153,7 +153,7 @@ export function islandWatch(plan) {
   const foes=plan.pack ? hatch(plan) : plan.guards.map((type,i)=>{
     const spec=wardens[type], phase=i*TAU/plan.guards.length;
     return {type,...spec,hp:spec.health,phase,
-      wait:1.27+i*.64,flash:0,volley:0,attack:attacks[type][0].name,
+      wait:1.1+i*.64,flash:0,volley:0,attack:attacks[type][0].name,
       x:plan.x+spec.radius*Math.sin(phase),z:plan.z+spec.radius*Math.cos(phase),
       y:plan.y+spec.lift,vx:0,vy:0,vz:0,bank:0,dive:0};
   });
@@ -234,13 +234,16 @@ function volley(foe,air,site) {
   const {shots,growth,vx,vz}=site;
   let dx=air.x-foe.x, dz=air.z-foe.z;
   const dy=air.y+2-foe.y;
-  // Lead a steady strafe at the instant of release. A reversal, a change
-  // of height or a dodge beats the shot. Keep Split current's centre safe.
+  // Aim along a sustained turn at release. A reversal or altitude change
+  // still beats the shot, and Split current keeps its safe centre.
   if (!air.evade && lanes[0]===0) {
-    const flight=Math.min(1,Math.hypot(dx,dy,dz)/foe.speed);
-    const lead=Math.min(.98,Math.hypot(dx+vx*flight,dy,dz+vz*flight)/foe.speed)*(.67+.31*growth);
-    dx+=vx*lead;
-    dz+=vz*lead;
+    const flight=Math.min(1.25,Math.hypot(dx,dy,dz)/foe.speed);
+    const intercept=Math.hypot(dx+vx*flight,dy,dz+vz*flight)/foe.speed;
+    const lead=clamp(intercept,1/1.9,1.25)*(.87+.09*growth);
+    const angle=site.turn*lead*.5;
+    const ahead=lead*Math.cos(angle), side=lead*Math.sin(angle);
+    dx+=vx*ahead-vz*side;
+    dz+=vz*ahead+vx*side;
   }
   const d=Math.hypot(dx,dy,dz), horizontal=Math.hypot(dx,dz);
   const yaw=Math.atan2(dx,dz), elevation=Math.atan2(dy,horizontal);
@@ -317,8 +320,16 @@ export function fight(site,air,dt,yaw,fire,whale,events,level=1,healthRate=100) 
     return;
   }
   const track=site.tracking && dt>0;
-  site.vx=track ? clamp((air.x-site.lastX)/dt,-24,24) : 0;
-  site.vz=track ? clamp((air.z-site.lastZ)/dt,-24,24) : 0;
+  const vx=track ? clamp((air.x-site.lastX)/dt,-24,24) : 0;
+  const vz=track ? clamp((air.z-site.lastZ)/dt,-24,24) : 0;
+  // Smooth noisy steering and discard the old arc on stops and reversals.
+  const dot=track ? site.vx*vx+site.vz*vz : 0;
+  if (dot>16) {
+    const turn=Math.atan2(site.vx*vz-site.vz*vx,dot)/dt;
+    site.turn+=(clamp(turn,-1.6,1.6)-site.turn)*(1-Math.exp(-8*dt));
+  } else site.turn=0;
+  site.vx=vx;
+  site.vz=vz;
   site.lastX=air.x;
   site.lastZ=air.z;
   site.tracking=true;

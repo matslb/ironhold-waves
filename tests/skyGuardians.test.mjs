@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ceiling, islands, islandWatch, fight, takeOff } from "../src/systems/skyIsles.js";
+import { mounts } from "../src/systems/mounts.js";
+import { ceiling, fly, islands, islandWatch, fight, takeOff } from "../src/systems/skyIsles.js";
 
 const dt=1/60;
 function encounter(plan,events={}) {
@@ -40,6 +41,29 @@ test("each airborne guardian banks into a moving run and releases its own warned
   assert.deepEqual(Object.fromEntries(seen),{
     "Sun dive":1,Crosswind:1,"Gale fan":3,"Split current":2,"Storm fan":5,"Storm column":5
   });
+});
+
+test("a Sun Kite anticipates circling riders but cannot follow a dodge after release",()=>{
+  const plan=islands[0], radius=22;
+  for (const mount of [mounts.drake,mounts.starwhale]) for (const hz of [30,60,120]) {
+    const step=1/hz;
+    for (const response of ["circle","reverse","climb"]) {
+      const site=islandWatch(plan), air=takeOff(plan.x,plan.y+8,plan.z+radius);
+      site.foes.length=1;
+      let angle=0, fired=false, hit=false;
+      const events={volley(){fired=true;},hurt(){hit=true;}};
+      for (let i=0;i<3*hz && !hit;i++) {
+        const direction=fired && response==="reverse" ? -1 : 1;
+        angle+=direction*mount.airSpeed*step/radius;
+        air.x=plan.x+radius*Math.sin(angle);
+        air.z=plan.z+radius*Math.cos(angle);
+        if (fired && response==="climb") fly(air,mount,step,1,0,true);
+        fight(site,air,step,angle,false,mount===mounts.starwhale,events,25);
+      }
+      assert.ok(fired);
+      assert.equal(hit,response==="circle",mount.name+" "+response+" at "+hz+" Hz");
+    }
+  }
 });
 
 test("Gale Ray leaves a flyable centre in its split volley",()=>{
