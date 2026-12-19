@@ -182,9 +182,10 @@ test("viper beads remain grounded and joined throughout maximum-speed slither an
   }
 });
 
-test("wisp keeps intentional hover and every animated light/mote remains attached to its float root", () => {
+test("wisp keeps its animated glow and motes without adding a per-enemy point light", () => {
   const { create, materials } = factory("createWispModel");
   const model = create(1.8);
+  model.group.traverse(child => assert.ok(!child.isPointLight));
   for (const part of [model.shell, model.core, model.ringA, model.ringB, model.ringC, ...model.sparks, ...model.trail, ...model.embers]) assert.equal(part.parent, model.floatRoot);
   const outer = model.floatRoot.children.find(child => child.geometry?.parameters?.radius === 0.58);
   assert.ok((0.98 - 0.16 - outer.geometry.parameters.radius * outer.scale.y) * 1.8 > 0, "lowest normal bob still hovers");

@@ -109,6 +109,7 @@ import { borderBiomes, landmarks, reservedCourt, trackDistance, borderPatrols } 
 import { buildLandmarks } from "./systems/landmarkArt.js";
 import { escarpment, crag, rockFaceMaterial } from "./systems/escarpment.js";
 import { roost, gradeRoost, hillside, walkingGrade, huntingGrade, groundWalker, walkEnemy } from "./systems/hillside.js";
+import { createLocalLights } from "./systems/localLights.js";
 import { gradeCourts, gradeObservatory, groundHeight, paintValley, paveRoad, tileValley, tintRoad } from "./systems/terrain.js?v=20261218-tiles";
 import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
 import { beacons, ridgeRoads, beaconAt, buildBeacon } from "./systems/beacons.js?v=20261216-river";
@@ -883,6 +884,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   const ENEMY_COMBAT_RESET_MIN_RADIUS = 12;
 
   const scene = new THREE.Scene();
+  const updateLocalLights = createLocalLights(THREE, scene);
   // This root is always the identity. Recomputing it forces Three to walk
   // every descendant, even the hidden rigs and fixed scenery skipped below.
   scene.matrixAutoUpdate = false;
@@ -6963,11 +6965,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const kind = questId === ROADWARDEN_TACK_QUEST_ID ? "waymark" : questId;
     const bloom = fieldGoods.questItem(itemGroup, kind, glow);
     const ring = fieldGoods.marker(itemGroup, color, options.ringRadius || (kind === "herbs" ? .68 : .442));
-    const light = new THREE.PointLight(color, options.lightIntensity || 0.75, options.lightDistance || 3.6, 1.8);
-    light.position.y = options.stemHeight || 0.35;
-    // Extra shoreline plants share the enamel and rays without adding
-    // dynamic lights to the valley.
-    if (!options.unlit) itemGroup.add(light);
+    const light = { color, intensity:options.lightIntensity || .75, distance:options.lightDistance || 3.6,
+      decay:1.8, height:options.stemHeight || .35, unlit:options.unlit };
     itemGroup.visible = false;
     group.add(itemGroup);
     game.questItems.push({
@@ -14493,9 +14492,8 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       core = new THREE.Mesh(new THREE.OctahedronGeometry(.12), style.coreMat.clone());
       ownedGeometries.push(shell.geometry, core.geometry);
       ownedMaterials.push(shell.material, core.material);
-      const glow = new THREE.PointLight(style.glow, variant === "hex" ? 2.2 : 2.6, 9, 1.7);
       shell.castShadow = true;
-      group.add(shell, core, glow);
+      group.add(shell, core);
       if (variant === "hex") {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(.26, .023, 4, 6), style.coreMat.clone());
         ownedGeometries.push(ring.geometry);
@@ -14512,6 +14510,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       shell,
       core,
       variant,
+      glow: style.glow ? { color:style.glow, intensity:variant === "hex" ? 2.2 : 2.6, distance:9, decay:1.7 } : null,
       impactColor: style.impact,
       impactSfx: style.impactSfx,
       velocity: new THREE.Vector3(state.vx || 0, state.vy || 0, state.vz || 0),
@@ -16548,8 +16547,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       embers.push(ember);
       floatRoot.add(ember);
     }
-    const glow = new THREE.PointLight(0x8affd2, 1.25, 5.5, 1.9);
-    floatRoot.add(outerShell, shell, midHalo, core, ringA, ringB, ringC, glow);
+    floatRoot.add(outerShell, shell, midHalo, core, ringA, ringB, ringC);
 
     const { healthRoot, hpFill } = foeArt.health(1.98, 0x6de6c6);
 
@@ -17656,12 +17654,10 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     fieldGoods.flask(bottle, options.kind);
     group.add(bottle);
     const potionColor = fullHeal ? 0xffd56a : wizardPotion ? 0x7ae8ff : 0xff5d78;
-    const glow = new THREE.PointLight(potionColor, fullHeal ? 1.7 : 0.95, fullHeal ? 6.5 : 3.6, 1.8);
-    glow.position.set(0, 0.34, 0);
+    const glow = { color:potionColor, intensity:fullHeal ? 1.7 : .95, distance:fullHeal ? 6.5 : 3.6, decay:1.8, height:.34 };
 
     const marker = fieldGoods.marker(group, potionColor, fullHeal ? .441 : .388);
     fieldGoods.layMarker(marker, group, group.position, explorationGroundWorldY);
-    group.add(glow);
     scene.add(group);
 
     return assignPotionId({
@@ -18994,12 +18990,12 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const ringB = new THREE.Mesh(new THREE.TorusGeometry(.25, .019, 4, 4), materials.lightningCore.clone());
     ringA.rotation.x = Math.PI / 2;
     ringB.rotation.y = Math.PI / 2;
-    const glow = new THREE.PointLight(0x7ae8ff, 2.4, 10, 1.7);
-    group.add(shell, core, ringA, ringB, glow);
+    group.add(shell, core, ringA, ringB);
     scene.add(group);
     return {
       netId: options.netId || nextNetworkId("projectile"),
       type: "lightning",
+      glow: { color:0x7ae8ff, intensity:2.4, distance:10, decay:1.7 },
       group,
       ownedGeometries: [shell.geometry, core.geometry, ringA.geometry, ringB.geometry],
       ownedMaterials: [shell.material, core.material, ringA.material, ringB.material],
@@ -21049,6 +21045,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
   }
 
   function updateLights(dt, elapsed) {
+    updateLocalLights(game, player.position);
     const sun = game.atmosphereLights?.sun;
     if (sun) {
       const texel = 100 / sun.shadow.mapSize.x;
