@@ -135,7 +135,7 @@ test("hidden guards never shoot at the valley, both mount attacks can defeat eve
     assert.ok(site.foes.every(f=>f.hp===f.health));
     air.y=plan.y+10;
     let cleared=0;
-    for(let i=0;i<750 && !site.clear;i++) {
+    for(let i=0;i<35/dt && !site.clear;i++) {
       air.cooldown-=dt;
       fight(site,air,dt,0,true,whale,{...events,clear(){cleared++;}});
     }

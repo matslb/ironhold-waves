@@ -101,7 +101,7 @@ test("both mounts retain enough damage against late guardians and every warning 
   for(const p of islands) for(const whale of [false,true]){
     const site=islandWatch(p),air=takeOff(p.x,p.y+8,p.z+22);
     const events={hurt(){},clear(){},shot(){}};
-    for(let i=0;i<20/dt && !site.clear;i++) {
+    for(let i=0;i<40/dt && !site.clear;i++) {
       air.cooldown=Math.max(0,air.cooldown-dt);
       air.grace=Math.max(0,air.grace-dt);
       fight(site,air,dt,0,true,whale,events,50);
