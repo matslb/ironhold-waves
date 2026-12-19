@@ -24,6 +24,43 @@ export function followDistances(id,tack) {
   return id==="horse" && tack ? tackFollow : mounts[id].follow;
 }
 
+// Follow beside the fight, leaving both the line of fire and the retreat path open.
+export function combatFollowTarget(mount, player, enemies, localId, teleport, out) {
+  let threat = null;
+  let best = Infinity;
+  for (const enemy of enemies) {
+    if (enemy.dead || enemy.entering || enemy.entryDelay > 0 || enemy.state === "patrol" || enemy.delveId || enemy.activityId) continue;
+    // Joiners receive target IDs for attacks, but not for ordinary pursuit.
+    if (enemy.targetId !== localId && !(enemy.remoteControlled && !enemy.targetId && enemy.state === "chase")) continue;
+    const dx = enemy.position.x - player.x;
+    const dz = enemy.position.z - player.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < .01 || d2 > 24 * 24) continue;
+    // Avoid switching between equally close pursuers every frame.
+    const score = enemy === mount.followThreat ? d2 * .7 : d2;
+    if (score < best) {
+      best = score;
+      threat = enemy;
+    }
+  }
+  if (mount.followThreat !== threat) mount.followSide = 0;
+  mount.followThreat = threat;
+  if (!threat) return false;
+
+  const x = threat.position.z - player.z;
+  const z = player.x - threat.position.x;
+  const length = Math.hypot(x, z);
+  const lateral = ((mount.position.x - player.x) * x + (mount.position.z - player.z) * z) / length;
+  if (!mount.followSide || Math.abs(lateral) > .6) mount.followSide = lateral < 0 ? -1 : 1;
+  const offset = mount.followSide * (mount.minFollowDistance + .6) / length;
+  // Clear the lane first, even when the player backs straight into the mount.
+  const anchor = !teleport && Math.abs(lateral) < 2.5 ? mount.position : player;
+  out.x = anchor.x + x * offset;
+  out.z = anchor.z + z * offset;
+  out.y = player.y;
+  return true;
+}
+
 export function mountUnlocked(save,id) {
   if (!save || !mountIds.includes(id)) return false;
   if (id==="starwhale") return save.moonwake?.best?.length === charts.length && save.moonwake.record === stars.length;

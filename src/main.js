@@ -43,7 +43,7 @@ import {
 } from "./systems/combat.js";
 import { startJump, advanceJump, readJump } from "./systems/jump.js";
 import { charges, runDistance, trackRun, saddleAttack, ram, ramAttack, passContact, resolveCharge } from "./systems/mountedCombat.js";
-import { mounts, mountIds, mountUnlocked, mountQuality, roadwardenTack, rideSpeed, followDistances } from "./systems/mounts.js";
+import { mounts, mountIds, mountUnlocked, mountQuality, roadwardenTack, rideSpeed, followDistances, combatFollowTarget } from "./systems/mounts.js";
 import { wildQuestDefs, createWildQuests, isStagTrail, stagTrails } from "./systems/wildQuests.js";
 import { passageView } from "./systems/passageView.js";
 import { posePassage, passageDuration } from "./systems/heroPassage.js";
@@ -109,7 +109,7 @@ import { borderBiomes, landmarks, reservedCourt, trackDistance, borderPatrols } 
 import { buildLandmarks } from "./systems/landmarkArt.js";
 import { escarpment, crag, rockFaceMaterial } from "./systems/escarpment.js";
 import { roost, gradeRoost, hillside, walkingGrade, huntingGrade, groundWalker, walkEnemy } from "./systems/hillside.js";
-import { gradeCourts, groundHeight, paintValley, paveRoad, tileValley, tintRoad } from "./systems/terrain.js?v=20261218-tiles";
+import { gradeCourts, gradeObservatory, groundHeight, paintValley, paveRoad, tileValley, tintRoad } from "./systems/terrain.js?v=20261218-tiles";
 import { courtyard, heraldry, gateFlight } from "./systems/crownringArt.js";
 import { beacons, ridgeRoads, beaconAt, buildBeacon } from "./systems/beacons.js?v=20261216-river";
 import { chooseSigil, draft, encounter, openWaveBreak, payout, sigils, sigilStrike, waveHealing } from "./systems/crownring.js";
@@ -4835,6 +4835,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const homeDoor = { x: 0, z: -3.1 * settlement.homestead - 1.65 };
     const homeJunction = { x: 0, z: -17 };
     const northFork = { x: 0, z: 78 };
+    const moonwakeFork = { x: 81, z: -146, junction: true };
     const { east: meadowEastFork, west: meadowWestFork, mountain: mountainFork,
       desert: desertFork, swamp: swampFork, briar: briarFork } = villageForks;
 
@@ -4873,7 +4874,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
         plan([meadowEastFork,{x:76,z:-62},{...briarFork,junction:true,major:true}],2.55,biome);
       } else if (localX>=0) {
         plan([homeJunction,{x:28,z:-28},{x:28,z:-54},{x:43,z:-58},{...meadowEastFork,junction:true,major:true}],2.75,"wild");
-        plan([briarFork,{x:98,z:-83},{x:114,z:-107},{x:102,z:-133},{x:81,z:-146},approach],2.75,"wild");
+        plan([briarFork,{x:98,z:-83},{x:114,z:-107},{x:102,z:-133},moonwakeFork,approach],2.75,"wild");
       } else {
         plan([homeJunction,{x:-17,z:-10},{x:-22,z:3},{x:-46,z:30},{...meadowWestFork,junction:true,major:true},
           {x:-78,z:39},{x:-86,z:42},{x:-86,z:71},{x:-113,z:85},{x:-145,z:81},{x:-175,z:102},approach],2.75,"wild");
@@ -4896,6 +4897,14 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       // Fillet the racing line at the pennants. Reserve the inside of each turn.
       paths.push({points:trail.road.map(([x,z])=>({x,z})),width:3.35});
     }
+    // Skirt the lake and Nightwatch, then pass between the paired lights.
+    // The final stones run under the dial platform, within interaction range.
+    plan([moonwakeFork, {x:60,z:-161}, {x:53,z:-187}, {x:47,z:-209},
+      {x:25,z:-231}, {x:14,z:-249}, {x:-5,z:-270}, {x:-7,z:-283},
+      {x:2,z:-309}, {x:0,z:-329}, {x:11,z:-348},
+      {x:observatory.x,z:observatory.z+40},
+      {x:observatory.x,z:observatory.z+24}, {x:observatory.x,z:observatory.z+3.5}
+    ], 2.85, "formal");
     paths.push(...raidRoads());
     roundBends(paths);
     return paths;
@@ -7441,6 +7450,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     startVault(horse, player.group.position, horse.group.position, true, quietMotion.checked);
     playSfx("mount");
     horse.mounted = true;
+    horse.followThreat = null;
     horse.yaw = player.yaw;
     player.attacking = false;
     player.blockHeld = false;
@@ -7524,9 +7534,21 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     const minFollowDistance = horse.minFollowDistance;
     const catchUpTeleportDistance = hasTack ? 38 : 32;
     const yawEase = 1 - Math.pow(hasTack ? 0.0004 : 0.00008, dt);
-    if (distance > catchUpTeleportDistance) {
-      horse.position.copy(player.position).addScaledVector(toPlayer, -followDistance);
+    const teleport = distance > catchUpTeleportDistance;
+    const flanking = combatFollowTarget(horse, player.position, game.enemies, online.localId, teleport, tmpVec2);
+    if (teleport) {
+      if (flanking) horse.position.copy(tmpVec2);
+      else horse.position.copy(player.position).addScaledVector(toPlayer, -followDistance);
       horse.velocity.set(0, 0, 0);
+    } else if (flanking) {
+      const toSide = tmpVec2.sub(horse.position);
+      toSide.y = 0;
+      const gap = toSide.length();
+      const scale = gap < .7 ? 0 : Math.min(3, (hasTack ? 11 : 10) / gap);
+      const ease = 1 - Math.exp(-8 * dt);
+      horse.velocity.x = lerp(horse.velocity.x, toSide.x * scale, ease);
+      horse.velocity.z = lerp(horse.velocity.z, toSide.z * scale, ease);
+      if (gap > .8) horse.yaw = lerpAngle(horse.yaw, yawFromDirection(toSide), yawEase);
     } else if (distance > followDistance) {
       const desiredSpeed = distance > 11 ? (hasTack ? 8.0 : 7.2) : (hasTack ? 5.9 : 5.4);
       horse.velocity.x = lerp(horse.velocity.x, toPlayer.x * desiredSpeed, 1 - Math.pow(hasTack ? 0.01 : 0.012, dt));
@@ -11696,6 +11718,7 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
     }
     sculptValley(pos, game.exploration, villageSpecs, lakeSpecs, [...beacons,...windTrails,...windTrails.map(t=>t.chime)]);
     gradeDelves(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS);
+    gradeObservatory(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS,observatory);
     const roadPlans = planExplorationRoads(villageSpecs,[
       ...lakeSpecs, {x:desertBiome.x-22,z:desertBiome.z+18,rx:6.5,rz:3.4}
     ]);
@@ -11708,13 +11731,6 @@ import { createHandheldInput, detectHandheldInput } from "./systems/handheldInpu
       {points:[fordApproach,townSite("crownford",14,98)],width:6}
     ]);
     gradeDelves(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS);
-    // Grade the northern terrace on the terrain mesh used for both feet and scenery.
-    const terrace = groundHeight(pos, EXPLORATION_TERRAIN_SIZE, EXPLORATION_TERRAIN_SEGMENTS,
-      observatory.x, observatory.z) + 3;
-    for (let i=0; i<pos.count; i++) {
-      const r = Math.hypot(pos.getX(i)-observatory.x, -pos.getY(i)-observatory.z);
-      if (r<36) pos.setZ(i, lerp(terrace, pos.getZ(i), smoothstep(19,36,r)));
-    }
     gradeCourts(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS);
     gradeRoost(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS);
     game.exploration.hillside=hillside(pos,EXPLORATION_TERRAIN_SIZE,EXPLORATION_TERRAIN_SEGMENTS,game.exploration.origin);

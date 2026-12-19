@@ -20,21 +20,28 @@ export function groundHeight(position, size, segments, x, z) {
   return position.getZ(start + stride + 1) * (tx + tz - 1) + (1 - tx) * left + (1 - tz) * right;
 }
 
+function levelCourt(position,size,segments,{x,z},radius,blendEnd,rise) {
+  const step=size/segments;
+  const height=groundHeight(position,size,segments,x,z)+rise;
+  const u=(x+size/2)/step, v=(z+size/2)/step, reach=blendEnd/step;
+  for (let j=Math.ceil(v-reach);j<=v+reach;j++) {
+    for (let i=Math.ceil(u-reach);i<=u+reach;i++) {
+      const k=j*(segments+1)+i;
+      const r=step*Math.hypot(i-u,j-v);
+      if (r<blendEnd) position.setZ(k,height+(position.getZ(k)-height)*smoothstep(radius,blendEnd,r));
+    }
+  }
+}
+
+// Shape the raised terrace before grading the road so the last climb stays walkable.
+export function gradeObservatory(position,size,segments,observatory) {
+  levelCourt(position,size,segments,observatory,24,40,3);
+}
+
 // Cut small level courts into the existing relief. Blend away from each
 // court at its actual elevation, including on the high northern shoulders.
 export function gradeCourts(position,size,segments) {
-  const step=size/segments;
-  for (const {x,z} of landmarks) {
-    const height=groundHeight(position,size,segments,x,z);
-    const u=(x+size/2)/step, v=(z+size/2)/step, reach=21/step;
-    for (let j=Math.ceil(v-reach);j<=v+reach;j++) {
-      for (let i=Math.ceil(u-reach);i<=u+reach;i++) {
-        const k=j*(segments+1)+i;
-        const r=step*Math.hypot(i-u,j-v);
-        if (r<21) position.setZ(k,height+(position.getZ(k)-height)*smoothstep(10,21,r));
-      }
-    }
-  }
+  for (const site of landmarks) levelCourt(position,size,segments,site,10,21,0);
 }
 
 // Tints live on the same vertices the character walks on. The shared

@@ -1,3 +1,4 @@
+import {observatory} from "../src/systems/moonwake.js";
 import { delves, gradeDelves, reservedForDelve } from "../src/systems/delves.js";
 import {townSite,fordApproach,ringApproach} from "../src/systems/townSites.js";
 import {trails as windTrails,terrainHalf} from "../src/systems/windTrails.js";
@@ -16,7 +17,7 @@ import {gradeRoads,roundBends} from "../src/systems/roadGrade.js";
 import {raidAprons,raidLanding,raidRoads,reservedForRaid} from "../src/systems/raidRoads.js";
 import {deepGates} from "../src/content/raids.js";
 import {directions,trailAhead,roadGuide} from "../src/systems/roadGuide.js";
-import {groundHeight} from "../src/systems/terrain.js";
+import {gradeCourts,gradeObservatory,groundHeight} from "../src/systems/terrain.js";
 
 test("stamps only pay once, reveal the route and increase survey reach every three houses",()=>{
   const atlas=survey(null,"vale");
@@ -78,13 +79,13 @@ function valley(seed) {
   const plan=vm.runInNewContext(
     part("  function roadSegmentTouchesLake(","  function addExplorationRoadNetwork(")+
     "\nplanExplorationRoads",
-    {game:{exploration:world},delves,clamp,seededRandom,settlement,bridgeAt,roundBends,ridgeRoads,windTrails,fordApproach,ringApproach,raidRoads,TAU:2*Math.PI}
+    {game:{exploration:world},delves,clamp,seededRandom,settlement,bridgeAt,roundBends,ridgeRoads,windTrails,observatory,fordApproach,ringApproach,raidRoads,TAU:2*Math.PI}
   );
   const towns=[
     [123,-95,"meadow"],[-130,94,"meadow"],[222,135,"mountain"],
     [-197,-157,"desert"],[-211,164,"swamp"],[222,-108,"briar"]
   ].map(([x,z,biome],i)=>({...townSite("village-"+i,x,z),biome}));
-  const paths=plan(towns,[{x:-104,z:-77,rx:14,rz:9},{x:158,z:14,rx:13,rz:7.4}]);
+  const paths=plan(towns,[{x:22,z:-210,rx:12,rz:7.5},{x:-104,z:-77,rx:14,rz:9},{x:158,z:14,rx:13,rz:7.4}]);
   world.villages=towns.map(({x,z},i)=>({id:"village-"+i,name:"Village "+i,x:180+x,z}));
   world.city={id:"crownford",name:"Crownford",localX:14,localZ:207,x:194,z:207,roadAnchor:{x:14,z:163}};
   world.arenaCity={id:"crownring",name:"Crownring",localX:261,localZ:54,x:441,z:54,roadAnchor:{x:227,z:36}};
@@ -103,7 +104,8 @@ test("all sign routes reach the gate or village by road and never cross open wat
     const {world}=valley(seed);
     const plan=roadGuide(world,world.spawn);
     const entrances=delves.map(({x,z,name})=>({name,x:x+world.origin.x,z:z-5+world.origin.z}));
-    for (const town of [...world.villages,...entrances]) {
+    const dial = {name:observatory.name, x:world.origin.x+observatory.x, z:world.origin.z+observatory.z};
+    for (const town of [...world.villages,...entrances,dial]) {
       const points=plan(town);
       for (let i=1;i<points.length;i++)
         assert.ok(Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z)<6.01,"disconnected "+town.name);
@@ -132,6 +134,16 @@ test("all sign routes reach the gate or village by road and never cross open wat
     }
     assert.equal(crossed.size,bridges.length);
   }
+});
+
+test("the Moonwake road passes between the lanterns and reaches the dial",()=>{
+  const {x,z}=observatory;
+  const {paths}=valley("explore-2007");
+  const road=paths.find(p=>Math.hypot(p.points.at(-1).x-x,p.points.at(-1).z-z)<4.5);
+  assert.ok(road);
+  const approach=road.points.filter(p=>p.z<z+24);
+  assert.ok(approach.length>=2);
+  for (const p of approach) assert.equal(p.x,x);
 });
 
 test("each raid road connects the homestead to the arch and skirts villages and vaults",()=>{
@@ -172,8 +184,10 @@ test("graded roads blend into the hills without filling channels or moving bridg
   const beds=bridges.map(b=>height(b.x,b.z));
   const summit=height(200,202);
   gradeDelves(terrain,terrainHalf*2,terrainHalf);
+  gradeObservatory(terrain,terrainHalf*2,terrainHalf,observatory);
   gradeRoads(terrain,terrainHalf*2,terrainHalf,[...paths,...raidAprons]);
   gradeDelves(terrain,terrainHalf*2,terrainHalf);
+  gradeCourts(terrain,terrainHalf*2,terrainHalf);
   for (const gate of deepGates) {
     const pad=raidLanding(gate,height);
     for (const side of [-4,0,4]) assert.ok(Math.abs(pad.rise(side,0))<.35,gate.name);

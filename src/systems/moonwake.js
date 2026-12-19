@@ -1,4 +1,4 @@
-// The northern saddle is beyond the last valley road, inside the 460 m rim.
+// The northern saddle is at the end of the East Meadow road, inside the 460 m rim.
 export const observatory = { id: "moonwake", name: "Moonwake Observatory", x: 22, z: -403 };
 export function reservedForMoonwake(x,z) {
   const dx=x-observatory.x, dz=z-observatory.z;
