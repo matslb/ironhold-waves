@@ -128,9 +128,9 @@ export function recoverChime(air, site, chimes) {
 }
 
 export const wardens = {
-  kite:{name:"Sun Kite", health:150, power:13, period:2.3, speed:23, radius:14, lift:7},
-  ray:{name:"Gale Ray", health:196, power:16, period:2.85, speed:20, radius:19, lift:12},
-  eye:{name:"Tempest Eye", health:425, power:22, period:2, speed:23, radius:7, lift:16}
+  kite:{name:"Sun Kite", health:198, power:13, period:2.3, speed:23, radius:14, lift:7},
+  ray:{name:"Gale Ray", health:259, power:16, period:2.85, speed:20, radius:19, lift:12},
+  eye:{name:"Tempest Eye", health:561, power:22, period:2, speed:23, radius:7, lift:16}
 };
 
 const attacks={
